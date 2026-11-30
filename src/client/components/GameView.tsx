@@ -25,6 +25,7 @@ import { getAtomDef } from '../../engine/core/atom';
 import { discardKeepPriorityOf } from '../../engine/atoms/请求回应';
 import { CountdownBar } from './CountdownBar';
 import { DEFAULT_COUNTDOWN_TOTAL_MS, useCountdownSeconds } from '../hooks/useCountdown';
+import { useEventCallback } from '../hooks/useEventCallback';
 import { viewSlashMax, viewSlashUsed } from '../../engine/rules/action-active';
 import { viewEffectiveDistance, viewCanAttack } from '../../engine/rules/viewDistance';
 import { PlayerCardLarge } from './PlayerCardLarge';
@@ -238,6 +239,11 @@ export function GameViewComponentImpl({
   // 按钮均通过 canOperate 传导自动隐藏或 disabled。
   const canOperate = !readOnly;
 
+  // 稳定 onAction:上层(PlayingStage 的 handleAction / SpectatingStage 的内联 `() => {}`)
+  // 每次渲染都新建 → 会经 send 与 OverlaysLayer 等子组件 props 传染,使 memo 恒失配。
+  // useEventCallback:引用恒定 + 永远调用最新闭包(不改变任何调用时序语义)。
+  const onActionStable = useEventCallback(onAction);
+
   // 发送 action(出牌交互状态机共享的底层函数)。
   // 所有玩家动作(出牌/弃牌/技能/skip/结束回合)的唯一出口——在此清除粘性展示卡:
   // 火攻等「展示手牌」常驻显示到玩家做出下一个操作为止,操作即取消(用户看完即决策)。
@@ -249,9 +255,9 @@ export function GameViewComponentImpl({
       preceding?: Array<{ skillId: string; actionType: string; params: Record<string, Json> }>,
     ) => {
       setRevealEvent(null);
-      onAction({ skillId, actionType, ownerId: perspectiveIdx, params, preceding });
+      onActionStable({ skillId, actionType, ownerId: perspectiveIdx, params, preceding });
     },
-    [onAction, perspectiveIdx],
+    [onActionStable, perspectiveIdx],
   );
 
   // ─── 出牌交互状态机(已抽出到 usePlayInteraction) ───
@@ -713,7 +719,7 @@ export function GameViewComponentImpl({
             charSelectInProgress={charSelectInProgress}
             showIdentityReveal={showIdentityReveal}
             onIdentityConfirm={handleIdentityConfirm}
-            onAction={onAction}
+            onAction={onActionStable}
             overlaySlot={overlaySlot}
             readOnly={readOnly}
           />
