@@ -696,7 +696,7 @@ export function usePlayInteraction(
     [handListRef, send],
   );
 
-  const handlePlayCard = useCallback(() => {
+  const handlePlayCardImpl = useCallback(() => {
     if (!selectedCardId) return;
     const card = perspectiveHand.find((c) => c.id === selectedCardId);
     if (!card || !selectedUseAction) return;
@@ -732,6 +732,8 @@ export function usePlayInteraction(
     selectedMultiTargets,
     submitWithFly,
   ]);
+  /** 引用恒定 + 调用最新闭包:memo impl(CenterActionBar)按引用收下该回调。 */
+  const handlePlayCard = useEventCallback(handlePlayCardImpl);
 
   const handleTargetClickImpl = useCallback(
     (name: string) => {

@@ -34,6 +34,7 @@ import {
   producedNameOf,
   resolveOwnCard,
 } from '../../utils/gameViewHelpers';
+import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
 import { invertOrdered, selectAllOrdered, toggleOrderedFifo } from './orderedSelection';
 
@@ -167,7 +168,7 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
     [transformMode, selectedCardId, setSelectedCardId, setSelectedTarget],
   );
 
-  const handleTransformSelectAll = useCallback(() => {
+  const handleTransformSelectAllImpl = useCallback(() => {
     setTransformMode((prev) => {
       if (!prev) return prev;
       const candidates = perspectiveHand.filter(prev.cardFilter);
@@ -191,8 +192,9 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
       };
     });
   }, [perspectiveHand]);
+  const handleTransformSelectAll = useEventCallback(handleTransformSelectAllImpl);
 
-  const handleTransformInvert = useCallback(() => {
+  const handleTransformInvertImpl = useCallback(() => {
     setTransformMode((prev) => {
       if (!prev) return prev;
       const candidates = perspectiveHand.filter(prev.cardFilter).map((c) => c.id);
@@ -202,6 +204,7 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
       };
     });
   }, [perspectiveHand]);
+  const handleTransformInvert = useEventCallback(handleTransformInvertImpl);
 
   const cancelTransform = useCallback(() => {
     setTransformMode(null);
@@ -308,7 +311,7 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
     [transformMode, perspectiveHand, perspectiveEquipment, cardMap],
   );
 
-  const handleTransformPlay = useCallback(
+  const handleTransformPlayImpl = useCallback(
     (targetName: string) => {
       if (!transformMode) return;
       if (!transformWrapperName) return;
@@ -383,6 +386,8 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
       setSelectedTarget,
     ],
   );
+  /** 引用恒定 + 调用最新闭包:memo impl(CenterActionBar)按引用收下该回调。 */
+  const handleTransformPlay = useEventCallback(handleTransformPlayImpl);
 
   // ─── 提交派生(与 CenterActionBar 按钮 enabled 同源;Enter 快捷键复用)───
   // 转化:多卡(minCards>1)按选中数;单卡按 selectedCardId。回应路径(被询问杀)无需目标。

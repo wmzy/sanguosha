@@ -2815,3 +2815,73 @@ describe('usePlayInteraction · 跨模式 handler 引用稳定化', () => {
     expect(result.current.selectedCardId).toBeNull();
   });
 });
+
+// ─── Wave 2 前置:回调引用稳定性 ───
+// memo impl 会把这些回调当 prop 收下。若引用每条 WS 事件就换一次:
+//   · comparator 比较引用 → 恒失配 → memo 零收益;
+//   · comparator 不比较引用 → impl 持旧闭包 → 用过期 view/手牌发请求(正确性缺陷)。
+// 故这些回调必须「引用恒定 + 调用最新闭包」(useEventCallback 语义)。
+
+/** 会进入 memo impl 的回调清单(引用必须恒定)。 */
+const STABLE_CALLBACK_KEYS = [
+  'handlePlayCard',
+  'handleRespond',
+  'handlePlayRespond',
+  'handleConfirmDiscard',
+  'handleDiscardSelectAll',
+  'handleDiscardInvert',
+  'handleTransformPlay',
+  'handleTransformSelectAll',
+  'handleTransformInvert',
+  'handleDistSubmit',
+  'handleDistSelectAll',
+  'handleDistInvert',
+] as const;
+
+describe('usePlayInteraction · 回调引用稳定性', () => {
+  it('12 个回调在 view/手牌变更后引用保持恒定', () => {
+    const send = vi.fn();
+    const { result, rerender } = renderPlay(
+      makePlayParams({ view: makePlayView(), skillActions: [], perspectiveHand: [KILL_CARD], send }),
+    );
+    const before = result.current;
+    const nextView = makePlayView();
+    nextView.players[1].name = 'P1-改名';
+    rerender(
+      makePlayParams({ view: nextView, skillActions: [], perspectiveHand: [PEACH_CARD], send }),
+    );
+    const after = result.current;
+    for (const key of STABLE_CALLBACK_KEYS) {
+      expect(after[key], key).toBe(before[key]);
+    }
+  });
+
+  it('引用恒定的回调仍执行最新闭包(弃牌全选按最新手牌)', () => {
+    const send = vi.fn();
+    const { result, rerender } = renderPlay(
+      makePlayParams({
+        view: makePlayView(),
+        skillActions: [],
+        perspectiveHand: [KILL_CARD],
+        send,
+        isDiscardPhase: true,
+        discardMin: 1,
+        discardMax: 3,
+      }),
+    );
+    const captured = result.current.handleDiscardSelectAll;
+    rerender(
+      makePlayParams({
+        view: makePlayView(),
+        skillActions: [],
+        perspectiveHand: [PEACH_CARD],
+        send,
+        isDiscardPhase: true,
+        discardMin: 1,
+        discardMax: 3,
+      }),
+    );
+    act(() => captured());
+    expect(result.current.selectedForDiscard).toEqual([PEACH_CARD.id]);
+  });
+});

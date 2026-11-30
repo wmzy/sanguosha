@@ -11,6 +11,7 @@
 // 与出牌阶段 selectedTarget/selectedUseAction 是两套独立交互,互不复用。
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEventCallback } from '../useEventCallback';
 import type { Card, GameView, PendingView, TargetFilter } from '../../../engine/types';
 import type { PendingRespondInfo } from '../../utils/pendingRespond';
 import { rescueSkillFor, respondCandidates } from '../../utils/pendingRespond';
@@ -144,7 +145,7 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
   const respondTargetName =
     respondTargets.map((index) => view.players[index]?.name).filter(Boolean).join('、') || null;
 
-  const handleRespond = useCallback(
+  const handleRespondImpl = useCallback(
     (cardId?: string) => {
       if (!pending) return;
       if (isDiscardPhase) {
@@ -193,10 +194,12 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
       broadcastKey,
     ],
   );
+  /** 引用恒定 + 调用最新闭包:memo impl 按引用收下该回调。 */
+  const handleRespond = useEventCallback(handleRespondImpl);
 
   // useCard/useCardAndTarget 类回应「打出」按钮:用当前选中的回应牌发起 respond。
   // useCardAndTarget(借刀杀人/出杀)还需已选目标(respondTargetReady)。
-  const handlePlayRespond = useCallback(() => {
+  const handlePlayRespondImpl = useCallback(() => {
     if (!selectedRespondCardId) return;
     if (!respondTargetReady) return;
     const cardId = selectedRespondCardId;
@@ -204,6 +207,7 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
     setRespondTargets([]);
     handleRespond(cardId);
   }, [selectedRespondCardId, respondTargetReady, handleRespond]);
+  const handlePlayRespond = useEventCallback(handlePlayRespondImpl);
 
   const clearRespondSelection = useCallback(() => {
     setSelectedRespondCardId(null);

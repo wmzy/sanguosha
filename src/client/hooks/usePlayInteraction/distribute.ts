@@ -30,6 +30,7 @@ import {
   resolveDistributeCardIds,
   distributeAllocateCandidates,
 } from '../../utils/gameViewHelpers';
+import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
 import { invertOrdered, selectAllOrdered } from './orderedSelection';
 
@@ -214,18 +215,20 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
 
   // distribute select 模式(制衡)全选:候选=activeDistribute.cardIds(手牌+装备+外部候选),
   // 按 maxTotal 截断(制衡 maxTotal=99 基本等同全选)。
-  const handleDistSelectAll = useCallback(() => {
+  const handleDistSelectAllImpl = useCallback(() => {
     if (!activeDistribute) return;
     const maxTotal = activeDistribute.prompt.maxTotal ?? 99;
     setDistSelected(new Set(selectAllOrdered(activeDistribute.cardIds, maxTotal)));
   }, [activeDistribute]);
+  const handleDistSelectAll = useEventCallback(handleDistSelectAllImpl);
 
   // distribute select 模式(制衡)反选:取候选中未选的,超 maxTotal 取尾部(与弃牌/转化反选同构)。
-  const handleDistInvert = useCallback(() => {
+  const handleDistInvertImpl = useCallback(() => {
     if (!activeDistribute) return;
     const maxTotal = activeDistribute.prompt.maxTotal ?? 99;
     setDistSelected(new Set(invertOrdered(activeDistribute.cardIds, [...distSelected], maxTotal)));
   }, [activeDistribute, distSelected]);
+  const handleDistInvert = useEventCallback(handleDistInvertImpl);
 
   const handleDistAllocate = useCallback(
     (targetIdx: number) => {
@@ -244,7 +247,7 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
     [activeDistribute, distSelected],
   );
 
-  const handleDistSubmit = useCallback(() => {
+  const handleDistSubmitImpl = useCallback(() => {
     if (!activeDistribute) return;
     const { skillId, actionType, prompt, externalTargetSelection } = activeDistribute;
     const mode = prompt.mode ?? 'allocate';
@@ -276,6 +279,8 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
     setDistTargetName(null);
     setDistributeMode(null);
   }, [activeDistribute, distSelected, distTargetName, distAllocations, nameToIndex, send]);
+  /** 引用恒定 + 调用最新闭包:memo impl(CenterActionBar)按引用收下该回调。 */
+  const handleDistSubmit = useEventCallback(handleDistSubmitImpl);
 
   const handleDistClear = useCallback(() => {
     setDistSelected(new Set());

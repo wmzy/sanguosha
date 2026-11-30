@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Card, PendingView } from '../../../engine/types';
 import type { PendingRespondInfo } from '../../utils/pendingRespond';
+import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
 import { invertOrdered, selectAllOrdered, toggleOrderedFifo } from './orderedSelection';
 
@@ -63,7 +64,7 @@ export function useDiscardInteraction(p: DiscardInteractionParams): DiscardInter
     [discardMax],
   );
 
-  const handleConfirmDiscard = useCallback(() => {
+  const handleConfirmDiscardImpl = useCallback(() => {
     if (!pending || !isDiscardPhase) return;
     if (selectedForDiscard.length < discardMin || selectedForDiscard.length > discardMax) return;
     const cardIds = selectedForDiscard;
@@ -80,6 +81,8 @@ export function useDiscardInteraction(p: DiscardInteractionParams): DiscardInter
     send,
     pendingRespondInfo,
   ]);
+  /** 引用恒定 + 调用最新闭包:memo impl 按引用收下该回调。 */
+  const handleConfirmDiscard = useEventCallback(handleConfirmDiscardImpl);
 
   /** handleRespond 的弃牌窗口分支(原样搬入):选中张数 ≥ discardMin 走确认;
    *  不足时兜底提交手牌末 discardMin 张(超时自动弃牌同路径)。 */
@@ -97,7 +100,7 @@ export function useDiscardInteraction(p: DiscardInteractionParams): DiscardInter
 
   // ─── 多选快捷:全选 / 反选(弃牌阶段;转化/distribute 的同款见各自子 hook) ───
   // 弃牌阶段候选=整手牌;受 discardMax 截断。
-  const handleDiscardSelectAll = useCallback(() => {
+  const handleDiscardSelectAllImpl = useCallback(() => {
     setSelectedForDiscard(
       selectAllOrdered(
         perspectiveHand.map((c) => c.id),
@@ -105,8 +108,9 @@ export function useDiscardInteraction(p: DiscardInteractionParams): DiscardInter
       ),
     );
   }, [perspectiveHand, discardMax]);
+  const handleDiscardSelectAll = useEventCallback(handleDiscardSelectAllImpl);
 
-  const handleDiscardInvert = useCallback(() => {
+  const handleDiscardInvertImpl = useCallback(() => {
     setSelectedForDiscard((prev) =>
       invertOrdered(
         perspectiveHand.map((c) => c.id),
@@ -115,6 +119,7 @@ export function useDiscardInteraction(p: DiscardInteractionParams): DiscardInter
       ),
     );
   }, [perspectiveHand, discardMax]);
+  const handleDiscardInvert = useEventCallback(handleDiscardInvertImpl);
 
   const clearDiscard = useCallback(() => setSelectedForDiscard([]), []);
 
