@@ -11,7 +11,7 @@
 // - cardMap 查找是确定性的(cardId → 不可变 Card),所以只要 cardId 集合不变,
 //   渲染结果不变——比较器中无需比较 cardMap 本身
 
-import type { GameView } from '../../engine/types';
+import type { Card, GameView } from '../../engine/types';
 
 type Player = GameView['players'][number];
 
@@ -77,4 +77,67 @@ export function playerVisibleEqual(a: Player, b: Player): boolean {
     shallowArrayEqual(a.pendingTricks ?? [], b.pendingTricks ?? []) &&
     marksEqual(a.marks, b.marks)
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 内容级可比较键
+//
+// 背景(消息形态限定,决定了 comparator 该比什么):
+// 每条带 view 的 event 消息都会走 cloneViewForMutation(见 utils/viewMaintenance.ts),
+// 重建 view / view.players / 每个 player 对象 / hand 数组的引用——引用比较必然失败。
+// 只有 pending-only / deadline-only 事件才保持 view.players 的引用。
+// 因此「引用稳定」不是任何输入的前提,comparator 必须比**内容**。
+//
+// 下面三个键分别对应三类被计划文档误判为「引用稳定」的输入:
+//   perspectiveHand → card id 序列(handIdsEqual)
+//   orderedPlayers  → (index, name, alive, character) 元组序列(seatOrderEqual)
+//   view.players    → name/alive 序列(playerNamesAliveEqual,照抄 zoneInfoBarPropsEqual)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * 比较两串手牌的**内容**(card id 序列)。
+ * 牌内容按 cardId 不可变(create.ts 预填全部标准牌;选将/当作 只新增 id),
+ * 故 cardId 序列一致 ⇒ 手牌渲染结果一致。
+ */
+export function handIdsEqual(a: readonly Card[], b: readonly Card[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id) return false;
+  }
+  return true;
+}
+
+/**
+ * 比较两串**座位序玩家**的内容:(index, name, alive, character) 元组序列。
+ * orderedPlayers(useSeatOrder)每条 view 事件重建数组,但座位顺序与玩家内容
+ * 只在真正变化时才变 → 元组序列是它的内容级形态。
+ */
+export function seatOrderEqual(a: readonly Player[], b: readonly Player[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].index !== b[i].index ||
+      a[i].name !== b[i].name ||
+      a[i].alive !== b[i].alive ||
+      a[i].character !== b[i].character
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 比较两串玩家的**名称/存活**序列(照抄 zoneInfoBarPropsEqual 的写法)。
+ * 逐位比较,顺序敏感——players 的下标即座次。
+ */
+export function playerNamesAliveEqual(a: readonly Player[], b: readonly Player[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].name !== b[i].name || a[i].alive !== b[i].alive) return false;
+  }
+  return true;
 }

@@ -2729,3 +2729,89 @@ describe('usePlayInteraction · 声明型主动技(蛊惑)的 actionType 原样�
     ]);
   });
 });
+
+// ─── handler 引用稳定化(memo comparator 命中的前置条件)───
+// PlayerCardLarge / EquipColumn / HandCard / PlayerSeatView 的 memo comparator 逐项比较
+// handler 引用;这些 handler 的依赖含 view(每条 WS 消息都是新对象)→ 引用每次重建 →
+// comparator 恒失配。稳定化用 useEventCallback(恒定引用 + 调用最新闭包)。
+// 这两条用例分别守住「恒定」和「不冻结」:只满足恒定而冻结闭包 = 陈旧 handler bug。
+describe('usePlayInteraction · 跨模式 handler 引用稳定化', () => {
+  /** 模拟一次 WS 全量 view 重建:players/player/equipment/marks/hand 全是新引用
+   *  (与 utils/viewMaintenance.ts 的 cloneViewForMutation 同形)。 */
+  function rebuildView(v: GameView): GameView {
+    return {
+      ...v,
+      players: v.players.map((p) => ({
+        ...p,
+        equipment: { ...p.equipment },
+        marks: [...p.marks],
+        skills: [...p.skills],
+        hand: p.hand ? p.hand.map((c) => ({ ...c })) : p.hand,
+      })),
+    };
+  }
+
+  it('view 换新对象后 4 个跨模式 handler 引用恒定', () => {
+    const skillActions = [killUseAction()];
+    const { result, rerender } = renderPlay(
+      makePlayParams({ view: makePlayView(), skillActions, perspectiveHand: [KILL_CARD] }),
+    );
+    const first = {
+      handleCardClick: result.current.handleCardClick,
+      handleCardDoubleClick: result.current.handleCardDoubleClick,
+      handleTargetClick: result.current.handleTargetClick,
+      handleSkillAction: result.current.handleSkillAction,
+    };
+
+    rerender(
+      makePlayParams({
+        view: rebuildView(makePlayView()),
+        skillActions,
+        perspectiveHand: [KILL_CARD],
+      }),
+    );
+
+    expect(result.current.handleCardClick).toBe(first.handleCardClick);
+    expect(result.current.handleCardDoubleClick).toBe(first.handleCardDoubleClick);
+    expect(result.current.handleTargetClick).toBe(first.handleTargetClick);
+    expect(result.current.handleSkillAction).toBe(first.handleSkillAction);
+  });
+
+  it('引用恒定不等于冻结闭包:rerender 后 handler 必须读最新 view/pending', () => {
+    const DIST_CARD = makeCard({ id: 'c-dist', name: '杀', subtype: '杀' });
+    const pending: PendingView = {
+      type: 'awaits',
+      target: 0,
+      isBlocking: true,
+      atom: { type: '请求回应', requestType: '制衡', target: 0 } as PendingView['atom'],
+      prompt: {
+        type: 'distribute',
+        title: '制衡',
+        mode: 'select',
+        source: 'hand',
+        minTotal: 1,
+        maxTotal: 2,
+      },
+    };
+    const { result, rerender } = renderPlay(
+      makePlayParams({ view: makePlayView(), skillActions: [], perspectiveHand: [DIST_CARD] }),
+    );
+    // 首次渲染拿到的引用(此时 distribute 未激活)
+    const stableClick = result.current.handleCardClick;
+
+    rerender(
+      makePlayParams({
+        view: makePlayView(),
+        skillActions: [],
+        perspectiveHand: [DIST_CARD],
+        pending,
+        isPerspectiveAwaiting: true,
+      }),
+    );
+
+    // 恒定引用必须指向最新闭包 → 走 distribute 选牌分支(而非落回出牌选中)
+    act(() => stableClick(DIST_CARD));
+    expect([...result.current.distSelected]).toEqual(['c-dist']);
+    expect(result.current.selectedCardId).toBeNull();
+  });
+});

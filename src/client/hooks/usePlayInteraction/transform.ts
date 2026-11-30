@@ -17,7 +17,7 @@
 // 模式的**进入**不在此处:入口在外壳 handleSkillAction 的 useCard/useCardAndTarget
 // transform 分支(经 setTransformMode 注入,构造逻辑随 switch 分支留在外壳)。
 
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import type {
   Card,
   CardWrapper,
@@ -386,7 +386,8 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
 
   // ─── 提交派生(与 CenterActionBar 按钮 enabled 同源;Enter 快捷键复用)───
   // 转化:多卡(minCards>1)按选中数;单卡按 selectedCardId。回应路径(被询问杀)无需目标。
-  const transformSubmit = (() => {
+  // memo:提交按钮/Enter 热键读它;同一转化状态下的重渲染不产出新对象。
+  const transformSubmit = useMemo(() => {
     if (!transformMode || isDistributeActive) return null;
     const ids =
       transformMode.minCards > 1
@@ -404,7 +405,16 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
     const producedUsable = selectedActive || isRespondTransformContext;
     const canSubmit = producedUsable && enough && comboOk && (!needsTarget || !!selectedTarget);
     return { needsTarget, canSubmit };
-  })();
+  }, [
+    transformMode,
+    isDistributeActive,
+    selectedCardId,
+    transformComboOk,
+    playRules,
+    isRespondTransformContext,
+    selectedActive,
+    selectedTarget,
+  ]);
 
   return { transformComboOk, handleTransformPlay, transformSubmit };
 }

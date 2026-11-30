@@ -117,7 +117,10 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
   const [distTargetName, setDistTargetName] = useState<string | null>(null);
 
   // ─── distribute 上下文(主动技 + 被动遗计共用)───
-  const activeDistribute = (() => {
+  // memo:activeDistribute 是下面 distExternalCandidates/distSubmit 的依赖,
+  // 同一组输入(同一手牌/装备/模式)下重渲染不再产出新对象,避免依赖链连锁重算。
+  // 注意 view 不参与派生(resolveDistributeCardIds 只读 prompt + 手牌/装备)。
+  const activeDistribute = useMemo<ActiveDistribute | null>(() => {
     if (distributeMode) {
       const { skillId, actionType, prompt } = distributeMode;
       const cardIds = resolveDistributeCardIds(prompt, perspectiveHand, perspectiveEquipment);
@@ -140,7 +143,7 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
       };
     }
     return null;
-  })();
+  }, [distributeMode, isMyAwaiting, pending, pendingRespondInfo, perspectiveHand, perspectiveEquipment]);
   const isDistributeActive = activeDistribute !== null;
 
   // ─── distribute 外部候选:cardIds 中不在手牌/装备区的牌(单独渲染)───
@@ -313,7 +316,8 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
   );
 
   // distribute 提交:与 CenterActionBar 的三分支(select / 外部目标 / allocate)同源。
-  const distSubmit = (() => {
+  // memo:提交按钮/Enter 热键读它;同一分配状态下的重渲染不产出新对象。
+  const distSubmit = useMemo(() => {
     if (!activeDistribute) return null;
     const mode = activeDistribute.prompt.mode ?? 'allocate';
     const minTotal = activeDistribute.prompt.minTotal ?? 1;
@@ -333,7 +337,7 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
     }
     const total = distAllocations.flatMap((a) => a.cardIds).length;
     return { canSubmit: total >= minTotal, label: `提交分配(${total})` };
-  })();
+  }, [activeDistribute, distSelected, distAllocations, distTargetName]);
 
   return {
     distributeMode,

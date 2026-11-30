@@ -387,6 +387,37 @@ export function isActiveAction(action: SkillActionDef, ctx: ActionContext): bool
   return action.activeWhen ? action.activeWhen(ctx) : defaultPlayActive(ctx);
 }
 
+/** 「渲染为技能按钮」的 action 子集(浏览器侧白名单:confirm/chooseOption/choosePlayer/
+ *  selectTarget + 携带 transform 的 use 型 + distribute)。
+ *  PlayerCardLarge 的 impl 与 memo comparator 必须共用同一过滤——两处各写一份会漂移,
+ *  漂移的方向是「comparator 比较的集合 ≠ 实际渲染的集合」= 陈旧按钮或恒不命中。 */
+export function triggerableActionsOf(actions: readonly SkillActionDef[]): SkillActionDef[] {
+  return actions.filter((a) =>
+    isTriggerablePromptType(a.prompt, { transform: !!a.transform, distribute: true }),
+  );
+}
+
+/** 技能 action 的「激活态签名」:逐 action 求 isActiveAction,压成 '1'/'0' 串。
+ *
+ *  为什么 memo comparator 必须比较派生状态而不是 view 字段:activeWhen 是技能自定义
+ *  谓词,可读 ctx.view 的任意部分(players / cardMap / pending / phase /
+ *  currentPlayerIndex / turnUsage …;全仓 143 处 activeWhen 里有 49 处读
+ *  ctx.view.players)→ 逐字段枚举必然漏,漏一处就是「引擎/激活态已变、按钮仍显示旧
+ *  高亮或旧禁用文案」。比较派生激活态与读取面无关,天然覆盖新增的 activeWhen。
+ *
+ *  调用方约定:两次比较必须用**同一个** actions 数组(各 comparator 已先比 skillActions
+ *  引用),否则签名下标不对齐。签名比逐 action 排序集合更廉价(无 Map/Set 分配)。 */
+export function activeActionSignature(
+  actions: readonly SkillActionDef[],
+  view: GameView,
+  perspectiveIdx: number,
+): string {
+  const ctx = { view, perspectiveIdx };
+  let signature = '';
+  for (const action of actions) signature += isActiveAction(action, ctx) ? '1' : '0';
+  return signature;
+}
+
 /** 出牌规则(从 use action 的 prompt 派生,替代 card-meta Set) */
 export interface PlayRules {
   /** 是否需要选目标(slots 或 min>=1) */

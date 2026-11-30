@@ -10,7 +10,7 @@ import { cx } from '@linaria/core';
 import * as styles from './gameViewStyles';
 import type { EquipSlot, GameView } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
-import { isActiveAction } from '../utils/gameViewHelpers';
+import { activeActionSignature, isActiveAction } from '../utils/gameViewHelpers';
 import { EQUIPMENT_SKILL_NAMES, EQUIP_SLOT_ICON } from './gameViewConstants';
 import { getEquipCardImage } from '../assets/imageAssets';
 import { shallowSetEqual } from '../utils/memo';
@@ -79,7 +79,7 @@ export function EquipColumnImpl({
   // 避免候选装备的技能按钮抢占点击(候选牌点击走 onEquipCardClick → handleCardClick
   // 的回应选中分支)。
   const inRespondPick = respondCandidateEquipIds != null;
-  const equipSkillActions = skillActions.filter((a) => EQUIPMENT_SKILL_NAMES.has(a.skillId));
+  const equipSkillActions = equipSkillActionsOf(skillActions);
   const actionCtx = { view, perspectiveIdx };
   const activeSkillByEquipName = new Map<string, SkillActionDef>();
   for (const a of equipSkillActions) {
@@ -230,6 +230,12 @@ function EquipItem({
   );
 }
 
+/** 装备技能 action 子集:impl 与 memo comparator 共用,避免过滤口径漂移
+ *  (comparator 比较的集合 ≠ 实际渲染的集合 = 陈旧 ⚡/点击态)。 */
+function equipSkillActionsOf(actions: readonly SkillActionDef[]): SkillActionDef[] {
+  return actions.filter((a) => EQUIPMENT_SKILL_NAMES.has(a.skillId));
+}
+
 /** memo: 装备区只在装备/技能可用性/distribute 状态变化时重渲染 */
 function equipColumnPropsEqual(prev: EquipColumnImplProps, next: EquipColumnImplProps): boolean {
   const prevP = prev.view.players[prev.perspectiveIdx];
@@ -245,7 +251,7 @@ function equipColumnPropsEqual(prev: EquipColumnImplProps, next: EquipColumnImpl
     )
       return false;
   }
-  return (
+  const fieldsEqual =
     prev.perspectiveIdx === next.perspectiveIdx &&
     prev.canOperate === next.canOperate &&
     prev.skillActions === next.skillActions &&
@@ -260,7 +266,14 @@ function equipColumnPropsEqual(prev: EquipColumnImplProps, next: EquipColumnImpl
       prev.respondCandidateEquipIds ?? new Set(),
       next.respondCandidateEquipIds ?? new Set(),
     ) &&
-    prev.selectedRespondEquipId === next.selectedRespondEquipId
+    prev.selectedRespondEquipId === next.selectedRespondEquipId;
+  if (!fieldsEqual) return false;
+  // 「⚡ 可发动」来自 isActiveAction(activeWhen 可读 ctx.view 任意部分,如手牌内容/他方
+  // 存活/currentPlayerIndex/turnUsage)→ 逐字段枚举必然漏,故比较派生激活态签名。
+  const actions = equipSkillActionsOf(next.skillActions);
+  return (
+    activeActionSignature(actions, prev.view, prev.perspectiveIdx) ===
+    activeActionSignature(actions, next.view, next.perspectiveIdx)
   );
 }
 

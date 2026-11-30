@@ -12,11 +12,12 @@ import { HpBeadColumn } from './HpBeadColumn';
 import type { GameView, Json } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
 import {
+  activeActionSignature,
   isActiveAction,
   isFreePlayWindow,
-  isTriggerablePromptType,
   skillActionVariants,
   hasBlockingPending,
+  triggerableActionsOf,
 } from '../utils/gameViewHelpers';
 import { getSkillDescription } from '../../engine/skills/lifecycle';
 import { useSkillDescReady } from '../hooks/useSkillDescReady';
@@ -100,9 +101,8 @@ export function PlayerCardLargeImpl({
   // 无法发动(与 distribute 漏网同因);转化类(useCard/useCardAndTarget 携带
   // transform)与 distribute 仅浏览器纳入(需要按钮进入转化选牌/分配模式,无头侧
   // 各有独立枚举器)。
-  const triggerableActions = skillActions.filter((a) =>
-    isTriggerablePromptType(a.prompt, { transform: !!a.transform, distribute: true }),
-  );
+  // 过滤本体与 memo comparator 共用 triggerableActionsOf(白名单只有一处)
+  const triggerableActions = triggerableActionsOf(skillActions);
   // 技能按钮显隐:由 action 声明的 activeWhen 决定(缺省=出牌阶段+自己回合+无 pending)。
   // canOperate(debug 可操作性开关)作为外层闸门;激活时机不再硬编码在组件里。
   const actionCtx = { view, perspectiveIdx };
@@ -292,6 +292,24 @@ export function PlayerCardLargeImpl({
   );
 }
 
+type Player = GameView['players'][number];
+
+/** 技能按钮禁用文案读 `turnUsage['<技能>/usedThisTurn']`(见上方禁用分支)。
+ *  共享的 playerVisibleEqual 不比较 turnUsage:该对象由 projectPlayer 用
+ *  Object.fromEntries 每条消息重建,引用比较必然失败;而座位卡不读 turnUsage,
+ *  塞进共享函数只会无谓压低座位卡命中率。此处只比技能自身的标记——技能集合由
+ *  playerVisibleEqual 保证相同,其余 turnUsage 键由激活态签名覆盖。 */
+function usedThisTurnEqual(a: Player, b: Player): boolean {
+  const aUsage = a.turnUsage;
+  const bUsage = b.turnUsage;
+  if (aUsage === bUsage) return true;
+  for (const skill of a.skills) {
+    const key = `${skill}/usedThisTurn`;
+    if (!!aUsage?.[key] !== !!bUsage?.[key]) return false;
+  }
+  return true;
+}
+
 /** memo: 角色大卡只在玩家可见字段/技能可用性/动画/操作权限变化时重渲染 */
 function playerCardLargePropsEqual(
   prev: PlayerCardLargeImplProps,
@@ -300,7 +318,7 @@ function playerCardLargePropsEqual(
   const prevP = prev.view.players[prev.perspectiveIdx];
   const nextP = next.view.players[next.perspectiveIdx];
   if (!prevP || !nextP) return prevP === nextP;
-  return (
+  const fieldsEqual =
     prev.perspectiveIdx === next.perspectiveIdx &&
     prev.viewer === next.viewer &&
     prev.canOperate === next.canOperate &&
@@ -320,7 +338,16 @@ function playerCardLargePropsEqual(
     // 技能可用性依赖 phase + turn vars
     prev.view.phase === next.view.phase &&
     // 以及阻塞型 pending 的有无(自由出牌窗口开合,驱动按钮↔标签/置灰切换)
-    hasBlockingPending(prev.view.pending) === hasBlockingPending(next.view.pending)
+    hasBlockingPending(prev.view.pending) === hasBlockingPending(next.view.pending);
+  if (!fieldsEqual) return false;
+  // 以下两项比较「派生状态」:比逐字段贵,故放在所有廉价比较之后短路。
+  // - usedThisTurn:禁用按钮 title 的唯一输入(turnUsage 不在 playerVisibleEqual 内)
+  // - 激活态签名:activeWhen 可读 view 任意部分,逐字段枚举必然漏
+  const actions = triggerableActionsOf(next.skillActions);
+  return (
+    usedThisTurnEqual(prevP, nextP) &&
+    activeActionSignature(actions, prev.view, prev.perspectiveIdx) ===
+      activeActionSignature(actions, next.view, next.perspectiveIdx)
   );
 }
 

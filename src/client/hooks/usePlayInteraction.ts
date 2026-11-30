@@ -24,6 +24,7 @@
 // 不管理:手牌拖拽重排(useHandReorder)、视角切换、WS 连接。
 
 import { useState, useCallback, useEffect, useMemo, type RefObject } from 'react';
+import { useEventCallback } from './useEventCallback';
 import type {
   ActionPrompt,
   Card,
@@ -459,24 +460,35 @@ export function usePlayInteraction(
     ? getTargetFilter(selectedUseAction.prompt)
     : null;
 
-  const playRules = selectedUseAction
-    ? derivePlayRules(selectedTargetFilter, getSelfTarget(selectedUseAction.prompt))
-    : null;
+  // playRules 由 selectedUseAction 派生:selectedUseAction 是 skillActions 数组元素(state),
+  // 引用稳定 → memo 后 playRules 引用同样稳定,isTargetable / handleTargetClick /
+  // useTransformSubmit 的依赖不再随无关重渲染 churn。
+  const playRules = useMemo(
+    () =>
+      selectedUseAction
+        ? derivePlayRules(selectedTargetFilter, getSelfTarget(selectedUseAction.prompt))
+        : null,
+    [selectedUseAction, selectedTargetFilter],
+  );
   const selectedActive = selectedUseAction
     ? isActiveAction(selectedUseAction, { view, perspectiveIdx })
     : false;
 
   // ─── 派生:选中牌的替代动作(如铁索连环·重铸)───
   // 非 use 型 useCard action,cardFilter 匹配选中牌且 active 时可点击。
-  const altActions = (() => {
+  // memo:同一 view 对象下的重渲染(动画/flash 状态驱动)不再重跑
+  // findAltActionsForCard + 逐个 activeWhen。激活态依赖整个 view,故 view 在依赖内。
+  const altActions = useMemo(() => {
     if (!selectedCard) return [];
     const ctx = { view, perspectiveIdx };
     return findAltActionsForCard(skillActions, selectedCard, selectedUseAction).filter((a) =>
       isActiveAction(a, ctx),
     );
-  })();
+  }, [selectedCard, skillActions, selectedUseAction, view, perspectiveIdx]);
 
-  const playButtonState = (() => {
+  // memo:buildPlayParams 内含逐目标 validateTargetSelection,是这条链上最贵的一步;
+  // 同一 view 对象下的重渲染(动画驱动)不应重算。
+  const playButtonState = useMemo(() => {
     if (!selectedCardId) return null;
     const card = perspectiveHand.find((c) => c.id === selectedCardId);
     if (!card || !selectedUseAction || !playRules) return null;
@@ -510,7 +522,17 @@ export function usePlayInteraction(
           : '';
     }
     return { canPlay, targetLabel };
-  })();
+  }, [
+    selectedCardId,
+    perspectiveHand,
+    selectedUseAction,
+    playRules,
+    selectedTarget,
+    selectedKillTarget,
+    selectedMultiTargets,
+    view,
+    perspectiveIdx,
+  ]);
 
   // 转化提交逻辑:消费上方 playRules/selectedActive 派生,必须在其后挂载(见 transform.ts 头注)
   const { handleTransformPlay, transformSubmit } = useTransformSubmit({
@@ -711,7 +733,7 @@ export function usePlayInteraction(
     submitWithFly,
   ]);
 
-  const handleTargetClick = useCallback(
+  const handleTargetClickImpl = useCallback(
     (name: string) => {
       const idx = view.players.findIndex((pl) => pl.name === name);
       if (idx >= 0 && !isTargetable(idx)) return;
@@ -780,8 +802,11 @@ export function usePlayInteraction(
       perspectiveIdx,
     ],
   );
+  // 恒定引用:PlayerSeatView 的 playerSeatPropsEqual 比较 onTargetClick 引用;
+  // 内层 useCallback 的依赖数组继续受 react-hooks/exhaustive-deps 校验。
+  const handleTargetClick = useEventCallback(handleTargetClickImpl);
 
-  const handleSkillAction = useCallback(
+  const handleSkillActionImpl = useCallback(
     (
       action: SkillActionDef,
       /** 按钮变体参数(强袭 selectTarget 的代价 cost 等):与 prompt.paramVariants 对应,
@@ -926,6 +951,8 @@ export function usePlayInteraction(
       setDistributeMode,
     ],
   );
+  // 恒定引用:PlayerCardLarge / EquipColumn 的 comparator 比较 onSkillAction 引用。
+  const handleSkillAction = useEventCallback(handleSkillActionImpl);
 
   const handleEndTurn = useCallback(() => {
     if (!isMyTurn) return;
@@ -936,7 +963,7 @@ export function usePlayInteraction(
   //   - 回应窗口:可回应牌双击直接打出;需目标的(借刀杀人出杀)退化为选中,仍需点目标+「打出」。
   //   - 自由出牌:无目标牌(装备/无中生有/桃酒等)双击直接出;需目标的退化为单击选中。
   //   - 弃牌/转化/distribute 窗口:多选语义,双击不接(保持 toggle,由 hover 提示仍可见)。
-  const handleCardDoubleClick = useCallback(
+  const handleCardDoubleClickImpl = useCallback(
     (card: Card) => {
       // 与 handleCardClick 首行一致:双击出牌即退出技能选目标模式,
       // 否则 armed 的 pendingSkillAction 残留,下一次点座位会用陈旧 variant 提交
@@ -987,8 +1014,10 @@ export function usePlayInteraction(
       submitWithFly,
     ],
   );
+  // 恒定引用:HandCard 的 handCardPropsEqual 比较 onCardDoubleClick 引用。
+  const handleCardDoubleClick = useEventCallback(handleCardDoubleClickImpl);
 
-  const handleCardClick = useCallback(
+  const handleCardClickImpl = useCallback(
     (card: Card) => {
       // 选中手牌即退出主动技选目标模式(避免"技能选目标模式"与"出牌选目标"两套选择态并存)
       setPendingSkillAction(null);
@@ -1042,6 +1071,9 @@ export function usePlayInteraction(
       selectedCardId,
     ],
   );
+  // 恒定引用:HandCard 的 handCardPropsEqual 比较 onCardClick 引用;
+  // GameView 的 handleEquipCardClick 依赖 [handleCardClick],随之自动稳定。
+  const handleCardClick = useEventCallback(handleCardClickImpl);
 
   const cancelSelection = useCallback(() => {
     setSelectedCardId(null);
