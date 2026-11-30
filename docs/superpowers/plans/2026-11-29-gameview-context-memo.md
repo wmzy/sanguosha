@@ -271,9 +271,17 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 
 ### Wave 3：`SeatArcLayout`
 
-- [ ] 壳投影 + impl memo；comparator 含 `pending.target`/`totalMs`/`deadline` 与玩家 name/alive
-- [ ] 重点走查：倒计时环（出牌/回应/弃牌）、群锦囊广播高亮（`pending.target < 0` 分支）、
+- [x] 壳投影 + impl memo；comparator 含 `pending.target`/`totalMs`/`deadline` 与玩家 name/alive
+- [x] 重点走查：倒计时环（出牌/回应/弃牌）、群锦囊广播高亮（`pending.target < 0` 分支）、
       选中目标高亮、旁观视角
+- [x] 实测：改造前 **14** 次渲染 → 改造后 **3** 次，10 条无关事件 **10/10** 拦截。
+      守门测试 `tests/client/seat-arc-layout.test.tsx`（12 例）。
+      两处关键设计：
+      1. **`bottomSlot` 由壳渲染**（不进 comparator）——它是内联 JSX，每渲染新引用，
+         进 comparator 会恒失配；操作坞仍是 `seatArcContainer` 的最后一个子节点，DOM 不变。
+      2. **`isTargetable`/`seatTargetInfo` 的逐座次结果由壳投影**（比内容）——它们的
+         `useCallback` 依赖含 `view`，每条事件换引用；若改成稳定引用再比引用，
+         「某座次变得不可选」这类变化会被漏掉（座位高亮/距离角标陈旧）。
 - [ ] 与 Wave 0 基线对比 render 次数
 
 ### Wave 4：收尾

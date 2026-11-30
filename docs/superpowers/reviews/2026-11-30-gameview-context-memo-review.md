@@ -1094,3 +1094,58 @@ useCard 类文案 3 例、无懈可击上下文 2 例（含**改名后提示更�
 | `pnpm typecheck` | 通过 |
 | `pnpm exec eslint`（2 个改动文件） | exit 0 |
 | `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 66 passed (66)` / `Tests 615 passed (615)` |
+
+### 第 15 步（Wave 3：`SeatArcLayout` 壳/impl + 座位派生值投影）已完成，2026-12-01
+
+**结构**：壳读 `GameViewCtx` + props，按**当前 view** 算好座位派生值后投影给 memo impl；
+底部操作坞（`bottomSlot`）由壳渲染。
+
+**两处关键设计**：
+
+1. **`bottomSlot` 由壳渲染，不进 comparator**。它是 GameView 内联的 JSX（每次渲染新引用），
+   进 comparator 会恒失配 → memo 形同虚设。壳渲染 `{bottomSlot != null && <div class="seatBottomDock">…}`，
+   impl 只渲染弧形座位（Fragment，不产生 DOM 节点）→ **DOM 结构与拆分前完全一致**
+   （操作坞仍是 `seatArcContainer` 的最后一个子节点）。
+2. **`isTargetable`/`seatTargetInfo` 的逐座次结果由壳投影**（比内容，不比引用）。
+   两者都是 `useCallback` 且依赖含 `view` → 每条事件换引用；若把它们包成稳定引用再比引用，
+   「某座次变得不可选」（玩家阵亡/距离变化）会被 comparator 漏掉 → 座位高亮与距离角标陈旧。
+   壳按当前 view 逐座次算好 `seatTargetable: boolean[]` 与
+   `seatTargetInfos: {distance, reason}[]`，impl 只渲染。
+
+**comparator 口径**：
+
+| 类别 | 字段 | 比较方式 |
+|---|---|---|
+| 玩家 | `orderedPlayers` | 逐个 `playerVisibleEqual`（与 PlayerSeatView 自身 comparator 同口径） |
+| 数组 | `selectedTargetNames` / `playerNames` / `seatTargetable` | 逐元素（顺序敏感） |
+| 派生数组 | `seatTargetInfos` | 逐座次比 distance/reason |
+| pending | `pendingTarget` / `pendingDeadline` / `pendingTotalMs` | 比值 |
+| 动画 Map | `damageFlashIndices` / `healFlashIndices` / `hpChangeNumbers` | 比引用（`useAnimationState` 的 state 值，引用稳定） |
+| 集合 | `disconnectedSeats` | 比成员 |
+| handler | `onTargetClick` / `onSeatDoubleClick` | 比引用 |
+| 牌表 | `cardMap` | **不比**（牌内容按 cardId 不可变；新卡 id 只可能伴随玩家手牌/装备变化，已被 `playerVisibleEqual` 捕获；PlayerSeatView 自身 comparator 也不比较 view） |
+
+**顺带重构**：`PlayerSeatView` 的 prop 从 `view: GameView` 收窄为 `cardMap: GameView['cardMap']`
+——座位卡只按 cardId 查牌（装备牌名/牌面），不需要整份 view；收窄后父组件不必为它传整份 view。
+
+**实测**（经真实 `GameViewComponent` 链；序列 = 挂载 + 10 条内容相同的新 view + 1 条「P1 掉血」）：
+
+| 阶段 | 挂载 | 10 条无关事件后 | 拦截率 | 真变化 |
+|---|---|---|---|---|
+| 改造前 | 2 | 12 | 0/10 | +2 |
+| 改造后 | 1 | 1 | **10/10** | +2 |
+
+**守门测试**（`tests/client/seat-arc-layout.test.tsx`，12 例）：座位数量（`data-player-name`）、
+座位卡体力数字、体力变化后更新（防陈旧）、精准 pending 倒计时（仅命中座次）、
+广播型 pending（阵亡座位不显示）、无 pending 无倒计时、`suppressCountdown` 隐藏倒计时、
+距离角标显示、不可选原因变化后角标 title 更新（防陈旧）、非选目标阶段无角标、
+`bottomSlot` 渲染/不渲染。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `tests/client/seat-arc-layout.test.tsx` → 12 passed |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（3 个改动文件） | exit 0 |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 67 passed (67)` / `Tests 627 passed (627)` |
