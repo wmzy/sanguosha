@@ -17,11 +17,12 @@
 // (调用 useEventPlayback.skipAll,走 reset 按最新 seq 对齐;仅按钮开启命中)。
 // 共享数据(view)来自 GameViewCtx,专属数据(current/reveal/pendingCount/onSkip)仍走 props。
 
+import { memo } from 'react';
 import * as styles from './gameViewStyles';
 import { SUIT_COLOR } from './gameViewConstants';
 import { CardFace } from './CardFace';
 import { useGameView } from './GameViewCtx';
-import type { GameView, Card, ViewEvent } from '../../engine/types';
+import type { Card, ViewEvent } from '../../engine/types';
 import { getAtomDef } from '../../engine/core/atom';
 import type { QueuedEvent } from '../hooks/useEventPlayback';
 
@@ -42,16 +43,22 @@ export interface EventBannerProps {
   onSkip?: () => void;
 }
 
-export function EventBanner({
+/** 内部 memo impl 的 props:原有 props + 壳投影的展示者名。 */
+interface EventBannerImplProps extends EventBannerProps {
+  /** 展示者名:壳按 `reveal.player` **下标**从 view.players 取(规则 10:不得改写为按 index 查找)。
+   *  reveal 为空时为 undefined。 */
+  revealOwnerName: string | undefined;
+}
+
+function EventBannerImpl({
   current,
   reveal = null,
   pendingCount = 0,
   onSkip,
-}: EventBannerProps) {
-  // 共享数据来自 GameViewCtx(view:粘性展示卡查展示者玩家名)
-  const { view } = useGameView();
+  revealOwnerName,
+}: EventBannerImplProps) {
   // 粘性展示卡:独立于定时队列渲染(即使队列空闲也常驻,不门控任何交互)
-  const revealNode = renderRevealCard(reveal, view);
+  const revealNode = renderRevealCard(reveal, revealOwnerName);
   return (
     <>
       {revealNode}
@@ -59,6 +66,21 @@ export function EventBanner({
       {renderBanner(current)}
     </>
   );
+}
+
+/** props 全为稳定引用/字面量(current/reveal 来自事件队列状态,onSkip 来自 useEventPlayback.skipAll,
+ *  已是 useCallback 恒定引用)→ React 默认浅比较即可,无需自定义 comparator。 */
+const EventBannerMemo = memo(EventBannerImpl);
+
+/** context 消费壳:只把「展示者名」投影给 memo impl(其余渲染输入都是 props)。
+ *  粘性展示卡之外的横幅/积压角标完全不依赖 view,原先却在每条 WS 消息里整棵重渲染。 */
+export function EventBanner(props: EventBannerProps) {
+  // 共享数据来自 GameViewCtx(view:粘性展示卡查展示者玩家名)
+  const { view } = useGameView();
+  const revealOwnerName = props.reveal
+    ? view.players[props.reveal.player as number]?.name
+    : undefined;
+  return <EventBannerMemo {...props} revealOwnerName={revealOwnerName} />;
 }
 
 /** 队列积压指示:待播 >1 条时顶部中央显示「+N 排队中」+ ⏭ 清空按钮。
@@ -95,12 +117,11 @@ function renderBacklogBadge(
 /** 粘性展示卡:火攻/界火计/义绝/蛊惑 等「展示手牌」事件的常驻渲染。
  *  顶部中央翻入(revealCardIn)后停住,不淡出;消失由 React 卸载驱动
  *  (玩家操作 send / 新展示事件替换 / 引擎「展示结束」收尾信号),展示时长不受定时限制。 */
-function renderRevealCard(reveal: ViewEvent | null, view: GameView) {
+function renderRevealCard(reveal: ViewEvent | null, ownerName: string | undefined) {
   if (!reveal) return null;
   const card = reveal.card as Pick<Card, 'name' | 'suit' | 'rank'> | undefined;
   if (!card) return null;
   const effect = reveal.effect as EventEffect;
-  const ownerName = view.players[reveal.player as number]?.name;
   return (
     <div className={styles.revealCardLayer}>
       <div
