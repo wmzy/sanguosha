@@ -22,9 +22,10 @@
 //
 // 非阻塞:pointer-events:none。
 // 共享数据(view)来自 GameViewCtx,专属数据(current)仍走 props。
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type RefObject } from 'react';
 import { css } from '@linaria/core';
 import type { QueuedEvent } from '../hooks/useEventPlayback';
+import type { GameView } from '../../engine/types';
 import { useGameView } from './GameViewCtx';
 import { findSeatEl } from '../utils/gameViewHelpers';
 
@@ -142,9 +143,16 @@ function readCanvasScale(el: HTMLElement | null): number {
   return Number.isFinite(v) && v > 0 ? v : 1;
 }
 
-export function ActionOverlay({ current }: ActionOverlayProps) {
-  // 共享数据来自 GameViewCtx(view:群锦囊 pending 命中座次 + 箭头坐标换算)
-  const { view } = useGameView();
+/** 内部 memo impl 的 props:事件 + 壳维护的「最新 view」ref。 */
+interface ActionOverlayImplProps {
+  current: QueuedEvent | null;
+  /** 最新 view:壳在**渲染期**写入(与 GameView 的 viewRef 同一约定)。
+   *  effect 只依赖 `current`,读取时经此 ref 拿到当次渲染的最新 view——
+   *  即使 impl 被 memo 跳过渲染,壳也已经把新 view 写进 ref,不会读到陈旧座位/玩家名。 */
+  viewRef: RefObject<GameView>;
+}
+
+function ActionOverlayImpl({ current, viewRef }: ActionOverlayImplProps) {
   // 用 state 而非每次 render 都计算 DOM:ActionInfo 只在 current 变化时更新。
   const [info, setInfo] = useState<ActionInfo | null>(null);
   const [arrow, setArrow] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(
@@ -152,9 +160,6 @@ export function ActionOverlay({ current }: ActionOverlayProps) {
   );
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  // view 以 ref 形式持有:effect 只依赖 current,避免每次 view 变化重算箭头。
-  const viewRef = useRef(view);
-  viewRef.current = view;
 
   // 浮层展示与事件队列解耦:指定目标等 atom 的 effect.duration 仅 400ms,
   // 若跟 current 切走就清掉,用户几乎看不清。有新动作才刷新;无动作/队列空时让计时器跑完。
@@ -223,7 +228,9 @@ export function ActionOverlay({ current }: ActionOverlayProps) {
       setArrow(null);
       timerRef.current = null;
     }, dur);
-  }, [current]);
+    // viewRef 是壳持有的稳定 ref(引用永不变化),读它不会引入陈旧闭包;
+    // 列入依赖只为满足 exhaustive-deps —— 实际语义仍是「只在 current 变化时重算」。
+  }, [current, viewRef]);
 
   useEffect(() => {
     return () => {
@@ -267,6 +274,19 @@ export function ActionOverlay({ current }: ActionOverlayProps) {
       )}
     </div>
   );
+}
+
+/** props 为 `current`(事件队列 state)与壳持有的稳定 ref → React 默认浅比较即可:
+ *  WS 事件驱动的 ctx 变化不再重渲染 impl(它的渲染输出与 view 无关)。 */
+const ActionOverlayMemo = memo(ActionOverlayImpl);
+
+/** context 消费壳:只维护「最新 view」ref,把渲染交给 memo impl。
+ *  view 仅用于 effect(群锦囊目标 + 座位 DOM 查询),故无需逐字段投影。 */
+export function ActionOverlay({ current }: ActionOverlayProps) {
+  const { view } = useGameView();
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  return <ActionOverlayMemo current={current} viewRef={viewRef} />;
 }
 
 // ─── Styles ───
