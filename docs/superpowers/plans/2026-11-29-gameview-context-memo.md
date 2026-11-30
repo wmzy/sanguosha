@@ -248,8 +248,18 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 - [ ] **前置（字段级）**：`play` 整体**无法**按引用 memo 化（`perspectiveHand` 是渲染输入且每事件重建）
       → comparator 必须逐字段比内容；某字段若既不稳定又无法内容比较，**在本波内解决**，
       不得留作后续独立改动。
-- [ ] `CenterActionBar`：`play` 字段逐项 comparator（40 项，:62-103）
-- [ ] `HandArea`：同上 + `perspectiveHand`（11 项，:85-97）
+- [x] `CenterActionBar`：`play` 字段逐项 comparator（40 项，:62-103）。实测（经真实
+      `GameViewComponent` 链）：改造前 **14** 次渲染 → 改造后 **3** 次，10 条无关事件 **10/10** 拦截，
+      真变化仍渲染。守门测试 `tests/client/center-action-bar.test.tsx`（16 例）。
+- [x] `HandArea`：同上 + `perspectiveHand`（11 项，:85-97）。**额外前置**：4 个回调的
+      `useCallback` 依赖含 `view`/`orderedHand`（每事件换引用）→ 先用 `useEventCallback` 稳定
+      （`canPlayHandCard`/`isRespondableCard`/`handDisabledReason` 在 `GameView`，
+      `handleDrop` 在 `useHandReorder`），否则 comparator 恒失配。
+      实测：改造前 **13** 次渲染 → 改造后 **2** 次，10 条无关事件 **10/10** 拦截。
+      守门测试 `tests/client/hand-area.test.tsx`（10 例）。
+- [x] 值对象比较键收敛到 `src/client/utils/memo.ts`（`transformModeEqual`/`activeDistributeEqual`/
+      `distAllocationsEqual`/`playButtonStateEqual`/`transformSubmitEqual`/`altActionsEqual`/
+      `playRulesEqual`），两个组件共用，避免同一比较口径写两份。
 - [ ] `AwaitingPrompt`：pending 语义字段 comparator（重点检查：过河拆桥盲选、五谷选牌、
       无懈提示、观星外部候选区、反间花色按钮）
 - [ ] 跑 `tests/client/usePlayInteraction.test.ts`、`tests/integration/gameview-skill-button.test.tsx`、

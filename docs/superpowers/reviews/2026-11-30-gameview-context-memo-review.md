@@ -972,3 +972,79 @@ impl 内不再出现 `view`；三个子遮罩（身份揭示/选将/等待）的
 
 **Wave 1 完成**：`EventBanner` / `ActionOverlay` / `OverlaysLayer` / `CharSelectWaitingOverlay` / `ZoneCornerCounts`
 共 5 个组件（9 个目标里除 Wave 0 基线与 Wave 2/3 之外的展示层）全部落地，实测一律 10/10 无关事件拦截。
+
+### 第 12 步（Wave 2：`CenterActionBar` 壳/impl + 40 字段逐项 comparator）已完成，2026-12-01
+
+**结构**：壳从 `GameViewCtx` 投影 `canOperate` → memo impl（impl 不读 context，见
+`GameViewCtx.tsx` 顶部约定：context 变化会穿透 memo 强制重渲染）。
+
+**comparator 口径**（按「渲染实际读取的字段」比，多比无意义、少比会陈旧）：
+
+| 类别 | 字段 | 比较方式 |
+|---|---|---|
+| 值对象 | `altActions` / `playButtonState` / `transformSubmit` / `activeDistribute` / `transformMode` | 按内容（字段）比，不看对象引用 |
+| 集合 | `distSelected`(Set) / `distAllocations` | 成员 / 目标+牌 id 序列 |
+| 数组 | `selectedMultiTargets` / `selectedForDiscard` | 逐元素（顺序敏感） |
+| handler | 18 个 | 引用比（均已在第 6 步稳定化） |
+| 语义字段 | `pending` | 只读 `prompt.type`（「不回应」/「交出武器」）→ 比该字段 |
+| props | 10 项 + `canOperate` | `===` |
+
+**实测**（经真实 `GameViewComponent` 链，每次 rerender 传新内联 `onAction`——与 `PlayingStage` 一致；
+序列 = 挂载 + 10 条内容相同的新 view + 1 条「回应 pending 出现」）：
+
+| 阶段 | 挂载 | 10 条无关事件后 | 拦截率 | 真变化 |
+|---|---|---|---|---|
+| 改造前 | 2 | 12 | 0/10 | +2 |
+| 改造后 | 1 | 1 | **10/10** | +1 |
+
+改造后真变化那一轮额外断言了 DOM 含「不回应」→ 证明是「重渲染且内容正确」，不是「跳过但陈旧」。
+
+**守门测试**（`tests/client/center-action-bar.test.tsx`，16 例）：回应窗口 4 例（不回应/打出置灰/
+`useCardAndTarget` → 交出武器/无牌可出一键跳过）、出牌与替代动作 4 例、弃牌/结束回合/distribute/转化/
+目标提示 5 例、**防陈旧** 3 例（`playButtonState.canPlay` 翻转、`distSelected` 计数变化、
+`canOperate` 变 false → 按钮消失）。
+
+**顺带修正**：`play` 夹具（约 50 字段）抽到 `tests/client/playFixture.ts` 共用——
+此前 `CenterActionBar` 与 `HandArea` 两份手抄夹具必然漂移。
+
+### 第 13 步（Wave 2：`HandArea` 壳/impl + 稳定 4 个回调）已完成，2026-12-01
+
+**前置（不解决则 comparator 恒失配，零收益）**：
+
+| 回调 | 产出位置 | 不稳定原因 | 处理 |
+|---|---|---|---|
+| `canPlayHandCard` | `GameView` | deps 含 `view` | `useEventCallback` 包裹 |
+| `isRespondableCard` | `GameView` | deps 含 `respondCandidateIdSet`（每事件重建） | 同上 |
+| `handDisabledReason` | `GameView` | deps 含 `view` | 同上 |
+| `handleDrop` | `useHandReorder` | deps 含 `orderedHand`（每事件重建） | 同上（hook 内） |
+
+`handleDragStart`(deps `[]`)、`handleCardClick`/`handleCardDoubleClick`（第 1 步已稳定）本就恒定。
+
+**结构**：壳投影 `perspectiveName`/`canOperate` → memo impl。comparator：`perspectiveHand`/
+`orderedHand`/`distExternalCandidates` 比 card id 序列；`transformMode`/`activeDistribute`/
+`distAllocations` 比内容；`distSelected`/`timeoutFallbackIds` 比成员；`onReorderHand` 只比真值
+（只决定「能否拖拽」）。
+
+**实测**（经真实 `GameViewComponent` 链；序列 = 挂载 + 10 条内容相同的新 view + 1 条「我方多一张牌」）：
+
+| 阶段 | 挂载 | 10 条无关事件后 | 拦截率 | 真变化 |
+|---|---|---|---|---|
+| 改造前 | 2 | 12 | 0/10 | +1 |
+| 改造后 | 1 | 1 | **10/10** | +1 |
+
+**守门测试**（`tests/client/hand-area.test.tsx`，10 例）：标题张数/旁观空态/无手牌空态、
+按 `orderedHand` 渲染牌列表、`orderedHand` 变化后列表更新、distribute 提示与外部候选区、
+`distSelected` 计数变化、`perspectiveHand` 变化后标题张数更新、`canOperate=false` 仍渲染手牌。
+
+**共享化**：值对象比较键（`transformModeEqual`/`activeDistributeEqual`/`distAllocationsEqual`/
+`playButtonStateEqual`/`transformSubmitEqual`/`altActionsEqual`/`playRulesEqual`）收敛到
+`src/client/utils/memo.ts`——`CenterActionBar` 与 `HandArea` 共用同一比较口径,避免两份实现漂移。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `tests/client/hand-area.test.tsx` + `center-action-bar.test.tsx` → 26 passed |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（8 个改动文件） | exit 0 |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 65 passed (65)` / `Tests 593 passed (593)` |
