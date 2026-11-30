@@ -5,9 +5,9 @@
 // 共享数据(view/perspectiveName/canOperate/send)来自 GameViewCtx,专属数据仍走 props
 // (原 skillActions/onSend props 已删除:前者本就未使用,后者由 ctx.send 取代)。
 // pendingRespondInfo 由 usePendingState memo 后从父组件传入,不再在此重复 resolve。
-import { useState, useEffect } from 'react';
+import { useState, useEffect, memo } from 'react';
 import * as styles from './gameViewStyles';
-import type { Card, PendingView } from '../../engine/types';
+import type { Card, GameView, PendingView } from '../../engine/types';
 import type { PendingRespondInfo } from '../utils/pendingRespond';
 import type { ProcessingPickState } from '../hooks/useProcessingPicks';
 import type { AutoSkipPrefs } from '../utils/autoSkip';
@@ -16,8 +16,9 @@ import { DEFAULT_FACTION_COLOR, fallbackFaction } from '../utils/characterVisual
 import { FACTION_BG } from './gameViewConstants';
 import { displaySkillName } from '../utils/skillDisplay';
 import { singleTargetParams, choosePlayerCandidates } from '../utils/gameViewHelpers';
+import { shallowArrayEqual } from '../utils/memo';
 import { CardBack } from './CardBack';
-import { useGameView } from './GameViewCtx';
+import { useGameView, type GameViewCtxValue } from './GameViewCtx';
 
 export interface AwaitingPromptProps {
   pending: PendingView;
@@ -35,6 +36,24 @@ export interface AwaitingPromptProps {
   autoSkipPrefs?: AutoSkipPrefs;
   /** 切换策略跳过开关(requestType) */
   onToggleAutoSkip?: (requestType: string) => void;
+}
+
+/** impl props:Props + 壳投影。
+ *  impl 不得直接读 GameViewCtx——context 变化会穿透 memo 强制重渲染,拦截失效
+ *  (见 GameViewCtx.tsx 顶部约定)。 */
+interface AwaitingPromptImplProps extends AwaitingPromptProps {
+  /** 共享数据:是否可操作 */
+  canOperate: boolean;
+  /** 共享数据:展示视角玩家名 */
+  perspectiveName: string;
+  /** 共享数据:发送回应 */
+  send: GameViewCtxValue['send'];
+  /** 壳投影:无懈可击提示文案(壳内按 view 算好) */
+  wuxieHint: string | undefined;
+  /** 壳投影:choosePlayer 类 pending 的候选座次(壳内按 view 算好) */
+  chooseCandidates: number[];
+  /** 壳投影:座位名(按座次下标,等价 view.players[i].name) */
+  playerNames: string[];
 }
 
 // ─── choosePlayer 单选/多选分支的共用渲染件(原两分支逐字重复)───
@@ -71,10 +90,14 @@ function SkipChoiceButton(props: { onSkip: () => void }) {
   );
 }
 
-export function AwaitingPrompt(props: AwaitingPromptProps) {
-  // 共享数据来自 GameViewCtx(view/canOperate/perspectiveName/send)
-  const { view, canOperate, perspectiveName, send } = useGameView();
+function AwaitingPromptImpl(props: AwaitingPromptImplProps) {
   const {
+    canOperate,
+    perspectiveName,
+    send,
+    wuxieHint,
+    chooseCandidates,
+    playerNames,
     pending,
     broadcastSkipped,
     respondCandidateCount,
@@ -89,27 +112,6 @@ export function AwaitingPrompt(props: AwaitingPromptProps) {
   useEffect(() => {
     setMultiSelect([]);
   }, [pending]);
-
-  // ── 无懈可击 prompt 上下文文案 ──
-  // 引擎构造的 prompt.title 是固定「是否打出无懈可击?」;前端补充
-  // 「抵消 <对 P_n 的 锦囊名>」,让玩家清楚抵消的是谁的什么牌。
-  // cancelTarget 来自 atom(广播型 请求回应 requestType='无懈可击');
-  // 锦囊名从处理区查 card.name;名取自 view.players[cancelTarget].name。
-  const wuxieHint = (() => {
-    const atom = pending.atom as { type?: string; requestType?: string; cancelTarget?: number };
-    if (atom.type !== '请求回应' || atom.requestType !== '无懈可击') return undefined;
-    const cancelTarget = atom.cancelTarget;
-    if (typeof cancelTarget !== 'number' || cancelTarget < 0) return undefined;
-    const targetName = view.players.find((p) => p.index === cancelTarget)?.name ?? `P${cancelTarget}`;
-    // 处理区锦囊名(排除闪等响牌):取第一张非闪、非杀、非无懈可击的牌当作锦囊。
-    const procIds = view.zones?.processing ?? [];
-    const candidate = procIds
-      .map((id) => view.cardMap[id])
-      .filter((c): c is Card => !!c)
-      .find((c) => c.name !== '闪' && c.name !== '杀' && c.name !== '无懈可击');
-    const trickName = candidate?.name ?? '锦囊';
-    return `抵消 对 ${targetName} 的 ${trickName}`;
-  })();
 
   return (
     <div className={styles.promptBoxAwaiting}>
@@ -332,8 +334,9 @@ export function AwaitingPrompt(props: AwaitingPromptProps) {
           if (pending.prompt.type === 'choosePlayer') {
             const p = pending.prompt;
             // 与无头枚举同源:优先投影 candidates,缺省按 filter 过滤存活玩家。
-            const candidates = choosePlayerCandidates(view, p);
-            const names = view.players;
+            // 候选与座位名由壳按当前 view 算好后投影进来(impl 不读 view)。
+            const candidates = chooseCandidates;
+            const names = playerNames;
             const max = p.max ?? 1;
             const min = p.min ?? 1;
             if (max <= 1) {
@@ -344,7 +347,7 @@ export function AwaitingPrompt(props: AwaitingPromptProps) {
                     <CandidateButton
                       key={t}
                       seatIdx={t}
-                      playerName={names[t]?.name}
+                      playerName={names[t]}
                       onClick={() => send(skillId, 'respond', singleTargetParams(t))}
                     />
                   ))}
@@ -370,7 +373,7 @@ export function AwaitingPrompt(props: AwaitingPromptProps) {
                   <CandidateButton
                     key={t}
                     seatIdx={t}
-                    playerName={names[t]?.name}
+                    playerName={names[t]}
                     selected={multiSelect.includes(t)}
                     onClick={() => toggle(t)}
                   />
@@ -411,5 +414,130 @@ export function AwaitingPrompt(props: AwaitingPromptProps) {
         <div className={styles.waitingHint}>等待 {perspectiveName} 回应...</div>
       )}
     </div>
+  );
+}
+
+// ─── 壳内派生(view 相关计算全部留在壳,impl 不读 view)────────────────────────
+
+/**
+ * 无懈可击提示文案。
+ * 引擎构造的 prompt.title 是固定「是否打出无懈可击?」;前端补充
+ * 「抵消 <对 P_n 的 锦囊名>」,让玩家清楚抵消的是谁的什么牌。
+ * cancelTarget 来自 atom(广播型 请求回应 requestType='无懈可击');
+ * 锦囊名从处理区查 card.name;名取自 view.players 中 index===cancelTarget 的玩家。
+ */
+function computeWuxieHint(view: GameView, pending: PendingView): string | undefined {
+  const atom = pending.atom as { type?: string; requestType?: string; cancelTarget?: number };
+  if (atom.type !== '请求回应' || atom.requestType !== '无懈可击') return undefined;
+  const cancelTarget = atom.cancelTarget;
+  if (typeof cancelTarget !== 'number' || cancelTarget < 0) return undefined;
+  const targetName = view.players.find((p) => p.index === cancelTarget)?.name ?? `P${cancelTarget}`;
+  // 处理区锦囊名(排除闪等响牌):取第一张非闪、非杀、无懈可击的牌当作锦囊。
+  const procIds = view.zones?.processing ?? [];
+  const candidate = procIds
+    .map((id) => view.cardMap[id])
+    .filter((c): c is Card => !!c)
+    .find((c) => c.name !== '闪' && c.name !== '杀' && c.name !== '无懈可击');
+  const trickName = candidate?.name ?? '锦囊';
+  return `抵消 对 ${targetName} 的 ${trickName}`;
+}
+
+/** processingPicks 内容比较:全量候选牌(逐字段)+ 被选走映射(逐条目)。 */
+function processingPicksEqual(
+  a: ProcessingPickState | null | undefined,
+  b: ProcessingPickState | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.allCards.length !== b.allCards.length) return false;
+  for (let i = 0; i < a.allCards.length; i += 1) {
+    const x = a.allCards[i];
+    const y = b.allCards[i];
+    if (x.cardId !== y.cardId || x.cardName !== y.cardName || x.suit !== y.suit || x.rank !== y.rank) {
+      return false;
+    }
+  }
+  if (a.pickedBy.size !== b.pickedBy.size) return false;
+  for (const [cardId, picker] of a.pickedBy) {
+    if (b.pickedBy.get(cardId) !== picker) return false;
+  }
+  return true;
+}
+
+/** autoSkipPrefs 内容比较:只读 optInSkip 映射(键集合 + 值)。 */
+function optInSkipEqual(a: AutoSkipPrefs | undefined, b: AutoSkipPrefs | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const aKeys = Object.keys(a.optInSkip);
+  const bKeys = Object.keys(b.optInSkip);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((k) => a.optInSkip[k] === b.optInSkip[k]);
+}
+
+// ─── memo 化 ────────────────────────────────────────────────────────────────
+// 等待回应区在「有 pending」期间常驻,期间会收到大量无关事件(他人回应、动画帧、
+// 视��切换)→ 每次都重渲染 prompt 面板。comparator 按「渲染实际读取的字段」比较:
+//
+//   · pending:按**引用**比。引擎侧 pending 只被整体替换、从不原地改
+//     (见 utils/viewMaintenance.ts),引用不变 ⇒ 内容不变 ⇒ 渲染结果不变;
+//     引用变化(新 prompt)必然触发重渲染。
+//   · pendingRespondInfo:只读 skillId → 比该字段。
+//   · processingPicks:全量候选牌逐字段 + 被选走映射逐条目。
+//   · autoSkipPrefs:只读 optInSkip 映射。
+//   · chooseCandidates / playerNames:壳按当前 view 算好后投影 → 比内容(顺序敏感)。
+//   · 其余:primitive / handler 引用比。
+//
+// 比较器不导出:正确性由 DOM 行为级守门测试保证(见 tests/client/awaiting-prompt.test.tsx)。
+
+/** memo:等待回应区只在「面板实际会变」时重渲染。 */
+function awaitingPromptPropsEqual(
+  prev: AwaitingPromptImplProps,
+  next: AwaitingPromptImplProps,
+): boolean {
+  if (
+    prev.pending !== next.pending ||
+    prev.broadcastSkipped !== next.broadcastSkipped ||
+    prev.respondCandidateCount !== next.respondCandidateCount ||
+    prev.canOperate !== next.canOperate ||
+    prev.perspectiveName !== next.perspectiveName ||
+    prev.send !== next.send ||
+    prev.onToggleAutoSkip !== next.onToggleAutoSkip ||
+    prev.wuxieHint !== next.wuxieHint
+  ) {
+    return false;
+  }
+  if (
+    (prev.pendingRespondInfo?.skillId ?? null) !== (next.pendingRespondInfo?.skillId ?? null)
+  ) {
+    return false;
+  }
+  if (!processingPicksEqual(prev.processingPicks, next.processingPicks)) return false;
+  if (!optInSkipEqual(prev.autoSkipPrefs, next.autoSkipPrefs)) return false;
+  if (!shallowArrayEqual(prev.chooseCandidates, next.chooseCandidates)) return false;
+  if (!shallowArrayEqual(prev.playerNames, next.playerNames)) return false;
+  return true;
+}
+
+const AwaitingPromptMemo = memo(AwaitingPromptImpl, awaitingPromptPropsEqual);
+
+/** context 消费壳:从 GameViewCtx 取 canOperate/perspectiveName/send 投影给 memo impl;
+ *  按当前 view 算好 wuxieHint / chooseCandidates / playerNames 一并投影。 */
+export function AwaitingPrompt(props: AwaitingPromptProps) {
+  const { view, canOperate, perspectiveName, send } = useGameView();
+  const { pending } = props;
+  const wuxieHint = computeWuxieHint(view, pending);
+  const chooseCandidates =
+    pending.prompt.type === 'choosePlayer' ? choosePlayerCandidates(view, pending.prompt) : [];
+  const playerNames = view.players.map((p) => p.name);
+  return (
+    <AwaitingPromptMemo
+      {...props}
+      canOperate={canOperate}
+      perspectiveName={perspectiveName}
+      send={send}
+      wuxieHint={wuxieHint}
+      chooseCandidates={chooseCandidates}
+      playerNames={playerNames}
+    />
   );
 }
