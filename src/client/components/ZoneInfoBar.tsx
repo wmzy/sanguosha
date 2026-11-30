@@ -95,11 +95,21 @@ function ZoneInfoBarImpl(props: ZoneInfoBarImplProps) {
 }
 
 /** 战场左下角 HUD:牌堆/弃牌堆计数(官方 p0 左下角弃牌区位置)。
- *  纯展示小件,直接读 context;与处理区(居中)分离,避免中央堆栈与
- *  选将弹窗/武将卡争位争层级。 */
-export function ZoneCornerCounts() {
-  const { view } = useGameView();
-  if (!view) return null;
+ *  纯展示小件;与处理区(居中)分离,避免中央堆栈与选将弹窗/武将卡争位争层级。
+ *
+ *  壳/impl 拆分(与本文件 ZoneInfoBar 同模式):本组件原先在事件里直接读 context,
+ *  每条 WS 消息(全量 view 重建)都重渲染。壳把 view 投影成**两个标量**(牌堆/弃牌计数),
+ *  memo impl 的 props 全为 primitive → React 默认浅比较即可拦截无关事件,无需自定义
+ *  comparator(比较自定义 comparator 更强:它连「壳重渲染但标量不变」都跳过)。
+ *  注意 cardMap 体积只在 zones 缺失时作回退(`??` 惰性求值,不新增开销)。 */
+
+/** 内部 memo impl 的 props:壳投影下来的标量,不触碰 context。 */
+interface ZoneCornerCountsImplProps {
+  deckCount: number;
+  discardPileCount: number;
+}
+
+function ZoneCornerCountsImpl({ deckCount, discardPileCount }: ZoneCornerCountsImplProps) {
   return (
     <>
       <div className={styles.metaText} data-zone-anchor="deck">
@@ -107,18 +117,29 @@ export function ZoneCornerCounts() {
           🂠
         </span>
         牌堆
-        <span className={styles.zoneCount}>
-          {view.zones?.deckCount ?? Object.keys(view.cardMap).length}
-        </span>
+        <span className={styles.zoneCount}>{deckCount}</span>
       </div>
       <div className={styles.discardPileRow} data-zone-anchor="discard">
         <span className={styles.discardPileIcon} title="弃牌堆" aria-hidden>
           🗂
         </span>
         弃牌
-        <span className={styles.discardPileCount}>{view.zones?.discardPileCount ?? 0}</span>
+        <span className={styles.discardPileCount}>{discardPileCount}</span>
       </div>
     </>
+  );
+}
+
+const ZoneCornerCountsMemo = memo(ZoneCornerCountsImpl);
+
+/** context 消费壳:只投影计数标量,转发给 memo impl。 */
+export function ZoneCornerCounts() {
+  const { view } = useGameView();
+  return (
+    <ZoneCornerCountsMemo
+      deckCount={view.zones?.deckCount ?? Object.keys(view.cardMap).length}
+      discardPileCount={view.zones?.discardPileCount ?? 0}
+    />
   );
 }
 
