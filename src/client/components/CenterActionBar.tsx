@@ -10,8 +10,13 @@
 // 共享数据(canOperate)来自 GameViewCtx,专属数据(play/pending 等)仍走 props。
 // 各按钮的 disabled/enabled/可见性条件自 GameView 逐字搬移,无任何行为改动。
 
+import { memo } from 'react';
 import { cx } from '@linaria/core';
 import * as styles from './gameViewStyles';
+import { shallowArrayEqual, shallowSetEqual } from '../utils/memo';
+import type { TransformMode } from '../hooks/usePlayInteraction/transform';
+import type { ActiveDistribute } from '../hooks/usePlayInteraction/distribute';
+import type { SkillActionDef } from '../skillActionRegistry';
 import { CancelButton } from './CancelButton';
 import { displaySkillName } from '../utils/skillDisplay';
 import type { PendingView } from '../../engine/types';
@@ -43,8 +48,16 @@ interface Props {
   discardMax: number;
 }
 
+/** impl props:Props + 壳投影的 canOperate。
+ *  impl 不得直接读 GameViewCtx——context 变化会穿透 memo 强制重渲染,拦截失效
+ *  (见 GameViewCtx.tsx 顶部约定)。 */
+interface CenterActionBarImplProps extends Props {
+  /** 共享数据(canOperate) */
+  canOperate: boolean;
+}
+
 /** 中央动作条(原 GameView bottomSlot 内 actionBar 的整体搬移)。 */
-export function CenterActionBar({
+function CenterActionBarImpl({
   play,
   pending,
   isRespondPending,
@@ -56,9 +69,8 @@ export function CenterActionBar({
   isPerspectiveAwaiting,
   discardMin,
   discardMax,
-}: Props) {
-  // 共享数据来自 GameViewCtx(canOperate)
-  const { canOperate } = useGameView();
+  canOperate,
+}: CenterActionBarImplProps) {
   const {
     selectedCardId,
     selectedTarget,
@@ -403,4 +415,195 @@ export function CenterActionBar({
         )}
     </div>
   );
+}
+
+// ─── memo 化 ────────────────────────────────────────────────────────────────
+// play 是 usePlayInteraction 的返回对象(每次渲染新建),但其中 40 个字段里
+// 只有 5 个是每事件重建的值对象/集合,其余是 state 与已稳定的 handler。
+// comparator 按「渲染实际读取的字段」逐项比较:
+//
+//   · 值对象:altActions / playButtonState / transformSubmit / activeDistribute
+//     / transformMode → 按内容(字段)比较,不看对象引用。
+//   · 集合:distSelected(Set) / distAllocations → 按成员比较。
+//   · 数组:selectedMultiTargets / selectedForDiscard → 逐元素比较(顺序敏感)。
+//   · handler:18 个,均已在 usePlayInteraction 内稳定化(内层 useCallback +
+//     外层 useEventCallback)→ 引用比较即可,且调用时走最新闭包,不会陈旧。
+//   · pending:只读 prompt.type(「不回应」/「交出武器」文案分支)→ 比较该语义字段。
+//
+// 比较器不导出:正确性由 DOM 行为级守门测试保证(见 tests/client/center-action-bar.test.tsx)。
+
+/** transformMode 内容比较:技能/动作标识 + 选牌范围 + 已选牌 id 序列。
+ *  cardFilter/comboFilter/transform 来自技能声明(模块加载后不再变)→ 不比较。 */
+function transformModeEqual(a: TransformMode | null, b: TransformMode | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.skillId === b.skillId &&
+    a.actionType === b.actionType &&
+    a.wrapperName === b.wrapperName &&
+    a.minCards === b.minCards &&
+    a.maxCards === b.maxCards &&
+    shallowArrayEqual(a.selectedCardIds, b.selectedCardIds)
+  );
+}
+
+/** activeDistribute 内容比较:渲染只读 prompt 的标题/模式/总张数上下限 + 候选牌 id 序列
+ *  + 外部目标标记。 */
+function activeDistributeEqual(a: ActiveDistribute | null, b: ActiveDistribute | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.skillId === b.skillId &&
+    a.actionType === b.actionType &&
+    a.externalTargetSelection === b.externalTargetSelection &&
+    a.prompt.title === b.prompt.title &&
+    a.prompt.mode === b.prompt.mode &&
+    a.prompt.minTotal === b.prompt.minTotal &&
+    a.prompt.maxTotal === b.prompt.maxTotal &&
+    shallowArrayEqual(a.cardIds, b.cardIds)
+  );
+}
+
+/** distAllocations 内容比较:分配目标 + 牌 id 序列(渲染读 cardIds 归属与总数)。 */
+function distAllocationsEqual(
+  a: PlayInteractionResult['distAllocations'],
+  b: PlayInteractionResult['distAllocations'],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every(
+    (item, i) =>
+      item.target === b[i].target && shallowArrayEqual(item.cardIds, b[i].cardIds),
+  );
+}
+
+/** playButtonState 内容比较:{canPlay, targetLabel}。 */
+function playButtonStateEqual(
+  a: PlayInteractionResult['playButtonState'],
+  b: PlayInteractionResult['playButtonState'],
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.canPlay === b.canPlay && a.targetLabel === b.targetLabel;
+}
+
+/** transformSubmit 内容比较:{needsTarget, canSubmit}。 */
+function transformSubmitEqual(
+  a: PlayInteractionResult['transformSubmit'],
+  b: PlayInteractionResult['transformSubmit'],
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.needsTarget === b.needsTarget && a.canSubmit === b.canSubmit;
+}
+
+/** altActions 内容比较:按钮 key 与文案用 skillId+actionType+label。 */
+function altActionsEqual(a: SkillActionDef[], b: SkillActionDef[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every(
+    (act, i) =>
+      act.skillId === b[i].skillId &&
+      act.actionType === b[i].actionType &&
+      act.label === b[i].label,
+  );
+}
+
+/** playRules 内容比较:渲染只读 multiTarget;其余 primitive 字段一并比较。 */
+function playRulesEqual(
+  a: PlayInteractionResult['playRules'],
+  b: PlayInteractionResult['playRules'],
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.needsTarget === b.needsTarget &&
+    a.hasSlots === b.hasSlots &&
+    a.slotCount === b.slotCount &&
+    a.selfTarget === b.selfTarget &&
+    a.multiTarget === b.multiTarget
+  );
+}
+
+/** memo:中央动作条只在「按钮组实际会变」时重渲染(逐字段比较,见上方说明)。 */
+function centerActionBarPropsEqual(
+  prev: CenterActionBarImplProps,
+  next: CenterActionBarImplProps,
+): boolean {
+  if (
+    prev.canOperate !== next.canOperate ||
+    prev.isRespondPending !== next.isRespondPending ||
+    prev.respondCandidateCount !== next.respondCandidateCount ||
+    prev.showCancelSelection !== next.showCancelSelection ||
+    prev.showEndTurn !== next.showEndTurn ||
+    prev.isMyTurn !== next.isMyTurn ||
+    prev.isDiscardPhase !== next.isDiscardPhase ||
+    prev.isPerspectiveAwaiting !== next.isPerspectiveAwaiting ||
+    prev.discardMin !== next.discardMin ||
+    prev.discardMax !== next.discardMax
+  ) {
+    return false;
+  }
+  // pending 只用于「不回应」/「交出武器」文案分支 → 比较该语义字段即可。
+  if (prev.pending?.prompt?.type !== next.pending?.prompt?.type) return false;
+
+  const a = prev.play;
+  const b = next.play;
+  if (
+    a.selectedCardId !== b.selectedCardId ||
+    a.selectedTarget !== b.selectedTarget ||
+    a.transformWrapperName !== b.transformWrapperName ||
+    a.distTargetName !== b.distTargetName ||
+    a.isDistributeActive !== b.isDistributeActive ||
+    a.selectedActive !== b.selectedActive ||
+    a.selectedRespondCardId !== b.selectedRespondCardId ||
+    a.respondTargetName !== b.respondTargetName ||
+    a.respondNeedsTarget !== b.respondNeedsTarget ||
+    a.respondTargetReady !== b.respondTargetReady ||
+    a.isRespondTransformContext !== b.isRespondTransformContext
+  ) {
+    return false;
+  }
+  // distributeMode 只用于「取消」按钮的存在性 → 只需比较真值。
+  if (!!a.distributeMode !== !!b.distributeMode) return false;
+  if (!shallowArrayEqual(a.selectedMultiTargets, b.selectedMultiTargets)) return false;
+  if (!shallowArrayEqual(a.selectedForDiscard, b.selectedForDiscard)) return false;
+  if (!transformModeEqual(a.transformMode, b.transformMode)) return false;
+  if (!activeDistributeEqual(a.activeDistribute, b.activeDistribute)) return false;
+  if (!shallowSetEqual(a.distSelected, b.distSelected)) return false;
+  if (!distAllocationsEqual(a.distAllocations, b.distAllocations)) return false;
+  if (!playButtonStateEqual(a.playButtonState, b.playButtonState)) return false;
+  if (!transformSubmitEqual(a.transformSubmit, b.transformSubmit)) return false;
+  if (!altActionsEqual(a.altActions, b.altActions)) return false;
+  if (!playRulesEqual(a.playRules, b.playRules)) return false;
+  // 18 个 handler:均已稳定化,引用比较即可(调用时走最新闭包)。
+  return (
+    a.handlePlayCard === b.handlePlayCard &&
+    a.handleSkillAction === b.handleSkillAction &&
+    a.handleTransformPlay === b.handleTransformPlay &&
+    a.handleRespond === b.handleRespond &&
+    a.handlePlayRespond === b.handlePlayRespond &&
+    a.handleEndTurn === b.handleEndTurn &&
+    a.handleConfirmDiscard === b.handleConfirmDiscard &&
+    a.handleDiscardSelectAll === b.handleDiscardSelectAll &&
+    a.handleDiscardInvert === b.handleDiscardInvert &&
+    a.handleTransformSelectAll === b.handleTransformSelectAll &&
+    a.handleTransformInvert === b.handleTransformInvert &&
+    a.handleDistSubmit === b.handleDistSubmit &&
+    a.handleDistClear === b.handleDistClear &&
+    a.handleDistSelectAll === b.handleDistSelectAll &&
+    a.handleDistInvert === b.handleDistInvert &&
+    a.cancelSelection === b.cancelSelection &&
+    a.clearDiscard === b.clearDiscard &&
+    a.setDistributeMode === b.setDistributeMode
+  );
+}
+
+const CenterActionBarMemo = memo(CenterActionBarImpl, centerActionBarPropsEqual);
+
+/** context 消费壳:从 GameViewCtx 取 canOperate 投影给 memo impl。
+ *  play/pending 等专属数据仍走 props。 */
+export function CenterActionBar(props: Props) {
+  const { canOperate } = useGameView();
+  return <CenterActionBarMemo {...props} canOperate={canOperate} />;
 }
