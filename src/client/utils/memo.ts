@@ -12,6 +12,10 @@
 //   渲染结果不变——比较器中无需比较 cardMap 本身
 
 import type { Card, GameView } from '../../engine/types';
+import type { TransformMode } from '../hooks/usePlayInteraction/transform';
+import type { ActiveDistribute } from '../hooks/usePlayInteraction/distribute';
+import type { SkillActionDef } from '../skillActionRegistry';
+import type { PlayRules } from './gameViewHelpers';
 
 type Player = GameView['players'][number];
 
@@ -140,4 +144,108 @@ export function playerNamesAliveEqual(a: readonly Player[], b: readonly Player[]
     if (a[i].name !== b[i].name || a[i].alive !== b[i].alive) return false;
   }
   return true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 出牌交互值对象的内容级比较键
+//
+// play(usePlayInteraction 的返回对象)每次渲染重建,其中几个字段是**值对象/集合**,
+// 每次渲染都是新引用 → memo comparator 必须比内容。这里只覆盖各组件**渲染实际读取**
+// 的字段:多比无意义(拖慢比较器),少比会陈旧(按钮/置灰状态停在旧值)。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * transformMode 内容比较:技能/动作标识 + 选牌范围 + 已选牌 id 序列(顺序敏感)。
+ * cardFilter/comboFilter/transform 来自技能声明(模块加载后不再变)→ 不比较。
+ */
+export function transformModeEqual(a: TransformMode | null, b: TransformMode | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.skillId === b.skillId &&
+    a.actionType === b.actionType &&
+    a.wrapperName === b.wrapperName &&
+    a.minCards === b.minCards &&
+    a.maxCards === b.maxCards &&
+    shallowArrayEqual(a.selectedCardIds, b.selectedCardIds)
+  );
+}
+
+/**
+ * activeDistribute 内容比较:技能/动作标识 + 外部目标标记 +
+ * prompt 的标题/模式/总张数上下限 + 候选牌 id 序列。
+ */
+export function activeDistributeEqual(
+  a: ActiveDistribute | null,
+  b: ActiveDistribute | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.skillId === b.skillId &&
+    a.actionType === b.actionType &&
+    a.externalTargetSelection === b.externalTargetSelection &&
+    a.prompt.title === b.prompt.title &&
+    a.prompt.mode === b.prompt.mode &&
+    a.prompt.minTotal === b.prompt.minTotal &&
+    a.prompt.maxTotal === b.prompt.maxTotal &&
+    shallowArrayEqual(a.cardIds, b.cardIds)
+  );
+}
+
+/** distAllocations 内容比较:分配目标 + 牌 id 序列(渲染读 cardIds 归属与总数)。 */
+export function distAllocationsEqual(
+  a: ReadonlyArray<{ target: number; cardIds: string[] }>,
+  b: ReadonlyArray<{ target: number; cardIds: string[] }>,
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every(
+    (item, i) => item.target === b[i].target && shallowArrayEqual(item.cardIds, b[i].cardIds),
+  );
+}
+
+/** playButtonState 内容比较:{canPlay, targetLabel}。 */
+export function playButtonStateEqual(
+  a: { canPlay: boolean; targetLabel: string } | null,
+  b: { canPlay: boolean; targetLabel: string } | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.canPlay === b.canPlay && a.targetLabel === b.targetLabel;
+}
+
+/** transformSubmit 内容比较:{needsTarget, canSubmit}。 */
+export function transformSubmitEqual(
+  a: { needsTarget: boolean; canSubmit: boolean } | null,
+  b: { needsTarget: boolean; canSubmit: boolean } | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.needsTarget === b.needsTarget && a.canSubmit === b.canSubmit;
+}
+
+/** altActions 内容比较:按钮 key 与文案用 skillId+actionType+label。 */
+export function altActionsEqual(a: SkillActionDef[], b: SkillActionDef[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every(
+    (act, i) =>
+      act.skillId === b[i].skillId &&
+      act.actionType === b[i].actionType &&
+      act.label === b[i].label,
+  );
+}
+
+/** playRules 内容比较:渲染只读 multiTarget;其余 primitive 字段一并比较。 */
+export function playRulesEqual(a: PlayRules | null, b: PlayRules | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.needsTarget === b.needsTarget &&
+    a.hasSlots === b.hasSlots &&
+    a.slotCount === b.slotCount &&
+    a.selfTarget === b.selfTarget &&
+    a.multiTarget === b.multiTarget
+  );
 }

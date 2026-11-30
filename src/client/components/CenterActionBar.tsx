@@ -13,10 +13,17 @@
 import { memo } from 'react';
 import { cx } from '@linaria/core';
 import * as styles from './gameViewStyles';
-import { shallowArrayEqual, shallowSetEqual } from '../utils/memo';
-import type { TransformMode } from '../hooks/usePlayInteraction/transform';
-import type { ActiveDistribute } from '../hooks/usePlayInteraction/distribute';
-import type { SkillActionDef } from '../skillActionRegistry';
+import {
+  activeDistributeEqual,
+  altActionsEqual,
+  distAllocationsEqual,
+  playButtonStateEqual,
+  playRulesEqual,
+  shallowArrayEqual,
+  shallowSetEqual,
+  transformModeEqual,
+  transformSubmitEqual,
+} from '../utils/memo';
 import { CancelButton } from './CancelButton';
 import { displaySkillName } from '../utils/skillDisplay';
 import type { PendingView } from '../../engine/types';
@@ -431,99 +438,6 @@ function CenterActionBarImpl({
 //   · pending:只读 prompt.type(「不回应」/「交出武器」文案分支)→ 比较该语义字段。
 //
 // 比较器不导出:正确性由 DOM 行为级守门测试保证(见 tests/client/center-action-bar.test.tsx)。
-
-/** transformMode 内容比较:技能/动作标识 + 选牌范围 + 已选牌 id 序列。
- *  cardFilter/comboFilter/transform 来自技能声明(模块加载后不再变)→ 不比较。 */
-function transformModeEqual(a: TransformMode | null, b: TransformMode | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.skillId === b.skillId &&
-    a.actionType === b.actionType &&
-    a.wrapperName === b.wrapperName &&
-    a.minCards === b.minCards &&
-    a.maxCards === b.maxCards &&
-    shallowArrayEqual(a.selectedCardIds, b.selectedCardIds)
-  );
-}
-
-/** activeDistribute 内容比较:渲染只读 prompt 的标题/模式/总张数上下限 + 候选牌 id 序列
- *  + 外部目标标记。 */
-function activeDistributeEqual(a: ActiveDistribute | null, b: ActiveDistribute | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.skillId === b.skillId &&
-    a.actionType === b.actionType &&
-    a.externalTargetSelection === b.externalTargetSelection &&
-    a.prompt.title === b.prompt.title &&
-    a.prompt.mode === b.prompt.mode &&
-    a.prompt.minTotal === b.prompt.minTotal &&
-    a.prompt.maxTotal === b.prompt.maxTotal &&
-    shallowArrayEqual(a.cardIds, b.cardIds)
-  );
-}
-
-/** distAllocations 内容比较:分配目标 + 牌 id 序列(渲染读 cardIds 归属与总数)。 */
-function distAllocationsEqual(
-  a: PlayInteractionResult['distAllocations'],
-  b: PlayInteractionResult['distAllocations'],
-): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  return a.every(
-    (item, i) =>
-      item.target === b[i].target && shallowArrayEqual(item.cardIds, b[i].cardIds),
-  );
-}
-
-/** playButtonState 内容比较:{canPlay, targetLabel}。 */
-function playButtonStateEqual(
-  a: PlayInteractionResult['playButtonState'],
-  b: PlayInteractionResult['playButtonState'],
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.canPlay === b.canPlay && a.targetLabel === b.targetLabel;
-}
-
-/** transformSubmit 内容比较:{needsTarget, canSubmit}。 */
-function transformSubmitEqual(
-  a: PlayInteractionResult['transformSubmit'],
-  b: PlayInteractionResult['transformSubmit'],
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return a.needsTarget === b.needsTarget && a.canSubmit === b.canSubmit;
-}
-
-/** altActions 内容比较:按钮 key 与文案用 skillId+actionType+label。 */
-function altActionsEqual(a: SkillActionDef[], b: SkillActionDef[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  return a.every(
-    (act, i) =>
-      act.skillId === b[i].skillId &&
-      act.actionType === b[i].actionType &&
-      act.label === b[i].label,
-  );
-}
-
-/** playRules 内容比较:渲染只读 multiTarget;其余 primitive 字段一并比较。 */
-function playRulesEqual(
-  a: PlayInteractionResult['playRules'],
-  b: PlayInteractionResult['playRules'],
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return (
-    a.needsTarget === b.needsTarget &&
-    a.hasSlots === b.hasSlots &&
-    a.slotCount === b.slotCount &&
-    a.selfTarget === b.selfTarget &&
-    a.multiTarget === b.multiTarget
-  );
-}
 
 /** memo:中央动作条只在「按钮组实际会变」时重渲染(逐字段比较,见上方说明)。 */
 function centerActionBarPropsEqual(

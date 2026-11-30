@@ -15,6 +15,7 @@ import { GameViewProvider, type GameViewCtxValue } from '@/components/GameViewCt
 import type { GameView, PendingView } from '@engine/types';
 import type { PlayInteractionResult } from '@/hooks/usePlayInteraction';
 import type { SkillActionDef } from '@/skillActionRegistry';
+import { makePlay } from './playFixture';
 
 const noop = () => {};
 
@@ -61,70 +62,6 @@ function makeCtx(canOperate: boolean): GameViewCtxValue {
     skillActions: [],
     send: noop,
   };
-}
-
-function makePlay(over: Partial<PlayInteractionResult> = {}): PlayInteractionResult {
-  const base: PlayInteractionResult = {
-    selectedCardId: null,
-    selectedTarget: null,
-    selectedKillTarget: null,
-    selectedMultiTargets: [],
-    selectedForDiscard: [],
-    transformMode: null,
-    transformWrapperName: null,
-    distributeMode: null,
-    activeDistribute: null,
-    isDistributeActive: false,
-    distSelected: new Set<string>(),
-    distAllocations: [],
-    distTargetName: null,
-    distExternalCandidates: [],
-    selectedCard: null,
-    selectedUseAction: undefined,
-    selectedTargetFilter: null,
-    playRules: null,
-    selectedActive: false,
-    playButtonState: null,
-    isRespondTransformContext: false,
-    selectedRespondCardId: null,
-    respondTargetName: null,
-    respondTargets: [],
-    respondCandidates: [],
-    respondCard: undefined,
-    respondNeedsTarget: false,
-    respondTargetReady: false,
-    altActions: [],
-    handleCardClick: noop,
-    handlePlayCard: noop,
-    handleTargetClick: noop,
-    handleSkillAction: noop,
-    handleTransformPlay: noop,
-    handleRespond: noop,
-    handlePlayRespond: noop,
-    handleEndTurn: noop,
-    handleConfirmDiscard: noop,
-    handleDiscardSelectAll: noop,
-    handleDiscardInvert: noop,
-    handleTransformSelectAll: noop,
-    handleTransformInvert: noop,
-    isTargetable: () => false,
-    skillTargetMode: false,
-    clearRespondSelection: noop,
-    handleCardDoubleClick: noop,
-    transformSubmit: null,
-    distSubmit: null,
-    handleDistToggle: noop,
-    handleDistSelectAll: noop,
-    handleDistInvert: noop,
-    handleDistAllocate: noop,
-    handleDistSubmit: noop,
-    handleDistClear: noop,
-    cancelTransform: noop,
-    cancelSelection: noop,
-    clearDiscard: noop,
-    setDistributeMode: noop,
-  };
-  return { ...base, ...over };
 }
 
 type BarProps = ComponentProps<typeof CenterActionBar>;
