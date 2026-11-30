@@ -572,3 +572,403 @@ after the environment was torn down. This is not a bug in Vitest.
 | `src/client/view/reducer.ts` | 注释同步（`atomMap` → 注册表） |
 | `tests/engine/atom-registry-order.test.ts`（新增） | 注册表顺序无关回归测试（3 例） |
 | `tests/setup.ts` | 全局 `beforeAll` 预载技能模块，消除懒 import 跨文件竞态 |
+
+### 第 4 步（Wave 4 / §5 修正）已完成，2026-11-30
+
+按「可执行修正建议 · 第 4 步」落地 **建议 12–15**（建议 14 的字段数已在第 2 步完成，本步复核无误）。
+
+| 建议 | 落点 | 复核证据 |
+|---|---|---|
+| 12 `ZoneCornerCounts` 纳入范围 | §二 现状表新增行、§3.3 新增行（壳投影三个**标量** `deckCount`/`discardPileCount`/`cardMapSize`）、Wave 1 新增条目、§七 增加「同文件两个组件要分清」的说明、组件数 8 → **9** | `ZoneInfoBar.tsx:100` 导出、`:101` 读 ctx、`:111` deckCount、`:119` discardPileCount；`cardMap` 只用于 fallback `Object.keys(view.cardMap).length` → 壳层算成标量，impl 不需要 `view` |
+| 13 修正 grep 验收命令 | Wave 4 + §五 验收命令 | **实测：现状 14 处真实调用点**（裸 grep 17 处 = 14 + `GameView.tsx:7`/`:678` 两条注释 + `GameViewCtx.tsx:58` 定义）；`ZoneInfoBar.tsx` 天然 2 处 → 「每文件恰好 1 处」不成立；改造后期望 **15**（+`CharSelectWaitingOverlay` 新壳） |
+| 14 字段数 | 已在第 2 步修正 | 复核：`CenterActionBar` `:62-103` → **40** 个字段；`HandArea` `:85-97` → **11** 个字段 |
+| 15 验收标准改 impl render 次数 | §五 性能行、Wave 0、§六 风险表、Wave 4 | 原「≥50% 降幅」预设**基于错误的 Profiler 度量**（Profiler 计数的是壳），降级为「待基线实测后设定」；Wave 0 改为在 impl 内埋计数器，并写明「壳重渲染就会触发 Profiler 回调」的实测数据（`implRenders = 1 / profilerCalls = 11`） |
+
+**新发现（本次实测）**：排除注释行的正则必须写成 `: *//`（**零个或多个**空格）——
+`GameView.tsx:7` 的注释在**行首无缩进**，用 `: +//`（至少一个空格）会漏掉它，
+把现状计数算成 15（与改造后的目标值撞号，验收将失去区分力）。计划文档已写入该陷阱。
+
+本步仅改文档（`docs/superpowers/plans/2026-11-29-gameview-context-memo.md`），无生产代码变更。
+
+### 第 5 步（§6 风险表修正）已完成，2026-11-30
+
+按「可执行修正建议 · 第 5 步」落地 **建议 16、17**（评审建议清单至此全部落地）。
+
+| 建议 | 落点 | 说明 |
+|---|---|---|
+| 16 handler 引用不稳定 → **最高优先级前置条件** | §六 风险表第 3 行重写 | 原文「只影响命中率不影响正确性；若命中率为 0，另起独立改动」**定性错误**。改为：Wave 2 依赖的前置条件，不满足则①比较 handler 引用 → comparator 恒 false → **零收益**；②按 §3.2 规则 3 不比较引用 → impl 持有旧闭包 → 用过期 `view`/手牌发请求 → **陈旧 handler（正确性缺陷）**。并写明第 1 步的落实载体 `src/client/hooks/useEventCallback.ts`（引用恒定 + 调用最新闭包），以及「新增/改动 handler 必须保持 `useEventCallback` 包装」的 review 检查点 |
+| 17 删除「`usePlayInteraction` 返回对象 memo 化是独立后续改动」 | §六 该行末句删除 + §四 Wave 2 新增**前置**条目 | 该项是 **Wave 2 的前置**，不是可延后的独立改动。Wave 2 前置条目写明：第 1 步已完成 handler 稳定化与派生值 memo 化（`playRules`/`altActions`/`playButtonState`/`activeDistribute`/`distSubmit`/`transformSubmit`）；残留每事件重建项只有 `perspectiveHand`/`perspectiveEquipment` → 按内容比（`handIdsEqual` / 装备槽逐键）；`play` 整体**无法**按引用 memo 化（`perspectiveHand` 是渲染输入且每事件重建）→ comparator 必须逐字段比内容；某字段若既不稳定又无法内容比较，**在本波内解决**，不得留作后续独立改动 |
+
+**一致性**：§3.2 新规则 3、§六 风险表第 3 行、§四 Wave 2 前置条目现在指向同一结论
+（handler 稳定化 = 前置条件，且第 1 步已满足），不再有「只影响命中率」的说法残留。
+
+第 1–5 步（评审建议 1–17）至此全部落地。下一步进入计划本身的 Wave 0–4 实现
+（9 个组件的「context 消费壳 + 内部 memo impl」），按 Wave 逐个组件单独提交。
+
+### 第 5 步（§6 风险表修正）已完成，2026-11-30（附实测 handler 清单）
+
+按「可执行修正建议 · 第 5 步」落地 **建议 16、17**（评审建议清单至此全部落地）。
+
+| 建议 | 落点 | 说明 |
+|---|---|---|
+| 16 handler 引用不稳定 → **最高优先级前置条件** | §六 风险表第 3 行重写 | 原文「只影响命中率不影响正确性；若命中率为 0，另起独立改动」**定性错误**。改为：Wave 2 依赖的前置条件，不满足则①比较 handler 引用 → comparator 恒 false → **零收益**；②按 §3.2 规则 3 不比较引用 → impl 持有旧闭包 → 用过期 `view`/手牌发请求 → **陈旧 handler（正确性缺陷）** |
+| 17 删除「`usePlayInteraction` 返回对象 memo 化是独立后续改动」 | §六 该行末句删除 + §四 Wave 2 新增两条**前置**条目 | 该项是 **Wave 2 的前置**，不是可延后的独立改动；「某字段若既不稳定又无法内容比较，**在本波内解决**」 |
+
+**本步实测发现（重要，影响 Wave 2 可行性）：第 1 步的 handler 稳定化只覆盖了 4/18。**
+
+对 `usePlayInteraction` 及其 4 个子 hook（`discard.ts`/`respond.ts`/`transform.ts`/`distribute.ts`）
+逐个解析 `useCallback` 依赖数组，判定「依赖里是否含每事件重建的值」：
+
+| handler | 位置 | 每事件换引用？ | 依赖里的每事件重建项 |
+|---|---|---|---|
+| `handlePlayCard` | `usePlayInteraction.ts:699` | ❌ 是 | `view`、`perspectiveHand` |
+| `handleRespond` | `respond.ts:147` | ❌ 是 | `view`、`candidateCards`、`pendingRespondInfo`、`respondTargets`、`respondTargetFilter`、`pendingTargetIdx`、`discardRespond` |
+| `handlePlayRespond` | `respond.ts:199` | ❌ 是 | 依赖 `handleRespond`（链式） |
+| `handleConfirmDiscard` | `discard.ts:66` | ❌ 是 | `pendingRespondInfo` |
+| `handleDiscardSelectAll` / `handleDiscardInvert` | `discard.ts:100` / `:109` | ❌ 是 | `perspectiveHand` |
+| `handleTransformPlay` | `transform.ts:311` | ❌ 是 | `perspectiveHand` |
+| `handleTransformSelectAll` / `handleTransformInvert` | `transform.ts:170` / `:195` | ❌ 是 | `perspectiveHand` |
+| `handleDistSubmit` / `handleDistSelectAll` / `handleDistInvert` | `distribute.ts:247` / `:217` / `:224` | ❌ 是 | `activeDistribute`——其 `useMemo` deps 含 `perspectiveHand`/`perspectiveEquipment` → **memo 也每事件重建**（第 1 步的 memo 化只保证同输入下不重算，不保证跨事件引用恒定） |
+| `handleEndTurn` / `handleDistClear` / `cancelSelection` / `clearDiscard` / `setDistributeMode` | 各处 | ✅ 恒定 | deps 为 state / memo / setter |
+| `handleSkillAction` / `handleCardClick` / `handleCardDoubleClick` / `handleTargetClick` | `usePlayInteraction.ts:955`/`:1076`/`:1018`/`:807` | ✅ 恒定 | 第 1 步已用 `useEventCallback` 包裹 |
+
+→ `CenterActionBar` 的 40 个 `play` 字段中 **17 个每事件换引用**，分两类：
+**12 个回调**（`handlePlayCard`/`handleRespond`/`handlePlayRespond`/`handleConfirmDiscard`/
+`handleDiscardSelectAll`/`handleDiscardInvert`/`handleTransformPlay`/`handleTransformSelectAll`/
+`handleTransformInvert`/`handleDistSubmit`/`handleDistSelectAll`/`handleDistInvert`）——
+回调无法按内容比较，只能 `useEventCallback` 包裹；
+**5 个值**（`altActions`/`playButtonState`/`activeDistribute`/`distSubmit`/`transformSubmit`）——
+按内容比较即可。⚠️ `distSubmit`（`{ canSubmit, label }`）与 `transformSubmit`
+（`{ needsTarget, canSubmit }`）是 `useMemo` 返回的**值对象不是回调**，本表初版误记为回调，
+已在第 6 步实现时改正。
+引用已恒定的：`playRules`（deps 仅 `selectedUseAction`/`selectedTargetFilter`）、`handleEndTurn`/
+`handleDistClear`/`cancelSelection`/`clearDiscard`/`setDistributeMode` 及全部 state/primitive 字段。
+若不先补齐那 14 个回调，Wave 2 的 `CenterActionBar` memo 化必然二选一：
+比较引用 → comparator 恒 false（零收益）；不比较 → impl 持旧闭包（用过期 `view`/手牌发请求）。
+
+已把该清单写入计划 §四 Wave 2 前置、§3.2 规则 3（并把规则 3 的表述从「第 1 步已完成 handler 稳定化」
+修正为「只覆盖 4 个，其余 12 个必须在 Wave 2 内补齐」）、§六 风险表第 3 行。
+
+### 第 6 步（Wave 2 前置：12 个回调稳定化）已完成，2026-11-30
+
+第 5 步查出的「`CenterActionBar` 收到的回调每事件换引用」按 TDD 落地修复。
+
+**先写失败测试**（`tests/client/usePlayInteraction.test.ts` 追加 `usePlayInteraction · 回调引用稳定性`）：
+
+1. `12 个回调在 view/手牌变更后引用保持恒定` —— 渲染后换一个 `view` 与整手牌 `rerender`，逐项断言
+   `after[key] === before[key]`。
+2. `引用恒定的回调仍执行最新闭包（弃牌全选按最新手牌）` —— 捕获旧引用，`rerender` 换手牌后调用
+   捕获的 `handleDiscardSelectAll`，断言选中新牌 —— 直接暴露「impl 持旧闭包 → 用过期手牌发请求」。
+
+红灯：
+```
+AssertionError: handlePlayCard: expected [Function] to be [Function]
+AssertionError: expected [ 'c-kill' ] to deeply equal [ 'c-peach' ]
+Tests  2 failed | 98 passed (100)
+```
+第二条正是正确性缺陷本身（旧闭包选中了旧手牌 `c-kill`）。
+
+**实现**：12 个回调统一改为「内层 `useCallback` 保留依赖数组 + 外层 `useEventCallback`」，
+与第 1 步的 4 个同构（保留 `react-hooks/exhaustive-deps` 对闭包体的校验能力）：
+
+| 文件 | 包裹点（行号） |
+|---|---|
+| `src/client/hooks/usePlayInteraction.ts` | `handlePlayCard` :736 |
+| `usePlayInteraction/respond.ts` | `handleRespond` :198、`handlePlayRespond` :210 |
+| `usePlayInteraction/discard.ts` | `handleConfirmDiscard` :85、`handleDiscardSelectAll` :111、`handleDiscardInvert` :122 |
+| `usePlayInteraction/transform.ts` | `handleTransformSelectAll` :195、`handleTransformInvert` :207、`handleTransformPlay` :390 |
+| `usePlayInteraction/distribute.ts` | `handleDistSelectAll` :223、`handleDistInvert` :231、`handleDistSubmit` :283 |
+
+附带收益：`respondInDiscardWindow`（deps 含 `handleConfirmDiscard`）与 `handlePlayRespondImpl`
+（deps 含 `handleRespond`）的依赖也随内层引用恒定而稳定。
+
+**文档修正**：第 5 步把 `distSubmit`/`transformSubmit` 误记为「回调」。实测两者是 `useMemo` 返回的
+值对象（`{ canSubmit, label }` / `{ needsTarget, canSubmit }`）→ 改为「按内容比较」，不计入包裹清单。
+故本轮实际包裹 **12 个**（非 14）。计划 §3.2 规则 3、§四 Wave 2 前置、§六 风险表已同步改正。
+
+**语义安全性**：`useCallback` → `useEventCallback` 只改变**引用身份**，调用期读到的闭包集合与改前一致
+（依赖变化时同样拿到新闭包），因此不改变任何既有行为——`tests/integration` + `tests/client` 全量 58 文件
+535 用例通过可作证。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 新增测试（红 → 绿） | 红 2 failed / 98 passed → 绿 `Tests 100 passed (100)` |
+| `pnpm typecheck` | 通过（`tsc --noEmit` 无输出） |
+| `pnpm exec eslint`（6 个改动文件） | 0 error / 0 warning |
+| `pnpm test --changed --maxWorkers=2` | `Test Files 12 passed (12)` / `Tests 188 passed (188)` |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 58 passed (58)` / `Tests 535 passed (535)` |
+
+**遗留（明确不做）**：`handleDistToggle`/`handleDistAllocate` 同样不恒定，但当前无任何组件消费
+（仅 hook 内部与返回对象），等被 memo impl 消费时再按同一手法处理。
+
+### 第 7 步（Wave 1：`ZoneCornerCounts` 壳/impl 拆分）已完成，2026-11-30
+
+计划 Wave 1 的第 9 个组件（最低风险项）落地。
+
+**改动**（`src/client/components/ZoneInfoBar.tsx:98-145`）：原先组件在函数里直接 `useGameView()`
+读 `view`，每条 WS 消息（`cloneViewForMutation` 全量重建）都重渲染。改为：
+
+- **壳** `ZoneCornerCounts`：读 ctx，投影成**两个标量** `deckCount` / `discardPileCount`；
+- **impl** `ZoneCornerCountsImpl`：只接收标量，`memo()` **默认浅比较**（props 全为 primitive，
+  自定义 comparator 无增益；比 comparator 更强的是它连「壳重渲染但标量不变」都跳过）；
+- 删掉 `if (!view) return null`（`GameViewCtxValue.view` 类型为非空 `GameView`，该分支是死代码，
+  且会让「壳 → impl」的投影多一条不可达路径）。
+
+**一个容易踩的投影陷阱（已避开）**：计划原写「投影三个标量（含 `cardMapSize`）」。
+但 `cardMap` 只用于 `zones` 缺失时的 fallback——若把 `cardMapSize` 单独算好传下去，
+**每条 WS 事件都要跑一次 `Object.keys(view.cardMap).length`**（O(牌数) 分配），
+比改造前更慢。实现改为在壳里保留 `view.zones?.deckCount ?? Object.keys(view.cardMap).length`
+（`??` 惰性求值，`zones` 存在时零额外开销），因此只需两个标量。计划 §3.3 已同步改正。
+
+**度量（Wave 0 方法，impl 内临时计数器，测完已删）**：同一序列 —— 挂载 1 次 → 10 条
+「牌堆/弃牌不变、仅 view/log 换引用」的事件 → 1 条真正改变计数的事件。
+
+| 阶段 | 挂载后 | 10 条无关事件后 | 无关事件拦截率 | 真变化渲染 |
+|---|---|---|---|---|
+| 改造前 | 1 | **11**（10 条全渲染） | 0/10 | 1 |
+| 改造后 | 1 | **1**（全部拦截） | **10/10** | 1（不得陈旧 ✓） |
+
+即 impl 渲染 12 → 2（降 83%），无关事件 100% 跳过，且真实计数变化仍必渲染。
+
+**守门测试**（`tests/client/zone-corner-counts.test.tsx`，jsdom，5 例；改造前后都必须通过，
+因为拆分只移动 context 读取点、不改 DOM）：
+
+| 用例 | 防的缺陷 |
+|---|---|
+| 渲染 `zones.deckCount` / `discardPileCount` | 投影漏字段（HUD 数字恒 0） |
+| `zones` 缺失回退（`cardMap` 牌数 / 0） | 丢 fallback |
+| 计数为 `0` 不回退 | 把 `??` 写成 `\|\|` |
+| 无关字段变更后计数不陈旧 | memo 误判相等 → 陈旧 HUD |
+| `data-zone-anchor` 锚点保留 | 卡牌飞行动画定位失效（`cardMoveAnimation.ts:48-49`） |
+
+说明：这 5 例在改造**前**即为绿（它们是回归守门，不是红灯测试——行为必须不变）；
+渲染次数下降由上面的临时计数器度量。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `Tests 5 passed (5)`（改造前后各跑一次） |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（2 个改动文件） | 0 error / 0 warning |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 59 passed (59)` / `Tests 540 passed (540)` |
+
+临时文件已清理（`tests/client/__probe_zcc.test.tsx`、`/tmp/zcc-metrics.json`、源码内 `TEMP-MEASURE` 计数器）。
+
+### 第 8 步（Wave 1：`EventBanner` 壳/impl 拆分）已完成，2026-11-30
+
+**改动**（`src/client/components/EventBanner.tsx`）：
+
+- 壳 `EventBanner`：读 ctx，投影**一个标量** `revealOwnerName`
+  = `view.players[reveal.player]?.name`（**下标访问**，规则 10；`reveal` 为空时不取）；
+- impl `EventBannerImpl`：`memo()` **默认浅比较**——props 为
+  `current`/`reveal`（事件队列 state，引用稳定）、`pendingCount`（数字）、
+  `onSkip`（`useEventPlayback.skipAll` → `reset` 的 `useCallback([])` 链 → 引用恒定）、
+  `revealOwnerName`（字符串），故**无需自定义 comparator**；
+- `renderRevealCard(reveal, view)` → `renderRevealCard(reveal, ownerName)`：展示者名改由壳传入，
+  impl 内不再触碰 `view`（顺带去掉 `GameView` 类型导入）。
+
+**实测**（impl 内临时计数器，测完已删；序列 = 挂载 + 10 条「无关 ctx 变化」+ 1 条玩家改名）：
+
+| 阶段 | 10 条无关事件后 impl 渲染 | 拦截率 | 真变化渲染 |
+|---|---|---|---|
+| 改造前 | 11（10 条全渲染） | 0/10 | 1 |
+| 改造后 | 1（全部拦截） | **10/10** | 1（展示者名更新 ✓） |
+
+impl 渲染 12 → 2（降 83%）。注意：横幅/积压角标**完全不依赖 view**，原先却在每条 WS 消息里整棵重渲染。
+
+**守门测试**（`tests/client/event-banner.test.tsx`，jsdom，8 例；改造前后均绿——拆分不改 DOM）：
+
+| 用例 | 防的缺陷 |
+|---|---|
+| 展示者名按 `reveal.player` 下标取自 `view.players` | 投影改写成按 index 查找 → 名字错位 |
+| `reveal.player` 越界 → 标签退化「展示」 | 空值处理丢失 |
+| 玩家改名后标签更新 | memo 误判 → 陈旧标签 |
+| `reveal` 无 card → 不渲染展示卡 | 空 card 分支丢失 |
+| 判定翻牌横幅渲染判定类型与卡面 | 横幅路径回归 |
+| `current=null` → 不渲染横幅 | 空 current 分支回归 |
+| 积压角标：`>1` 且有 `onSkip` 才显示 | 角标条件回归 |
+| 积压角标：`≤1` 或无 `onSkip` 不显示 | 同上 |
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `Tests 8 passed (8)`（改造前后各跑一次） |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（2 个改动文件） | 0 error / 0 warning（初版测试里一处多余 `as ViewEvent` 断言被规则拦下，已删） |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 60 passed (60)` / `Tests 548 passed (548)` |
+
+临时探针已清理（`tests/client/__probe_eb.test.tsx`、`/tmp/eb-metrics.json`、源码内计数器）。
+
+### 第 9 步（Wave 1：`CharSelectWaitingOverlay` 拆出 + 壳/impl）已完成，2026-11-30
+
+计划里结构改动最大的一项：该遮罩原先是 `OverlaysLayer` 的**内联子组件**，由父组件把整个
+`view` + `perspectiveIdx` 当 props 传下来——`OverlaysLayer` 因此无法 memo（一 memo 就传旧 view 给孩子）。
+
+**改动**：
+
+1. `CharSelectWaitingOverlayProps` 从 `{ view, perspectiveIdx, overlaySlot }` 收窄为 `{ overlaySlot }`；
+   组件改为 **context 消费壳**（自己 `useGameView()`），`OverlaysLayer` 调用点同步改
+   （`<CharSelectWaitingOverlay overlaySlot={overlaySlot} />`）。
+   → 这也是它能进 memo 的前提：ctx 变化会穿透 memo 直接广播给 consumer，故 `OverlaysLayer`
+   将来即使被 memo 拦截、不重渲染子节点，本组件仍能收到新 view。
+2. 壳投影 5 个渲染输入 → memo impl（自定义 comparator）：
+   | 投影 | 比较方式 |
+   |---|---|
+   | `selectDeadline` / `selectTotalMs` | `===`（`pending.atom.type==='选将询问'` 只在壳内用于派生这两个值，impl 不需要该标记） |
+   | `selectingNames`（未选玩家的名字已 join） | `===` |
+   | `selectedChar`（当前视角武将名） | `===` |
+   | `charSkills`（已过滤默认/装备/主公技） | `shallowArrayEqual`（`visibleSkillsOf` 每次返回新数组） |
+   | `overlaySlot` | `===`（debug 模式是上层内联 JSX，会保守失配；正式模式无插槽不受影响——宁可漏命中，不可陈旧） |
+3. impl 内保留 `useSkillDescReady()`：技能模块异步加载完成后由 impl 自己触发重渲染补 title
+   （`memo` 只拦截父级驱动的渲染，不拦截自身 hook 触发的更新）。
+
+**TDD**：测试按新 API 渲染（无 `view` prop）→ 红灯两类：
+
+```
+TypeError: Cannot read properties of undefined (reading 'pending')
+TS2739: Type '{ overlaySlot: ReactNode }' is missing ... view, perspectiveIdx
+Tests  6 failed (6)
+```
+
+实现后 6/6 绿。首轮有一个测试失败是**测试本身的夹具错误**（改名对象选错：改名的是已选玩家，
+不会出现在「正在选将」列表里）→ 改为给未选玩家改名后通过，实现未被修改。
+
+**实测**（临时计数器，测完已删；挂载 + 10 条投影无关的 WS 事件 + 1 条「另一人也选完」）：
+
+| 指标 | 次数 |
+|---|---|
+| 壳渲染（= 改造前组件的渲染次数：同一函数体/同一输入，仅拆分位置不同） | 12 |
+| impl 渲染（改造后） | **2**（挂载 1 + 真变化 1） |
+| 无关事件拦截率 | **10/10** |
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `Tests 6 passed (6)`（红 6 failed → 绿） |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（3 个改动文件） | 0 error / 0 warning（`isPendingCharSelect` 曾作为冗余投影被 `no-unused-vars` 拦下，已从 impl props/comparator 删除） |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 61 passed (61)` / `Tests 554 passed (554)` |
+
+临时探针已清理（`tests/client/__probe_csw.test.tsx`、`/tmp/csw-metrics.json`、两处计数器）。
+
+### 第 10 步（Wave 1：`ActionOverlay` 壳/impl）已完成，2026-11-30
+
+**特殊之处**：本组件的 `view` **只被 effect 使用**（群锦囊目标取 `view.pending.target`、箭头端点用
+`findSeatEl(view, idx)` 查座位 DOM），渲染输出与 view 无关。因此 memo 化的风险不是「投影漏字段」，
+而是 **effect 读到陈旧 view**：impl 被 memo 跳过时若 `viewRef` 不更新，下一条事件会按旧玩家名查座位
+→ 箭头指向错座位或画不出来。
+
+**实现选择（比计划更强的方案）**：计划原本写「壳投影 `pendingTarget`/`players`」。改为
+**壳持有 `viewRef`**：
+
+| 位置 | 职责 |
+|---|---|
+| 壳 `ActionOverlay` | `useGameView()` → `const viewRef = useRef(view); viewRef.current = view;`（渲染期写入，沿用 GameView 既有约定） |
+| impl `ActionOverlayImpl` | props = `{ current, viewRef }`（均为稳定引用）→ `memo()` **默认浅比较**；effect 仍只依赖 `current`（另列 `viewRef` 满足 `exhaustive-deps`，其引用恒定不会引发重跑） |
+
+为什么不按计划投影成值 props：投影值会在 **memo 跳过**时留在 impl 旧闭包里，effect 随后用它画箭头 →
+正是陈旧缺陷；而 ref 由壳在每次 ctx 变化时更新，无论 impl 是否渲染都是最新值。
+
+**实测**（impl 内临时计数器，测完已删；序列 = 挂载 + 10 条无关 ctx 变化 + 1 条真事件）：
+
+| 阶段 | 10 条无关事件后 impl 渲染 | 拦截率 | 真事件渲染数 |
+|---|---|---|---|
+| 改造前 | 11 | 0/10 | 2（event + effect 的 setInfo/setArrow） |
+| 改造后 | 1 | **10/10** | 2（不变 ✓） |
+
+**守门测试**（`tests/client/action-overlay.test.tsx`，jsdom，6 例；改造前后均绿）。关键手法：给
+`[data-player-name]` 座位元素打桩 `getBoundingClientRect`，精确断言 `svg line` 的四个端点：
+
+| 用例 | 防的缺陷 |
+|---|---|
+| 双方座位命中 → 端点 = 两座位中心 | 坐标换算回归 |
+| 目标座位缺失 → 不画箭头 | 空命中处理 |
+| 非群锦囊的「打出牌时」→ 不画箭头 | 目标推导越界 |
+| 群锦囊 + `pending.target` → 箭头指向该座次 | `pending.target` 读取丢失 |
+| 群锦囊 + 无 pending → 不画箭头 | 同上 |
+| **改名后再来新事件 → 按最新名字查到新座位** | **memo 后 viewRef 陈旧（本步最大风险）** |
+
+**过程中的两处 lint 修正**：① 测试里的 `rect as DOMRect` 是多余断言（结构已兼容）→ 删；
+② effect 依赖数组补上 `viewRef`（`exhaustive-deps` 要求；引用恒定，不影响重跑语义）。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `Tests 6 passed (6)`（改造前后各一次） |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（2 个改动文件） | exit 0，0 error / 0 warning |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 62 passed (62)` / `Tests 560 passed (560)` |
+
+临时探针已清理（`tests/client/__probe_ao.test.tsx`、`/tmp/ao-metrics.json`、impl 内计数器）。
+
+### 第 11 步（Wave 1 收尾：`OverlaysLayer` 壳/impl + `onAction` 稳定化）已完成，2026-12-01
+
+**两个前置问题（先解决才能 memo）**：
+
+1. `onAction` 引用不稳定：`PlayingStage` 传 `handleAction = (a) => mp.sendAction(a)`（每次渲染新建）、
+   `SpectatingStage` 传内联 `() => {}`。它同时是 `send`（`GameView` 的 `useCallback` 依赖）与
+   `OverlaysLayer` 的 prop → 传染整条链。
+   修复：`GameView` 内 `const onActionStable = useEventCallback(onAction)`，`send` 改依赖它，
+   `OverlaysLayer onAction={onActionStable}`。**附带收益**：`send` 现在跨 WS 事件引用恒定
+   （此前每条消息都变），ctx 里的 `send` 不再无谓变化。
+2. `charSelect` **不能**像原计划那样「引用透传，不深比较」：`useCharSelect` 每次渲染都构造
+   `{ candidates, target, pending }` 新对象 → 引用恒失配。改为按字段比较
+   （`target` 数字、`pending`/`candidates` 引用——二者挂在 `view.pending` 上，pending 不变时引用稳定）。
+
+**改动**（`src/client/components/OverlaysLayer.tsx`）：壳读 ctx，投影 4 个标量 →
+memo impl + 自定义 comparator：
+
+| 投影 | 比较方式 |
+|---|---|
+| `viewerIdentity`（`view.players[view.viewer].identity`） | `===` |
+| `selectTargetIsLord`（`view.players[charSelect?.target].identity === '主公'`） | `===` |
+| `perspectiveIdentity`（`view.players[perspectiveIdx].identity`） | `===` |
+| `perspectiveIdx` | `===` |
+| `charSelect` | `target`/`pending`/`candidates` 字段比较 |
+| `overlaySlot` | `===`（debug 模式上层内联 JSX → 保守失配） |
+| `onAction` / `onIdentityConfirm` | `===`（前者已稳定化，后者本就是 `useCallback([])`） |
+
+impl 内不再出现 `view`；三个子遮罩（身份揭示/选将/等待）的开关全部由投影值决定。
+
+**实测**（经真实 `GameViewComponent` 链渲染，`onAction` 每次 rerender 传新的内联箭头——与
+`PlayingStage` 一致；序列 = 挂载 + 10 条内容相同的新 view + 1 条「选将询问 pending 出现」）：
+
+| 阶段 | 挂载 | 10 条无关事件后 | 拦截率 | 真变化 |
+|---|---|---|---|---|
+| 改造前 | 2 | 12 | 0/10 | +2 |
+| 改造后 | 1 | 1 | **10/10** | +1 |
+
+（改造后挂载只渲染 1 次：GameView 挂载期的第二次渲染因 props/ctx 未变被 memo 跳过。）
+
+**守门测试**（`tests/client/overlays-layer.test.tsx`，jsdom，7 例；改造前后均绿）：
+
+| 用例 | 防的缺陷 |
+|---|---|
+| 身份揭示按 `views.players[view.viewer].identity` 渲染（'你的身份'/'主公'） | 投影丢 viewer 身份 → 身份牌不出现 |
+| viewer 无身份 → 不渲染身份牌 | 空身份处理 |
+| 目标座次是主公 → '主公选将' / '主公已亮明身份' | `selectTargetIsLord` 投影 |
+| 主公变忠臣后标题变 'P1 选将中' | 投影陈旧（本步核心风险） |
+| `charSelectInProgress` → 等待遮罩 | 等待层开关 |
+| 无选将进行 → 无任何遮罩 | 误渲染 |
+| `readOnly` → 空渲染（回放不被遮罩挡住） | 回放回归 |
+
+**过程中的一处失误（已修正）**：给 impl 埋计数器时误把逗号表达式写进解构参数表 → `TS1109/TS1128`
+语法错误；改为函数体首条语句后正常。计数器与探针测完已删。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `Tests 7 passed (7)`（改造前后各一次） |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（3 个改动文件） | exit 0，0 error / 0 warning |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 63 passed (63)` / `Tests 567 passed (567)` |
+
+**Wave 1 完成**：`EventBanner` / `ActionOverlay` / `OverlaysLayer` / `CharSelectWaitingOverlay` / `ZoneCornerCounts`
+共 5 个组件（9 个目标里除 Wave 0 基线与 Wave 2/3 之外的展示层）全部落地，实测一律 10/10 无关事件拦截。

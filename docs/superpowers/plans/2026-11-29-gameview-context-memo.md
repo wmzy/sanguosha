@@ -1,6 +1,6 @@
 # GameView Context Consumer Memo Refactor Plan
 
-**Goal:** 把 8 个直接 `useGameView()` 且未 memo 的组件改成项目既定的「context 消费壳 + 内部 memo impl」
+**Goal:** 把 9 个直接 `useGameView()` 且未 memo 的组件改成项目既定的「context 消费壳 + 内部 memo impl」
 模式（约定见 `src/client/components/GameViewCtx.tsx:8-11`），消除「每条 WS 事件全量重渲染」，
 且**不改变任何视觉与行为**。
 
@@ -40,6 +40,7 @@
 | `EventBanner.tsx` | 209 | :52 | `view` | `view.players[reveal.player].name`（:103） |
 | `ActionOverlay.tsx` | 292 | :147 | `view` | `view.pending.target`（:169-170，经 `viewRef`）、`findSeatEl(view,…)`（:191-192，实际只用 `view.players` 名字） |
 | `OverlaysLayer.tsx` | 116 | :40 | `view, perspectiveIdx` | `view.viewer`、`view.players[].identity`（:68-82）；`view.pending` 只在注释里提及，选将状态走 `charSelect` prop |
+| `ZoneInfoBar.tsx`（`ZoneCornerCounts` 部分） | 162 | :101 | `view` | `view.zones?.deckCount`（:111）、`view.zones?.discardPileCount`（:119）、`Object.keys(view.cardMap).length`（fallback，:111）——**同文件的 `ZoneInfoBar`（:160）已是合规壳，不在范围内** |
 
 ### 输入的引用稳定性（消息形态限定）
 
@@ -106,9 +107,11 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
    禁止在壳层调用 `JSON.stringify(view)` 之类的高成本签名。
 2. **comparator 的字段清单来源 = 实现体内实际渲染引用**。每个 impl 顶部用
    `// comparator 覆盖: a/b/c ...` 注释维护；新增渲染字段必须同步 comparator（review 检查点）。
-3. **只比较内容级字段，不比较 handler 引用**。第 1 步已把 `usePlayInteraction` 的跨模式 handler
-   改为 `useEventCallback`（**引用恒定 + 调用最新闭包**），因此 comparator 不需要再拿 handler 引用
-   当「变了」的判据：
+3. **只比较内容级字段，不比较 handler 引用**。前提是 handler **引用恒定**：第 1 步已把
+   `usePlayInteraction` 的 4 个跨模式 handler 改为 `useEventCallback`（**引用恒定 + 调用最新闭包**），
+   现已把 `CenterActionBar` 收到的 12 个不稳定回调全部包裹（清单与行号见 §四 Wave 2 前置），
+   因此 comparator **不需要**比较回调引用；仍按内容比较的只剩 5 个值字段
+   （`altActions`/`playButtonState`/`activeDistribute`/`distSubmit`/`transformSubmit`）：
    - 比较 handler 引用 → handler 一旦不稳定（漏包 `useEventCallback`），comparator 恒 false → 零收益；
    - 不比较 handler → impl 继续持有旧闭包 → 用过期 `view`/手牌发请求 → **正确性缺陷**。
    **前提**：新增/改动 handler 时必须保持 `useEventCallback` 包装（见 `usePlayInteraction.ts` 与
@@ -140,12 +143,13 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 |---|---|---|---|
 | `CenterActionBar` | `play` + `canOperate` | `play` 解构字段逐项（:62-103 的 40 项）+ 已传 props | `play` 引用不稳定，逐字段是唯一正确做法 |
 | `HandArea` | `play` + `perspectiveName` + `canOperate` | `play` 解构字段逐项（:85-97 的 11 项）+ `perspectiveHand` 的 card id 序列（`handIdsEqual`）+ 其余 props | `perspectiveHand` 引用不稳定（每事件重建），按内容比 |
-| `EventBanner` | `revealOwnerName`（按 `reveal.player` 取的名字，`reveal=null` 时不取） | props 浅比较 + `revealOwnerName` | 不传整个 `players`，只传被渲染的那一个名字；`view.players[reveal.player]` 是**下标访问**（规则 10），投影不得过滤/重排玩家数组 |
+| `EventBanner`（**已实现**） | `revealOwnerName`（按 `reveal.player` 取的名字，`reveal=null` 时不取） | React 默认浅比较（props 全为稳定引用/字面量） | 不传整个 `players`，只传被渲染的那一个名字；`view.players[reveal.player]` 是**下标访问**（规则 10），投影不得过滤/重排玩家数组。实测：`current`/`reveal` 来自事件队列 state、`onSkip` 来自 `useEventPlayback.skipAll`（`useCallback([])` 链）→ 引用恒定，故无需自定义 comparator |
 | `ActionOverlay` | `pendingTarget` + `seatPlayers: { players }` 形状（供 `findSeatEl` 用） | `current` 引用 + `pendingTarget` + `players` 名字列表 | impl 内保留 ref 语义：`pendingRef`/`playersRef` 每次渲染赋值，effect 依赖仍只 `[current]`（与现状一致）；`findSeatEl` 第一参已收窄为 `Pick<GameView,'players'>`（结构类型，`findSeatCenter` / `VfxLayer` 调用点零改动） |
-| `OverlaysLayer` | `viewer`、`perspectiveIdx`、`playerIdentities`（index→identity）、`charSelect` 引用 **+ `CharSelectWaitingOverlay` 所需字段（见下）** | props 浅比较 + 上述投影 | `CharSelectWaitingOverlay` 的 props 就是 `{ view, perspectiveIdx }`，内部读 `view.pending?.atom?.type`(:35)、`view.pending!.deadline`/`totalMs`(:36-37)、`view.players.filter(...)`(:38)、`view.players[perspectiveIdx]`(:44) → **要么把它也改成壳+impl 并单独投影，要么 `OverlaysLayer` 必须传完整 `view`（memo 失去意义）**。本计划取前者：`CharSelectWaitingOverlay` **纳入范围**（第 8 个组件），单独投影 `pendingAtomType`/`deadline`/`totalMs`/`players`（character/name/skills/identity） |
+| `OverlaysLayer` | `viewer`、`perspectiveIdx`、`playerIdentities`（index→identity）、`charSelect` 引用 **+ `CharSelectWaitingOverlay` 所需字段（见下）** | props 浅比较 + 上述投影 | `CharSelectWaitingOverlay` 的 props 就是 `{ view, perspectiveIdx }`，内部读 `view.pending?.atom?.type`(:35)、`view.pending!.deadline`/`totalMs`(:36-37)、`view.players.filter(...)`(:38)、`view.players[perspectiveIdx]`(:44) → **要么把它也改成壳+impl 并单独投影，要么 `OverlaysLayer` 必须传完整 `view`（memo 失去意义）**。本计划取前者：`CharSelectWaitingOverlay` **纳入范围**（第 8 个组件；`ZoneCornerCounts` 为第 9 个），单独投影 `pendingAtomType`/`deadline`/`totalMs`/`players`（character/name/skills/identity） |
 | `AwaitingPrompt` | `pending` 的**全量语义投影**（见下方「pending 读取面」表）、`players`（index/name/alive）、`cardMap` 子集、`zones.processing`、`canOperate`、`perspectiveName`、`send` | props 浅比较 + pending 语义字段（逐项，见下表）+ `players` 内容键 + `cardMap` 子集内容 + `processingCards` 内容 + `pendingRespondInfo`/`processingPicks`/`autoSkipPrefs` 内容 + `respondCandidateCount` | 该组件只在有 pending 时挂载（`GameView.tsx:800` 条件内）；无 pending 时不产生成本 |
 | `SeatArcLayout` | `players`（name/alive）、`pendingTarget`、`pendingTotalMs`、`pendingDeadline`、`perspectiveName`、`perspectiveIdx` | props 浅比较 + `orderedPlayers` 的 (index, name, alive, character) 元组序列（`seatOrderEqual`）+ 上述投影 | `orderedPlayers` 引用不稳定（每事件重建），按内容比；**必须包含 `totalMs`/`deadline`**：倒计时环读它们（:100-102）；只比较 target 会让倒计时冻结 |
 | `CharSelectWaitingOverlay`（新增） | `pendingAtomType`、`deadline`、`totalMs`、`players`（character/name/skills/identity） | props 浅比较 + 上述投影 | 从 `OverlaysLayer` 中拆出并单独 memo；`view.players[perspectiveIdx]` 是**下标访问**（规则 10） |
+| `ZoneCornerCounts`（新增 · **已实现**） | `deckCount`、`discardPileCount`（**两个标量**） | React 默认浅比较（props 全 primitive，无需自定义 comparator） | 读 `view.zones?.deckCount`（:111）/ `view.zones?.discardPileCount`（:119）；`cardMap` 只在 `zones` 缺失时作 fallback → 壳层用 `view.zones?.deckCount ?? Object.keys(view.cardMap).length` 直接算成 `deckCount`（`??` 惰性求值，**不**单独传 `cardMapSize`——那会让每条 WS 事件都跑一次 `Object.keys`）。impl 不碰 context、无 pending/handler 依赖 |
 
 #### `AwaitingPrompt` 的 pending 读取面（规则 5 的完整清单）
 
@@ -175,25 +179,77 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 
 ### Wave 0：基线与前置
 
-- [ ] 在 `GameView.tsx` 给 8 个组件补 `<DevProfiler id="…">`（现有：GameHeader/SeatArcLayout/
-      PlayerCardLarge；`DevProfiler` 仅 dev 生效，生产零开销）
-- [ ] 本地 `pnpm dev` + 调试房（或录像回放）播放 ≥100 条事件，记录每个 id 的 render 次数/平均耗时
-- [ ] 若某组件在「无关事件」上的 render 占比 <5%，在计划中记录并跳过（无收益，不值得 comparator 风险）
+> 度量方法必须是 **impl 内部计数器**。`<DevProfiler>` 计数的是**壳**（壳随 ctx 变化必然重渲染），
+> 实测同一场景 `implRenders = 1` 而 `profilerCalls = 11` → Profiler 计数不能作为 impl 渲染次数。
+
+- [ ] 在 9 个组件的 **impl 内部**埋 render 计数器（如 `globalThis.__implRenderCounts?.[id]++`，
+      dev only），采集**改造前**基线；计数器在改造完成后删除
+- [ ] 本地 `pnpm dev` + 调试房（或录像回放）播放 ≥100 条事件，记录每个组件的 **impl render 次数**
+- [ ] 若某组件在「无关事件」上的 impl render 占比 <5%，在计划中记录并跳过（无收益，不值得 comparator 风险）
 - [ ] 确认 `play` 解构字段清单与 §3.3 一致（`sed -n '62,103p' CenterActionBar.tsx`、`sed -n '85,97p' HandArea.tsx`）
 
 ### Wave 1：纯展示组件（风险最低）
 
 - [ ] 前置：`findSeatEl` 第一参收窄为 `Pick<GameView, 'players'>`（结构类型；`findSeatCenter`/VfxLayer 调用点无需改）——**已实现**（`gameViewHelpers.ts:894`，契约测试 `tests/client/find-seat-el.test.ts`）
-- [ ] `EventBanner`：壳 + impl，comparator 见 §3.3
-- [ ] `ActionOverlay`：壳投影 `pendingTarget`/`players`，impl 内 ref 语义保持 effect 只依赖 `current`
-- [ ] `OverlaysLayer`：同上（`charSelect` 引用透传，不深比较）
-- [ ] `CharSelectWaitingOverlay`：从 `OverlaysLayer` 中拆出为壳 + impl，投影 `pendingAtomType`/`deadline`/`totalMs`/`players`（见 §3.3）
+- [x] `EventBanner`：壳投影 `revealOwnerName` + `memo` impl（默认浅比较，见 §3.3）。实测（同一 11 事件序列）：
+      改造前 impl 渲染 **12** 次（10 条无关事件全渲染），改造后 **2** 次（10 条全部拦截，真变化仍渲染 1 次）。
+      守门测试 `tests/client/event-banner.test.tsx`（8 例：展示者名下标投影、越界退化、改名不陈旧、
+      无 card 不渲染、判定翻牌横幅、积压角标显示/隐藏）
+- [x] `ActionOverlay`：壳**持有 `viewRef`**（渲染期写入最新 view），impl props = `{ current, viewRef }`（全稳定引用，
+      默认浅比较）。比原计划的「投影 `pendingTarget`/`players`」更安全：view 只在 **effect** 里用
+      （群锦囊目标 + 座位 DOM 查询），投影成 props 会在 memo 跳过时喂给 effect 旧闭包；ref 由壳每次渲染更新，
+      effect 读到的永远是当次最新 view。实测（挂载 + 10 条无关事件 + 1 条真事件）：改造前 **13** 次渲染
+      （10 条无关全渲染），改造后 **3** 次（10/10 拦截；真事件仍 1+1=2 次，与改造前一致）。
+      守门测试 `tests/client/action-overlay.test.tsx`（6 例，含「改名后 effect 不得读陈旧 view」）
+- [x] `OverlaysLayer`：壳投影 4 个标量（`viewerIdentity`/`selectTargetIsLord`/`perspectiveIdentity`/`perspectiveIdx`）
+      + memo impl（自定义 comparator，🈶`charSelect` **不能**引用透传——`useCharSelect` 每渲染都新建该对象 →
+      按 `target`/`pending`/`candidates` 字段比较）。前置：`GameView` 用 `useEventCallback` 稳定 `onAction`
+      （`PlayingStage` 的 `handleAction`、`SpectatingStage` 的内联 `() => {}` 每次渲染新建），`send` 也随之引用恒定。
+      实测（经真实 `GameViewComponent` 链，每次传内联 `onAction`）：改造前 **14** 次渲染（10 条无关全渲染），
+      改造后 **3** 次（10/10 拦截）。守门测试 `tests/client/overlays-layer.test.tsx`（7 例）
+- [x] `CharSelectWaitingOverlay`：从 `OverlaysLayer` 的 props 中拆出为**独立 context 消费壳** + memo impl。
+      投影（最终实测口径）：`selectDeadline`/`selectTotalMs`/`selectingNames`/`selectedChar`/`charSkills`
+      （`pendingAtomType` 只在壳内用于派生 deadline/totalMs，impl 不需要，故不投影）。props 从
+      `{view, perspectiveIdx, overlaySlot}` 收窄为 `{overlaySlot}`（`OverlaysLayer` 调用点已同步）。
+      实测（挂载 + 10 条无关事件 + 1 条真变化）：壳渲染 **12** 次（= 改造前组件渲染次数），impl **2** 次
+      （10/10 拦截）。守门测试 `tests/client/char-select-waiting-overlay.test.tsx`（6 例）
+- [x] `ZoneCornerCounts`：`ZoneInfoBar.tsx:98-145` → 壳投影**两个**标量 + `memo` impl（默认浅比较，见 §3.3）；
+      同文件的 `ZoneInfoBar` 不动。实测（同一 11 事件序列）：改造前 impl 渲染 **12** 次（10 条无关事件全渲染），
+      改造后 **2** 次（10 条无关事件全部被 memo 拦截，仅真计数变化渲染 1 次）。守门测试
+      `tests/client/zone-corner-counts.test.tsx`（5 例：两个计数、zones 缺失回退、`0` 不回退、无关字段变更后不陈旧、动画锚点属性）
 - [ ] 跑 `tests/integration/gameview-skill-button.test.tsx` + 手动走查：事件横幅/箭头/选将遮罩
 
 ### Wave 2：交互组件
 
-- [ ] `CenterActionBar`：`play` 字段逐项 comparator
-- [ ] `HandArea`：同上 + `perspectiveHand`
+- [x] **前置（正确性硬前置）· 已完成**：`CenterActionBar` / `HandArea` 收到的**回调**必须**引用恒定**——
+      否则 memo impl 持有旧闭包 → 用过期 `view`/手牌发请求 → **正确性缺陷**（§3.2 规则 3）。
+      实测：`CenterActionBar` 的 40 个 `play` 字段中 **17 个每事件换引用**，分两类：
+      - **12 个回调 → 已全部 `useEventCallback` 包裹**（第 1 步 4 个 + 本轮 8 个补齐；行号为包裹点）：
+        `handlePlayCard`（`usePlayInteraction.ts:736`，deps `view`/`perspectiveHand`）、
+        `handleRespond`（`respond.ts:198`，deps `view`/`candidateCards`/`pendingRespondInfo`/
+        `respondTargets`/`respondTargetFilter`/`pendingTargetIdx`/`discardRespond`）、
+        `handlePlayRespond`（`respond.ts:210`，链式依赖 `handleRespond`）、
+        `handleConfirmDiscard`（`discard.ts:85`）、`handleDiscardSelectAll`（`discard.ts:111`）、
+        `handleDiscardInvert`（`discard.ts:122`）、`handleTransformSelectAll`（`transform.ts:195`）、
+        `handleTransformInvert`（`transform.ts:207`）、`handleTransformPlay`（`transform.ts:390`）、
+        `handleDistSelectAll`（`distribute.ts:223`）、`handleDistInvert`（`distribute.ts:231`）、
+        `handleDistSubmit`（`distribute.ts:283`）。
+      - **5 个值 → comparator 按内容比较**：`altActions`（deps 含 `view`）、`playButtonState`
+        （deps 含 `view`/`perspectiveHand`）、`activeDistribute`（memo deps 含 `perspectiveHand`/
+        `perspectiveEquipment`）、`distSubmit`（`{ canSubmit, label }`）、`transformSubmit`
+        （`{ needsTarget, canSubmit }`）。
+        ⚠️ 后两者是**值对象不是回调**（`distribute.ts:322` / `transform.ts:392` 的 `useMemo` 返回对象），
+        不能 `useEventCallback`；早先文档误记为「回调」已改正。
+      引用**已恒定**的：`playRules`（deps 仅 `selectedUseAction`/`selectedTargetFilter`）、
+      `handleEndTurn`/`handleDistClear`/`cancelSelection`/`clearDiscard`/`setDistributeMode`
+      及全部 state / primitive 字段。
+      未消费但同样不恒定的返回项（无 memo impl 消费，本轮不动）：`handleDistToggle`/
+      `handleDistAllocate`——若将来被 memo impl 消费，按同一手法包裹。
+- [ ] **前置（字段级）**：`play` 整体**无法**按引用 memo 化（`perspectiveHand` 是渲染输入且每事件重建）
+      → comparator 必须逐字段比内容；某字段若既不稳定又无法内容比较，**在本波内解决**，
+      不得留作后续独立改动。
+- [ ] `CenterActionBar`：`play` 字段逐项 comparator（40 项，:62-103）
+- [ ] `HandArea`：同上 + `perspectiveHand`（11 项，:85-97）
 - [ ] `AwaitingPrompt`：pending 语义字段 comparator（重点检查：过河拆桥盲选、五谷选牌、
       无懈提示、观星外部候选区、反间花色按钮）
 - [ ] 跑 `tests/client/usePlayInteraction.test.ts`、`tests/integration/gameview-skill-button.test.tsx`、
@@ -208,18 +264,33 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 
 ### Wave 4：收尾
 
-- [ ] `grep -rn "useGameView()" src/client/components` 确认：每个文件恰好 1 处且在导出壳内
-- [ ] 更新 `GameViewCtx.tsx` 的注释：消费者清单补上本次 8 个组件
-- [ ] 删除临时 `<DevProfiler>` 里仅用于本次测量的 id（保留原有三个）
-- [ ] 记录最终 Profiler 数字到本文件「实测」表（或新基线文件）
+- [ ] 验收命令（**排除注释行与定义行**；基准是**真实调用点数**，不是「每文件 1 处」）：
+
+      ```bash
+      grep -rn "useGameView()" src/client --include='*.tsx' \
+        | grep -vE "^[^:]+:[0-9]+: *//" \
+        | grep -v "export function useGameView" \
+        | wc -l
+      ```
+
+      期望 **15** 处：现状 14 处 + `CharSelectWaitingOverlay` 新增壳 1 处。
+      `ZoneInfoBar.tsx` 天然有 **2** 处（`ZoneCornerCounts` + `ZoneInfoBar` 两个壳）——
+      「每个文件恰好 1 处」不成立（另 2 处注释在 `GameView.tsx:7`/`:678`、1 处定义在 `GameViewCtx.tsx:58`，
+      裸 grep 会数成 17）。
+      注：排除注释的正则必须是 `: *//`（**零个或多个**空格）——`GameView.tsx:7` 的注释在**行首**
+      无缩进，用 `: +//`（至少一个空格）会漏掉它并把计数算成 15。
+- [ ] 人工核对：每处调用都在**导出壳**内，`*Impl` 函数体内 **0 处**（grep 无法判定，需逐处看）
+- [ ] 更新 `GameViewCtx.tsx` 的注释：消费者清单补上本次 9 个组件
+- [ ] 移除 Wave 0 埋的临时计数器与仅用于本次测量的 `<DevProfiler>` id（保留原有三个）
+- [ ] 记录最终 **impl render 次数**到本文件「实测」表（或新基线文件）
 
 ## 五、验收标准
 
 | 项 | 目标 |
 |---|---|
-| 结构 | 8 个组件全部为「壳 + memo impl」；impl 内 0 处 `useGameView()` |
+| 结构 | 9 个组件全部为「壳 + memo impl」；impl 内 0 处 `useGameView()` |
 | 行为 | 现有客户端/集成测试全绿；手动走查清单全部通过（见下） |
-| 性能 | 基线对比：无相关字段变化的事件下，8 个组件 render 次数显著下降（记录实际数字；目标：SeatArcLayout/OverlaysLayer ≥50% 降幅） |
+| 性能 | 指标 = **impl render 次数**（**不是** `<DevProfiler>` 计数：壳重渲染就会触发 Profiler 回调，实测 `implRenders = 1 / profilerCalls = 11`）。基线由 Wave 0 的 impl 内计数器采集；无相关字段变化的事件下，9 个组件的 impl render 次数应显著下降。**降幅目标待基线实测后设定**——此前预设的「≥50%」建立在错误的度量方式上，先记实测数字再定阈值 |
 | 代码 | `pnpm typecheck` / `pnpm lint` 0 错误 0 警告；不新增 eslint-disable |
 | 范围 | 不改 `GameViewCtxValue`、不改渲染 JSX 结构（diff 中只应出现组件签名/壳/impl 边界与 comparator） |
 
@@ -228,7 +299,11 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 ```bash
 pnpm typecheck && pnpm lint
 pnpm exec vitest run --maxWorkers=4 tests/client tests/integration tests/unit --no-passWithNoTests
-grep -rn "useGameView()" src/client --include='*.tsx' | wc -l   # 与壳数量一致
+# 真实 ctx 消费点数（排除注释行与定义行）：期望 15（现状 14 + CharSelectWaitingOverlay 新壳）
+grep -rn "useGameView()" src/client --include='*.tsx' \
+  | grep -vE "^[^:]+:[0-9]+: *//" \
+  | grep -v "export function useGameView" \
+  | wc -l
 ```
 
 手动走查清单（dev 环境，逐项确认无闪烁/陈旧显示）：
@@ -244,8 +319,10 @@ grep -rn "useGameView()" src/client --include='*.tsx' | wc -l   # 与壳数量�
 | 风险 | 规避 |
 |---|---|
 | comparator 漏字段 → UI 陈旧（最高风险） | 字段清单从实现体反推 + 文件内注释 + 手动走查清单；每组件单独提交 |
-| `pending`/`play` 引用比较导致 memo 永不命中 | 一律逐字段；Profiler 验证命中率，无下降就视为未完成 |
-| `send`/handler 引用不稳定 | 只影响命中率不影响正确性；若命中率为 0，另起「usePlayInteraction 返回对象 memo 化」的独立改动 |
+| `pending`/`play` 引用比较导致 memo 永不命中 | 一律逐字段；用 **impl render 计数器**验证命中率（Profiler 计数的是壳，不能用），无下降就视为未完成 |
+| `send`/handler 引用不稳定 | **最高优先级前置条件**（Wave 2 依赖它，**不是**可延后的独立改动）。第 1 步已用 `useEventCallback`（`src/client/hooks/useEventCallback.ts`）把 `usePlayInteraction` 的 4 个跨模式 handler 变成「引用恒定 + 调用最新闭包」，第 1 步的 4 个之外，Wave 2 前置已把其余 **8 个**不稳定回调补齐（共 12 个回调，行号见 §四 Wave 2 前置），
+剩余 5 个不稳定字段是值对象（`altActions`/`playButtonState`/`activeDistribute`/`distSubmit`/`transformSubmit`），
+按内容比较即可。前置不满足时的两种后果：① comparator 比较 handler 引用 → 恒 false → **零收益**；② 按 §3.2 规则 3 不比较引用 → impl 持有旧闭包 → 用过期 `view`/手牌发请求 → **陈旧 handler（正确性缺陷）**。新增/改动 handler 必须保持 `useEventCallback` 包装（review 检查点） |
 | 壳层投影成本过高 | 投影只遍历 ≤8 名玩家/≤若干张处理区牌；禁止 `JSON.stringify` |
 | 选将/身份遮罩状态错乱 | `OverlaysLayer` 的 `charSelect` 直接透传引用，不深比较；走查选将流程 |
 | 回滚 | 每组件独立 commit；`git revert <component-commit>` |
@@ -254,6 +331,10 @@ grep -rn "useGameView()" src/client --include='*.tsx' | wc -l   # 与壳数量�
 
 `GameHeader`、`ZoneInfoBar`、`PlayPhasePrompt`、`EquipColumn`、`PlayerCardLarge`
 已是合规模式（壳 + 自定义 comparator impl），不在本次范围；仅在 Wave 4 的注释清单里列出。
+
+> 注意区分同文件内的两个组件：`ZoneInfoBar`（`ZoneInfoBar.tsx:160`）**不动**，
+> 而 `ZoneCornerCounts`（`ZoneInfoBar.tsx:100`，另一个导出、同样未 memo）**纳入本次范围**
+> ——它是左下角牌堆/弃牌堆计数，直接读 ctx，改造收益明确且实现最简（见 §3.3）。
 
 `InfoDock` 本轮**也不动**，但理由与上列不同：它只有壳的形状，`InfoDockImpl`（`InfoDock.tsx:411`）
 是 `memo(({...}) => ...)`，**无自定义 comparator** 且 props 直传 `view` → memo 永不命中。
