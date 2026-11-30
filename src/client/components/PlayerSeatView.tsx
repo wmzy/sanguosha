@@ -30,7 +30,10 @@ import { BadgeGroup, HandCountChip, JudgeTagRow } from './characterAnatomy';
 export interface PlayerSeatProps {
   player: GameView['players'][number];
   index: number;
-  view: GameView;
+  /** 卡牌表(座位卡只按 cardId 查牌:装备牌名/牌面)。
+   *  只收 cardMap 而非整个 view——座位卡不需要 view 的其余部分,
+   *  也不必让父组件为此把整份 view 传下来(见 SeatArcLayout 的 memo 化说明)。 */
+  cardMap: GameView['cardMap'];
   isCurrentPlayer: boolean;
   isPerspective: boolean;
   needsTarget: boolean;
@@ -251,14 +254,20 @@ function SeatCardBody({
 }
 
 /** 卡下小标签行:装备 / 判定 / 技能 chips / 标记(每行独立、紧凑)。 */
-function SeatLabelRows({ player, view }: { player: PlayerSeatProps['player']; view: GameView }) {
+function SeatLabelRows({
+  player,
+  cardMap,
+}: {
+  player: PlayerSeatProps['player'];
+  cardMap: PlayerSeatProps['cardMap'];
+}) {
   return (
     <div className={styles.seatLabelCol}>
       {/* 装备行:暗条 chip + 图标 + 牌名 + 花色点数 */}
       {Object.keys(player.equipment).length > 0 && (
         <div className={styles.equipRow}>
           {Object.entries(player.equipment).map(([slot, cardId]) => {
-            const card = view.cardMap[cardId];
+            const card = cardMap[cardId];
             const icon = EQUIP_SLOT_ICON[slot as EquipSlot] ?? '💎';
             const suitColor = SUIT_COLOR[card?.suit ?? '♠'] ?? '#ccc';
             return (
@@ -286,7 +295,7 @@ function SeatLabelRows({ player, view }: { player: PlayerSeatProps['player']; vi
       {/* 判定区(延时锦囊):紫边 chip(共享实现见 characterAnatomy.JudgeTagRow) */}
       <JudgeTagRow
         cardIds={player.pendingTricks ?? []}
-        cardMap={view.cardMap}
+        cardMap={cardMap}
         classes={{ row: styles.judgeRow, label: styles.judgeRowLabel, tag: styles.judgeTag }}
       />
       {/* 技能 chips:暗底金字小圆角 */}
@@ -324,7 +333,7 @@ function SeatLabelRows({ player, view }: { player: PlayerSeatProps['player']; vi
 function PlayerSeatViewImpl({
   player,
   index,
-  view,
+  cardMap,
   isCurrentPlayer,
   isPerspective,
   needsTarget,
@@ -408,7 +417,7 @@ function PlayerSeatViewImpl({
         hpChange={hpChange}
       />
       {/* 卡下小标签行:装备 / 判定 / 技能 chips / 标记 */}
-      <SeatLabelRows player={player} view={view} />
+      <SeatLabelRows player={player} cardMap={cardMap} />
     </div>
   );
 }
