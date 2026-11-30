@@ -1149,3 +1149,42 @@ useCard 类文案 3 例、无懈可击上下文 2 例（含**改名后提示更�
 | `pnpm typecheck` | 通过 |
 | `pnpm exec eslint`（3 个改动文件） | exit 0 |
 | `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 67 passed (67)` / `Tests 627 passed (627)` |
+
+### 第 16 步（Wave 4 收尾：验收 + 注释 + 最终实测）已完成，2026-12-01
+
+**验收（计划 §五）**：
+
+| 项 | 结果 |
+|---|---|
+| 结构 | 9 个组件全部「壳 + memo impl」；impl 内 `useGameView()` **0 处** |
+| 调用点 | 计划命令实测 **15 处**，逐处定位外层函数名：**全部在导出壳内** |
+| 注释清理 | `__probe_*.test.tsx` 0 残留；源码内 `TEMP-MEASURE` 0 残留；`<DevProfiler>` 仍为原有三个 id（`GameHeader`/`SeatArcLayout`/`PlayerCardLarge`） |
+| 注释同步 | `GameViewCtx.tsx` 顶部消费者清单补齐 9 个新改造组件 + 6 个改造前已合规组件 |
+| 行为 | `vitest run --maxWorkers=4`（全量）→ `Test Files 466 passed \| 2 skipped (468)` / `Tests 4199 passed \| 7 skipped (4206)` |
+| 类型/风格 | `pnpm typecheck` 通过；改动文件 `eslint` exit 0 |
+
+**最终 impl render 次数**（impl 内计数器；序列 = 挂载 + 10 条内容相同的新 view + 1 条真变化）：
+
+| 组件 | 改造前 | 改造后 | 拦截 |
+|---|---|---|---|
+| `ZoneCornerCounts` | 12 | 2 | 10/10 |
+| `EventBanner` | 12 | 2 | 10/10 |
+| `CharSelectWaitingOverlay` | 12（壳） | 2 | 10/10 |
+| `ActionOverlay` | 13 | 3 | 10/10 |
+| `OverlaysLayer` | 14 | 3 | 10/10 |
+| `CenterActionBar` | 14 | 3 | 10/10 |
+| `HandArea` | 13 | 2 | 10/10 |
+| `AwaitingPrompt` | 14 | 4 | 10/10 |
+| `SeatArcLayout` | 14 | 3 | 10/10 |
+| **合计** | **118** | **24** | **90/90** |
+
+降幅 ≈ **80%**；真变化那一轮 9 个组件全部仍渲染（无「跳过但陈旧」）。
+
+**本轮沉淀的可复用判据**（后续再加 memo 组件时按此走）：
+
+1. **壳只做投影，impl 一律不读 context**（context 变化会穿透 memo）。
+2. **凡是「派生值集合」都要投影成内容可比的数组**——不能改成比回调引用：
+   `isTargetable`/`seatTargetInfo` 包成稳定引用后，「某座次变得不可选」会被 comparator 漏掉。
+3. **内联 JSX/数组不能进 comparator**：`bottomSlot` 交给壳渲染；`selectedTargetNames` 比内容。
+4. **回调引用稳定用 `useEventCallback`**（内层 `useCallback` 保 `exhaustive-deps` 校验，外层换恒定引用）。
+5. **投影不得改语义**：数组下标访问（`view.players[i]`）保持下标，不改写成 `find(p => p.index === …)`。

@@ -5,11 +5,19 @@
 // 各子组件的专属数据(动画状态/pending/交互 handler 等)仍走 props。
 //
 // 性能约定:value 由 GameView 用 useMemo 构造(view 每条 WS 消息都是新引用,
-// value 引用随之变化)。带自定义 comparator 的 memo 子组件(GameHeader/ZoneInfoBar/
-// PlayPhasePrompt/EquipColumn/PlayerCardLarge/InfoDock)一律采用「context 消费壳 +
+// value 引用随之变化)。带 comparator 的 memo 子组件一律采用「context 消费壳 +
 // 内部 memo impl」模式消费本 context:导出的壳组件从 context 取共享字段转发给保持
 // 原 comparator 的 memo impl;禁止在 memo impl 内直接 useContext——那会让 memo 拦截
 // 失效,回归每条 WS 消息全量重渲染。
+//
+// 「壳 + memo impl」消费者清单(2026-11-29 GameView memo 计划):
+//   本轮改造的 9 个:ActionOverlay / AwaitingPrompt / CenterActionBar /
+//     CharSelectWaitingOverlay / EventBanner / HandArea / OverlaysLayer /
+//     SeatArcLayout / ZoneCornerCounts(ZoneInfoBar.tsx 内的另一个导出)
+//   改造前已是该形态:GameHeader / ZoneInfoBar / PlayPhasePrompt / EquipColumn /
+//     PlayerCardLarge / InfoDock
+// 验收:src/client 内 useGameView() 的真实调用点共 15 处,全部位于导出壳内,
+//       *Impl 函数体内 0 处。
 
 import { createContext, useContext, type ReactNode } from 'react';
 import type { GameView as EngineGameView, Json } from '../../engine/types';

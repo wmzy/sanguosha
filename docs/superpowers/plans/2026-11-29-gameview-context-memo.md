@@ -286,7 +286,7 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 
 ### Wave 4：收尾
 
-- [ ] 验收命令（**排除注释行与定义行**；基准是**真实调用点数**，不是「每文件 1 处」）：
+- [x] 验收命令（**排除注释行与定义行**；基准是**真实调用点数**，不是「每文件 1 处」）：
 
       ```bash
       grep -rn "useGameView()" src/client --include='*.tsx' \
@@ -301,10 +301,36 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
       裸 grep 会数成 17）。
       注：排除注释的正则必须是 `: *//`（**零个或多个**空格）——`GameView.tsx:7` 的注释在**行首**
       无缩进，用 `: +//`（至少一个空格）会漏掉它并把计数算成 15。
-- [ ] 人工核对：每处调用都在**导出壳**内，`*Impl` 函数体内 **0 处**（grep 无法判定，需逐处看）
-- [ ] 更新 `GameViewCtx.tsx` 的注释：消费者清单补上本次 9 个组件
-- [ ] 移除 Wave 0 埋的临时计数器与仅用于本次测量的 `<DevProfiler>` id（保留原有三个）
-- [ ] 记录最终 **impl render 次数**到本文件「实测」表（或新基线文件）
+- [x] 人工核对：每处调用都在**导出壳**内，`*Impl` 函数体内 **0 处**（grep 无法判定，需逐处看）
+      ——脚本逐处定位最近的外层函数名：15 处全部为导出壳（`ActionOverlay`/`AwaitingPrompt`/
+      `CenterActionBar`/`CharSelectWaitingOverlay`/`EventBanner`/`HandArea`/`OverlaysLayer`/
+      `SeatArcLayout`/`ZoneCornerCounts` + 改造前已合规的 `EquipColumn`/`GameHeader`/
+      `InfoDock`/`PlayPhasePrompt`/`PlayerCardLarge`/`ZoneInfoBar`），`*Impl` 内 0 处。
+- [x] 更新 `GameViewCtx.tsx` 的注释：消费者清单补上本次 9 个组件
+- [x] 移除 Wave 0 埋的临时计数器与仅用于本次测量的 `<DevProfiler>` id（保留原有三个）
+      ——全部临时计数器/探针文件已删（`__probe_*.test.tsx` 0 残留，源码内 `TEMP-MEASURE` 0 残留）；
+      `<DevProfiler>` 仍是原有三个 id：`GameHeader` / `SeatArcLayout` / `PlayerCardLarge`。
+- [x] 记录最终 **impl render 次数**到本文件「实测」表（或新基线文件）——见下方「最终实测」小节。
+
+### 最终实测（2026-12-01，impl 内计数器）
+
+序列 = 挂载 + 10 条**内容相同**的新 view（每条 WS 消息都会重建 view/players/hand 引用）
++ 1 条真变化；计数器置于 **impl 内部**（`<DevProfiler>` 计的是壳，不可用）。
+
+| 组件 | 改造前 impl render | 改造后 impl render | 无关事件拦截 |
+|---|---|---|---|
+| `ZoneCornerCounts` | 12 | 2 | 10/10 |
+| `EventBanner` | 12 | 2 | 10/10 |
+| `CharSelectWaitingOverlay` | 12（壳） | 2 | 10/10 |
+| `ActionOverlay` | 13 | 3 | 10/10 |
+| `OverlaysLayer` | 14 | 3 | 10/10 |
+| `CenterActionBar` | 14 | 3 | 10/10 |
+| `HandArea` | 13 | 2 | 10/10 |
+| `AwaitingPrompt` | 14 | 4 | 10/10 |
+| `SeatArcLayout` | 14 | 3 | 10/10 |
+| **合计** | **118** | **24** | **90/90** |
+
+降幅 ≈ **80%**；真变化那一轮全部仍渲染（无「跳过但陈旧」）。计数器与探针文件已随每步删除。
 
 ## 五、验收标准
 
