@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { afterEach } from 'vitest';
+import { afterEach, beforeAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,22 @@ process.env.SGS_HISTORY_DIR = join(
   mkdtempSync(join(tmpdir(), 'sanguosha-history-test-')),
   'history',
 );
+
+// 全局预载技能模块:技能模块是懒动态 import(engine/skills/vite-glob.ts 的 import.meta.glob),
+// 而 isolate:false 下模块缓存跨文件共享、环境逐文件销毁。若某文件触发冷加载后没有等它完成
+// 就结束,vitest 会销毁该文件的环境 → 在途的动态 import 以
+// "Cannot load '.../flows/recast.ts' ... after the environment was torn down" 失败;
+// 下一个文件复用同一模块实例时会捕获这个错误(表现为随机失败)。
+// 预先把全部技能模块装进共享缓存后,任何文件都只命中缓存,不再有跨文件的在途 import。
+beforeAll(async () => {
+  const [{ buildSkillModuleSpecs }, { getSkillModule }] = await Promise.all([
+    import('../src/engine/skills/registry'),
+    import('../src/engine/skills/lifecycle'),
+  ]);
+  const ids = [...buildSkillModuleSpecs().keys()];
+  // 单个技能加载失败不应拖垮整个 setup(与运行期行为一致:失败时按需重试)。
+  await Promise.allSettled(ids.map((id) => getSkillModule(id)));
+}, 120_000);
 
 // 全局注册 cleanup:每个测试结束后卸载所有通过 render() 挂载的 React 组件。
 // @testing-library/react 默认在模块加载时自动注册 afterEach(cleanup),

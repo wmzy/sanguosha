@@ -399,3 +399,176 @@ comparator 首次真正命中，任何未比较的渲染输入都会从「浪费
 - 建议 12–15（第 4 步）：`ZoneCornerCounts` 纳入范围、grep 验收命令、字段数（已并入本步）、验收指标改为 impl render 次数。
 - 建议 16–17（第 5 步）：§六 风险表改写。
 - 建议 P1-1（`InfoDock` 不能作为「合规范例」，§一 / §七 引用不成立）尚未落到计划文档——归入第 3 步。
+
+### 第 3 步（§3.2 / §3.3 修正）已完成，2026-11-30
+
+对应建议 7–11 + P1-1。规格落到计划文档 §一 / §3.2 / §3.3 / §四 / §七，
+并把其中唯一可落地的代码前置（建议 11）先行实现。
+
+#### 建议 7 —— comparator 只比较内容级字段，不比较 handler 引用
+
+写成 §3.2 新规则 3，并写明**前提与后果**：
+- 比较 handler 引用 → handler 一旦不稳定（漏包 `useEventCallback`）comparator 恒 false → 零收益；
+- 不比较 handler → impl 继续持有旧闭包 → 用过期 `view`/手牌发请求 → 正确性缺陷；
+- 前提：handler 必须保持 `useEventCallback` 包装（引用恒定 + 调用最新闭包），
+  comparator 命中时 impl 持有的 handler 仍会调用最新闭包。
+
+#### 建议 8 —— `AwaitingPrompt` 的 pending 字段清单补全
+
+§3.3 下新增「`AwaitingPrompt` 的 pending 读取面」表（16 行，逐项给出**读取位置 + 字段 + 投影要求**），
+覆盖原计划完全没列的：`atom.type` / `atom.cancelTarget` / `prompt.description` / `prompt.equipment[]` /
+`prompt.judge[]` / `prompt.handCount` / `prompt.cards[]` / `confirmLabel` / `cancelLabel` /
+`confirmDisabled` / `options[]` / `characterCards[]` / `max` / `min` / `candidates` / `zones.processing` / `cardMap` 子集。
+
+两处高危项单独标注：
+- `choosePlayerCandidates`（`gameViewHelpers.ts:696-704`）优先用 `prompt.candidates`，
+  缺省才 `view.players.filter(p => p.alive && (!filter || filter(view, p.index)))`
+  → 投影需含 `alive` + `index`，且 `candidates` 必须完整传递（`filter` 是本地函数，序列化后丢失）；
+- `p.characterCards[opt.value].skills`（`:274`）—— 投影丢 `characterCards` 会让武将牌技能区空白。
+
+#### 建议 9 —— 投影保留下标语义
+
+写成 §3.2 新规则 10，并给出**准确依据**：`view.players` 按座次紧凑排列
+（`buildView.ts:116` 的 `state.players.map((_p, i) => projectPlayer(state, i, …))` → `players[i].index === i`），
+`AwaitingPrompt` 的 `names[t]?.name` 与 `EventBanner` 的 `view.players[reveal.player]` 是**下标访问**。
+投影若**过滤或重排**玩家数组，下标会指向错误玩家 → 只能整段透传或保持同序同长的精简投影。
+同时点明 `choosePlayerCandidates` 内部按 `p.index` 取候选是**另一套语义**，不可混用。
+
+#### 建议 10 —— `OverlaysLayer` / `CharSelectWaitingOverlay` 处置
+
+§3.3 明确：`CharSelectWaitingOverlay` 的 props 就是 `{ view, perspectiveIdx }`，内部读
+`view.pending?.atom?.type`(:35)、`view.pending!.deadline`/`totalMs`(:36-37)、
+`view.players.filter(...)`(:38)、`view.players[perspectiveIdx]`(:44)
+→ 二选一：要么它也改壳+impl 并单独投影，要么 `OverlaysLayer` 必须传完整 `view`（memo 失去意义）。
+**取前者**：纳入范围为第 8 个组件，Wave 1 增加对应条目，组件计数 7 → 8（Goal / §五 / Wave 0 / Wave 4）。
+
+#### 建议 11 —— `findSeatEl` 收窄（**已实现**）
+
+`gameViewHelpers.ts:894` 的第一参收窄为 `Pick<GameView, 'players'>`（实现只用 `view.players.find`）。
+`findSeatCenter` / `VfxLayer` / `ActionOverlay` 调用点零改动（`GameView` 天然可赋给该结构类型）。
+
+契约测试 `tests/client/find-seat-el.test.ts`（2 例，jsdom）：只传 `{ players }` 的对象即可定位座次 DOM。
+该测试在收窄前**类型检查即失败**（`tsc` 报「missing viewer, currentPlayerIndex, phase, turn …」），
+收窄后通过——类型级契约被测试锁住。
+
+#### P1-1 —— `InfoDock` 不再被当作合规模板
+
+- §一 的「现有合规范例」改为 `GameHeader.tsx:80` / `ZoneInfoBar.tsx:160` / `PlayPhasePrompt.tsx:199` /
+  `EquipColumn.tsx:272` / `PlayerCardLarge.tsx:332`，并加显式警示：`InfoDock.tsx:520` 只有壳的形状，
+  `InfoDockImpl`(`:411`) 是 `memo(({...}) => ...)`，**无自定义 comparator** 且 props 直传 `view` → 永不命中。
+- §七：`InfoDock` 本轮仍不动，但**理由改正**（不再说它「已是合规模式」）；要真正命中需单独改造。
+
+#### 验证
+
+`pnpm typecheck` 通过；`pnpm exec eslint` 0 error；core 全量测试通过（详见本节末尾的运行结果）。
+
+#### 本步未做（后续步骤）
+
+- 建议 12–15（第 4 步）：`ZoneCornerCounts` 纳入范围（组件数 8 → 9）、grep 验收命令修正、
+  验收指标改为「impl render 次数」而非 Profiler 次数。
+- 建议 16–17（第 5 步）：§六 风险表改写——**注意**：§六 现存「`send`/handler 引用不稳定 | 只影响命中率不影响正确性」
+  一行与 §3.2 新规则 3 的结论相反，待第 5 步修正（这是 §六 与 §3.2 之间已知的暂时不一致）。
+
+### 附带修复：atom 注册表的循环依赖（2026-11-30，实施中发现）
+
+第 3 步的验证阶段暴露出一个**先前未被归因的随机失败**，追查后确认是**引擎侧真实缺陷**，
+与本次评审无关但会污染所有后续验证，故一并修复。
+
+#### 现象
+
+`tests/engine/pending-broadcast-fallback.test.ts` 偶发失败（4 次全量运行中 1 次），
+错误为：
+
+```
+检测到引擎异常(fire-and-forget execute 抛错,之前会被静默吞掉):
+  1. Atom "请求回应" not found
+    at throwMissing (src/engine/core/atom.ts:20:9)
+    at getAtomDef (src/engine/core/atom.ts:16:44)
+    at applyAtom (src/engine/core/apply.ts:230:17)
+```
+
+#### 根因（运行时探针实证）
+
+导入环：`src/engine/atoms/index.ts` → `src/engine/atoms/请求回应.ts` → `src/engine/core/apply.ts`
+→ `src/engine/core/atom.ts` → `src/engine/atoms/index.ts`。
+
+`atoms/index.ts` 在**模块求值期**用对象字面量构造注册表。若某个 atom 模块**先于** `atoms/index.ts`
+被求值（例：`src/ai-mcp/heuristics.ts:17` 与 `src/client/components/GameView.tsx:25` 直接
+`import ... from '.../atoms/请求回应'`；`src/engine/skills/系统规则.ts:9`、`断肠.ts:21`、
+`src/client/utils/skillDisplay.ts:14` 直接 `import ... from '.../atoms/选将'`；
+测试侧 `tests/ai-mcp/heuristics.test.ts` 等 5 处），则循环中的绑定尚未初始化，
+vite SSR 的命名空间属性读出 `undefined` → 注册表缺项 → 运行期 `getAtomDef` 抛 `Atom ... not found`。
+
+探针（`tests/client/__probe_atommap.test.ts`，已删除）实测：
+
+| 入口 | `atomMap['请求回应']` |
+|---|---|
+| `src/engine/atoms` | `object` ✅ |
+| `src/engine/core/apply` | `object` ✅ |
+| `src/ai-mcp/heuristics`（直接进 atom 模块） | **`undefined`** ❌ |
+| `src/engine/atoms/请求回应`（直接进 atom 模块） | **`undefined`** ❌ |
+
+影响面：① 同一 worker 内后续测试文件被污染（`isolate: false` 共享模块缓存）→ 随机失败；
+② `src/ai-mcp`（MCP server）的入口经 `playHandler → heuristics → atoms/请求回应`，
+存在同样的残缺注册表风险。
+
+#### 修复
+
+- `src/engine/atoms/index.ts`：`export const atomMap = {...}` 改为 **懒构建**的
+  `getAtomMap()`（`atomMapCache` 缓存）——把绑定读取推迟到首次查表（运行期），
+  此时全部模块已求值 → **与导入顺序无关**。原子定义清单一字未动。
+- `src/engine/core/atom.ts:16`：改用 `getAtomMap()`（唯一消费方）。
+- 回归测试 `tests/engine/atom-registry-order.test.ts`（3 例）：分别以
+  `atoms/请求回应`、`atoms/选将`、`core/apply` 为入口，断言注册表**无 undefined 项**
+  且关键 atom 可查。修复前前两例红（`expected undefined to be defined`），修复后全绿。
+
+#### 为什么不选「消除直接 import」
+
+另一条思路是禁止任何文件绕过 `atoms/index.ts` 直接 import atom 模块（需搬走
+`discardKeepPriorityOf` / `DEFAULT_SKILLS`、改 7 处 import、加 lint 规则），
+但它依赖「所有入口都守规矩」；懒构建让**任何**导入顺序都安全，且不需要搬迁常量。
+
+#### 附带修复 2：技能模块懒加载跨文件竞态（测试基础设施）
+
+修复注册表后，第 3 次全量运行出现**另一种**随机失败：
+
+```
+Cannot load '/src/engine/flows/recast.ts' imported from src/engine/skills/铁索连环.ts
+after the environment was torn down. This is not a bug in Vitest.
+```
+
+成因：技能模块是懒动态 import（`src/engine/skills/vite-glob.ts` 的 `import.meta.glob`），
+而 `isolate: false` 下**模块缓存跨文件共享、环境逐文件销毁**。某文件触发冷加载后未等它完成
+就结束 → 环境被销毁 → 在途 import 失败；下一个文件复用同一模块实例时捕获该错误
+（表现为 `assertNoEngineErrors` 失败）。这同时解释了第 2 步遗留的「8 个测试随机失败」。
+
+修复（仅测试侧，`tests/setup.ts`）：全局 `beforeAll` 预载全部技能模块
+（`buildSkillModuleSpecs()` → `getSkillModule()`，失败按 `allSettled` 忽略），
+使共享模块缓存里已有全部技能模块 → 任何文件都只命中缓存，不再有跨文件的在途 import。
+代价：全量套件 +6s（55s → 61s）。
+
+### 第 3 步验证结果（2026-11-30）
+
+| 检查 | 结果 |
+|---|---|
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（本步 8 个文件） | 0 error |
+| `tests/client/find-seat-el.test.ts`（新增） | 2 passed；收窄前 `tsc` 报「missing viewer, currentPlayerIndex, phase, turn …」→ 类型级红灯 |
+| `tests/engine/atom-registry-order.test.ts`（新增） | 3 passed；修复前 2 例红（`expected undefined to be defined`） |
+| core 全量（修复后连跑 4 次） | 148 passed / 2 skipped 文件，1636 passed / 7 skipped 用例，**连续 4 次全绿** |
+
+对照：修复前 4 次全量里有 2 次随机失败（1 次 `Atom "请求回应" not found`，1 次
+`Cannot load '.../flows/recast.ts' ... after the environment was torn down`）。
+
+### 本步改动清单
+
+| 文件 | 改动 |
+|---|---|
+| `docs/superpowers/plans/2026-11-29-gameview-context-memo.md` | §一 合规先例改正 + `InfoDock` 警示；§3.2 新增规则 3/4/5/10（只比内容级字段、数组/对象按内容比、pending 完整清单指向、投影保留下标语义）；§3.3 重写 `EventBanner`/`ActionOverlay`/`OverlaysLayer`/`AwaitingPrompt` 行 + 新增 `CharSelectWaitingOverlay` 行 + 「pending 读取面」16 行表；§四 Wave 1 增 `CharSelectWaitingOverlay` 条目、标注 `findSeatEl` 收窄已实现；§七 `InfoDock` 理由改正；组件计数 7 → 8（Goal/§五/Wave 0/Wave 4） |
+| `src/client/utils/gameViewHelpers.ts` | `findSeatEl` 第一参收窄为 `Pick<GameView,'players'>` |
+| `tests/client/find-seat-el.test.ts`（新增） | 结构类型契约测试（2 例） |
+| `src/engine/atoms/index.ts` | `atomMap` 常量 → `getAtomMap()` 懒构建（消除循环依赖导致的注册表缺项） |
+| `src/engine/core/atom.ts` | 改用 `getAtomMap()`；注释同步 |
+| `src/client/view/reducer.ts` | 注释同步（`atomMap` → 注册表） |
+| `tests/engine/atom-registry-order.test.ts`（新增） | 注册表顺序无关回归测试（3 例） |
+| `tests/setup.ts` | 全局 `beforeAll` 预载技能模块，消除懒 import 跨文件竞态 |

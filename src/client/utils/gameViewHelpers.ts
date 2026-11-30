@@ -887,8 +887,11 @@ function cssEscape(s: string): string {
 }
 
 /** 查询座次对应 DOM 元素:优先 data-player-name 精确匹配。
- *  PlayerSeatView 与 PlayerCardLarge 都已加 data-player-name=player.name。 */
-export function findSeatEl(view: GameView, idx: number): HTMLElement | null {
+ *  PlayerSeatView 与 PlayerCardLarge 都已加 data-player-name=player.name。
+ *  第一参只收 `players`:座位 DOM 查询与 GameView 其余字段无关,
+ *  故收窄为 Pick<GameView,'players'> —— ActionOverlay 的壳层只需投影
+ *  `{ players }` 形状即可(见计划 §3.3 ActionOverlay 行)。 */
+export function findSeatEl(view: Pick<GameView, 'players'>, idx: number): HTMLElement | null {
   const p = view.players.find((q) => q.index === idx);
   if (!p) return null;
   return document.querySelector<HTMLElement>(`[data-player-name="${cssEscape(p.name)}"]`);
