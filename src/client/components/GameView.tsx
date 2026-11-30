@@ -356,7 +356,7 @@ export function GameViewComponentImpl({
   // 在出牌阶段不可选——与 enumeratePlayActions 的 `if (!action) continue` 对齐。
   // useAction 为 undefined 时(如 useSkillActions 异步注册间隙/视角切换)乐观放行,
   // 避免手牌全灰闪烁;hasUseEntry 基于 CardEffect 注册表给出稳定判定。
-  const canPlayHandCard = useCallback(
+  const canPlayHandCardImpl = useCallback(
     (card: Card) => {
       const useAction = findUseActionForCard(skillActions, card);
       return (
@@ -368,20 +368,23 @@ export function GameViewComponentImpl({
     },
     [isMyTurn, canOperate, skillActions, view, perspectiveIdx],
   );
+  // 引用恒定:依赖里有 view(每条 WS 消息都是新对象)→ 供 HandArea 的 memo comparator 比较。
+  const canPlayHandCard = useEventCallback(canPlayHandCardImpl);
   // 回应候选与无头枚举共用 respondCandidates(经 usePlayInteraction 派生):
   // 投影层 candidates(权威,可能含装备区牌)优先,否则 cardFilter 过滤手牌。
   const respondCandidateIdSet = useMemo(
     () => new Set(respondCandidates.map((c) => c.id)),
     [respondCandidates],
   );
-  const isRespondableCard = useCallback(
+  const isRespondableCardImpl = useCallback(
     (card: Card) => !isDistributeActive && isMyAwaiting && respondCandidateIdSet.has(card.id),
     [isDistributeActive, isMyAwaiting, respondCandidateIdSet],
   );
+  const isRespondableCard = useEventCallback(isRespondableCardImpl);
 
   // ─── 不可用手牌的原因提示(出牌阶段置灰卡的 hover 说明,与 canPlayHandCard 同源)───
   // 只在「出牌阶段本应可出却置灰」时给原因;其他窗口(回应/弃牌/别人回合)的置灰属正常模式。
-  const handDisabledReason = useCallback(
+  const handDisabledReasonImpl = useCallback(
     (card: Card): string | null => {
       if (canPlayHandCard(card)) return null;
       if (!isMyTurn || view.phase !== '出牌' || pending) return null;
@@ -405,6 +408,7 @@ export function GameViewComponentImpl({
     },
     [canPlayHandCard, isMyTurn, view, pending, skillActions, perspectiveIdx],
   );
+  const handDisabledReason = useEventCallback(handDisabledReasonImpl);
 
   // ─── 弃牌超时兜底预览(镜像引擎 请求回应.onTimeout 的保留优先级排序)───
   // 引擎权威兜底(src/engine/atoms/请求回应.ts,requestType==='__弃牌' 分支)把手牌按

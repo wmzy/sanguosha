@@ -10,6 +10,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { Card } from '../../engine/types';
+import { useEventCallback } from './useEventCallback';
 
 export interface UseHandReorderResult {
   /** 按本地重排顺序排好的手牌(拖拽预览优先,否则服务端顺序) */
@@ -64,7 +65,7 @@ export function useHandReorder(
     dragSrcIdx.current = idx;
   }, []);
 
-  const handleDrop = useCallback(
+  const handleDropImpl = useCallback(
     (targetIdx: number) => {
       const srcIdx = dragSrcIdx.current;
       dragSrcIdx.current = null;
@@ -85,6 +86,9 @@ export function useHandReorder(
     },
     [orderedHand, onReorderHand],
   );
+  // 引用恒定:依赖里的 orderedHand 每次渲染都是新数组(服务端手牌重建)→ 供 HandArea 的
+  // memo comparator 比较;调用时走最新闭包,重排顺序始终是当前手牌顺序。
+  const handleDrop = useEventCallback(handleDropImpl);
 
   return { orderedHand, handleDragStart, handleDrop };
 }

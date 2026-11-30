@@ -11,10 +11,18 @@
 // 共享数据(perspectiveName/canOperate)来自 GameViewCtx,专属数据仍走 props。
 
 import { cx } from '@linaria/core';
-import type { CSSProperties, RefObject } from 'react';
+import { memo, type CSSProperties, type RefObject } from 'react';
 import * as styles from './gameViewStyles';
 import { HandCard } from './HandCard';
 import { displayCardName } from '../utils/gameViewHelpers';
+import {
+  activeDistributeEqual,
+  distAllocationsEqual,
+  handIdsEqual,
+  shallowArrayEqual,
+  shallowSetEqual,
+  transformModeEqual,
+} from '../utils/memo';
 import { SUIT_COLOR } from './gameViewConstants';
 import type { Card } from '../../engine/types';
 import type { PlayInteractionResult } from '../hooks/usePlayInteraction';
@@ -59,8 +67,18 @@ interface Props {
   onReorderHand?: (order: string[]) => void;
 }
 
+/** impl props:Props + 壳投影的共享字段。
+ *  impl 不得直接读 GameViewCtx——context 变化会穿透 memo 强制重渲染,拦截失效
+ *  (见 GameViewCtx.tsx 顶部约定)。 */
+interface HandAreaImplProps extends Props {
+  /** 共享数据:展示视角玩家名 */
+  perspectiveName: string;
+  /** 共享数据:是否可操作 */
+  canOperate: boolean;
+}
+
 /** 底栏手牌区(原 GameView bottomLayout handColumn 的整体搬移)。 */
-export function HandArea({
+function HandAreaImpl({
   play,
   phase,
   isSpectating,
@@ -79,9 +97,9 @@ export function HandArea({
   isMyAwaiting,
   isMyTurn,
   onReorderHand,
-}: Props) {
-  // 共享数据来自 GameViewCtx(perspectiveName/canOperate)
-  const { perspectiveName, canOperate } = useGameView();
+  perspectiveName,
+  canOperate,
+}: HandAreaImplProps) {
   const {
     selectedCardId,
     selectedForDiscard,
@@ -242,5 +260,88 @@ export function HandArea({
           )}
         </div>
       </div>
+  );
+}
+
+// ─── memo 化 ────────────────────────────────────────────────────────────────
+// 手牌区把整副手牌铺成一排 HandCard,每次 WS 事件都会重建牌数组与 play 对象。
+// comparator 按「渲染实际读取的字段」比较:
+//
+//   · 手牌内容:perspectiveHand / orderedHand / distExternalCandidates → card id 序列
+//     (handIdsEqual;牌内容按 id 不可变)。
+//   · 值对象:transformMode / activeDistribute / distAllocations → 按内容比较
+//     (共享比较键见 utils/memo.ts)。
+//   · 集合:distSelected → 成员比较;timeoutFallbackIds → 成员比较。
+//   · handler:canPlayHandCard / isRespondableCard / disabledReason / handleDrop /
+//     handleDragStart / onCardDoubleClick / handleCardClick → 引用比较。
+//     前四个的 useCallback 依赖里有 view / orderedHand(每条消息都变),已在产出侧
+//     用 useEventCallback 包成引用恒定 + 调用走最新闭包。
+//   · onReorderHand:只用于「是否可拖拽」→ 只需比较真值。
+//
+// 比较器不导出:正确性由 DOM 行为级守门测试保证(见 tests/client/hand-area.test.tsx)。
+
+/** memo:手牌区只在「手牌区实际会变」时重渲染(逐字段比较,见上方说明)。 */
+function handAreaPropsEqual(prev: HandAreaImplProps, next: HandAreaImplProps): boolean {
+  if (
+    prev.perspectiveName !== next.perspectiveName ||
+    prev.canOperate !== next.canOperate ||
+    prev.phase !== next.phase ||
+    prev.isSpectating !== next.isSpectating ||
+    prev.spectatorHandCount !== next.spectatorHandCount ||
+    prev.handListRef !== next.handListRef ||
+    prev.handleDragStart !== next.handleDragStart ||
+    prev.handleDrop !== next.handleDrop ||
+    prev.canPlayHandCard !== next.canPlayHandCard ||
+    prev.isRespondableCard !== next.isRespondableCard ||
+    prev.canDiscardClick !== next.canDiscardClick ||
+    prev.disabledReason !== next.disabledReason ||
+    prev.onCardDoubleClick !== next.onCardDoubleClick ||
+    prev.isMyAwaiting !== next.isMyAwaiting ||
+    prev.isMyTurn !== next.isMyTurn
+  ) {
+    return false;
+  }
+  // 弃牌超时兜底预览集合(可空)
+  const aFb = prev.timeoutFallbackIds;
+  const bFb = next.timeoutFallbackIds;
+  if (aFb !== bFb && (!aFb || !bFb || !shallowSetEqual(aFb, bFb))) return false;
+  // 拖拽排序提交回调只决定「能否拖拽」→ 比较真值即可。
+  if (!!prev.onReorderHand !== !!next.onReorderHand) return false;
+  // 手牌内容(牌 id 序列)
+  if (!handIdsEqual(prev.perspectiveHand, next.perspectiveHand)) return false;
+  if (!handIdsEqual(prev.orderedHand, next.orderedHand)) return false;
+
+  const a = prev.play;
+  const b = next.play;
+  if (
+    a.selectedCardId !== b.selectedCardId ||
+    a.isDistributeActive !== b.isDistributeActive ||
+    a.selectedRespondCardId !== b.selectedRespondCardId ||
+    a.isRespondTransformContext !== b.isRespondTransformContext ||
+    a.handleCardClick !== b.handleCardClick
+  ) {
+    return false;
+  }
+  if (!shallowArrayEqual(a.selectedForDiscard, b.selectedForDiscard)) return false;
+  if (!transformModeEqual(a.transformMode, b.transformMode)) return false;
+  if (!activeDistributeEqual(a.activeDistribute, b.activeDistribute)) return false;
+  if (!shallowSetEqual(a.distSelected, b.distSelected)) return false;
+  if (!distAllocationsEqual(a.distAllocations, b.distAllocations)) return false;
+  if (!handIdsEqual(a.distExternalCandidates, b.distExternalCandidates)) return false;
+  return true;
+}
+
+const HandAreaMemo = memo(HandAreaImpl, handAreaPropsEqual);
+
+/** context 消费壳:从 GameViewCtx 取 perspectiveName/canOperate 投影给 memo impl。
+ *  play/手牌等专属数据仍走 props。 */
+export function HandArea(props: Props) {
+  const { perspectiveName, canOperate } = useGameView();
+  return (
+    <HandAreaMemo
+      {...props}
+      perspectiveName={perspectiveName}
+      canOperate={canOperate}
+    />
   );
 }
