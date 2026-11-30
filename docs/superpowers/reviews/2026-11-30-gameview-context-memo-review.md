@@ -1048,3 +1048,49 @@ impl 内不再出现 `view`；三个子遮罩（身份揭示/选将/等待）的
 | `pnpm typecheck` | 通过 |
 | `pnpm exec eslint`（8 个改动文件） | exit 0 |
 | `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 65 passed (65)` / `Tests 593 passed (593)` |
+
+### 第 14 步（Wave 2 收尾：`AwaitingPrompt` 壳/impl + pending 语义投影）已完成，2026-12-01
+
+**结构**：壳从 `GameViewCtx` 投影 `canOperate`/`perspectiveName`/`send`，并按**当前 view** 算好
+三个派生值后投影：`wuxieHint`（无懈可击上下文文案）、`chooseCandidates`（choosePlayer 候选）、
+`playerNames`（座位名，按座次下标 —— 等价 `view.players[i].name`，保持数组下标语义）。
+impl 不读 view ✓。
+
+**comparator 口径**：
+
+| 类别 | 字段 | 比较方式 |
+|---|---|---|
+| pending | `pending` | **按引用**。引擎侧 pending 只被整体替换、从不原地改（`utils/viewMaintenance.ts:50`）→ 引用不变 ⇒ 内容不变；引用变化（新 prompt）必然重渲染 |
+| 派生对象 | `pendingRespondInfo` | 只读 `skillId` → 比该字段 |
+| 派生对象 | `processingPicks` | 全量候选牌逐字段 + 被选走映射逐条目 |
+| 派生对象 | `autoSkipPrefs` | 只读 `optInSkip` 映射（键集合 + 值） |
+| 数组 | `chooseCandidates` / `playerNames` | 壳按当前 view 算好后投影 → 顺序敏感逐元素比 |
+| 其余 | `broadcastSkipped` / `respondCandidateCount` / `canOperate` / `perspectiveName` / `send` / `onToggleAutoSkip` / `wuxieHint` | `===` |
+
+**实测**（经真实 `GameViewComponent` 链；序列 = 挂载 + 10 条内容相同的新 view（**pending 对象
+保持同一引用**，与引擎行为一致）+ 1 条「新 pending 对象」）：
+
+| 阶段 | 挂载 | 10 条无关事件后 | 拦截率 | 真变化 |
+|---|---|---|---|---|
+| 改造前 | 2 | 12 | 0/10 | +2 |
+| 改造后 | 2 | 2 | **10/10** | +2 |
+
+挂载与真变化各 2 次来自 `usePendingState` 的派生落地（`pendingRespondInfo` 由 null 变为有值），
+属真实内容变化，不是重复渲染。
+
+**守门测试**（`tests/client/awaiting-prompt.test.tsx`，22 例）：框架 3 例（标题/`已跳过`/`等待 … 回应`）、
+confirm 2 例、chooseSuit 1 例、choosePlayer 3 例（单选/多选计数与确认/`不选择`）、
+pickTargetCard 2 例（装备区明牌 + 手牌盲选位次 + 回传 zone/cardId）、
+pickProcessingCard 2 例（含「已被P1选走」置灰）、chooseOption 2 例（含 characterCards 技能列表）、
+useCard 类文案 3 例、无懈可击上下文 2 例（含**改名后提示更新**防陈旧）、自动跳过开关 2 例。
+
+**Wave 2 完成**：`CenterActionBar` / `HandArea` / `AwaitingPrompt` 三个组件均实测 10/10 无关事件拦截。
+
+**验证**：
+
+| 检查 | 结果 |
+|---|---|
+| 守门测试 | `tests/client/awaiting-prompt.test.tsx` → 22 passed |
+| `pnpm typecheck` | 通过 |
+| `pnpm exec eslint`（2 个改动文件） | exit 0 |
+| `vitest run tests/integration tests/client --maxWorkers=4` | `Test Files 66 passed (66)` / `Tests 615 passed (615)` |

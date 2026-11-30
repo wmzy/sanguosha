@@ -260,8 +260,12 @@ const XxxImpl = memo(function XxxImpl({ ... }: XxxImplProps) { /* 原实现,原�
 - [x] 值对象比较键收敛到 `src/client/utils/memo.ts`（`transformModeEqual`/`activeDistributeEqual`/
       `distAllocationsEqual`/`playButtonStateEqual`/`transformSubmitEqual`/`altActionsEqual`/
       `playRulesEqual`），两个组件共用，避免同一比较口径写两份。
-- [ ] `AwaitingPrompt`：pending 语义字段 comparator（重点检查：过河拆桥盲选、五谷选牌、
-      无懈提示、观星外部候选区、反间花色按钮）
+- [x] `AwaitingPrompt`：pending 语义字段 comparator（重点检查：过河拆桥盲选、五谷选牌、
+      无懈提示、观星外部候选区、反间花色按钮）。**pending 按引用比**：引擎侧 pending 只被整体
+      替换、从不原地改（`utils/viewMaintenance.ts`）→ 引用不变即内容不变；引用变化必然重渲染。
+      壳按当前 view 算好 `wuxieHint`/`chooseCandidates`/`playerNames` 后投影（impl 不读 view）。
+      实测：改造前 **14** 次渲染 → 改造后 **4** 次，10 条无关事件 **10/10** 拦截。
+      守门测试 `tests/client/awaiting-prompt.test.tsx`（22 例）。
 - [ ] 跑 `tests/client/usePlayInteraction.test.ts`、`tests/integration/gameview-skill-button.test.tsx`、
       `tests/client/useReplay.test.tsx`（如涉及）
 
