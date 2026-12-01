@@ -21,6 +21,7 @@
     "test:coverage": "vitest run --coverage",
     "lint": "eslint .",
     "format": "prettier --write .",
+    "measure:fixtures": "node scripts/measure-fixture-dup.mjs",
     "server": "tsx src/server/index.ts",
     "mcp:serve": "tsx src/ai-mcp/server.ts",
     "build:plugin": "node scripts/build-plugin.mjs",
@@ -31,7 +32,8 @@
     "db:studio": "drizzle-kit studio",
     "demo:ai": "bash scripts/demo-ai-match.sh 5 interactive",
     "demo:ai:headless": "bash scripts/demo-ai-match.sh 5 headless",
-    "demo:record": "bash scripts/demo-record.sh 120"
+    "demo:record": "bash scripts/demo-record.sh 120",
+    "check:assertions": "node scripts/check-assertions.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",

@@ -7,9 +7,13 @@
 //   3. 杀命中 + 无古锭刀 + 目标无手牌 → 正常伤害(扣1血,对照)
 //   4. 决斗伤害 + 古锭刀 → 不触发(仅杀伤害才加伤)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, Json, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -50,7 +54,7 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
     };
     const slash = makeCard('k1', '杀', '♠', '7');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,7 +69,6 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
       cardMap: { [guding.id]: guding, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -97,7 +100,7 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const tao = makeCard('t1', '桃', '♥', '3'); // P1 手中有牌(非闪)
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -112,7 +115,6 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
       cardMap: { [guding.id]: guding, [slash.id]: slash, [tao.id]: tao },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -132,7 +134,7 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
   it('用例3:无古锭刀杀P1(无手牌)→ 正常1点伤害(对照)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -146,7 +148,6 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
       cardMap: { [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -181,7 +182,7 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
       type: '锦囊牌',
     };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -196,7 +197,6 @@ describe('古锭刀:杀造成伤害时目标无手牌则伤害+1', () => {
       cardMap: { [guding.id]: guding, [duel.id]: duel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

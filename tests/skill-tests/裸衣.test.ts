@@ -9,22 +9,11 @@
 //   5. 许褚回合结束清标签(本回合语义)
 //   6. 其他玩家回合结束不清许褚标签
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  tags?: string[];
-}) {
-  return sharedMakePlayer({ character: '许褚', ...opts });
-}
+const makePlayer = playerMaker({ character: '许褚' });
 
 describe('裸衣', () => {
   let harness: SkillTestHarness;
@@ -36,16 +25,21 @@ describe('裸衣', () => {
   // ─── 增伤效果(隔离测试:直接挂标签)────────────────────
   it('有裸衣增伤标签:杀造成 2 点伤害', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0(许褚)带裸衣增伤标签
-        makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀', '裸衣'], tags: ['裸衣/bonus'] }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['k1'],
+          skills: ['杀', '裸衣'],
+          tags: ['裸衣/bonus'],
+        }),
         makePlayer({ index: 1, name: 'P1', skills: ['闪'] }),
       ],
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -61,7 +55,7 @@ describe('裸衣', () => {
   // ─── 对照:无标签,杀造成 1 点 ────────────────────
   it('无裸衣标签:杀造成 1 点伤害(对照)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀', '裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['闪'] }),
@@ -69,7 +63,6 @@ describe('裸衣', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -86,17 +79,18 @@ describe('裸衣', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 许褚为主公位(seat 0),含 回合管理 以驱动回合流程
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['裸衣', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['回合管理'] }),
       ],
       cardMap: { d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -120,16 +114,17 @@ describe('裸衣', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['裸衣', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['回合管理'] }),
       ],
       cardMap: { d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -147,16 +142,21 @@ describe('裸衣', () => {
   // ─── 决斗增伤(隔离测试:直接挂标签)────────────────────
   it('有裸衣增伤标签:决斗造成 2 点伤害', async () => {
     const duel = makeCard('jd1', '决斗', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0(许褚)带裸衣增伤标签
-        makePlayer({ index: 0, name: 'P0', hand: ['jd1'], skills: ['决斗', '裸衣'], tags: ['裸衣/bonus'] }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['jd1'],
+          skills: ['决斗', '裸衣'],
+          tags: ['裸衣/bonus'],
+        }),
         makePlayer({ index: 1, name: 'P1', skills: ['杀'] }),
       ],
       cardMap: { jd1: duel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -172,7 +172,7 @@ describe('裸衣', () => {
 
   // ─── 许褚回合结束清除增伤标签(本回合语义)────────────────
   it('许褚回合结束时清除增伤标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['裸衣'], tags: ['裸衣/bonus'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['杀'] }),
@@ -180,7 +180,6 @@ describe('裸衣', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -197,7 +196,7 @@ describe('裸衣', () => {
 
   // ─── 其他玩家回合结束不清许褚标签 ────────────────────
   it('其他玩家回合结束不清除许褚的增伤标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['裸衣'], tags: ['裸衣/bonus'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['杀'] }),
@@ -205,7 +204,6 @@ describe('裸衣', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

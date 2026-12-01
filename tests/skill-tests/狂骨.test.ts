@@ -6,24 +6,12 @@
 //   满血 → 仍可发动(选摸牌有效,选回复体力被上限截断)
 //   2点伤害 → 逐点独立发动(两次询问,2026-08-24 对齐官方)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, Json, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  vars?: Record<string, Json>;
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '魏延' });
-}
+const makePlayer = playerMaker({ character: '魏延' });
 
 describe('狂骨', () => {
   let harness: SkillTestHarness;
@@ -35,7 +23,7 @@ describe('狂骨', () => {
   it('对距离1的P2造成伤害 → 发动狂骨选回复体力 → 魏延回复1点', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['狂骨', '杀'], health: 3 }),
         makePlayer({ index: 1, name: 'P2', hand: ['sh1'], skills: ['闪'], health: 4 }),
@@ -43,7 +31,6 @@ describe('狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -70,7 +57,7 @@ describe('狂骨', () => {
   it('对距离1的P2造成伤害 → 发动狂骨选摸牌 → 魏延摸1张(体力不变)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['狂骨', '杀'], health: 3 }),
         makePlayer({ index: 1, name: 'P2', hand: ['sh1'], skills: ['闪'], health: 4 }),
@@ -78,7 +65,6 @@ describe('狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -103,7 +89,7 @@ describe('狂骨', () => {
   it('狂骨询问时选不发动 → 魏延不回复也不摸牌', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['狂骨', '杀'], health: 3 }),
         makePlayer({ index: 1, name: 'P2', hand: ['sh1'], skills: ['闪'], health: 4 }),
@@ -111,7 +97,6 @@ describe('狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -136,7 +121,7 @@ describe('狂骨', () => {
   it('魏延满血 → 发动选回复体力 → 体力不溢出(仍为4)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['狂骨', '杀'], health: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: ['sh1'], skills: ['闪'], health: 4 }),
@@ -144,7 +129,6 @@ describe('狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -167,7 +151,7 @@ describe('狂骨', () => {
   it('魏延满血 → 发动选摸牌 → 摸1张', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['狂骨', '杀'], health: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: ['sh1'], skills: ['闪'], health: 4 }),
@@ -175,7 +159,6 @@ describe('狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -196,7 +179,7 @@ describe('狂骨', () => {
   it('对距离2的P2造成伤害 → 狂骨不触发', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0=魏延,出杀范围设为3以能打到 P2(环形距离2)
         makePlayer({
@@ -214,7 +197,6 @@ describe('狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -235,15 +217,21 @@ describe('狂骨', () => {
   it('他人(P0)造成伤害 → 魏延(P1)狂骨不触发', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p1shan = makeCard('sh1', '闪', '♥', '2'); // P1(魏延)含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'], health: 4, character: '其他' }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['k1'],
+          skills: ['杀'],
+          health: 4,
+          character: '其他',
+        }),
         makePlayer({ index: 1, name: 'P1', hand: ['sh1'], skills: ['狂骨', '闪'], health: 3 }),
       ],
       cardMap: { k1: kill, sh1: p1shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -266,7 +254,7 @@ describe('狂骨', () => {
   // 注意:runDamageFlow 不可 await(hook 挂在玩家回应上,await 会死锁),
   // 与奸雄测试同款 fire-and-forget + waitForStable 模式。
   it('2点伤害 → 两次独立询问,均发动选回复 → 回复2点', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['狂骨'], health: 2 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 4 }),
@@ -274,7 +262,6 @@ describe('狂骨', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -307,7 +294,7 @@ describe('狂骨', () => {
   });
 
   it('2点伤害 → 第一点发动第二点不发动 → 仅一次效果', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['狂骨'], health: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 4 }),
@@ -315,7 +302,6 @@ describe('狂骨', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -376,7 +362,7 @@ describe('界狂骨', () => {
   it('对距离1造成伤害 → 二选一选回复体力 → 界魏延回复1点', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -391,7 +377,6 @@ describe('界狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -417,7 +402,7 @@ describe('界狂骨', () => {
   it('对距离1造成伤害 → 二选一选摸牌 → 界魏延摸1张(体力不变)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -432,7 +417,6 @@ describe('界狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -455,7 +439,7 @@ describe('界狂骨', () => {
   it('满血造成伤害 → prompt.confirmDisabled=true → 选摸牌 → 摸1张', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -470,7 +454,6 @@ describe('界狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -496,7 +479,7 @@ describe('界狂骨', () => {
   it('满血选回复体力 → 体力不溢出(仍为4)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -511,7 +494,6 @@ describe('界狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -534,7 +516,7 @@ describe('界狂骨', () => {
   it('选择不发动 → 体力不变、不摸牌', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const p2shan = makeCard('sh1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -549,7 +531,6 @@ describe('界狂骨', () => {
       cardMap: { k1: kill, sh1: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -574,7 +555,7 @@ describe('界狂骨', () => {
   // 注意:runDamageFlow 不可 await(hook 挂在玩家回应上,await 会死锁),
   // 与奸雄测试同款 fire-and-forget + waitForStable 模式。
   it('2点伤害 → 第一点回复至满血,第二点二选一 confirmDisabled → 只能摸牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界狂骨'], health: 3, character: '界魏延' }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 4 }),
@@ -582,7 +563,6 @@ describe('界狂骨', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

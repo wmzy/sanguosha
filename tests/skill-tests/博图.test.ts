@@ -11,21 +11,12 @@
 //   3. 已达本轮上限(count>=X)→ 不触发
 //   4. 询问后拒绝 → 不发动额外回合(count 不增,本轮额度不消耗)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, makeCard, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type: '基本牌' };
-}
+const mkCard = makeCard;
 
 function mkPlayer(opts: {
   index: number;
@@ -75,7 +66,7 @@ describe('博图', () => {
     const c3 = mkCard('a3', '桃', '♣', '5');
     const c4 = mkCard('a4', '酒', '♦', '9');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -88,7 +79,6 @@ describe('博图', () => {
         cardMap: { a1: c1, a2: c2, a3: c3, a4: c4 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -119,7 +109,7 @@ describe('博图', () => {
     const c1 = mkCard('a1', '杀', '♠', '7');
     const c2 = mkCard('a2', '闪', '♠', '3'); // 只有一种花色
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -132,7 +122,6 @@ describe('博图', () => {
         cardMap: { a1: c1, a2: c2 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -159,7 +148,7 @@ describe('博图', () => {
     const c3 = mkCard('a3', '桃', '♣', '5');
     const c4 = mkCard('a4', '酒', '♦', '9');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -173,7 +162,6 @@ describe('博图', () => {
         cardMap: { a1: c1, a2: c2, a3: c3, a4: c4 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -204,7 +192,7 @@ describe('博图', () => {
     const c3 = mkCard('a3', '桃', '♣', '5');
     const c4 = mkCard('a4', '酒', '♦', '9');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -217,7 +205,6 @@ describe('博图', () => {
         cardMap: { a1: c1, a2: c2, a3: c3, a4: c4 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');

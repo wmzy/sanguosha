@@ -4,21 +4,11 @@
 //   3. 不发动烈刃 → 无拼点
 //   4. 受害者无手牌 → 不触发(无 confirm 询问)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -60,7 +50,7 @@ describe('烈刃', () => {
     const stolen = mkCard('st', '桃', '♣', '5'); // 将被偷的牌
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -84,7 +74,6 @@ describe('烈刃', () => {
         cardMap: { s1: slash, p1: ownerPd, p2: victimPd, st: stolen },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ZR = harness.player('祝融');
@@ -127,7 +116,7 @@ describe('烈刃', () => {
     const keep = mkCard('kp', '桃', '♣', '5'); // 受害保留的牌
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -151,7 +140,6 @@ describe('烈刃', () => {
         cardMap: { s2: slash, p1: ownerPd, p2: victimPd, kp: keep },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ZR = harness.player('祝融');
@@ -182,7 +170,7 @@ describe('烈刃', () => {
     const keep = mkCard('kp', '桃', '♣', '5'); // 受害保留的牌
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -206,7 +194,6 @@ describe('烈刃', () => {
         cardMap: { s5: slash, p1: ownerPd, p2: victimPd, kp: keep },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ZR = harness.player('祝融');
@@ -235,7 +222,7 @@ describe('烈刃', () => {
     const ownerPd = mkCard('p1', '杀', '♠', 'K');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -264,7 +251,6 @@ describe('烈刃', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ZR = harness.player('祝融');
@@ -291,7 +277,7 @@ describe('烈刃', () => {
     const ownerPd = mkCard('p1', '杀', '♠', 'K');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -315,7 +301,6 @@ describe('烈刃', () => {
         cardMap: { s4: slash, p1: ownerPd },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ZR = harness.player('祝融');
@@ -345,7 +330,7 @@ describe('烈刃', () => {
       const kp1 = mkCard(`k1_${seed}`, '桃', '♣', '5');
       const kp2 = mkCard(`k2_${seed}`, '无懈可击', '♦', '6');
       await h.setup(
-        createGameState({
+        makeState({
           players: [
             mkPlayer({
               index: 0,
@@ -369,7 +354,6 @@ describe('烈刃', () => {
           },
           currentPlayerIndex: 0,
           phase: '出牌',
-          turn: { round: 1, phase: '出牌', vars: {} },
           rngSeed: seed,
         }),
       );

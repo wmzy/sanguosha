@@ -5,23 +5,13 @@
 //   4. 触发条件不满足:其他玩家的回合开始不触发 owner 的当先
 //   5. 从弃牌堆获取杀(来源选择=弃牌堆)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 import { createRng } from '../../src/engine/util/rng';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -73,7 +63,7 @@ describe('界当先', () => {
     // P1(目标)手中一张闪,被询问后选择不闪 → 被杀命中
     const p1Dodge = mkCard('dg1', '闪', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -93,10 +83,11 @@ describe('界当先', () => {
           }),
         ],
         cardMap: { dk1: deckKill, dg1: p1Dodge },
-        zones: { deck: ['dk1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: ['dk1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const LH = harness.player('界廖化');
@@ -159,7 +150,7 @@ describe('界当先', () => {
   // ─── 2. 不获得杀 → 未造成伤害 → 结束自伤1点 ───────────
   it('不获得杀 + 未造成伤害 → 结束额外阶段时自伤1点', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -180,7 +171,6 @@ describe('界当先', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const LH = harness.player('界廖化');
@@ -218,7 +208,7 @@ describe('界当先', () => {
     const p2Dodge = mkCard('dg2', '闪', '♥', '3');
     // P2 在座次2(超出 P0 徒手攻击范围 1)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -244,10 +234,11 @@ describe('界当先', () => {
           }),
         ],
         cardMap: { dk2: deckKill, dg2: p2Dodge },
-        zones: { deck: ['dk2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: ['dk2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const LH = harness.player('界廖化');
@@ -282,7 +273,7 @@ describe('界当先', () => {
   // ─── 4. 触发条件不满足:其他玩家的回合开始不触发 owner 的当先 ───────────
   it('其他玩家的回合开始不触发界廖化的当先', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -300,7 +291,6 @@ describe('界当先', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -319,7 +309,7 @@ describe('界当先', () => {
     // 弃牌堆一张杀
     const discardKill = mkCard('dk3', '杀', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -335,10 +325,11 @@ describe('界当先', () => {
           }),
         ],
         cardMap: { dk3: discardKill },
-        zones: { deck: [], discardPile: ['dk3'], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: [],
+        discardPile: ['dk3'],
+        processing: [],
       }),
     );
     const LH = harness.player('界廖化');
@@ -363,7 +354,7 @@ describe('界当先', () => {
     const k1 = mkCard('k1', '杀', '♠', '7');
     const k2 = mkCard('k2', '杀', '♥', '8');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -374,10 +365,11 @@ describe('界当先', () => {
           mkPlayer({ index: 1, name: 'P1', faction: '魏', skills: ['回合管理'] }),
         ],
         cardMap: { k1, k2 },
-        zones: { deck: ['k1', 'k2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: ['k1', 'k2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const LH = harness.player('界廖化');

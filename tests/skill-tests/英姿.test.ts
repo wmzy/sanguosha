@@ -6,21 +6,11 @@
 //   2. 摸牌阶段不发动英姿 → 摸 2 张
 //   3. 英姿只在自己摸牌阶段触发(无中生有摸牌不触发)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ character: '周瑜', health: 3, maxHealth: 3, ...opts });
-}
+const makePlayer = playerMaker({ character: '周瑜', health: 3, maxHealth: 3 });
 
 describe('英姿', () => {
   let harness: SkillTestHarness;
@@ -35,16 +25,17 @@ describe('英姿', () => {
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
     const d4 = makeCard('d4', '酒', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['英姿', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['回合管理'] }),
       ],
       cardMap: { d1, d2, d3, d4 },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -67,16 +58,17 @@ describe('英姿', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['英姿', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['回合管理'] }),
       ],
       cardMap: { d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -96,7 +88,7 @@ describe('英姿', () => {
     const wu = makeCard('wz', '无中生有', '♥', '7', '锦囊牌');
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 出牌阶段,持有无中生有 + 英姿
         makePlayer({
@@ -108,10 +100,11 @@ describe('英姿', () => {
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { wz: wu, d1, d2 },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

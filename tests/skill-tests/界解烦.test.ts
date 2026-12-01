@@ -17,9 +17,8 @@
 //   8. 非自己回合 → 拒绝
 //   9. 选自己为目标:合法(自身不在范围)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -53,7 +52,7 @@ describe('界解烦', () => {
   it('受影响者选弃武器:弃一张武器牌', async () => {
     const w1 = makeWeapon('w1', '青釭剑', '♠', 3);
     const w2 = makeWeapon('w2', '丈八蛇矛', '♥', 3);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -70,7 +69,6 @@ describe('界解烦', () => {
       cardMap: { w1, w2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -101,7 +99,7 @@ describe('界解烦', () => {
   // ─── happy path:受影响者选令摸牌 → 目标摸一张牌 ────────────
   it('受影响者选令摸牌:目标摸一张牌', async () => {
     const w1 = makeWeapon('w1', '青釭剑', '♠', 3);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -117,7 +115,6 @@ describe('界解烦', () => {
       cardMap: { w1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -144,7 +141,7 @@ describe('界解烦', () => {
   // ─── 第一轮发动:turn.vars reset 标记被设 ────────────
   it('第一轮发动:turn.vars[界解烦/resetOnEnd] 被设', async () => {
     // 5 人局,目标 P3 距离所有人 ≥ 1,P0 距 P3=2 不在范围
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -155,7 +152,7 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} }, // 第一轮
+      // 第一轮
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -176,7 +173,7 @@ describe('界解烦', () => {
 
   // ─── 非第一轮发动:不设 RESET_ON_END_VAR ────────────
   it('非第一轮发动:turn.vars[界解烦/resetOnEnd] 不设', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -187,7 +184,8 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} }, // 第二轮
+      // 第二轮
+      round: 2,
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -207,7 +205,7 @@ describe('界解烦', () => {
 
   // ─── 限定技只用一次:第二次发动被拒绝 ────────────
   it('限定技已用:第二次发动被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -220,7 +218,7 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} },
+      round: 2,
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -239,7 +237,7 @@ describe('界解烦', () => {
     // P1 距 P3 = 2,徒手不在范围 → 不被询问
     // P2 距 P3 = 1,徒手在范围 → 被询问
     // P4 距 P3 = 1,徒手在范围 → 被询问
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -250,7 +248,6 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -276,7 +273,7 @@ describe('界解烦', () => {
     // 5 人局:P0 解烦 P3。P2、P4 距 P3=1(徒手范围 1)在攻击范围内。
     // P2 无任何武器牌却回应 choice=true(选弃武器):实现中 weaponCardsInHand 为空,
     // 防御性回退为令目标摸牌(不产生弃置)。P0、P1 距 P3=2 不在范围,不被询问。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -287,7 +284,6 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -316,7 +312,7 @@ describe('界解烦', () => {
 
   // ─── 第一轮发动后回合结束 → USED_KEY 被清空(限定技重置) ────────────
   it('第一轮发动 + 回合结束 → USED_KEY 被清空', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -327,7 +323,7 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} }, // 第一轮
+      // 第一轮
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -357,7 +353,7 @@ describe('界解烦', () => {
 
   // ─── 非第一轮发动后回合结束 → USED_KEY 保留 ────────────
   it('非第一轮发动 + 回合结束 → USED_KEY 保留', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -368,7 +364,8 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} }, // 非第一轮
+      // 非第一轮
+      round: 2,
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -396,15 +393,15 @@ describe('界解烦', () => {
 
   // ─── 非自己回合 → 拒绝 ────────────
   it('非自己回合:拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -420,7 +417,7 @@ describe('界解烦', () => {
   it('选自己为目标:合法;其他在范围内的角色被询问', async () => {
     // 2 人局:P0 解烦 P0(自己)。P1 徒手距离 P0=1,在范围 → P1 被询问。
     // P0 自身不在范围(inAttackRange 返回 false for self)。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -428,7 +425,6 @@ describe('界解烦', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

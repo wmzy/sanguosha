@@ -12,9 +12,13 @@
 //   6. 负面·条件都不满足 → 不询问,正常询问闪
 //   7. 负面·条件满足但不发动 → 正常询问闪
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, Faction } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0] & { faction?: Faction }) => ({
@@ -35,7 +39,7 @@ describe('界烈弓', () => {
     // 4 人环形:P1(0)→P3(2) 座位距离 2,徒手范围 1 → 超距,但 K 杀点数 13 → 放行
     const kill = makeCard('k1', '杀', '♠', 'K'); // 点数 13
     const cardMap: Record<string, Card> = { k1: kill };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界烈弓', '杀'] }),
         makePlayer({
@@ -63,7 +67,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -82,7 +85,7 @@ describe('界烈弓', () => {
     // A 杀点数 1,徒手范围 1,P3 距离 2 → 超距
     const kill = makeCard('k1', '杀', '♠', 'A');
     const cardMap: Record<string, Card> = { k1: kill };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界烈弓', '杀'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', skills: [], faction: '魏' }),
@@ -92,7 +95,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -119,7 +121,7 @@ describe('界烈弓', () => {
       range: 2,
     };
     const cardMap: Record<string, Card> = { k1: kill, w1: weapon };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -136,7 +138,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -160,7 +161,7 @@ describe('界烈弓', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra = makeCard('x1', '杀', '♣', '4');
     const cardMap: Record<string, Card> = { k1: kill, d1: dodge, x1: extra };
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1 出杀前 hand=[k1, x1] (2张);指定目标后 P1 仍有 1 张(x1)。
         // 条件1判定时刻:指定目标时,P1 手牌已减(杀进处理区)?——按 杀.ts 流程,
@@ -187,7 +188,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -213,7 +213,7 @@ describe('界烈弓', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const extra = makeCard('x1', '桃', '♥', '3');
     const cardMap: Record<string, Card> = { k1: kill, x1: extra };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -235,7 +235,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -257,7 +256,7 @@ describe('界烈弓', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra = makeCard('x1', '桃', '♥', '3');
     const cardMap: Record<string, Card> = { k1: kill, d1: dodge, x1: extra };
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1 health 3,hand=[k1,x1];出杀后 k1 进处理区,P1 hand=[x1] (1张)
         // P2 health 4 ≥ 3 → 条件2满足;P2 hand=[d1] 长度1 ≤ P1 hand 1 → 条件1满足
@@ -281,7 +280,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -304,7 +302,7 @@ describe('界烈弓', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra = makeCard('x1', '杀', '♣', '4');
     const cardMap: Record<string, Card> = { k1: kill, d1: dodge, x1: extra };
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1 health 4,hand=[k1];出杀后 hand=[] (0张)
         // P2 health 3 < 4 → 条件2不满足;P2 hand 1 > 0 → 条件1不满足(目标手牌不大于自己 → 1≤0 假)
@@ -328,7 +326,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -350,7 +347,7 @@ describe('界烈弓', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const cardMap: Record<string, Card> = { k1: kill, d1: dodge };
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1 health 3,hand=[k1];P2 health 4 ≥ 3 → 条件2满足
         makePlayer({
@@ -373,7 +370,6 @@ describe('界烈弓', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

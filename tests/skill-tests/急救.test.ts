@@ -14,21 +14,18 @@
 //   6. 负面:装备区红色牌 → 拒绝(当前范围仅支持红色手牌)
 //   7. 负面:自己回合内求桃 → 拒绝(急救仅限回合外)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '华佗', health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 });
-}
+const makePlayerBase = playerMakerStrict({ character: '华佗' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ health: 3, maxHealth: 3, ...opts });
 
 describe('急救', () => {
   let harness: SkillTestHarness;
@@ -42,7 +39,7 @@ describe('急救', () => {
   it('respond:回合外濒死求桃 → 红色手牌当桃自救,血量回升,牌进弃牌堆', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const redCard = makeCard('r1', '过河拆桥', '♥', 'A', '锦囊牌'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -62,9 +59,9 @@ describe('急救', () => {
         }),
       ],
       cardMap: { c1: slash, r1: redCard, p0s: makeCard('p0s', '闪', '♣', '3') },
-      currentPlayerIndex: 0, // P0 回合 → 华佗处于"回合外"
+      currentPlayerIndex: 0,
+      // P0 回合 → 华佗处于"回合外"
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -104,7 +101,7 @@ describe('急救', () => {
   it('respond:回合外红色手牌当桃救他人', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const redCard = makeCard('r1', '决斗', '♦', '4', '锦囊牌'); // 红色(方块)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -131,10 +128,15 @@ describe('急救', () => {
           maxHealth: 4,
         }),
       ],
-      cardMap: { c1: slash, r1: redCard, p0s: makeCard('p0s', '闪', '♣', '3'), p2s: makeCard('p2s', '闪', '♦', '6') },
-      currentPlayerIndex: 0, // P0 回合 → 华佗处于"回合外"
+      cardMap: {
+        c1: slash,
+        r1: redCard,
+        p0s: makeCard('p0s', '闪', '♣', '3'),
+        p2s: makeCard('p2s', '闪', '♦', '6'),
+      },
+      currentPlayerIndex: 0,
+      // P0 回合 → 华佗处于"回合外"
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -168,7 +170,7 @@ describe('急救', () => {
   it('respond:黑色牌当桃 → 拒绝', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const blackCard = makeCard('b1', '过河拆桥', '♠', 'A', '锦囊牌'); // 黑色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -190,7 +192,6 @@ describe('急救', () => {
       cardMap: { c1: slash, b1: blackCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -201,12 +202,16 @@ describe('急救', () => {
     expect(harness.state.players[1].health).toBe(0);
 
     // 黑色牌不能当桃
-    await HuaTuo.expectRejected({ skillId: '急救', actionType: 'respond', params: { cardId: 'b1' } });
+    await HuaTuo.expectRejected({
+      skillId: '急救',
+      actionType: 'respond',
+      params: { cardId: 'b1' },
+    });
   });
 
   it('respond:无求桃 pending → 拒绝', async () => {
     const redCard = makeCard('r1', '过河拆桥', '♥', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -225,21 +230,25 @@ describe('急救', () => {
         }),
       ],
       cardMap: { r1: redCard },
-      currentPlayerIndex: 0, // P0 回合,华佗回合外
+      currentPlayerIndex: 0,
+      // P0 回合,华佗回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
 
     // 当前无任何 pending → 急救不可用
-    await HuaTuo.expectRejected({ skillId: '急救', actionType: 'respond', params: { cardId: 'r1' } });
+    await HuaTuo.expectRejected({
+      skillId: '急救',
+      actionType: 'respond',
+      params: { cardId: 'r1' },
+    });
   });
 
   it('respond:不在手牌的红色牌 → 拒绝', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const redCardElsewhere = makeCard('rX', '过河拆桥', '♥', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -261,7 +270,6 @@ describe('急救', () => {
       cardMap: { c1: slash, rX: redCardElsewhere, hts: makeCard('hts', '闪', '♣', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -284,7 +292,7 @@ describe('急救', () => {
   it('respond:装备区红色牌当桃 → 拒绝(当前范围仅支持红色手牌)', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const redEquip = makeCard('re', '赤兔', '♥', 'Q', '装备牌'); // 红色装备
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -306,7 +314,6 @@ describe('急救', () => {
       cardMap: { c1: slash, re: redEquip, hts: makeCard('hts', '闪', '♣', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 手动将红色牌放入华佗装备区(模拟已装备)
     (state.players[1].equipment as Record<string, string>)['-1马'] = 're';
@@ -331,7 +338,7 @@ describe('急救', () => {
   it('respond:华佗自己回合内求桃 → 拒绝(急救仅限回合外)', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const redCard = makeCard('r1', '过河拆桥', '♥', 'A', '锦囊牌'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -351,9 +358,9 @@ describe('急救', () => {
         }),
       ],
       cardMap: { c1: slash, r1: redCard, p0s: makeCard('p0s', '闪', '♣', '3') },
-      currentPlayerIndex: 1, // 华佗回合
+      currentPlayerIndex: 1,
+      // 华佗回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -9,9 +9,13 @@
 //   3. diff=0 → 交换但无需弃牌
 //   4. 限一次:本回合已使用过 → 再次发动被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -29,7 +33,7 @@ describe('界缔盟', () => {
   // ─── 1. 正面:diff=2 → 先交换,出牌阶段结束时弃2张 ──────────
 
   it('P1(3张) vs P2(1张),diff=2:先交换,出牌阶段结束弃2张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -64,7 +68,6 @@ describe('界缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -104,7 +107,7 @@ describe('界缔盟', () => {
   // ─── 2. 前置条件:diff > 鲁肃牌数 → 不执行 ─────────────────
 
   it('diff=4 > 鲁肃牌数2 → 不执行交换', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -139,7 +142,6 @@ describe('界缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -162,7 +164,7 @@ describe('界缔盟', () => {
   // ─── 3. diff=0 → 交换但无需弃牌 ───────────────────────────
 
   it('P1(2张) vs P2(2张),diff=0:交换但无需弃牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -195,7 +197,6 @@ describe('界缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -216,7 +217,7 @@ describe('界缔盟', () => {
   // ─── 4. 限一次:本回合已使用过 → 再次发动被拒 ───────────
 
   it('限一次:首次发动后,同回合第二次发动被拒', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -249,7 +250,6 @@ describe('界缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');

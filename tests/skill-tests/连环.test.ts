@@ -2,21 +2,11 @@
 //   【重铸】(recycle):弃一张梅花手牌,摸一张牌。
 //   【转化】(transform):梅花手牌当铁索连环使用(preceding + 铁索连环.use)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -54,7 +44,7 @@ describe('连环', () => {
   it('重铸梅花手牌:弃该牌并摸一张', async () => {
     const club = mkCard('c1', '杀', '♣', '5'); // 梅花杀
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -68,7 +58,6 @@ describe('连环', () => {
         cardMap: { c1: club },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('庞统');
@@ -90,7 +79,7 @@ describe('连环', () => {
   it('非梅花手牌不可重铸:validate 拒绝', async () => {
     const heart = mkCard('h1', '杀', '♥', '5'); // 红桃杀(非梅花)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -104,7 +93,6 @@ describe('连环', () => {
         cardMap: { h1: heart },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('庞统');
@@ -118,7 +106,7 @@ describe('连环', () => {
   it('非自己回合不可重铸:validate 拒绝', async () => {
     const club = mkCard('c2', '杀', '♣', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -130,9 +118,9 @@ describe('连环', () => {
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: { c2: club },
-        currentPlayerIndex: 1, // P1 回合,非庞统
+        currentPlayerIndex: 1,
+        // P1 回合,非庞统
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('庞统');
@@ -146,7 +134,7 @@ describe('连环', () => {
   it('transform:梅花手牌当铁索连环使用', async () => {
     const club = mkCard('c1', '杀', '♣', '5'); // 梅花杀
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -160,18 +148,15 @@ describe('连环', () => {
         cardMap: { c1: club },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('庞统');
 
     // transformThenUse: 连环.transform(c1) → 铁索连环.use(c1#连环, targets=[1])
-    await PT.transformThenUse(
-      '连环',
-      { cardId: 'c1' },
-      '铁索连环',
-      { cardId: 'c1#连环', targets: [1] },
-    );
+    await PT.transformThenUse('连环', { cardId: 'c1' }, '铁索连环', {
+      cardId: 'c1#连环',
+      targets: [1],
+    });
     // 无懈可击 pass
     await PT.pass();
     // 目标未横置 → 自动横置(无选择询问)
@@ -188,7 +173,7 @@ describe('连环', () => {
   it('transform:梅花牌当铁索连环,已横置目标自动重置解除横置', async () => {
     const club = mkCard('c2', '杀', '♣', '7'); // 梅花杀
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -202,7 +187,6 @@ describe('连环', () => {
         cardMap: { c2: club },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('庞统');
@@ -210,12 +194,10 @@ describe('连环', () => {
     // 确认 P1 初始已横置
     expect(harness.state.players[1].marks.some((m) => m.id === 'chained')).toBe(true);
 
-    await PT.transformThenUse(
-      '连环',
-      { cardId: 'c2' },
-      '铁索连环',
-      { cardId: 'c2#连环', targets: [1] },
-    );
+    await PT.transformThenUse('连环', { cardId: 'c2' }, '铁索连环', {
+      cardId: 'c2#连环',
+      targets: [1],
+    });
     await PT.pass(); // 无懈可击 pass
     // 已横置 → 自动重置
     await harness.waitForStable();
@@ -229,7 +211,7 @@ describe('连环', () => {
   it('transform:非梅花牌拒绝', async () => {
     const heart = mkCard('h1', '杀', '♥', '5'); // 红桃(非梅花)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -243,7 +225,6 @@ describe('连环', () => {
         cardMap: { h1: heart },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('庞统');

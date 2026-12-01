@@ -11,28 +11,21 @@
 //   7. 春华用桃回满血(X→0) → 不触发(回复结算中途的瞬态不再误触发)
 //   8. 春华用桃回复但仍受伤(X>0) → 回复后才触发,以回复后的 X 判定摸牌数
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '界张春华',
-    health: opts.health ?? 3,
-    maxHealth: opts.maxHealth ?? opts.health ?? 3,
-  });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ character: '界张春华', health: 3, maxHealth: opts.health ?? 3, ...opts });
 
 describe('界伤逝', () => {
   let harness: SkillTestHarness;
@@ -46,7 +39,7 @@ describe('界伤逝', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const c2 = makeCard('d1', '杀', '♠', '8');
     const c3 = makeCard('d2', '杀', '♠', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -67,7 +60,6 @@ describe('界伤逝', () => {
       cardMap: { k1: slash, d1: c2, d2: c3 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('攻');
@@ -98,7 +90,7 @@ describe('界伤逝', () => {
   // ─── 2. 春华受伤 hand<X → 取消 → 不摸牌 ────────────────────
   it('春华受伤后 hand<X → 取消 → 不摸牌', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -119,7 +111,6 @@ describe('界伤逝', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('攻');
@@ -141,7 +132,7 @@ describe('界伤逝', () => {
   it('春华受伤但 hand ≥ X → 不触发', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const c1 = makeCard('h1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -162,7 +153,6 @@ describe('界伤逝', () => {
       cardMap: { k1: slash, h1: c1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('攻');
@@ -182,7 +172,7 @@ describe('界伤逝', () => {
   // ─── 4. 春华未受伤(X=0) → 即便手牌减少也不触发 ────────────────────
   it('春华未受伤(X=0)即便手牌减少也不触发', async () => {
     const c1 = makeCard('c1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -203,7 +193,6 @@ describe('界伤逝', () => {
       cardMap: { c1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -220,7 +209,7 @@ describe('界伤逝', () => {
   it('春华失去体力后 hand<X → 触发(失去体力 hook)', async () => {
     // 直接 applyAtom(失去体力) 触发 after-hook(本仓库标准做法,见许降/屯田/奋激等测试)。
     // 春华 maxHealth=3,health=2(X=1),hand=0。失去 1 点体力 → health=1,X=2,hand=0<2 → 触发。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -241,7 +230,6 @@ describe('界伤逝', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -268,7 +256,7 @@ describe('界伤逝', () => {
   it('春华出牌后 hand<X → 触发(使用结算结束后 hook)', async () => {
     // 春华 maxHealth=3,health=1(X=2),hand=1。春华自己出杀 → hand=0 < 2 → 触发
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -289,7 +277,6 @@ describe('界伤逝', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -325,7 +312,7 @@ describe('界伤逝', () => {
   // 修复:非延时牌的使用声明延后到 使用结算结束后 检查,X 已随回复更新。
   it('春华用桃回满血(X→0) → 不触发(回复前瞬态不再误触发)', async () => {
     const peach = makeCard('t1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -346,7 +333,6 @@ describe('界伤逝', () => {
       cardMap: { t1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -365,7 +351,7 @@ describe('界伤逝', () => {
   it('春华用桃回复但仍受伤(X>0) → 回复后才触发,以回复后X判定摸牌数', async () => {
     const peach = makeCard('t1', '桃', '♥', '5');
     const d1 = makeCard('d1', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -386,7 +372,6 @@ describe('界伤逝', () => {
       cardMap: { t1: peach, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -417,7 +402,7 @@ describe('界伤逝', () => {
   it('春华被强制给牌(给予 atom)后 hand<X → 触发', async () => {
     const c1 = makeCard('c1', '桃', '♥', '5');
     const d1 = makeCard('d1', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -438,7 +423,6 @@ describe('界伤逝', () => {
       cardMap: { c1, d1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -464,7 +448,7 @@ describe('界伤逝', () => {
   it('春华手牌被暂存(移出至暂存区 atom)后 hand<X → 触发', async () => {
     const c1 = makeCard('c1', '桃', '♥', '5');
     const d1 = makeCard('d1', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -485,7 +469,6 @@ describe('界伤逝', () => {
       cardMap: { c1, d1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -519,7 +502,7 @@ describe('界伤逝', () => {
     const c1 = makeCard('c1', '桃', '♥', '5');
     const c2 = makeCard('c2', '杀', '♠', '7');
     const d1 = makeCard('d1', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -540,7 +523,6 @@ describe('界伤逝', () => {
       cardMap: { c1, c2, d1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');

@@ -18,9 +18,13 @@
 //   ⑦ validate:给牌目标 = 自己 → 拒绝;killTarget = target → 拒绝
 //   ⑧ 给装备(装备区中) + 选项①命中 → 卸下装备移到 target + 出杀(覆盖"卸装备再给牌"分支)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -38,7 +42,7 @@ describe('界明策', () => {
   it('①:给杀 + target 选①出杀 + 命中 → killTarget 受伤,owner/target 各摸 1', async () => {
     const give = makeCard('g1', '杀', '♠', '7');
     const p2shan = makeCard('p2sh', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界陈宫(明策 owner)
         makePlayer({
@@ -69,9 +73,9 @@ describe('界明策', () => {
         }),
       ],
       cardMap: { g1: give, p2sh: p2shan },
-      currentPlayerIndex: 0, // P0 自己回合
+      currentPlayerIndex: 0,
+      // P0 自己回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -115,7 +119,7 @@ describe('界明策', () => {
   it('②:给杀 + target 选①出杀 + 未命中(出闪)→ killTarget 不受伤,不摸牌', async () => {
     const give = makeCard('g2', '杀', '♠', '8');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -145,7 +149,6 @@ describe('界明策', () => {
       cardMap: { g2: give, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -181,7 +184,7 @@ describe('界明策', () => {
 
   it('③:给杀 + target 选②摸牌 → owner/target 各摸 1,killTarget 不受伤', async () => {
     const give = makeCard('g3', '杀', '♠', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -211,7 +214,6 @@ describe('界明策', () => {
       cardMap: { g3: give },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -244,7 +246,7 @@ describe('界明策', () => {
   it('④:给手牌中的装备 + target 选①出杀 + 命中 → 装备到 target + 出杀 + 各摸 1', async () => {
     const weapon = makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌', '武器');
     const p2shan = makeCard('p4sh', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪(否则空手 skip 命中)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -274,7 +276,6 @@ describe('界明策', () => {
       cardMap: { w1: weapon, p4sh: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -307,7 +308,7 @@ describe('界明策', () => {
   it('⑤:限一次——第二次发动被拒绝', async () => {
     const give1 = makeCard('g5a', '杀', '♠', '7');
     const give2 = makeCard('g5b', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -337,7 +338,6 @@ describe('界明策', () => {
       cardMap: { g5a: give1, g5b: give2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -365,7 +365,7 @@ describe('界明策', () => {
 
   it('⑥:非自己回合发动 → validate 拒绝', async () => {
     const give = makeCard('g6', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -393,9 +393,9 @@ describe('界明策', () => {
         }),
       ],
       cardMap: { g6: give },
-      currentPlayerIndex: 1, // P1 回合,不是 P0
+      currentPlayerIndex: 1,
+      // P1 回合,不是 P0
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -411,7 +411,7 @@ describe('界明策', () => {
 
   it('⑦a:给牌目标=自己 → validate 拒绝', async () => {
     const give = makeCard('g7a', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -441,7 +441,6 @@ describe('界明策', () => {
       cardMap: { g7a: give },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -455,7 +454,7 @@ describe('界明策', () => {
 
   it('⑦b:killTarget=给牌 target → validate 拒绝(必须是"另一名角色")', async () => {
     const give = makeCard('g7b', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -485,7 +484,6 @@ describe('界明策', () => {
       cardMap: { g7b: give },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -502,7 +500,7 @@ describe('界明策', () => {
 
   it('⑧:给装备区中的装备 + target 选①出杀 + 命中 → 卸下并移到 target + 出杀 + 各摸 1', async () => {
     const weapon = makeCard('w8', '诸葛连弩', '♣', 'A', '装备牌', '武器');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界陈宫(明策 owner),诸葛连弩在装备区(非手牌)
         makePlayer({
@@ -534,7 +532,6 @@ describe('界明策', () => {
       cardMap: { w8: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

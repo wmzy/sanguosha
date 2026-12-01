@@ -4,11 +4,16 @@
 //     (两项效果,非二选一;无来源伤害时仍可发动,仅摸一张——官网 FAQ 2016-11-01)
 //   获得伤害牌采用延迟拿取,避免父结算重复入弃牌堆;界版摸一张在询问后立即执行。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { TARGET_SYSTEM } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
@@ -37,7 +42,7 @@ describe('奸雄', () => {
   it('P0 杀 P1(曹操) → P1 不闪 → 奸雄发动 → 仅获得杀牌,不摸牌(弃牌堆不重复)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const draw = makeCard('d1', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['s1'], skills: ['奸雄', '闪'], health: 4 }),
@@ -45,7 +50,6 @@ describe('奸雄', () => {
       cardMap: { k1: slash, s1: makeCard('s1', '闪', '♥', '2'), d1: draw },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 摸牌堆放一张:标版奸雄无摸牌段,d1 应留在牌堆
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
@@ -75,7 +79,7 @@ describe('奸雄', () => {
   // ─── 不发动:choice=false → 杀牌正常入弃牌堆,P1 不获得 ─────
   it('P0 杀 P1(曹操) → P1 不闪 → 奸雄选不发动 → 杀牌正常入弃牌堆,P1 不获得', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['s1'], skills: ['奸雄', '闪'], health: 4 }),
@@ -83,7 +87,6 @@ describe('奸雄', () => {
       cardMap: { k1: slash, s1: makeCard('s1', '闪', '♥', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -106,7 +109,7 @@ describe('奸雄', () => {
 
   // ─── 无来源伤害:技能不发动(无可获得之物) ─────────────────────
   it('无来源伤害(无 cardId)→ 奸雄不发动 → 无询问、无额外效果', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['奸雄'], health: 4 }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -114,7 +117,6 @@ describe('奸雄', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -132,7 +134,7 @@ describe('奸雄', () => {
 
   // ─── respond validate:无 pending 拒绝 ─────────────────────────────
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['奸雄'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -140,7 +142,6 @@ describe('奸雄', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -151,7 +152,7 @@ describe('奸雄', () => {
   it('上次伤害牌未入弃牌堆 → 下次不发动后该牌再入弃牌堆不被误拿', async () => {
     const k1 = makeCard('k1', '杀', '♠', '7');
     const k2 = makeCard('k2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1', 'k2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['奸雄'], health: 4 }),
@@ -159,7 +160,6 @@ describe('奸雄', () => {
       cardMap: { k1, k2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -206,7 +206,7 @@ describe('界奸雄', () => {
   it('P0 杀 P1(界曹操) → P1 不闪 → 发动 → 摸一张并获得杀牌(弃牌堆不重复)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const draw = makeCard('d1', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['s1'], skills: ['界奸雄', '闪'], health: 4 }),
@@ -214,7 +214,6 @@ describe('界奸雄', () => {
       cardMap: { k1: slash, s1: makeCard('s1', '闪', '♥', '2'), d1: draw },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -238,7 +237,7 @@ describe('界奸雄', () => {
 
   it('不发动(choice=false)→ 不摸牌不获得,杀牌正常入弃牌堆', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['界奸雄', '闪'], health: 4 }),
@@ -246,7 +245,6 @@ describe('界奸雄', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -268,7 +266,7 @@ describe('界奸雄', () => {
 
   it('无来源伤害(闪电)→ 仍可发动,仅摸一张牌(官网 FAQ)', async () => {
     const draw = makeCard('d1', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界奸雄'], health: 4 }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -276,7 +274,6 @@ describe('界奸雄', () => {
       cardMap: { d1: draw },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -299,7 +296,7 @@ describe('界奸雄', () => {
     const k1 = makeCard('k1', '杀', '♠', '7');
     const k2 = makeCard('k2', '杀', '♣', '8');
     const d1 = makeCard('d1', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1', 'k2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['界奸雄'], health: 4 }),
@@ -307,7 +304,6 @@ describe('界奸雄', () => {
       cardMap: { k1, k2, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);

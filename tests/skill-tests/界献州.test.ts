@@ -12,9 +12,13 @@
 //   7. 非出牌阶段/非自己回合 → 拒绝
 //   8. 交出武器后,owner 出杀范围正确回到 1(距离 vars 清理)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -28,16 +32,18 @@ function makeWeapon(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '武器', range };
 }
 
-function makeArmor(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-): Card {
+function makeArmor(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦'): Card {
   return { id, name, suit, color: suitColor(suit), rank: 'A', type: '装备牌', subtype: '防具' };
 }
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
-  sharedMakePlayer({ character: '界蔡夫人', health: 3, maxHealth: 3, skills: ['界献州', '界窃听'], ...o });
+  sharedMakePlayer({
+    character: '界蔡夫人',
+    health: 3,
+    maxHealth: 3,
+    skills: ['界献州', '界窃听'],
+    ...o,
+  });
 
 describe('界献州', () => {
   let harness: SkillTestHarness;
@@ -50,7 +56,7 @@ describe('界献州', () => {
   it('happy path(回血):交出 2 张装备 → owner 回 2 血', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
     const armor = makeArmor('a1', '八卦阵', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -70,7 +76,6 @@ describe('界献州', () => {
       cardMap: { w1: weapon, a1: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -101,7 +106,7 @@ describe('界献州', () => {
   // ─── 2. happy path(造伤):目标选造伤 → 选 1 名范围内角色 → 受 1 伤 ────
   it('happy path(造伤):目标选造伤 → 选至多 X 名角色 → 各受 1 伤', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -130,7 +135,6 @@ describe('界献州', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -168,7 +172,7 @@ describe('界献州', () => {
   // ─── 3. 造伤选 0 名(放弃) ───────────────────────────────
   it('造伤路径选 0 名 → 无伤害', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -188,7 +192,6 @@ describe('界献州', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -217,7 +220,7 @@ describe('界献州', () => {
   // ─── 4. 限定技已使用 → 拒绝 ─────────────────────────────
   it('限定技已使用 → 第二次被拒绝', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -238,7 +241,6 @@ describe('界献州', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     // 手动标记限定技已使用
@@ -255,7 +257,7 @@ describe('界献州', () => {
 
   // ─── 5. 装备区无牌 → 拒绝 ──────────────────────────────
   it('装备区无牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', health: 2, maxHealth: 3, hand: ['c1'] }),
         makePlayer({
@@ -269,7 +271,6 @@ describe('界献州', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -284,7 +285,7 @@ describe('界献州', () => {
   // ─── 6. 目标是自己 → 拒绝 ──────────────────────────────
   it('目标是自己 → 拒绝', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -302,7 +303,6 @@ describe('界献州', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -317,7 +317,7 @@ describe('界献州', () => {
   // ─── 7. 非自己回合 → 拒绝 ──────────────────────────────
   it('非自己回合 → 拒绝', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -333,9 +333,9 @@ describe('界献州', () => {
         }),
       ],
       cardMap: { w1: weapon },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -350,7 +350,7 @@ describe('界献州', () => {
   // ─── 8. 交出武器后,owner 出杀范围回到 1(距离 vars 清理) ────
   it('交出武器后 owner vars 距离/出杀范围 被清理', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -370,7 +370,6 @@ describe('界献州', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

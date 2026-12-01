@@ -13,14 +13,18 @@
 //   6. 目标必须是男性(若全为女性无候选,拒绝)
 //   7. 牌堆耗尽无匹配 → 所有翻开入弃牌堆,无目标收牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 // 临时注册界荐言(主 agent 会统一注册到 index.ts)
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 界荐言Module from '../../src/engine/skills/界荐言';
 setSkillModuleOverride('界荐言', async () => 界荐言Module);
 
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -41,7 +45,7 @@ describe('界荐言', () => {
     const trick = makeCard('trick1', '过河拆桥', '♠', 'A', '锦囊牌');
     const kill = makeCard('kill1', '杀', '♦', 'A', '基本牌');
     // deck=[基本牌(底), 锦囊, 装备(顶)] → 翻牌顺序:装备(不匹配)→锦囊(不匹配)→杀(匹配,停)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -54,10 +58,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { equip1: equip, trick1: trick, kill1: kill },
-      zones: { deck: ['kill1', 'trick1', 'equip1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['kill1', 'trick1', 'equip1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -99,7 +104,7 @@ describe('界荐言', () => {
     const heart = makeCard('heart1', '桃', '♥', 'A', '基本牌'); // 红
     const blackSlash = makeCard('bs1', '杀', '♠', 'A', '基本牌'); // 黑
     const blackDodge = makeCard('bd1', '闪', '♣', 'A', '基本牌'); // 黑
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -112,11 +117,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { heart1: heart, bs1: blackSlash, bd1: blackDodge },
-      // deck[0]=底=heart1(最后翻),deck[1]=bs1,deck[2]=顶=bd1(最先翻)
-      zones: { deck: ['heart1', 'bs1', 'bd1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['heart1', 'bs1', 'bd1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -145,7 +150,7 @@ describe('界荐言', () => {
   // ─── 3. 第一次就匹配 ─────────────────────────────────
   it('第一张就匹配:只翻一张就停', async () => {
     const kill = makeCard('kill1', '杀', '♠', 'A', '基本牌'); // 黑色基本牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -158,10 +163,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { kill1: kill },
-      zones: { deck: ['kill1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['kill1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -185,7 +191,7 @@ describe('界荐言', () => {
   // ─── 4. 限一次 ──────────────────────────────────────
   it('限一次:第二次发动被拒', async () => {
     const kill = makeCard('kill1', '杀', '♠', 'A', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -198,10 +204,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { kill1: kill },
-      zones: { deck: ['kill1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['kill1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -230,7 +237,7 @@ describe('界荐言', () => {
   // ─── 5. 不在出牌阶段/不是自己回合 → 拒绝 ───────────────
   it('不在出牌阶段 → 拒绝', async () => {
     const kill = makeCard('kill1', '杀', '♠', 'A', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -243,10 +250,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { kill1: kill },
-      zones: { deck: ['kill1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
-      phase: '摸牌', // 不是出牌阶段
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      phase: '摸牌',
+      deck: ['kill1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -263,7 +271,7 @@ describe('界荐言', () => {
   // ─── 6. 目标必须是男性(官方"选择一名男性角色"含自己) ────
   it('无男性候选 → 拒绝(use 阶段即拒)', async () => {
     const kill = makeCard('kill1', '杀', '♠', 'A', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'], character: '貂蝉' }),
         makePlayer({
@@ -276,10 +284,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { kill1: kill },
-      zones: { deck: ['kill1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['kill1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -298,7 +307,7 @@ describe('界荐言', () => {
     // 声明装备牌,但牌堆只有基本牌和锦囊 → 全部翻开入弃牌堆
     const kill = makeCard('kill1', '杀', '♠', 'A', '基本牌');
     const trick = makeCard('trick1', '过河拆桥', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -311,10 +320,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { kill1: kill, trick1: trick },
-      zones: { deck: ['kill1', 'trick1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['kill1', 'trick1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -342,7 +352,7 @@ describe('界荐言', () => {
   // ─── 8. 声明非法 → respond 阶段拒绝 ───────────────────
   it('声明非法(非基本牌/锦囊牌/装备牌/红/黑)→ respond 拒绝,询问仍在', async () => {
     const kill = makeCard('kill1', '杀', '♠', 'A', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界荐言'] }),
         makePlayer({
@@ -355,10 +365,11 @@ describe('界荐言', () => {
         }),
       ],
       cardMap: { kill1: kill },
-      zones: { deck: ['kill1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['kill1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

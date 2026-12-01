@@ -8,20 +8,11 @@
 //   杀·边界:无双仅对杀生效 —— 吕布出万箭齐发,一张闪即抵消(无双不触发双闪)
 //   决斗·正面:吕布发起决斗,对方需双杀 / 吕布被决斗,发起者需双杀
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '主公', skills: opts.skills ?? ['杀'] });
-}
+const makePlayer = playerMaker({ character: '主公', skills: ['杀'] });
 
 /** 构建杀测试 state:P1(吕布) 对 P2 出杀 */
 function buildSlashState(opts: {
@@ -31,7 +22,7 @@ function buildSlashState(opts: {
 }): GameState {
   const slash: Card = makeCard('c1', '杀', '♠', 'A');
   const cards: Record<string, Card> = { c1: slash, ...(opts.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -50,7 +41,6 @@ function buildSlashState(opts: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -180,7 +170,7 @@ describe('无双', () => {
     const wj1 = makeCard('wj1', '万箭齐发', '♥', 'A', '锦囊牌');
     const d1 = makeCard('d1', '闪', '♥', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -199,7 +189,6 @@ describe('无双', () => {
       cardMap: { wj1, d1, d2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -229,7 +218,7 @@ describe('无双', () => {
     const jd1 = makeCard('jd1', '决斗', '♠', 'A', '锦囊牌');
     const p1s = makeCard('p1s', '杀', '♠', '5');
     const p2s = makeCard('p2s', '杀', '♥', '6');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -248,7 +237,6 @@ describe('无双', () => {
       cardMap: { jd1, p1s, p2s, x1: makeCard('x1', '闪', '♥', '9') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -281,7 +269,7 @@ describe('无双', () => {
     const p2s1 = makeCard('p2s1', '杀', '♥', '6');
     const p2s2 = makeCard('p2s2', '杀', '♥', '7');
     const p2s3 = makeCard('p2s3', '杀', '♥', '8');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -300,7 +288,6 @@ describe('无双', () => {
       cardMap: { jd1, p1s, p2s1, p2s2, p2s3, x1: makeCard('x1', '闪', '♥', '9') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -346,7 +333,7 @@ describe('无双', () => {
     const lbs = makeCard('lbs', '杀', '♠', '5');
     const p2s1 = makeCard('p2s1', '杀', '♥', '6');
     const p2s2 = makeCard('p2s2', '杀', '♥', '7');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -363,9 +350,9 @@ describe('无双', () => {
         }),
       ],
       cardMap: { jd1, lbs, p2s1, p2s2, x1: makeCard('x1', '闪', '♥', '9') },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

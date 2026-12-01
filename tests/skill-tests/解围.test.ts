@@ -8,28 +8,25 @@
 //
 // 效果②完整链路:确认发动 → 弃一张手牌 → 选源玩家 → 选源牌 → 选目标玩家 → 移动场上牌。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-}): PlayerState {
-  return sharedMakePlayer({ character: '曹仁', ...opts });
-}
+const makePlayer = playerMaker({ character: '曹仁' });
 
 function baseState(): GameState {
   const cardMap: Record<string, Card> = {
     jw1: makeCard('jw1', '杀', '♠', '7'),
     x1: makeCard('x1', '闪', '♥', '2'),
   };
-  return createGameState({
+  return makeState({
     players: [
       // P0 界曹仁:持有解围,手牌留一张可弃
       makePlayer({ index: 0, name: 'P0', hand: ['jw1'], skills: ['解围'] }),
@@ -37,10 +34,11 @@ function baseState(): GameState {
       makePlayer({ index: 1, name: 'P1', character: '张辽', hand: ['x1'], skills: [] }),
     ],
     cardMap,
-    zones: { deck: [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck: [],
+    discardPile: [],
+    processing: [],
   });
 }
 

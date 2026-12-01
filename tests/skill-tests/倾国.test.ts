@@ -8,27 +8,11 @@
 //   4. 负面:不在手牌的卡 transform 被拒
 //   5. defineAction 声明验证:transform prompt 卡过滤是黑色牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '甄姬',
-    skills: opts.skills ?? ['倾国', '闪'],
-  });
-}
+const makePlayer = playerMaker({ character: '甄姬', skills: ['倾国', '闪'] });
 
 describe('倾国', () => {
   let harness: SkillTestHarness;
@@ -43,7 +27,7 @@ describe('倾国', () => {
     // P2 出杀打 P1(甄姬)。P1 用倾国把黑桃牌当闪。
     const black = makeCard('c1', '杀', '♠', 'A'); // 黑桃(黑色)
     const slash = makeCard('s1', '杀', '♥', '5'); // P2 的杀(红色,不被仁王盾无效)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -66,7 +50,6 @@ describe('倾国', () => {
       cardMap: { c1: black, s1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -99,7 +82,7 @@ describe('倾国', () => {
   it('transformThenRespond:梅花(♣)黑牌当闪 → 同样成功', async () => {
     const black = makeCard('c2', '桃', '♣', '7'); // 梅花(黑色)
     const slash = makeCard('s1', '杀', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c2'], skills: ['倾国', '闪'] }),
         makePlayer({
@@ -113,7 +96,6 @@ describe('倾国', () => {
       cardMap: { c2: black, s1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -139,7 +121,7 @@ describe('倾国', () => {
 
   it('transform:红桃(♥) → 拒绝(不是黑色)', async () => {
     const red = makeCard('h1', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1'], skills: ['倾国'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -147,7 +129,6 @@ describe('倾国', () => {
       cardMap: { h1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -161,7 +142,7 @@ describe('倾国', () => {
 
   it('transform:方块(♦) → 拒绝(不是黑色)', async () => {
     const red = makeCard('d1', '桃', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['倾国'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -169,7 +150,6 @@ describe('倾国', () => {
       cardMap: { d1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -183,7 +163,7 @@ describe('倾国', () => {
 
   it('transform:不在手牌的卡 → 拒绝', async () => {
     const black = makeCard('c9', '杀', '♠', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['倾国'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -191,7 +171,6 @@ describe('倾国', () => {
       cardMap: { c9: black },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -207,7 +186,7 @@ describe('倾国', () => {
 
   it('availableActions:倾国 声明 transform action,prompt 卡过滤是黑色牌', async () => {
     const black = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['倾国'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -215,7 +194,6 @@ describe('倾国', () => {
       cardMap: { c1: black },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -227,9 +205,11 @@ describe('倾国', () => {
 
     // prompt 卡过滤确实是"黑色牌":接受 ♠/♣(黑色)、拒绝 ♥/♦(红色)
     expect(transformAction!.prompt.type).toBe('useCard');
-    const cardFilter = (transformAction!.prompt as {
-      cardFilter: { filter?: (c: Card) => boolean };
-    }).cardFilter;
+    const cardFilter = (
+      transformAction!.prompt as {
+        cardFilter: { filter?: (c: Card) => boolean };
+      }
+    ).cardFilter;
     expect(cardFilter.filter).toBeInstanceOf(Function);
     expect(cardFilter.filter!(makeCard('bk', '杀', '♠'))).toBe(true); // 黑桃 = 黑色 → 通过
     expect(cardFilter.filter!(makeCard('bk2', '桃', '♣'))).toBe(true); // 梅花 = 黑色 → 通过
@@ -244,7 +224,7 @@ describe('倾国', () => {
 
   it('transform:黑色装备区牌 → 拒绝(倾国仅限手牌)', async () => {
     const blackEquip = makeCard('e1', '仁王盾', '♠', '2', '装备牌'); // 黑色装备
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -258,7 +238,6 @@ describe('倾国', () => {
       cardMap: { e1: blackEquip },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

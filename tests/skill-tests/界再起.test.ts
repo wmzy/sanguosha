@@ -20,9 +20,13 @@
 //
 // 事实来源:OL hero/492 界孟获·界再起
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Faction, GameState, Json, PlayerState } from '../../src/engine/types';
 
@@ -59,7 +63,7 @@ describe('界再起', () => {
     const red1 = makeCard('red1', '杀', '♥', '5');
     const red2 = makeCard('red2', '杀', '♦', '6');
     const black1 = makeCard('black1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界孟获(蜀),health 2/4(便于验证回血)
         makePlayer({
@@ -77,16 +81,12 @@ describe('界再起', () => {
         makePlayer({ index: 2, name: '张飞', character: '张飞', skills: [], faction: '蜀' }),
       ],
       cardMap: { draw1, draw2, red1, red2, black1 },
-      zones: {
-        // deck:末尾为牌堆顶(与 摸牌 atom 一致),故 draw1 在顶
-        deck: ['draw2', 'draw1'],
-        // 弃牌堆:2 红(本回合新进)+ 1 黑(本回合新进)。基线=0 → X=2
-        discardPile: ['red1', 'red2', 'black1'],
-        processing: [],
-      },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 0 } },
+      deck: ['draw2', 'draw1'],
+      discardPile: ['red1', 'red2', 'black1'],
+      processing: [],
+      vars: { '界再起/base': 0 },
     });
     await harness.setup(state);
     const MH = harness.player('界孟获');
@@ -127,7 +127,7 @@ describe('界再起', () => {
   // ─── X=0(弃牌堆为空)→ 不触发 ────────────────────────────
 
   it('弃牌堆无红牌(X=0)→ 界再起不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -141,10 +141,12 @@ describe('界再起', () => {
         makePlayer({ index: 1, name: '甘宁', character: '甘宁', skills: [], faction: '吴' }),
       ],
       cardMap: {},
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 0 } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '界再起/base': 0 },
     });
     await harness.setup(state);
 
@@ -160,7 +162,7 @@ describe('界再起', () => {
   it('本回合仅黑牌入弃牌堆 → X=0 → 不触发', async () => {
     const black1 = makeCard('black1', '杀', '♠', '7');
     const black2 = makeCard('black2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -174,10 +176,12 @@ describe('界再起', () => {
         makePlayer({ index: 1, name: '甘宁', character: '甘宁', skills: [], faction: '吴' }),
       ],
       cardMap: { black1, black2 },
-      zones: { deck: [], discardPile: ['black1', 'black2'], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 0 } },
+      deck: [],
+      discardPile: ['black1', 'black2'],
+      processing: [],
+      vars: { '界再起/base': 0 },
     });
     await harness.setup(state);
 
@@ -191,7 +195,7 @@ describe('界再起', () => {
 
   it('孟获选择不发动 → 无目标、无效果', async () => {
     const red1 = makeCard('red1', '杀', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -205,10 +209,12 @@ describe('界再起', () => {
         makePlayer({ index: 1, name: '甘宁', character: '甘宁', skills: [], faction: '吴' }),
       ],
       cardMap: { red1 },
-      zones: { deck: [], discardPile: ['red1'], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 0 } },
+      deck: [],
+      discardPile: ['red1'],
+      processing: [],
+      vars: { '界再起/base': 0 },
     });
     await harness.setup(state);
     const MH = harness.player('界孟获');
@@ -231,7 +237,7 @@ describe('界再起', () => {
 
   it('孟获发动后选 0 名目标 → 无效果', async () => {
     const red1 = makeCard('red1', '杀', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -245,10 +251,12 @@ describe('界再起', () => {
         makePlayer({ index: 1, name: '甘宁', character: '甘宁', skills: [], faction: '吴' }),
       ],
       cardMap: { red1 },
-      zones: { deck: [], discardPile: ['red1'], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 0 } },
+      deck: [],
+      discardPile: ['red1'],
+      processing: [],
+      vars: { '界再起/base': 0 },
     });
     await harness.setup(state);
     const MH = harness.player('界孟获');
@@ -276,7 +284,7 @@ describe('界再起', () => {
 
   it('孟获令自己为目标,选 2(令孟获回 1 血)→ 自身回血 2→3', async () => {
     const red1 = makeCard('red1', '杀', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -290,10 +298,12 @@ describe('界再起', () => {
         makePlayer({ index: 1, name: '甘宁', character: '甘宁', skills: [], faction: '吴' }),
       ],
       cardMap: { red1 },
-      zones: { deck: [], discardPile: ['red1'], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 0 } },
+      deck: [],
+      discardPile: ['red1'],
+      processing: [],
+      vars: { '界再起/base': 0 },
     });
     await harness.setup(state);
     const MH = harness.player('界孟获');
@@ -326,7 +336,7 @@ describe('界再起', () => {
     const red0 = makeCard('red0', '杀', '♥', '2'); // 上回合遗留(基线之前)
     const red1 = makeCard('red1', '杀', '♦', '5'); // 本回合新进
     const draw1 = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -340,11 +350,12 @@ describe('界再起', () => {
         makePlayer({ index: 1, name: '甘宁', character: '甘宁', skills: [], faction: '吴' }),
       ],
       cardMap: { red0, red1, draw1 },
-      zones: { deck: ['draw1'], discardPile: ['red0', 'red1'], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      // 基线=1:本回合新进只有 red1 → X=1
-      turn: { round: 1, phase: '回合结束', vars: { '界再起/base': 1 } },
+      deck: ['draw1'],
+      discardPile: ['red0', 'red1'],
+      processing: [],
+      vars: { '界再起/base': 1 },
     });
     await harness.setup(state);
     const MH = harness.player('界孟获');

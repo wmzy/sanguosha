@@ -17,21 +17,16 @@
 //   7. 关键差异:转化锦囊(乱击→万箭齐发)不触发界集智
 //   8. 手牌上限 bonus 实际作用于弃牌阶段(集成 hand-limit.ts)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ character: '界黄月英', health: 3, maxHealth: 3, skills: ['界集智', '无中生有'], ...opts });
-}
+const makePlayer = playerMaker({
+  character: '界黄月英',
+  health: 3,
+  maxHealth: 3,
+  skills: ['界集智', '无中生有'],
+});
 
 /** 取当前唯一 pending 的 requestType(无 pending 返回 null) */
 function currentRequestType(state: GameState): string | null {
@@ -59,7 +54,7 @@ describe('界集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '过河拆桥', '♠', '6', '锦囊牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -67,7 +62,6 @@ describe('界集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -92,7 +86,7 @@ describe('界集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '过河拆桥', '♠', '6', '锦囊牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -100,7 +94,6 @@ describe('界集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -125,7 +118,7 @@ describe('界集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '过河拆桥', '♠', '6', '锦囊牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -133,7 +126,6 @@ describe('界集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -158,7 +150,7 @@ describe('界集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '杀', '♣', '8', '基本牌');
     const d3 = makeCard('d3', '过河拆桥', '♠', '6', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -166,7 +158,6 @@ describe('界集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -189,7 +180,7 @@ describe('界集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '闪', '♥', '6', '基本牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -197,7 +188,6 @@ describe('界集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -216,7 +206,7 @@ describe('界集智', () => {
   it('使用基本牌(杀)不触发界集智', async () => {
     const slash = makeCard('s1', '杀', '♠', '7', '基本牌');
     const jink = makeCard('j1', '闪', '♥', '2', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['界集智', '杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['j1'], skills: [] }),
@@ -224,7 +214,6 @@ describe('界集智', () => {
       cardMap: { s1: slash, j1: jink },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -245,7 +234,7 @@ describe('界集智', () => {
     const c2 = makeCard('c2', '杀', '♥', '6', '基本牌');
     // 牌堆:如果集智误触发会摸 d1
     const d1 = makeCard('d1', '杀', '♠', '7', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -258,19 +247,15 @@ describe('界集智', () => {
       cardMap: { c1, c2, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
     const P1 = harness.player('P1');
 
     // 乱击转化:c1+c2 → 影子"万箭齐发"(id=`c1#c2#乱击`),preceding + 万箭齐发.use
-    await P1.transformThenUse(
-      '乱击',
-      { cardIds: ['c1', 'c2'] },
-      '万箭齐发',
-      { cardId: 'c1#c2#乱击' },
-    );
+    await P1.transformThenUse('乱击', { cardIds: ['c1', 'c2'] }, '万箭齐发', {
+      cardId: 'c1#c2#乱击',
+    });
 
     // 关键:万箭齐发是转化锦囊 → 界集智 afterHook 不触发 → 无界集智/confirm 窗口
     // 此时应进入无懈可击窗口或目标受到伤害流程
@@ -291,7 +276,7 @@ describe('界集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '闪', '♥', '6', '基本牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -306,7 +291,6 @@ describe('界集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);

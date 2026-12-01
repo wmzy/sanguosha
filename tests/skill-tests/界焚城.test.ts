@@ -15,9 +15,13 @@
 //   7. 起点选择无效 → 拒绝
 //   8. 弃牌张数 ≤ 上家 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 const makeCard = (id: string, name = '杀', suit: '♠' | '♥' | '♣' | '♦' = '♠'): Card =>
@@ -37,7 +41,7 @@ describe('界焚城', () => {
 
   // ─── 1. happy path:P0 选 P1 起点 → P1 弃 1 → P2 弃 2 → P3 受 2 火伤 ───
   it('happy path:从 P1 起,P1 弃1, P2 弃2, P3 受伤', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -84,7 +88,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -127,7 +130,7 @@ describe('界焚城', () => {
 
   // ─── 2. 选 P2 起点 → 从 P2 开始逆时针遍历(P2 → P1 → P3)────────
   it('选 P2 起点 → 从 P2 开始逆时针: P2 → P1 → P3', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -167,7 +170,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -200,7 +202,7 @@ describe('界焚城', () => {
 
   // ─── 3. 目标手牌不足 → 强制受伤 ──────────────────────────
   it('目标手牌不足(2 张 < 上家弃 2 的 ≥3)→ 强制受伤', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -232,7 +234,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -258,7 +259,7 @@ describe('界焚城', () => {
 
   // ─── 4. 限定技:第二次发动 → 拒绝 ──────────────────────────
   it('限定技:第二次发动 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -281,7 +282,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -295,7 +295,7 @@ describe('界焚城', () => {
 
   // ─── 5. 非自己回合 → 拒绝 ────────────────────────────────
   it('非自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -314,9 +314,9 @@ describe('界焚城', () => {
       cardMap: {
         p1a: makeCard('p1a'),
       },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -330,7 +330,7 @@ describe('界焚城', () => {
 
   // ─── 6. 非出牌阶段 → 拒绝 ────────────────────────────────
   it('非出牌阶段(摸牌阶段)→ 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -351,7 +351,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -365,7 +364,7 @@ describe('界焚城', () => {
 
   // ─── 7. 起点选择无效(选自己)→ 拒绝 ────────────────────────
   it('起点选择无效(选自己)→ 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -386,7 +385,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -403,7 +401,7 @@ describe('界焚城', () => {
 
   // ─── 8. 弃牌张数 ≤ 上家 → 拒绝 ────────────────────────────
   it('弃牌张数 ≤ 上家 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -436,7 +434,6 @@ describe('界焚城', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

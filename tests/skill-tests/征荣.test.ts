@@ -15,12 +15,16 @@
 //   6. 荣<3 → 不觉醒
 //   7. 已觉醒 → 不再触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 征荣Module from '../../src/engine/skills/征荣';
 import * as 鸿举Module from '../../src/engine/skills/鸿举';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
@@ -67,7 +71,7 @@ describe('征荣', () => {
       c3: makeCard('c3', '桃', '♥', '5'),
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['征荣', '鸿举'] }),
           makePlayer({ index: 1, name: 'P1', hand: ['c2', 'c3'] }),
@@ -75,7 +79,6 @@ describe('征荣', () => {
         cardMap,
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -106,7 +109,7 @@ describe('征荣', () => {
       c2: makeCard('c2', '杀', '♥', '3'),
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['征荣', '鸿举'] }),
           makePlayer({ index: 1, name: 'P1', hand: ['c2'] }),
@@ -114,7 +117,6 @@ describe('征荣', () => {
         cardMap,
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -136,16 +138,22 @@ describe('征荣', () => {
       c1: makeCard('c1', '桃', '♥', '5'),
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // P0 受伤(3/4)才能用桃
-          makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['征荣', '鸿举'], health: 3, maxHealth: 4 }),
+          makePlayer({
+            index: 0,
+            name: 'P0',
+            hand: ['c1'],
+            skills: ['征荣', '鸿举'],
+            health: 3,
+            maxHealth: 4,
+          }),
           makePlayer({ index: 1, name: 'P1', hand: [] }),
         ],
         cardMap,
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -165,7 +173,7 @@ describe('征荣', () => {
       c4: makeCard('c4', '桃', '♥', '5'),
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // P0 出杀后仍持 1 张(桃),myHand=1
           makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c4'], skills: ['征荣', '鸿举'] }),
@@ -175,7 +183,6 @@ describe('征荣', () => {
         cardMap,
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -206,7 +213,7 @@ describe('鸿举', () => {
       d3: makeCard('d3', '杀', '♦', '6'),
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -227,7 +234,6 @@ describe('鸿举', () => {
         cardMap,
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -255,7 +261,7 @@ describe('鸿举', () => {
   // 6. 荣<3 → 不觉醒
   it('荣<3 准备阶段 → 不觉醒', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -273,7 +279,6 @@ describe('鸿举', () => {
         cardMap: { d1: makeCard('d1', '杀'), d2: makeCard('d2', '杀') },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -288,7 +293,7 @@ describe('鸿举', () => {
   // 7. 已觉醒 → 不再触发
   it('已觉醒再次准备阶段 → 不再触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -312,7 +317,6 @@ describe('鸿举', () => {
         },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -337,7 +341,7 @@ describe('鸿举', () => {
       m1: makeCard('m1', '防御马', '♣', '5', '装备牌'),
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // P0 出南蛮后仍剩 z1(1 张):合格目标须手牌数≥1
           makePlayer({ index: 0, name: 'P0', hand: ['k1', 'z1'], skills: ['征荣', '鸿举'] }),
@@ -349,7 +353,6 @@ describe('鸿举', () => {
         cardMap,
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -364,8 +367,8 @@ describe('鸿举', () => {
     // 直接回到南蛮结算(无懈广播)。修复前面板照常创建,仅靠后续 pass() 超时兜底
     // no-op 收场,末尾断言仍全绿(对引擎回滚无区分度)——必须在此处断言面板缺席。
     await harness.waitForStable();
-    const hasZhengRongPanel = [...harness.state.pendingSlots.values()].some(
-      (s) => ((s.atom as { requestType?: string }).requestType ?? '').startsWith('征荣/'),
+    const hasZhengRongPanel = [...harness.state.pendingSlots.values()].some((s) =>
+      ((s.atom as { requestType?: string }).requestType ?? '').startsWith('征荣/'),
     );
     expect(hasZhengRongPanel).toBe(false);
 
@@ -373,7 +376,10 @@ describe('鸿举', () => {
     // P3 无手牌 skip 直接受伤)
     for (let i = 0; i < 30; i++) {
       if (harness.state.pendingSlots.size === 0) break;
-      const entry = [...harness.state.pendingSlots.entries()][0] as [number, { atom?: { type?: string } }];
+      const entry = [...harness.state.pendingSlots.entries()][0] as [
+        number,
+        { atom?: { type?: string } },
+      ];
       const [owner, slot] = entry;
       const type = slot?.atom?.type;
       if (type === '请求回应') {

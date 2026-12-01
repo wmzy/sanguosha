@@ -17,9 +17,13 @@
 //
 // 事实来源:OL 官方 hero/442 界孙权·救援
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Faction, GameState } from '../../src/engine/types';
 
@@ -39,7 +43,7 @@ describe('界救援', () => {
 
   it('吴角色(甘宁)其回合内回复体力,体力≥孙权 → 确认 → 孙权回1血,甘宁摸1张,甘宁不回血', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界孙权(主公位 0,吴),体力 2
         makePlayer({
@@ -63,10 +67,12 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // 甘宁的回合
+      currentPlayerIndex: 1,
+      // 甘宁的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('甘宁');
@@ -91,7 +97,7 @@ describe('界救援', () => {
 
   it('救援者选择不发动 → 甘宁正常回复,孙权不变,不摸牌', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -113,10 +119,11 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('甘宁');
@@ -139,7 +146,7 @@ describe('界救援', () => {
 
   it('蜀势力角色其回合内回复 → 界救援不触发(仅吴势力)', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -162,10 +169,11 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -183,7 +191,7 @@ describe('界救援', () => {
 
   it('吴角色在【非自己回合】回复 → 界救援不触发(须于其回合内)', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -205,10 +213,12 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 孙权的回合(非甘宁回合)
+      currentPlayerIndex: 0,
+      // 孙权的回合(非甘宁回合)
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -226,7 +236,7 @@ describe('界救援', () => {
 
   it('回复者体力<孙权体力 → 界救援不触发', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 孙权体力 4(满),甘宁体力 2 < 4 → 不满足条件
         makePlayer({
@@ -249,10 +259,11 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -271,7 +282,7 @@ describe('界救援', () => {
 
   it('回复者体力 == 孙权体力 → 界救援仍触发(≥ 的等号边界)', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界孙权(主公位 0,吴),体力 2
         makePlayer({
@@ -295,10 +306,12 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // 甘宁的回合
+      currentPlayerIndex: 1,
+      // 甘宁的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('甘宁');
@@ -322,7 +335,7 @@ describe('界救援', () => {
 
   it('界孙权不在主公位 → 界救援不触发(主公技限制)', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 甘宁(吴),救援者;占据座次 0
         makePlayer({
@@ -346,10 +359,12 @@ describe('界救援', () => {
         }),
       ],
       cardMap: { draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 甘宁的回合
+      currentPlayerIndex: 0,
+      // 甘宁的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 

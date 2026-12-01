@@ -9,10 +9,9 @@
 //   8. dodge:被杀时扣牌声明为闪,无人质疑 → 抵消杀
 //   9. rescue:濒死求桃时扣牌声明为桃,无人质疑 → 自救回血
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 function mkCard(
   id: string,
@@ -55,7 +54,9 @@ function mkPlayer(opts: {
 
 /** 所有未 pause 的 slot 的 target 集合(同时只有一个活跃 slot,该 helper 兼容顺序询问)。 */
 function activeTargets(state: GameState): number[] {
-  return [...state.pendingSlots.values()].filter((s) => !s.isPaused).map((s) => (s.atom as { target: number }).target);
+  return [...state.pendingSlots.values()]
+    .filter((s) => !s.isPaused)
+    .map((s) => (s.atom as { target: number }).target);
 }
 
 function baseState(opts: {
@@ -67,7 +68,7 @@ function baseState(opts: {
   deck?: string[];
   cardMap: Record<string, Card>;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       mkPlayer({
         index: 0,
@@ -82,10 +83,11 @@ function baseState(opts: {
       mkPlayer({ index: 2, name: 'P2', character: '反', hand: opts.p2Hand ?? [], skills: ['闪'] }),
     ],
     cardMap: opts.cardMap,
-    zones: { deck: opts.deck ?? [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck: opts.deck ?? [],
+    discardPile: [],
+    processing: [],
   });
 }
 
@@ -97,9 +99,7 @@ describe('界蛊惑', () => {
 
   it('无人质疑 → 声明杀生效(目标受伤,扣牌入弃牌堆)', async () => {
     const s1 = mkCard('s1', '杀', '♠', '7');
-    await harness.setup(
-      baseState({ yujiHand: ['s1'], cardMap: { s1 } }),
-    );
+    await harness.setup(baseState({ yujiHand: ['s1'], cardMap: { s1 } }));
     const YJ = harness.player('界于吉');
     const P1 = harness.player('P1');
     const P2 = harness.player('P2');
@@ -195,9 +195,7 @@ describe('界蛊惑', () => {
   it('同时质疑·真牌 → 质疑者选择失去1点体力', async () => {
     const s1 = mkCard('s1', '杀', '♠', '7'); // 真杀
     const p2x = mkCard('p2x', '闪', '♥', '2');
-    await harness.setup(
-      baseState({ yujiHand: ['s1'], p2Hand: ['p2x'], cardMap: { s1, p2x } }),
-    );
+    await harness.setup(baseState({ yujiHand: ['s1'], p2Hand: ['p2x'], cardMap: { s1, p2x } }));
     const YJ = harness.player('界于吉');
     const P1 = harness.player('P1');
     const P2 = harness.player('P2');
@@ -224,9 +222,7 @@ describe('界蛊惑', () => {
 
   it('同时质疑·真牌 → 质疑者无手牌时强制失去1点体力', async () => {
     const s1 = mkCard('s1', '杀', '♠', '7'); // 真杀
-    await harness.setup(
-      baseState({ yujiHand: ['s1'], p1Hand: [], cardMap: { s1 } }),
-    );
+    await harness.setup(baseState({ yujiHand: ['s1'], p1Hand: [], cardMap: { s1 } }));
     const YJ = harness.player('界于吉');
     const P1 = harness.player('P1');
     const P2 = harness.player('P2');
@@ -248,9 +244,7 @@ describe('界蛊惑', () => {
   it('同时质疑·假牌 → 此牌作废,质疑者摸一张牌(扣牌留弃牌堆)', async () => {
     const s1 = mkCard('s1', '闪', '♥', '7'); // 假牌(非杀)
     const _deckTop = mkCard('top', '杀', '♣', '3');
-    await harness.setup(
-      baseState({ yujiHand: ['s1'], cardMap: { s1 }, deck: ['top'] }),
-    );
+    await harness.setup(baseState({ yujiHand: ['s1'], cardMap: { s1 }, deck: ['top'] }));
     const YJ = harness.player('界于吉');
     const P1 = harness.player('P1');
     const P2 = harness.player('P2');
@@ -414,7 +408,7 @@ describe('界蛊惑', () => {
   it('dodge:被杀时扣假牌(杀)声明为闪,无人质疑 → 抵消杀(于吉不掉血)', async () => {
     const atk = mkCard('atk', '杀', '♠', '7');
     const fake = mkCard('fake', '杀', '♠', '8'); // 真身是杀,蛊惑声明为闪(假牌)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -428,10 +422,12 @@ describe('界蛊惑', () => {
         mkPlayer({ index: 1, name: 'P0', character: '反', hand: ['atk'], skills: ['杀'] }),
       ],
       cardMap: { atk, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P0 回合
+      currentPlayerIndex: 1,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('界于吉');
@@ -458,7 +454,7 @@ describe('界蛊惑', () => {
   it('rescue:濒死求桃时扣牌声明为桃,无人质疑 → 自救回血', async () => {
     const atk = mkCard('atk', '杀', '♠', '7');
     const fake = mkCard('fake', '杀', '♠', '8'); // 真身杀,声明桃(假)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -472,10 +468,12 @@ describe('界蛊惑', () => {
         mkPlayer({ index: 1, name: 'P0', character: '反', hand: ['atk'], skills: ['杀'] }),
       ],
       cardMap: { atk, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P0 回合
+      currentPlayerIndex: 1,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('界于吉');
@@ -515,7 +513,7 @@ describe('界蛊惑', () => {
   it('dodge:被质疑且为假 → 作废,于吉受伤(未抵消杀)', async () => {
     const atk = mkCard('atk', '杀', '♠', '7');
     const fake = mkCard('fake', '杀', '♠', '8'); // 真身杀,声明闪(假)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -529,10 +527,11 @@ describe('界蛊惑', () => {
         mkPlayer({ index: 1, name: 'P0', character: '反', hand: ['atk'], skills: ['杀'] }),
       ],
       cardMap: { atk, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('界于吉');
@@ -548,5 +547,4 @@ describe('界蛊惑', () => {
     expect(harness.state.players[0].health).toBe(2);
     // 假牌结果:质疑者摸一张牌(此处 P0 无牌堆,跳过摸牌效果检查,仅验证于吉受伤)
   });
-
 });

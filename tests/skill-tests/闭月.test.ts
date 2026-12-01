@@ -9,22 +9,9 @@
 // 测试手法:P1(貂蝉)从出牌阶段点"结束回合"→ 阶段链推进到回合结束阶段 →
 // 闭月 after-hook 询问是否摸牌。P2 不设 回合管理 避免下家回合启动干扰断言。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
-
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer(opts);
-}
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -33,7 +20,7 @@ function buildState(opts?: {
   deck?: string[];
 }): GameState {
   const cards: Record<string, Card> = { ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -48,10 +35,11 @@ function buildState(opts?: {
       makePlayer({ index: 1, name: 'P2', character: '关羽', skills: [] }),
     ],
     cardMap: cards,
-    zones: { deck: opts?.deck ?? [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck: opts?.deck ?? [],
+    discardPile: [],
+    processing: [],
   });
 }
 

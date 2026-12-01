@@ -7,9 +7,13 @@
 //   2. diff = 0:无需弃牌,直接交换
 //   3. 每回合限一次:第二次发动被拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -36,7 +40,7 @@ describe('缔盟', () => {
 
   // ─── 1. diff > 0:弃牌 + 交换 ──────────────────────────────
   it('P1(3张) vs P2(1张),diff=2:鲁肃弃2张,交换手牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -72,7 +76,6 @@ describe('缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -105,7 +108,7 @@ describe('缔盟', () => {
   // 缺失时浏览器按两步式单选只发 {cardId},execute 静默忽略 → 弃牌步失败,
   // 整个缔盟中止(目标已选却不交换)。
   it('弃牌询问带 mandatory 标记(浏览器多选弃牌 UI 契约)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -126,7 +129,6 @@ describe('缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -149,7 +151,7 @@ describe('缔盟', () => {
 
   // ─── 边界:鲁肃手牌不足 diff 时,弃光仍交换(实现用 min(diff, hand)) ──
   it('鲁肃(1张) vs P1(3张)/P2(0张),diff=3:鲁肃仅弃1张(弃光),仍交换', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -180,7 +182,6 @@ describe('缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -208,7 +209,7 @@ describe('缔盟', () => {
 
   // ─── 2. diff = 0:无需弃牌,直接交换 ───────────────────────
   it('P1(2张) vs P2(2张),diff=0:无需弃牌,直接交换', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -241,7 +242,6 @@ describe('缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -265,7 +265,7 @@ describe('缔盟', () => {
 
   // ─── 3. 每回合限一次 ──────────────────────────────────────
   it('每回合限一次:第二次发动被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -298,7 +298,6 @@ describe('缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -323,7 +322,7 @@ describe('缔盟', () => {
   // 且 markOncePerTurn 已消耗(限一次白烧)。修复:超时/未取得有效 cardIds 时
   // hand.slice(0, actualDiscard) 兜底弃牌后继续交换流程(与 好施 mandatory 范式一致)。
   it('弃牌询问超时(pass)→ 兜底弃 actualDiscard 张且两名目标手牌完成交换', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -344,7 +343,6 @@ describe('缔盟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');

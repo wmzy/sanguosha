@@ -15,25 +15,18 @@
 //   8. rollback:万箭齐发.use 失败(非法 cardId)→ 两张原卡还原,影子卡删除
 //   9. availableActions:乱击 transform 声明,prompt 卡过滤 min/max=2
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: '',
-    skills: opts.skills ?? ['杀', '闪'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['杀', '闪'], ...opts });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -41,7 +34,7 @@ function buildState(opts?: {
   extraCards?: Record<string, Card>;
   current?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -59,7 +52,6 @@ function buildState(opts?: {
     cardMap: { ...(opts?.extraCards ?? {}) },
     currentPlayerIndex: opts?.current ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

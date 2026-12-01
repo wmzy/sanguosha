@@ -3,9 +3,13 @@
 //   条件满足 → 可令目标不能出闪(强制命中)
 //   条件不满足 → 不触发,正常询问闪
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -35,7 +39,7 @@ describe('烈弓', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra = makeCard('x1', '杀', '♣', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力2(低),手牌1(杀);P2 手牌2(闪+杀)≥ P1 体力2 → 分支1满足
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['烈弓', '杀'], health: 2 }),
@@ -50,7 +54,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, d1: dodge, x1: extra },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -69,7 +72,7 @@ describe('烈弓', () => {
   it('目标手牌数≤自己攻击范围(武器)→ 烈弓禁闪', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力4(高),攻击范围3(丈八蛇矛);P2 手牌1 ≤ 3 → 分支2满足
         // 注:P2 手牌1 < P1 体力4 → 分支1不满足,凸显分支2
@@ -86,7 +89,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -104,7 +106,7 @@ describe('烈弓', () => {
   it('徒手攻击范围1,目标手牌数1 ≤ 1 → 烈弓禁闪', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力4(无武器,默认攻击范围1);P2 手牌1 ≤ 1 → 分支2满足
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['烈弓', '杀'], health: 4 }),
@@ -113,7 +115,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -131,7 +132,7 @@ describe('烈弓', () => {
     const peach = makeCard('p1', '桃', '♥', '3');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra = makeCard('x1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力4,徒手攻击范围1
         // P2 手牌2(闪+杀):
@@ -150,7 +151,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, p1: peach, d1: dodge, x1: extra },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -165,7 +165,7 @@ describe('烈弓', () => {
   it('条件满足但不发动 → P2 正常出闪', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力2;P2 手牌1 ≥ 2? 否。P2 手牌1 ≤ 徒手范围1 → 分支2满足
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['烈弓', '杀'], health: 2 }),
@@ -174,7 +174,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -196,7 +195,7 @@ describe('烈弓', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra = makeCard('x1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力3,徒手攻击范围1;P2 体力4(≥P1 体力3——旧"体力≥体力"条件会触发)
         // 但官方手牌条件:P2 手牌2 ≥ 体力3?否;2 ≤ 范围1?否 → 均不满足 → 不应触发
@@ -206,7 +205,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, d1: dodge, x1: extra },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -224,7 +222,7 @@ describe('烈弓', () => {
     const extra = makeCard('x1', '杀', '♣', '5');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const extra2 = makeCard('e1', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 体力4,徒手范围1;出杀后 P1 手牌2(桃+杀),P2 手牌2(闪+杀)——双方相同
         // 旧"手牌≥手牌"(2≥2)会触发;但官方条件:P2 手牌2 ≥ 体力4?否;2 ≤ 范围1?否 → 均不满足 → 不应触发
@@ -240,7 +238,6 @@ describe('烈弓', () => {
       cardMap: { k1: kill, p1: peach, x1: extra, d1: dodge, e1: extra2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

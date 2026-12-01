@@ -8,22 +8,12 @@
 //   3. X = 已损失体力值(2 血 = 摸 2 张)
 //   4. 翻面生效:目标下一回合准备阶段被跳过
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '曹丕' });
-}
+const makePlayer = playerMakerStrict({ character: '曹丕' });
 
 function buildDeck(cardMap: Record<string, Card>, n: number): string[] {
   const ids: string[] = [];
@@ -47,7 +37,7 @@ describe('放逐', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const cardMap: Record<string, Card> = { k1: slash, p1s: makeCard('p1s', '闪', '♥', '2') };
     const deck = buildDeck(cardMap, 5);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         // P1 是曹丕,3 血,受伤 1 → X = 1
@@ -61,10 +51,11 @@ describe('放逐', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -92,7 +83,7 @@ describe('放逐', () => {
   // ─── 不发动:可以选择不发动 ────────────────────
   it('不发动放逐:目标不摸牌不翻面', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -107,7 +98,6 @@ describe('放逐', () => {
       cardMap: { k1: slash, p1s: makeCard('p1s', '闪', '♥', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -130,7 +120,7 @@ describe('放逐', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const cardMap: Record<string, Card> = { k1: slash, p1s: makeCard('p1s', '闪', '♥', '2') };
     const deck = buildDeck(cardMap, 5);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         // P1 曹丕 3 血上限,已损 1 血(health 2);受伤 1 → 残 1 血(不进濒死)
@@ -144,10 +134,11 @@ describe('放逐', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -172,17 +163,19 @@ describe('放逐', () => {
     // 预设 P0 已有翻面标签,模拟上一回合被放逐
     const cardMap: Record<string, Card> = {};
     const deck = buildDeck(cardMap, 5);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['闪'] }),
         // P1(曹丕)存活,放逐 hook 需注册在 P1 座次
         makePlayer({ index: 1, name: 'P1', skills: ['放逐'] }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 2, phase: '准备', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
+      round: 2,
     });
     // 预设 P0 翻面标签
     state.players[0].tags = ['放逐/翻面'];

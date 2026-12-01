@@ -15,10 +15,15 @@
 //   6. 正面:目标仅装备区有牌 → 触发,弃装备,不扣血
 //   7. 正面:目标有手牌+装备 → 使用者依次弃装备与手牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  playerMakerStrict,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
 const HANBING: Card = {
   id: 'hb',
@@ -42,17 +47,7 @@ const HORSE: Card = {
   subtype: '防御马',
 };
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  equipment?: Record<string, string>;
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '' });
-}
+const makePlayer = playerMakerStrict({ character: '' });
 
 describe('寒冰剑', () => {
   let harness: SkillTestHarness;
@@ -67,7 +62,7 @@ describe('寒冰剑', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const c1 = makeCard('d1', '闪', '♥', '2');
     const c2 = makeCard('d2', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -86,7 +81,6 @@ describe('寒冰剑', () => {
       cardMap: { hb: HANBING, k1: slash, d1: c1, d2: c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -123,7 +117,7 @@ describe('寒冰剑', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const c1 = makeCard('d1', '闪', '♥', '2');
     const c2 = makeCard('d2', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -142,7 +136,6 @@ describe('寒冰剑', () => {
       cardMap: { hb: HANBING, k1: slash, d1: c1, d2: c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -168,7 +161,7 @@ describe('寒冰剑', () => {
 
   it('负面:目标无手牌 → 寒冰剑不触发,正常扣血', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -187,7 +180,6 @@ describe('寒冰剑', () => {
       cardMap: { hb: HANBING, k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -207,7 +199,7 @@ describe('寒冰剑', () => {
   it('负面:无寒冰剑装备 → 不触发,正常扣血', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const c1 = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -225,7 +217,6 @@ describe('寒冰剑', () => {
       cardMap: { k1: slash, d1: c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -245,7 +236,7 @@ describe('寒冰剑', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const c1 = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -264,7 +255,6 @@ describe('寒冰剑', () => {
       cardMap: { hb: HANBING, k1: slash, d1: c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -293,7 +283,7 @@ describe('寒冰剑', () => {
   it('正面:目标仅装备区有牌(无手牌)→ 寒冰剑触发,弃其装备,不扣血', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -313,7 +303,6 @@ describe('寒冰剑', () => {
       cardMap: { hb: HANBING, k1: slash, ma1: HORSE },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -323,9 +312,9 @@ describe('寒冰剑', () => {
 
     // 触发条件:目标有牌(手牌或装备区)——即便无手牌,装备区有牌也应触发
     expect(harness.state.pendingSlots.get(0)?.atom).toBeDefined();
-    expect(
-      (harness.state.pendingSlots.get(0)?.atom as { requestType?: string }).requestType,
-    ).toBe('寒冰剑/confirm');
+    expect((harness.state.pendingSlots.get(0)?.atom as { requestType?: string }).requestType).toBe(
+      '寒冰剑/confirm',
+    );
 
     await P1.respond('寒冰剑', { choice: true });
     // 依次弃最多2张:目标仅1张装备 → 弃该装备后无牌可弃,循环终止
@@ -345,7 +334,7 @@ describe('寒冰剑', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const d1 = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -365,7 +354,6 @@ describe('寒冰剑', () => {
       cardMap: { hb: HANBING, k1: slash, d1, ma1: HORSE },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

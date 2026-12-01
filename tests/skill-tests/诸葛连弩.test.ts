@@ -14,10 +14,9 @@
 //   8. 负面:非自己回合 → 拒绝
 //   9. 回归:装连弩前出过杀,换装后 usedCount 保留 → 不能再用杀
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { slashMax, slashUsed } from '../../src/engine/rules/slash-quota';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -32,17 +31,7 @@ function makeEquip(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype, range };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}) {
-  return sharedMakePlayer({ skills: ['装备通用', '杀'], ...opts });
-}
+const makePlayer = playerMaker({ skills: ['装备通用', '杀'] });
 
 describe('诸葛连弩', () => {
   let harness: SkillTestHarness;
@@ -55,7 +44,7 @@ describe('诸葛连弩', () => {
 
   it('use:装诸葛连弩 → equipment.武器 = id,玩家 skills 增加诸葛连弩', async () => {
     const crossbow = makeEquip('c1', '诸葛连弩', '♣', '武器', 'A', 1);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -63,7 +52,6 @@ describe('诸葛连弩', () => {
       cardMap: { c1: crossbow },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -90,7 +78,7 @@ describe('诸葛连弩', () => {
     const slash2 = makeCard('s2', '杀', '♠', '2');
     const slash3 = makeCard('s3', '杀', '♠', '3');
     // 注意:player.skills 默认 ['装备通用', '杀'],不含 '诸葛连弩'——装备流程会触发 添加技能 atom。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 's1', 's2', 's3'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -98,7 +86,6 @@ describe('诸葛连弩', () => {
       cardMap: { c1: crossbow, s1: slash1, s2: slash2, s3: slash3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -126,7 +113,7 @@ describe('诸葛连弩', () => {
   it('负面:准备阶段装诸葛连弩 → 装备被拒(装备validate要求出牌阶段)', async () => {
     const crossbow = makeEquip('c1', '诸葛连弩', '♣', '武器', 'A', 1);
     // 准备阶段装备被装备通用validate拦截(phase !== '出牌')。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -134,7 +121,6 @@ describe('诸葛连弩', () => {
       cardMap: { c1: crossbow },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -151,7 +137,7 @@ describe('诸葛连弩', () => {
     const sword = makeEquip('w1', '青釭剑', '♠', '武器', 'A', 2);
     const slash1 = makeCard('s1', '杀', '♠', 'A');
     const slash2 = makeCard('s2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -164,7 +150,6 @@ describe('诸葛连弩', () => {
       cardMap: { c1: crossbow, w1: sword, s1: slash1, s2: slash2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -206,7 +191,7 @@ describe('诸葛连弩', () => {
   it('负面:无诸葛连弩,上限默认 1,第二张杀被拒', async () => {
     const slash1 = makeCard('s1', '杀', '♠', 'A');
     const slash2 = makeCard('s2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1', 's2'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -214,7 +199,6 @@ describe('诸葛连弩', () => {
       cardMap: { s1: slash1, s2: slash2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -241,7 +225,7 @@ describe('诸葛连弩', () => {
   // ─── 负面:装备不存在的牌 → 拒绝 ────────────
 
   it('负面:装备不存在的牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -249,7 +233,6 @@ describe('诸葛连弩', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -265,7 +248,7 @@ describe('诸葛连弩', () => {
 
   it('负面:装备基本牌(无 subtype)→ 拒绝', async () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -273,7 +256,6 @@ describe('诸葛连弩', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -289,15 +271,15 @@ describe('诸葛连弩', () => {
 
   it('负面:非自己回合装诸葛连弩 → 拒绝', async () => {
     const crossbow = makeEquip('c1', '诸葛连弩', '♣', '武器', 'A', 1);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2' }),
       ],
       cardMap: { c1: crossbow },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -319,7 +301,7 @@ describe('诸葛连弩', () => {
     const sword = makeEquip('w1', '青釭剑', '♠', '武器', 'A', 2);
     const slash1 = makeCard('s1', '杀', '♠', 'A');
     const slash2 = makeCard('s2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -331,7 +313,6 @@ describe('诸葛连弩', () => {
       cardMap: { c1: crossbow, w1: sword, s1: slash1, s2: slash2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

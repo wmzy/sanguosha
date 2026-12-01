@@ -14,13 +14,17 @@
 //     7. 场上无主公:袁术不获得任何主公技
 //     8. 整局只复制一次(多次回合开始不重复)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 庸肆Module from '../../src/engine/skills/庸肆';
 import * as 伪帝Module from '../../src/engine/skills/伪帝';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import type { PlayerState } from '../../src/engine/types';
 
 // 本地注册技能模块(主 agent 统一在 skills/index.ts 注册;测试本地兜底)
@@ -54,16 +58,21 @@ describe('庸肆', () => {
   // ─── 1. 摸牌阶段多摸 X 张 ──────────────────────────────
   it('摸牌阶段多摸 X 张(群+魏+蜀=3 → 摸 2+3=5)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          makePlayer({ index: 0, name: '袁术', faction: '群', hand: [], skills: ['庸肆', '回合管理'] }),
+          makePlayer({
+            index: 0,
+            name: '袁术',
+            faction: '群',
+            hand: [],
+            skills: ['庸肆', '回合管理'],
+          }),
           makePlayer({ index: 1, name: 'P1', faction: '魏', skills: ['回合管理'] }),
           makePlayer({ index: 2, name: 'P2', faction: '蜀', skills: ['回合管理'] }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const P0 = harness.player('袁术');
@@ -78,15 +87,20 @@ describe('庸肆', () => {
   // ─── 2. X 随势力数变化 ──────────────────────────────────
   it('X 随势力数变化(群+魏=2 → 摸 2+2=4)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          makePlayer({ index: 0, name: '袁术', faction: '群', hand: [], skills: ['庸肆', '回合管理'] }),
+          makePlayer({
+            index: 0,
+            name: '袁术',
+            faction: '群',
+            hand: [],
+            skills: ['庸肆', '回合管理'],
+          }),
           makePlayer({ index: 1, name: 'P1', faction: '魏', skills: ['回合管理'] }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const P0 = harness.player('袁术');
@@ -100,7 +114,7 @@ describe('庸肆', () => {
   // ─── 3. 弃牌阶段开始时弃置 X 张(玩家选择) ────────────────
   it('弃牌阶段开始时弃置 X 张(群+魏=2 → 弃 2,玩家选择)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -120,7 +134,6 @@ describe('庸肆', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('袁术');
@@ -139,7 +152,7 @@ describe('庸肆', () => {
   // ─── 4. 弃牌数封顶为手牌数(X>手牌时全弃) ────────────────
   it('弃牌数封顶为手牌数(手牌 1 < X=2 → 仅弃 1)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -154,7 +167,6 @@ describe('庸肆', () => {
         cardMap: { c1: makeCard('c1', '杀') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('袁术');
@@ -171,7 +183,7 @@ describe('庸肆', () => {
   // ─── 5. 非摸牌阶段的摸牌不触发庸肆 ────────────────────────
   it('非摸牌阶段的摸牌不触发庸肆(出牌阶段摸牌不加 X)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '袁术', faction: '群', hand: [], skills: ['庸肆'] }),
           makePlayer({ index: 1, name: 'P1', faction: '魏', skills: [] }),
@@ -179,7 +191,6 @@ describe('庸肆', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -202,7 +213,7 @@ describe('伪帝', () => {
   // ─── 6. 场上有主公:袁术获得主公技 ────────────────────────
   it('场上有主公(曹操):袁术获得主公技护驾', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 曹操(主公,魏)拥有护驾
           makePlayer({ index: 0, name: '曹操', faction: '魏', identity: '主公', skills: ['护驾'] }),
@@ -212,7 +223,6 @@ describe('伪帝', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -228,7 +238,7 @@ describe('伪帝', () => {
   // ─── 7. 场上无主公:袁术不获得任何主公技 ──────────────────
   it('场上无主公:袁术不获得任何主公技', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 无主公身份玩家
           makePlayer({ index: 0, name: 'P0', faction: '魏', skills: [] }),
@@ -237,7 +247,6 @@ describe('伪帝', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -252,7 +261,7 @@ describe('伪帝', () => {
   // ─── 8. 整局只复制一次 ──────────────────────────────────
   it('整局只复制一次(多次回合开始不重复添加)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '曹操', faction: '魏', identity: '主公', skills: ['护驾'] }),
           makePlayer({ index: 1, name: '袁术', faction: '群', skills: ['庸肆', '伪帝'] }),
@@ -260,7 +269,6 @@ describe('伪帝', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 

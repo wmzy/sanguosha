@@ -12,9 +12,13 @@
 //   ⑥ 自己用杀 → 不触发(描述"其他角色")
 //   ⑦ 1 体力发动贞烈:0 体力进濒死;选项不再询问;无效仍生效
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 const makeCard = (
@@ -43,7 +47,7 @@ describe('界贞烈', () => {
   it('①:成杀目标后发动贞烈,选项① → 失1体+杀无效+获来源一张牌', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const sourceCard = makeCard('p1c1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,7 +69,6 @@ describe('界贞烈', () => {
       cardMap: { k1: kill, p1c1: sourceCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -94,7 +97,7 @@ describe('界贞烈', () => {
 
   it('②:成杀目标后发动贞烈,选项② → 失1体+杀无效+写秘计挂起标记', async () => {
     const kill = makeCard('k2', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -116,7 +119,6 @@ describe('界贞烈', () => {
       cardMap: { k2: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -141,7 +143,7 @@ describe('界贞烈', () => {
 
   it('③:不发动贞烈 → 正常询问闪,不出闪扣血', async () => {
     const kill = makeCard('k3', '杀', '♠', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -163,7 +165,6 @@ describe('界贞烈', () => {
       cardMap: { k3: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -187,7 +188,7 @@ describe('界贞烈', () => {
     const trick = makeCard('t1', '顺手牵羊', '♠', '3', '锦囊牌', '普通锦囊');
     const sourceCard = makeCard('p1c2', '桃', '♦', '5');
     const myCard = makeCard('p0c1', '杀', '♣', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -209,7 +210,6 @@ describe('界贞烈', () => {
       cardMap: { t1: trick, p1c2: sourceCard, p0c1: myCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -251,7 +251,7 @@ describe('界贞烈', () => {
 
   it('⑤:成南蛮入侵目标后发动贞烈 → 失1体+不被询问出杀+不受伤害', async () => {
     const trick = makeCard('nm1', '南蛮入侵', '♠', 'A', '锦囊牌', '普通锦囊');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -273,7 +273,6 @@ describe('界贞烈', () => {
       cardMap: { nm1: trick },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -305,7 +304,7 @@ describe('界贞烈', () => {
   it('⑥:王异自己用杀指定目标 → 贞烈不触发(非"其他角色"对王异)', async () => {
     const kill = makeCard('k6', '杀', '♠', '6');
     const dodge = makeCard('d6', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -327,7 +326,6 @@ describe('界贞烈', () => {
       cardMap: { k6: kill, d6: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -346,7 +344,7 @@ describe('界贞烈', () => {
 
   it('⑦:1体力发动贞烈 → 失体(1→0)进濒死;无人救则死亡,选项不再询问,无效仍生效', async () => {
     const kill = makeCard('k7', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -368,7 +366,6 @@ describe('界贞烈', () => {
       cardMap: { k7: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

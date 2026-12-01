@@ -11,22 +11,12 @@
 //
 // 触发方式:直接 applyAtom(阶段开始, phase='回合结束') 触发武烈 after-hook。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import { suitColor } from '../../src/engine/types';
-import type { Card, GameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -71,7 +61,7 @@ describe('武烈', () => {
   // ─── 基础:发动武烈,失2体力,2名目标各获1个「烈」 ─────────────
   it('孙坚失2体力 → 2名其他角色各获1个「烈」标记', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -85,10 +75,11 @@ describe('武烈', () => {
           mkPlayer({ index: 2, name: 'P2', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const SJ = harness.player('界孙坚');
@@ -117,7 +108,7 @@ describe('武烈', () => {
   it('持有「烈」的角色受到伤害 → 防止伤害,移去1枚「烈」', async () => {
     const slash = mkCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -148,10 +139,11 @@ describe('武烈', () => {
           }),
         ],
         cardMap: { s1: slash },
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 2,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -171,7 +163,7 @@ describe('武烈', () => {
   // ─── 限定技只用一次 ────────────────────────────────────────
   it('武烈已用 → 第二次结束阶段不再触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -185,10 +177,12 @@ describe('武烈', () => {
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 2, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
+        round: 2,
       }),
     );
 
@@ -201,7 +195,7 @@ describe('武烈', () => {
   // ─── 不发动 ────────────────────────────────────────────────
   it('孙坚选择不发动 → 无效果', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -214,10 +208,11 @@ describe('武烈', () => {
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const SJ = harness.player('界孙坚');
@@ -237,7 +232,7 @@ describe('武烈', () => {
   // ─── 发动时机:仅「回合结束」阶段触发,其他阶段不触发 ─────────
   it('出牌阶段开始 → 武烈不触发(仅结束阶段触发)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -250,10 +245,11 @@ describe('武烈', () => {
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -271,7 +267,7 @@ describe('武烈', () => {
   // ─── 失血致死:失去全部体力,无桃救援 → 死亡 → 不发标记 ──────
   it('孙坚失去全部体力 → 濒死无人救 → 死亡 → 不发标记', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -285,10 +281,11 @@ describe('武烈', () => {
           mkPlayer({ index: 2, name: 'P2', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const SJ = harness.player('界孙坚');
@@ -326,7 +323,7 @@ describe('武烈', () => {
   // 修复后:prompt 改 chooseOption(选项 1..N),前端提交 {option:'N'}。
   it('HP 询问接受 chooseOption 格式 option:"2" → 失去2点体力,2名角色各获标记', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -340,10 +337,11 @@ describe('武烈', () => {
           mkPlayer({ index: 2, name: 'P2', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const SJ = harness.player('界孙坚');
@@ -367,7 +365,7 @@ describe('武烈', () => {
 
   it('HP 询问超时(pass)→ 放弃发动:不失血、不发标记、限定技未消耗', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -381,10 +379,11 @@ describe('武烈', () => {
           mkPlayer({ index: 2, name: 'P2', character: '反', skills: [] }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const SJ = harness.player('界孙坚');

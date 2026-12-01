@@ -13,10 +13,15 @@
 //   4. 无有效目标(其他角色都无手牌)→ 不询问,默认摸 2 张
 //   5. respond:无 pending → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -40,7 +45,7 @@ describe('界突袭', () => {
     // 牌堆保留 2 张(用于验证完全少摸 → 这两张不应被摸入)
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1', 'a2'], skills: ['回合管理'] }),
@@ -49,7 +54,6 @@ describe('界突袭', () => {
       cardMap: { a1: c1, a2: c2, a3: c3, a4: c4, d1, d2 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -86,7 +90,7 @@ describe('界突袭', () => {
     const c2 = makeCard('a2', '闪', '♥', '5');
     const d1 = makeCard('d1', '桃', '♦', '2');
     const d2 = makeCard('d2', '酒', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1', 'a2'], skills: ['回合管理'] }),
@@ -95,7 +99,6 @@ describe('界突袭', () => {
       cardMap: { a1: c1, a2: c2, d1, d2 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -126,7 +129,7 @@ describe('界突袭', () => {
     const d1 = makeCard('d1', '杀');
     const d2 = makeCard('d2', '闪', '♥');
     const c1 = makeCard('a1', '桃', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1'], skills: ['回合管理'] }),
@@ -134,7 +137,6 @@ describe('界突袭', () => {
       cardMap: { d1, d2, a1: c1 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -159,7 +161,7 @@ describe('界突袭', () => {
   it('其他角色都无手牌 → 界突袭不触发,默认摸 2 张', async () => {
     const d1 = makeCard('d1', '杀');
     const d2 = makeCard('d2', '闪', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
@@ -167,7 +169,6 @@ describe('界突袭', () => {
       cardMap: { d1, d2 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -183,7 +184,7 @@ describe('界突袭', () => {
 
   // ─── 5. respond validate:无 pending 拒绝 ─────────────────────────────
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界突袭'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -191,7 +192,6 @@ describe('界突袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

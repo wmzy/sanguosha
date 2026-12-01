@@ -19,9 +19,14 @@
 //
 // 事实来源:OL 官方 界刘备·仁德
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Faction, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -35,7 +40,11 @@ function makePlayer(opts: {
   faction?: Faction;
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ ...opts, character: opts.character ?? '界刘备', skills: opts.skills ?? ['界仁德'] }),
+    ...sharedMakePlayer({
+      ...opts,
+      character: opts.character ?? '界刘备',
+      skills: opts.skills ?? ['界仁德'],
+    }),
     faction: opts.faction ?? '蜀',
   };
 }
@@ -50,7 +59,7 @@ describe('界仁德', () => {
 
   it('给 1 张牌 → 目标拿到牌,自己手牌数 -1,不触发基本牌询问', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -58,7 +67,6 @@ describe('界仁德', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -79,7 +87,7 @@ describe('界仁德', () => {
     const restoreAutoCompare = disableAutoCompare();
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       // 2 人局:P1(座次0)与 P2(座次1)相邻,P2 在徒手攻击范围(1)内
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 3, maxHealth: 4 }),
@@ -88,7 +96,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -128,7 +135,7 @@ describe('界仁德', () => {
   it('给 2 张牌 → 视为使用【桃】(对已受伤角色) → 回复1点(无自己回血)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 自己满血,避免桃误回自己
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 4, maxHealth: 4 }),
@@ -138,7 +145,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -168,7 +174,7 @@ describe('界仁德', () => {
   it('给 2 张牌 → 视为使用【酒】(对自己) → 标记下一张杀+1伤害(无自己回血)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], health: 4, maxHealth: 4 }),
@@ -176,7 +182,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -203,7 +208,7 @@ describe('界仁德', () => {
   it('负面:本回合已用酒增伤 → 选酒不再生效(酒每回合限一次)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], health: 4, maxHealth: 4 }),
@@ -211,7 +216,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     // 模拟本回合已用过酒增伤(真实酒或先前虚拟酒):resolveWine 经 markOncePerTurn 写入
@@ -240,7 +244,7 @@ describe('界仁德', () => {
   it('给 2 张牌 → 拒绝视为使用基本牌 → 无效果(不回血)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], health: 3, maxHealth: 4 }),
@@ -248,7 +252,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -276,7 +279,7 @@ describe('界仁德', () => {
     const restoreAutoCompare = disableAutoCompare();
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], health: 4, maxHealth: 4 }),
@@ -284,7 +287,8 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '杀/quotaUsed/0': 1 } }, // 已用 1 次(达上限)
+      // 已用 1 次(达上限)
+      vars: { '杀/quotaUsed/0': 1 },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -312,7 +316,7 @@ describe('界仁德', () => {
   it('负面:已给过的目标拒绝再次给牌(每名角色每回合限一次)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], health: 4, maxHealth: 4 }),
@@ -320,7 +324,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -344,7 +347,7 @@ describe('界仁德', () => {
   it('累计:第一次给 1 张不触发,第二次再给另一个人 1 张(累计 2)→ 触发', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], health: 4, maxHealth: 4 }),
@@ -353,7 +356,6 @@ describe('界仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

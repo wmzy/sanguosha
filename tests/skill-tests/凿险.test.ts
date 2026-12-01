@@ -8,9 +8,14 @@
 //   3. 凿险不触发:已觉醒
 //   4. 急袭:田→顺手牵羊 → 获得目标一张牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, Faction, GameState, Mark, PlayerState } from '../../src/engine/types';
 
@@ -53,7 +58,7 @@ describe('凿险 + 急袭', () => {
     const cardMap: Record<string, Card> = {};
     for (const id of tianCards) cardMap[id] = makeCard(id, '杀', '♠', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -68,7 +73,7 @@ describe('凿险 + 急袭', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 2, phase: '准备', vars: {} },
+      round: 2,
     });
     await harness.setup(state);
 
@@ -94,7 +99,7 @@ describe('凿险 + 急袭', () => {
     const cardMap: Record<string, Card> = {};
     for (const id of tianCards) cardMap[id] = makeCard(id, '杀', '♠', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -109,7 +114,7 @@ describe('凿险 + 急袭', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 2, phase: '准备', vars: {} },
+      round: 2,
     });
     await harness.setup(state);
 
@@ -132,7 +137,7 @@ describe('凿险 + 急袭', () => {
     const cardMap: Record<string, Card> = {};
     for (const id of tianCards) cardMap[id] = makeCard(id, '杀', '♠', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -147,7 +152,7 @@ describe('凿险 + 急袭', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 3, phase: '准备', vars: {} },
+      round: 3,
     });
     // 预设已觉醒标记
     state.players[0].vars['凿险/awakened'] = true;
@@ -176,7 +181,7 @@ describe('凿险 + 急袭', () => {
       tc1: makeCard(tianCardId, '杀', '♣', '3'),
     };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -197,7 +202,7 @@ describe('凿险 + 急袭', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} },
+      round: 2,
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -205,7 +210,9 @@ describe('凿险 + 急袭', () => {
     // 分步执行 transform + use(不用 transformThenUse,避免 fire-and-forget 时序问题)
     // 1. transform:田 → 影子顺手牵羊
     await P0.tryDispatch({
-      skillId: '急袭', actionType: 'transform', params: { markId: '屯田/田:1' },
+      skillId: '急袭',
+      actionType: 'transform',
+      params: { markId: '屯田/田:1' },
     });
 
     // 2. use:影子卡当顺手牵羊使用
@@ -223,8 +230,8 @@ describe('凿险 + 急袭', () => {
     expect(harness.state.players[0].hand).toContain('p1c');
 
     // 田被消耗
-    const remainingTian = harness.state.players[0].marks.filter(
-      (m) => m.id.startsWith('屯田/田:'),
+    const remainingTian = harness.state.players[0].marks.filter((m) =>
+      m.id.startsWith('屯田/田:'),
     ).length;
     expect(remainingTian).toBe(0);
 

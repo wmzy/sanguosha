@@ -8,11 +8,10 @@
 //   4. 不发动:替换装备 → 拒绝 → 不摸牌
 //   5. 负面:过河拆桥拆的是手牌(非装备)→ 不触发枭姬
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, Json } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
 function makeEquip(
   id: string,
@@ -25,19 +24,7 @@ function makeEquip(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype, range };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  health?: number;
-  maxHealth?: number;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  vars?: Record<string, Json>;
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '孙尚香', health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 });
-}
+const makePlayer = playerMaker({ character: '孙尚香', health: 3, maxHealth: 3 });
 
 describe('枭姬', () => {
   let harness: SkillTestHarness;
@@ -48,7 +35,7 @@ describe('枭姬', () => {
   // ─── 1. 卸下(自己替换装备)→ 触发 → 确认 → 摸2张 ────────────
   it('替换装备:装新武器替换旧武器 → 确认发动 → 摸2张', async () => {
     const deckIds = ['d1', 'd2'];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,10 +52,11 @@ describe('枭姬', () => {
         d1: makeCard('d1', '闪', '♦', '2'),
         d2: makeCard('d2', '杀', '♠', '3'),
       },
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('孙尚香');
@@ -93,7 +81,7 @@ describe('枭姬', () => {
   // ─── 2. 弃置(过河拆桥拆装备)→ 触发 → 确认 → 摸2张 ──────────
   it('过河拆桥拆我装备 → 确认发动 → 摸2张', async () => {
     const deckIds = ['d1', 'd2'];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -116,10 +104,11 @@ describe('枭姬', () => {
         d1: makeCard('d1', '闪', '♦', '2'),
         d2: makeCard('d2', '杀', '♠', '3'),
       },
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -146,7 +135,7 @@ describe('枭姬', () => {
   // ─── 3. 获得(顺手牵羊顺装备)→ 触发 → 确认 → 摸2张 ──────────
   it('顺手牵羊顺我装备 → 确认发动 → 摸2张', async () => {
     const deckIds = ['d1', 'd2'];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -169,10 +158,11 @@ describe('枭姬', () => {
         d1: makeCard('d1', '闪', '♦', '2'),
         d2: makeCard('d2', '杀', '♠', '3'),
       },
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -198,7 +188,7 @@ describe('枭姬', () => {
   // ─── 4. 不发动:替换装备 → 拒绝 → 不摸牌 ──────────────────
   it('替换装备 → 拒绝发动 → 不摸牌', async () => {
     const deckIds = ['d1', 'd2'];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -215,10 +205,11 @@ describe('枭姬', () => {
         d1: makeCard('d1', '闪', '♦', '2'),
         d2: makeCard('d2', '杀', '♠', '3'),
       },
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('孙尚香');
@@ -235,7 +226,7 @@ describe('枭姬', () => {
 
   // ─── 5. 负面:过河拆桥拆的是手牌(非装备)→ 不触发枭姬 ──────
   it('过河拆桥拆手牌 → 不触发枭姬(无确认窗口)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -258,10 +249,11 @@ describe('枭姬', () => {
         p2: makeCard('p2', '杀', '♠', '3'),
         gq1: makeCard('gq1', '过河拆桥', '♠', 'A', '锦囊牌'),
       },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

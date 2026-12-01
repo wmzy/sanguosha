@@ -9,21 +9,19 @@
 //   1. 正面:3 人局,方天画戟装备,最后一张手牌为杀 → 同时指定 2 名目标,均受伤害
 //   2. 兼容:仅指定 1 名目标时正常结算(单目标不破坏)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '', skills: opts.skills ?? ['杀', '闪'] });
-}
+const makePlayerBase = playerMakerStrict({ character: '' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['杀', '闪'], ...opts });
 
 // 方天画戟牌(武器,range 4)
 const FANGTIAN: Card = {
@@ -48,7 +46,7 @@ describe('方天画戟', () => {
 
   it('正面:3 人局,最后一张手牌为杀 → 指定 2 名目标,均受 1 点伤害', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -60,10 +58,14 @@ describe('方天画戟', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s2'], skills: ['闪'] }),
         makePlayer({ index: 2, name: 'P3', hand: ['s3'], skills: ['闪'] }),
       ],
-      cardMap: { fty: FANGTIAN, k1: kill, s2: makeCard('s2', '闪', '♥', '4'), s3: makeCard('s3', '闪', '♦', '5') },
+      cardMap: {
+        fty: FANGTIAN,
+        k1: kill,
+        s2: makeCard('s2', '闪', '♥', '4'),
+        s3: makeCard('s3', '闪', '♦', '5'),
+      },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -90,7 +92,7 @@ describe('方天画戟', () => {
   it('兼容:仅指定 1 名目标 → 正常结算受伤害', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const spare = makeCard('x1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -104,7 +106,6 @@ describe('方天画戟', () => {
       cardMap: { fty: FANGTIAN, k1: kill, x1: spare, s2: makeCard('s2', '闪', '♥', '4') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -124,7 +125,7 @@ describe('方天画戟', () => {
   it('负面:装备方天画戟但手牌>1张时,选 2 目标 → 被拒(仅最后一张手牌允许多目标)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const spare = makeCard('x1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -145,7 +146,6 @@ describe('方天画戟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     // 选 2 目标应被拒:默认目标上限 1,方天画戟需手牌仅此一张才放宽
@@ -158,7 +158,7 @@ describe('方天画戟', () => {
 
   it('负面:无方天画戟时,最后一张手牌选 2 目标 → 被拒(默认目标上限 1)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -176,7 +176,6 @@ describe('方天画戟', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     // 无方天画戟:即使最后一张手牌,目标上限仍为 1

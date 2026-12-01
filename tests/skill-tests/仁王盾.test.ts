@@ -17,26 +17,18 @@
 //   3. 红色火杀(♥火焰) → 仁王盾不生效,询问闪,P2 出闪 → 被抵消不扣血
 //   4. 红色火杀(♥火焰) → P2 无闪 → 受1点伤害
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: '',
-    skills: opts.skills ?? ['杀', '闪'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['杀', '闪'], ...opts });
 
 const RENWANG = makeCard('rw', '仁王盾', '♣', '2', '装备牌');
 
@@ -51,7 +43,7 @@ describe('仁王盾', () => {
 
   it('用例1:黑色普通杀(♣) → 仁王盾无效,P2 不扣血、不询问闪、杀进弃牌堆', async () => {
     const kill = makeCard('k1', '杀', '♣', '10'); // 黑色普通杀
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -65,7 +57,6 @@ describe('仁王盾', () => {
       cardMap: { rw: RENWANG, k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -100,7 +91,7 @@ describe('仁王盾', () => {
       type: '基本牌',
       damageType: '雷电',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k2'], skills: ['杀'] }),
         makePlayer({
@@ -114,7 +105,6 @@ describe('仁王盾', () => {
       cardMap: { rw: RENWANG, k2: thunderKill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -142,7 +132,7 @@ describe('仁王盾', () => {
       damageType: '火焰',
     };
     const dodge = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k3'], skills: ['杀'] }),
         makePlayer({
@@ -156,7 +146,6 @@ describe('仁王盾', () => {
       cardMap: { rw: RENWANG, k3: fireKill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -190,7 +179,7 @@ describe('仁王盾', () => {
       type: '基本牌',
       damageType: '火焰',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k4'], skills: ['杀'] }),
         makePlayer({
@@ -204,7 +193,6 @@ describe('仁王盾', () => {
       cardMap: { rw: RENWANG, k4: fireKill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

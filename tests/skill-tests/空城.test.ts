@@ -6,22 +6,11 @@
 //   2. 正面:无手牌时被决斗 → 成为目标被 cancel → 不结算,不受伤害
 //   3. 负面:有手牌时空城不生效 → 被杀正常结算扣血
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}) {
-  return sharedMakePlayer({ character: '诸葛亮', health: 3, maxHealth: 3, ...opts });
-}
+const makePlayer = playerMaker({ character: '诸葛亮', health: 3, maxHealth: 3 });
 
 describe('空城', () => {
   let harness: SkillTestHarness;
@@ -32,7 +21,7 @@ describe('空城', () => {
 
   it('正面:无手牌被杀 → 成为目标被 cancel,不受伤害', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -49,7 +38,6 @@ describe('空城', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -79,7 +67,7 @@ describe('空城', () => {
 
   it('正面:无手牌被决斗 → 不结算,不受伤害', async () => {
     const duel = makeCard('d1', '决斗', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -96,7 +84,6 @@ describe('空城', () => {
       cardMap: { d1: duel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -116,7 +103,7 @@ describe('空城', () => {
   it('负面:有手牌时空城不生效 → 被杀正常扣血', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -133,7 +120,6 @@ describe('空城', () => {
       cardMap: { k1: kill, c2: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

@@ -12,13 +12,23 @@
 //   7. 负面:无无懈窗口时 transform 被拒
 //   8. availableActions:界看破 transform 声明,过滤黑牌(手牌+装备)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
-  sharedMakePlayer({ character: '界卧龙诸葛', health: 3, maxHealth: 3, skills: ['无懈可击', '界看破'], ...o });
+  sharedMakePlayer({
+    character: '界卧龙诸葛',
+    health: 3,
+    maxHealth: 3,
+    skills: ['无懈可击', '界看破'],
+    ...o,
+  });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -29,7 +39,7 @@ function buildState(opts?: {
   extraCards?: Record<string, Card>;
   current?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -48,7 +58,6 @@ function buildState(opts?: {
     cardMap: { ...(opts?.extraCards ?? {}) },
     currentPlayerIndex: opts?.current ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

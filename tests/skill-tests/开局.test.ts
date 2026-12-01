@@ -9,17 +9,14 @@
 //   5. 正面:分配武将后体力值=武将卡牌 maxHealth(2人局人数≤4,主公不+1)
 //   6. 正面:5人局(人数>4)主公体力上限=maxHealth+1,非主公不加
 import { describe, it, expect, beforeEach } from 'vitest';
-import { bootstrap, type GameConfig } from '../../src/engine/index'
+import { bootstrap, type GameConfig } from '../../src/engine/index';
 import { applyAtom } from '../../src/engine/core/apply';
-import { dispatchAndWait, waitForStable, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { dispatchAndWait, waitForStable, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { allCharacters } from '../../src/engine/data/characters';
 
-function makePlayer(opts: { index: number; name: string }): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '' });
-}
+const makePlayer = playerMakerStrict({ character: '' });
 
 const CHARACTERS: Array<{ name: string; skills: string[] }> = allCharacters.map((c) => ({
   name: c.name,
@@ -78,12 +75,12 @@ describe('开局', () => {
   let state: GameState;
 
   beforeEach(() => {
-    state = createGameState({
+    state = makeState({
       players: [makePlayer({ index: 0, name: 'P0' }), makePlayer({ index: 1, name: 'P1' })],
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 0, phase: '准备', vars: {} },
+      round: 0,
     });
   });
 
@@ -256,12 +253,12 @@ describe('开局', () => {
 
   it('正面:5人局分配武将后,主公体力上限=武将maxHealth+1,非主公不加', async () => {
     // 5 人局需要重建 5 人 state(beforeEach 默认 2 人)
-    state = createGameState({
+    state = makeState({
       players: [0, 1, 2, 3, 4].map((i) => makePlayer({ index: i, name: `P${i}` })),
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 0, phase: '准备', vars: {} },
+      round: 0,
     });
     const config: GameConfig = {
       characters: CHARACTERS,
@@ -302,9 +299,10 @@ describe('开局', () => {
   // 保持身份环形相对顺序;主公对应哪个物理座位由 session 层 seatRotation 决定。
 
   it('抽身份:主公轮转到 index0,身份计数正确(轮转不变量)', async () => {
-    const s = createGameState({
+    const s = makeState({
       players: [0, 1, 2, 3].map((i) => makePlayer({ index: i, name: `P${i}` })),
       cardMap: {},
+      phase: '准备',
     });
     await applyAtom(s, { type: '抽身份', playerCount: 4, seed: 42 });
 
@@ -321,9 +319,10 @@ describe('开局', () => {
 
   it('抽身份:多 seed 下主公恒在 index0(轮转非交换,保持引擎不变量)', async () => {
     for (let seed = 1; seed <= 12; seed++) {
-      const s = createGameState({
+      const s = makeState({
         players: [0, 1, 2, 3].map((i) => makePlayer({ index: i, name: `P${i}` })),
         cardMap: {},
+        phase: '准备',
       });
       await applyAtom(s, { type: '抽身份', playerCount: 4, seed });
       expect(s.players[0].identity).toBe('主公');

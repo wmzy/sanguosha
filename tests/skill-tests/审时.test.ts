@@ -11,12 +11,16 @@
 //   4. 阴:受伤害后交给其一张牌 → 翻为阳 → 回合结束其未失去此牌 → 自己摸至四张
 //   5. 阴:不发动 → 不翻转
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import 荐降Mod from '../../src/engine/skills/荐降';
 import 审时Mod from '../../src/engine/skills/审时';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 // 运行时注册(subagent 不碰 index.ts 源文件;主 agent 统一注册)
@@ -55,11 +59,25 @@ describe('审时', () => {
 
   // ─── 阳:交给手牌最多者一张牌 → 造成1伤害 → 翻阴 ────────────
   it('阳:交给手牌最多者一张牌并造成1点伤害,翻转为阴', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['审时'] }),
-        makePlayer({ index: 1, name: 'P1', hand: ['x', 'y', 'z'], character: '张飞', health: 4, maxHealth: 4 }),
-        makePlayer({ index: 2, name: 'P2', hand: ['a'], character: '刘备', health: 4, maxHealth: 4 }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: ['x', 'y', 'z'],
+          character: '张飞',
+          health: 4,
+          maxHealth: 4,
+        }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: ['a'],
+          character: '刘备',
+          health: 4,
+          maxHealth: 4,
+        }),
       ],
       cardMap: {
         c1: makeCard('c1', '杀', '♠', '2'),
@@ -70,7 +88,6 @@ describe('审时', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -90,7 +107,7 @@ describe('审时', () => {
 
   // ─── 阳:目标非手牌最多者 → 拒绝 ────────────────────
   it('阳:目标不是手牌最多者 → 拒绝', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['审时'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['x', 'y', 'z'], character: '张飞' }),
@@ -105,7 +122,6 @@ describe('审时', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -121,9 +137,16 @@ describe('审时', () => {
 
   // ─── 阳:致死 → 令一名角色摸至四张 ────────────────────
   it('阳:目标因此死亡,令一名角色摸至四张', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['审时'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['c1'],
+          skills: ['审时'],
+          health: 3,
+          maxHealth: 3,
+        }),
         // P1 手牌最多(4张)且 1 血 → 给牌+伤害致死
         makePlayer({
           index: 1,
@@ -133,7 +156,14 @@ describe('审时', () => {
           health: 1,
           maxHealth: 4,
         }),
-        makePlayer({ index: 2, name: 'P2', hand: ['a'], character: '刘备', health: 4, maxHealth: 4 }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: ['a'],
+          character: '刘备',
+          health: 4,
+          maxHealth: 4,
+        }),
       ],
       cardMap: {
         c1: makeCard('c1', '杀', '♠', '2'),
@@ -145,8 +175,9 @@ describe('审时', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
-      zones: { deck: Array.from({ length: 10 }, (_, i) => `dd${i}`), discardPile: [], processing: [] },
+      deck: Array.from({ length: 10 }, (_, i) => `dd${i}`),
+      discardPile: [],
+      processing: [],
     });
     // 补 deck 牌面
     for (let i = 0; i < 10; i++) {
@@ -187,7 +218,7 @@ describe('审时', () => {
 
   // ─── 阴:受伤害后交给其一张牌 → 翻阳 → 回合结束其未失去此牌 → 摸至四张 ──
   it('阴:受伤害后给牌,回合结束其未失去此牌,自己摸至四张', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P0 预置阴态;带 give1(将给出)与 shan(不闪,以确保受伤)
         makePlayer({
@@ -199,8 +230,24 @@ describe('审时', () => {
           maxHealth: 3,
           vars: { '审时/态': '阴' },
         }),
-        makePlayer({ index: 1, name: 'P1', hand: ['s1'], character: '张飞', health: 4, maxHealth: 4, skills: ['回合管理'] }),
-        makePlayer({ index: 2, name: 'P2', hand: ['p'], character: '刘备', health: 4, maxHealth: 4, skills: ['回合管理'] }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: ['s1'],
+          character: '张飞',
+          health: 4,
+          maxHealth: 4,
+          skills: ['回合管理'],
+        }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: ['p'],
+          character: '刘备',
+          health: 4,
+          maxHealth: 4,
+          skills: ['回合管理'],
+        }),
       ],
       cardMap: {
         give1: makeCard('give1', '杀', '♠', '2'),
@@ -208,10 +255,12 @@ describe('审时', () => {
         s1: makeCard('s1', '杀', '♠', '7'),
         p: makeCard('p', '闪', '♣', '2'),
       },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
-      zones: { deck: Array.from({ length: 10 }, (_, i) => `dd${i}`), discardPile: [], processing: [] },
+      deck: Array.from({ length: 10 }, (_, i) => `dd${i}`),
+      discardPile: [],
+      processing: [],
     });
     for (let i = 0; i < 10; i++) {
       state.cardMap[`dd${i}`] = makeCard(`dd${i}`, '杀', '♠', '2');
@@ -255,7 +304,7 @@ describe('审时', () => {
 
   // ─── 阴:不发动 → 不翻转 ────────────────────────────
   it('阴:不发动 → 不翻转,保持阴态', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -266,7 +315,14 @@ describe('审时', () => {
           maxHealth: 3,
           vars: { '审时/态': '阴' },
         }),
-        makePlayer({ index: 1, name: 'P1', hand: ['s1', 'k1'], character: '张飞', health: 4, maxHealth: 4 }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: ['s1', 'k1'],
+          character: '张飞',
+          health: 4,
+          maxHealth: 4,
+        }),
       ],
       cardMap: {
         shan: makeCard('shan', '闪', '♥', '2'),
@@ -275,7 +331,6 @@ describe('审时', () => {
       },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -298,7 +353,7 @@ describe('审时', () => {
   // 回归(2026-08-26):useCard 型 pending 浏览器只发 {cardId};修复前 validate 只认
   // cardIds 数组并拒绝 → 给牌步必败,超时后按未给牌中止(技能在浏览器不可用)。
   it('阴:给牌接受浏览器 {cardId} 单数形状', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -309,8 +364,24 @@ describe('审时', () => {
           maxHealth: 3,
           vars: { '审时/态': '阴' },
         }),
-        makePlayer({ index: 1, name: 'P1', hand: ['s1'], character: '张飞', health: 4, maxHealth: 4, skills: ['回合管理'] }),
-        makePlayer({ index: 2, name: 'P2', hand: ['p'], character: '刘备', health: 4, maxHealth: 4, skills: ['回合管理'] }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: ['s1'],
+          character: '张飞',
+          health: 4,
+          maxHealth: 4,
+          skills: ['回合管理'],
+        }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: ['p'],
+          character: '刘备',
+          health: 4,
+          maxHealth: 4,
+          skills: ['回合管理'],
+        }),
       ],
       cardMap: {
         give1: makeCard('give1', '杀', '♠', '2'),
@@ -320,8 +391,9 @@ describe('审时', () => {
       },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
-      zones: { deck: Array.from({ length: 10 }, (_, i) => `dd${i}`), discardPile: [], processing: [] },
+      deck: Array.from({ length: 10 }, (_, i) => `dd${i}`),
+      discardPile: [],
+      processing: [],
     });
     for (let i = 0; i < 10; i++) {
       state.cardMap[`dd${i}`] = makeCard(`dd${i}`, '杀', '♠', '2');

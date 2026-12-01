@@ -10,9 +10,8 @@
 //   5. 非触发阶段(摸牌)·差≥2 不触发(阶段守卫)
 //   6. 觉醒后不再触发(整局一次)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { PlayerState } from '../../src/engine/types';
 
@@ -52,7 +51,7 @@ describe('勤学', () => {
   // ─── 1. 准备阶段·差≥2·选摸两张牌 ─────────────────────────
   it('准备阶段·手牌-体力≥2·选摸两张牌 → 摸2 + 减1上限 + 获攻心 + 觉醒', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 体力2,手牌4 → 差=2 满足;maxHealth=4
           mkPlayer({
@@ -69,7 +68,6 @@ describe('勤学', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -93,7 +91,7 @@ describe('勤学', () => {
   // ─── 2. 准备阶段·选回复1点体力 ───────────────────────────
   it('准备阶段·选回复1点体力 → 回1 + 减1上限 + 获攻心', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -109,7 +107,6 @@ describe('勤学', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -132,7 +129,7 @@ describe('勤学', () => {
   // ─── 3. 结束阶段也能触发 ─────────────────────────────────
   it('结束阶段·差≥2 → 也可触发勤学', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -148,7 +145,6 @@ describe('勤学', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -167,7 +163,7 @@ describe('勤学', () => {
   // ─── 4. 差<2 不触发 ─────────────────────────────────────
   it('手牌-体力<2 → 勤学不触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 体力2,手牌3 → 差=1 <2
           mkPlayer({
@@ -184,7 +180,6 @@ describe('勤学', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -200,7 +195,7 @@ describe('勤学', () => {
   // ─── 5. 非触发阶段·不触发(阶段守卫)─────────────────────
   it('非准备/结束阶段(摸牌)·差≥2 → 勤学不触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 体力2,手牌4 → 差=2 满足条件;但阶段为"摸牌"非触发阶段
           mkPlayer({
@@ -217,7 +212,6 @@ describe('勤学', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
 
@@ -234,7 +228,7 @@ describe('勤学', () => {
   // ─── 6. 觉醒后不再触发(整局一次)──────────────────────────
   it('觉醒后再次准备阶段不再触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -250,7 +244,6 @@ describe('勤学', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');

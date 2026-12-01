@@ -9,19 +9,11 @@
 //   4. 负面:组合 action(transform+无懈可击.respond)无窗口 → preceding validate 拒绝,
 //      无影子卡残留、原牌还原
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-}) {
-  return sharedMakePlayer({ character: '卧龙诸葛', skills: ['看破'], ...opts });
-}
+const makePlayer = playerMaker({ character: '卧龙诸葛', skills: ['看破'] });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -31,7 +23,7 @@ function buildState(opts?: {
   extraCards?: Record<string, Card>;
   current?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -49,7 +41,6 @@ function buildState(opts?: {
     cardMap: { ...(opts?.extraCards ?? {}) },
     currentPlayerIndex: opts?.current ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

@@ -12,21 +12,11 @@
 //   7. 负面:非出牌阶段 → 拒绝
 //   8. 负面:目标已死亡 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ character: '华佗', health: 3, maxHealth: 3, ...opts });
-}
+const makePlayer = playerMaker({ character: '华佗', health: 3, maxHealth: 3 });
 
 describe('青囊', () => {
   let harness: SkillTestHarness;
@@ -39,7 +29,7 @@ describe('青囊', () => {
 
   it('use:弃一张手牌 → 自己回复 1 体力,本回合不可再用', async () => {
     const card = makeCard('d1', '杀', '♠', '2'); // 任意手牌即可(颜色无关)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -52,9 +42,9 @@ describe('青囊', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 4, maxHealth: 4 }),
       ],
       cardMap: { d1: card },
-      currentPlayerIndex: 0, // 华佗回合
+      currentPlayerIndex: 0,
+      // 华佗回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -78,7 +68,7 @@ describe('青囊', () => {
 
   it('use:弃一张手牌 → 令他人回复 1 体力', async () => {
     const card = makeCard('d1', '闪', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -99,7 +89,6 @@ describe('青囊', () => {
       cardMap: { d1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -117,7 +106,7 @@ describe('青囊', () => {
 
   it('use:非自己回合 → 拒绝', async () => {
     const card = makeCard('d1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -130,9 +119,9 @@ describe('青囊', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 4, maxHealth: 4 }),
       ],
       cardMap: { d1: card },
-      currentPlayerIndex: 1, // P1 回合,不是华佗
+      currentPlayerIndex: 1,
+      // P1 回合,不是华佗
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -146,7 +135,7 @@ describe('青囊', () => {
 
   it('use:非出牌阶段 → 拒绝', async () => {
     const card = makeCard('d1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -159,9 +148,9 @@ describe('青囊', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 2, maxHealth: 4 }),
       ],
       cardMap: { d1: card },
-      currentPlayerIndex: 0, // 华佗回合
-      phase: '摸牌', // 但不是出牌阶段
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      currentPlayerIndex: 0,
+      // 华佗回合
+      phase: '摸牌',
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -176,7 +165,7 @@ describe('青囊', () => {
   it('use:本回合已用过 → 拒绝(限一次)', async () => {
     const c1 = makeCard('d1', '杀', '♠', '2');
     const c2 = makeCard('d2', '闪', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -191,7 +180,6 @@ describe('青囊', () => {
       cardMap: { d1: c1, d2: c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -210,7 +198,7 @@ describe('青囊', () => {
 
   it('use:目标体力已满 → 拒绝', async () => {
     const card = makeCard('d1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -225,7 +213,6 @@ describe('青囊', () => {
       cardMap: { d1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -240,7 +227,7 @@ describe('青囊', () => {
 
   it('use:目标已死亡 → 拒绝', async () => {
     const card = makeCard('d1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -255,7 +242,6 @@ describe('青囊', () => {
       cardMap: { d1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // P1 已阵亡(体力未满但 alive=false)
     state.players[1].alive = false;
@@ -271,7 +257,7 @@ describe('青囊', () => {
 
   it('use:不在手牌的牌 → 拒绝', async () => {
     const fake = makeCard('dX', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -286,7 +272,6 @@ describe('青囊', () => {
       cardMap: { dX: fake },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const HuaTuo = harness.player('华佗');
@@ -300,7 +285,7 @@ describe('青囊', () => {
 
   it('use prompt 投影下发 cardFilter candidates(filter 缺失回归)', async () => {
     const c1 = makeCard('c1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['青囊'] }),
         makePlayer({ index: 1, name: 'P1', health: 2, maxHealth: 4, skills: [] }),
@@ -308,7 +293,6 @@ describe('青囊', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

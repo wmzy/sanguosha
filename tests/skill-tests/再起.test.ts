@@ -4,22 +4,12 @@
 //   3. 发动再起后跳过默认摸牌(手牌数=X-红桃数,非2)
 //   4. X 公式:X = 已损失体力值 + 1(仅损 1 点体力也应亮 2 张)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -62,7 +52,7 @@ describe('再起', () => {
     const s3 = mkCard('s3', '杀', '♠', '3');
     const d7 = mkCard('d7', '杀', '♦', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -76,11 +66,11 @@ describe('再起', () => {
           mkPlayer({ index: 1, name: 'P1', skills: [] }),
         ],
         cardMap: { h5, s3, d7 },
-        // deck: 末尾为牌堆顶(与 摸牌 atom 一致)
-        zones: { deck: ['d7', 's3', 'h5'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['d7', 's3', 'h5'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const MH = harness.player('孟获');
@@ -110,7 +100,7 @@ describe('再起', () => {
     const s3 = mkCard('s3', '杀', '♠', '3');
     const extra = mkCard('extra', '杀', '♣', '9');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -124,10 +114,11 @@ describe('再起', () => {
           mkPlayer({ index: 1, name: 'P1', skills: [] }),
         ],
         cardMap: { h5, s3, extra },
-        zones: { deck: ['extra', 's3', 'h5'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['extra', 's3', 'h5'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const MH = harness.player('孟获');
@@ -150,7 +141,7 @@ describe('再起', () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '杀', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -164,10 +155,11 @@ describe('再起', () => {
           mkPlayer({ index: 1, name: 'P1', skills: [] }),
         ],
         cardMap: { c1, c2 },
-        zones: { deck: ['c1', 'c2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['c1', 'c2'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -190,7 +182,7 @@ describe('再起', () => {
   it('不发动再起 → 走默认摸牌(不跳过)', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -204,10 +196,11 @@ describe('再起', () => {
           mkPlayer({ index: 1, name: 'P1', skills: [] }),
         ],
         cardMap: { c1 },
-        zones: { deck: ['c1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['c1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const MH = harness.player('孟获');

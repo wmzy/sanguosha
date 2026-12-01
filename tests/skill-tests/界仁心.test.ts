@@ -14,22 +14,11 @@
 //   7. 端到端:P2 装备区的装备牌可被弃(非仅手牌中的装备牌)
 //   8. 端到端:多个装备候选 → 询问选牌(selectCard)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}) {
-  return sharedMakePlayer({ ...opts, character: '主公' });
-}
+const makePlayer = playerMakerStrict({ character: '主公' });
 
 /** 直接向 state 注入一个 fake 请求回应 pending(单元测试 validate/execute 用)。 */
 function injectPending(state: GameState, idx: number, requestType: string, prompt: unknown): void {
@@ -63,7 +52,7 @@ describe('界仁心', () => {
   // ─── respond validate ─────────────────────────
 
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界仁心'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -71,7 +60,6 @@ describe('界仁心', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -84,7 +72,7 @@ describe('界仁心', () => {
   });
 
   it('respond:SELECT 下选非装备牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -100,7 +88,6 @@ describe('界仁心', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -108,9 +95,7 @@ describe('界仁心', () => {
     injectPending(state, 0, '界仁心/selectCard', {
       type: 'pickProcessingCard',
       title: '选装备',
-      cards: [
-        { cardId: 'w1', cardName: '丈八蛇矛', suit: '♥', rank: 'A' },
-      ],
+      cards: [{ cardId: 'w1', cardName: '丈八蛇矛', suit: '♥', rank: 'A' }],
     });
 
     // 选了非装备牌 'a' → 拒绝
@@ -124,7 +109,7 @@ describe('界仁心', () => {
   // ─── respond execute ─────────────────────────
 
   it('respond:CONFIRM 下 choice=true 写入 localVars', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界仁心'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -132,7 +117,6 @@ describe('界仁心', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -165,7 +149,7 @@ describe('界仁心', () => {
   }> {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
     const p1shan: Card = makeCard('p1sh', '闪', '♥', '2'); // P1 含闪:走 normal 询问闪,pass 跳过闪而非仁心
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -202,7 +186,6 @@ describe('界仁心', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -312,9 +295,7 @@ describe('界仁心', () => {
       prompt?: { cards?: Array<{ cardId: string }> };
     };
     expect(sAtom.requestType).toBe('界仁心/selectCard');
-    expect(sAtom.prompt?.cards?.map((c) => c.cardId)).toEqual(
-      expect.arrayContaining(['w1', 'w2']),
-    );
+    expect(sAtom.prompt?.cards?.map((c) => c.cardId)).toEqual(expect.arrayContaining(['w1', 'w2']));
 
     // P2 选 w1
     await P2.respond('界仁心', { cardId: 'w1' });

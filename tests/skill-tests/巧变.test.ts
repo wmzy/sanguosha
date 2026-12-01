@@ -10,24 +10,12 @@
 //   4. 不发动:阶段正常进行
 //   5. 边界:无手牌时不能发动
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: PlayerState['equipment'];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '张郃' });
-}
+const makePlayer = playerMaker({ character: '张郃' });
 
 function buildDeck(cardMap: Record<string, Card>, n: number): string[] {
   const ids: string[] = [];
@@ -52,7 +40,7 @@ describe('巧变', () => {
     const p1card = makeCard('p1c', '闪', '♥', '3');
     const cardMap: Record<string, Card> = { d1: discard, p1c: p1card };
     const deck = buildDeck(cardMap, 4);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['d1'], skills: ['巧变'] }),
         makePlayer({
@@ -63,10 +51,11 @@ describe('巧变', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -105,17 +94,18 @@ describe('巧变', () => {
     const p2c = makeCard('p2c', '桃', '♦', '2');
     const cardMap: Record<string, Card> = { d1: discard, p1c, p2c };
     const deck = buildDeck(cardMap, 4);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['d1'], skills: ['巧变'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1c'], character: '曹操' }),
         makePlayer({ index: 2, name: 'P2', hand: ['p2c'], character: '司马懿' }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -146,7 +136,7 @@ describe('巧变', () => {
   // ─── 跳过判定阶段:仅弃牌跳过 ────────────────────
   it('跳过判定阶段:弃 1 张,无附加效果', async () => {
     const discard = makeCard('d1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['d1'], skills: ['巧变'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -154,7 +144,6 @@ describe('巧变', () => {
       cardMap: { d1: discard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -177,7 +166,7 @@ describe('巧变', () => {
   it('跳过出牌阶段:弃牌 + 把 P1 装备移到自己手牌', async () => {
     const discard = makeCard('d1', '杀', '♠', '5');
     const weapon = makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['d1'], skills: ['巧变'] }),
         makePlayer({
@@ -190,7 +179,6 @@ describe('巧变', () => {
       cardMap: { d1: discard, w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -224,7 +212,7 @@ describe('巧变', () => {
   // ─── 不发动:阶段正常进行 ────────────────────
   it('不发动巧变:阶段正常进行(无后续询问)', async () => {
     const discard = makeCard('d1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['d1'], skills: ['巧变'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -232,7 +220,6 @@ describe('巧变', () => {
       cardMap: { d1: discard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -249,7 +236,7 @@ describe('巧变', () => {
 
   // ─── 边界:无手牌时不能发动 ────────────────────
   it('无手牌:巧变不触发(无询问)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['巧变'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -257,7 +244,6 @@ describe('巧变', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
 
@@ -276,7 +262,7 @@ describe('巧变', () => {
     const p1b = makeCard('p1b', '杀', '♣', '7');
     const p1c = makeCard('p1c', '桃', '♦', '2');
     const cardMap: Record<string, Card> = { d1: discard, p1a, p1b, p1c };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['d1'], skills: ['巧变'] }),
         makePlayer({
@@ -289,7 +275,6 @@ describe('巧变', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -313,8 +298,6 @@ describe('巧变', () => {
     // P1 剩余手牌 = 原手牌扣除被获得的那张
     const remaining = harness.state.players[1].hand;
     expect(remaining).toHaveLength(2);
-    expect(remaining).toEqual(
-      ['p1a', 'p1b', 'p1c'].filter((id) => id !== obtained[0]),
-    );
+    expect(remaining).toEqual(['p1a', 'p1b', 'p1c'].filter((id) => id !== obtained[0]));
   });
 });

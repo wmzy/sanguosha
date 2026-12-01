@@ -3,10 +3,9 @@
 // 直谏(主动技):出牌阶段将一张装备牌置于一名其他角色的空装备区,然后摸一张牌。
 // 固政(被动技):其他角色弃牌阶段结束时,将其一张弃牌返回其手牌,然后获得其余弃牌。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
@@ -59,15 +58,21 @@ describe('直谏', () => {
 
   it('触发:将装备牌置于其他角色空装备区 → 目标装备 + 自己摸1张', async () => {
     const weapon = mkCard('w1', '测试武器', '♠', '5', '装备牌', '武器', 3);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['w1'], skills: ['直谏'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['w1'],
+          skills: ['直谏'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
@@ -83,15 +88,21 @@ describe('直谏', () => {
 
   it('触发:装备牌自带技能(诸葛连弩)→ 目标获得该技能', async () => {
     const zgl = mkCard('zgl', '诸葛连弩', '♣', 'A', '装备牌', '武器', 1);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['zgl'], skills: ['直谏'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['zgl'],
+          skills: ['直谏'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { zgl },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
@@ -106,20 +117,30 @@ describe('直谏', () => {
   it('负面:目标该栏位已有装备(不得替换)→ 拒绝', async () => {
     const w1 = mkCard('w1', '测试武器', '♠', '5', '装备牌', '武器', 3);
     const w2 = mkCard('w2', '另一武器', '♥', '6', '装备牌', '武器', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['w2'], skills: ['直谏'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['w2'],
+          skills: ['直谏'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [], equipment: { 武器: 'w1' } }),
       ],
       cardMap: { w1, w2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
 
-    await ZZ.expectRejected({ skillId: '直谏', actionType: 'use', params: { cardId: 'w2', targets: [1] } });
+    await ZZ.expectRejected({
+      skillId: '直谏',
+      actionType: 'use',
+      params: { cardId: 'w2', targets: [1] },
+    });
     // 原武器未被替换
     expect(harness.state.players[1].equipment['武器']).toBe('w1');
   });
@@ -127,15 +148,21 @@ describe('直谏', () => {
   it('边界:可装到不同栏位(目标已有武器,给防具仍合法)', async () => {
     const w1 = mkCard('w1', '测试武器', '♠', '5', '装备牌', '武器', 3);
     const armor = mkCard('a1', '测试防具', '♦', '7', '装备牌', '防具');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['a1'], skills: ['直谏'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['a1'],
+          skills: ['直谏'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [], equipment: { 武器: 'w1' } }),
       ],
       cardMap: { w1, a1: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
@@ -148,38 +175,58 @@ describe('直谏', () => {
 
   it('负面:非装备牌(基本牌)→ 拒绝', async () => {
     const slash = mkCard('k1', '杀', '♠', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['k1'], skills: ['直谏'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['k1'],
+          skills: ['直谏'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
 
-    await ZZ.expectRejected({ skillId: '直谏', actionType: 'use', params: { cardId: 'k1', targets: [1] } });
+    await ZZ.expectRejected({
+      skillId: '直谏',
+      actionType: 'use',
+      params: { cardId: 'k1', targets: [1] },
+    });
   });
 
   it('负面:不能对自己使用', async () => {
     const weapon = mkCard('w1', '测试武器', '♠', '5', '装备牌', '武器', 3);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['w1'], skills: ['直谏'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['w1'],
+          skills: ['直谏'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
 
-    await ZZ.expectRejected({ skillId: '直谏', actionType: 'use', params: { cardId: 'w1', targets: [0] } });
+    await ZZ.expectRejected({
+      skillId: '直谏',
+      actionType: 'use',
+      params: { cardId: 'w1', targets: [0] },
+    });
   });
 });
 
@@ -202,7 +249,7 @@ describe('固政', () => {
   it('触发:P1 弃2张 → 确认 → 选一张返回P1 → 其余进张昭张纮手牌', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '闪', '♥', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '张昭张纮', skills: ['固政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', hand: ['c1', 'c2'], skills: [], health: 2, maxHealth: 4 }),
@@ -210,7 +257,6 @@ describe('固政', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 1,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
@@ -237,7 +283,7 @@ describe('固政', () => {
   it('不发动:确认=false → 弃牌保留在弃牌堆', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '闪', '♥', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '张昭张纮', skills: ['固政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', hand: ['c1', 'c2'], skills: [], health: 2, maxHealth: 4 }),
@@ -245,7 +291,6 @@ describe('固政', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 1,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
@@ -265,7 +310,7 @@ describe('固政', () => {
 
   it('边界:只弃1张 → 确认后该牌返回,无其余可获得', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '张昭张纮', skills: ['固政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', hand: ['c1'], skills: [], health: 2, maxHealth: 4 }),
@@ -273,7 +318,6 @@ describe('固政', () => {
       cardMap: { c1 },
       currentPlayerIndex: 1,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const ZZ = harness.player('张昭张纮');
@@ -292,7 +336,7 @@ describe('固政', () => {
   });
 
   it('负面:本阶段未弃牌 → 固政不触发(无 pending)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '张昭张纮', skills: ['固政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', hand: [], skills: [], health: 2, maxHealth: 4 }),
@@ -300,7 +344,6 @@ describe('固政', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -315,15 +358,21 @@ describe('固政', () => {
   it('负面:自己的弃牌阶段 → 固政不触发(仅对其他角色)', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '闪', '♥', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '张昭张纮', hand: ['c1', 'c2'], skills: ['固政'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '张昭张纮',
+          hand: ['c1', 'c2'],
+          skills: ['固政'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 

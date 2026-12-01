@@ -10,9 +10,14 @@
 //   5. 红色牌 → 拒绝(非黑色)
 //   6. 锦囊牌 → 拒绝(非基本/装备)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 describe('断粮', () => {
@@ -25,7 +30,7 @@ describe('断粮', () => {
   // ─── 1. 黑色基本牌 → 放置兵粮寸断(距离1内)──────────────────
   it('黑色基本牌当兵粮寸断 → 放置到距离1的目标', async () => {
     const kill = makeCard('c1', '杀', '♠', '7'); // 黑色基本牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
@@ -33,7 +38,6 @@ describe('断粮', () => {
       cardMap: { c1: kill, d1: makeCard('d1', '闪', '♥', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -50,7 +54,7 @@ describe('断粮', () => {
   // ─── 2. 黑色装备牌 → 放置兵粮寸断 ──────────────────────────
   it('黑色装备牌当兵粮寸断', async () => {
     const equip = makeCard('c1', '寒冰剑', '♠', '2', '装备牌'); // 黑色装备牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
@@ -58,7 +62,6 @@ describe('断粮', () => {
       cardMap: { c1: equip, d1: makeCard('d1', '闪', '♥', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -74,7 +77,7 @@ describe('断粮', () => {
   //   使 P0→P2 座位距离=2>1,此时只有“目标手牌≥自己”才放行。
   it('目标手牌≥自己 → 距离2也合法(无距离限制)', async () => {
     const kill = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 4 人局:徐晃 1 张手牌;P2 有 2 张(≥1);P0→P2 座位距离=2,因目标手牌≥自己而无限制
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
@@ -89,7 +92,6 @@ describe('断粮', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -104,7 +106,7 @@ describe('断粮', () => {
   // ─── 4. 目标手牌<自己 且 距离>1 → 拒绝 ────────────────────
   it('目标手牌<自己 且 距离>1 → 拒绝', async () => {
     const kill = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 徐晃 2 张;P2 有 0 张(<2)→ 4 人局 0→2 距离=2 > 1 → 拒绝
         makePlayer({ index: 0, name: '徐晃', hand: ['c1', 'c0'], skills: ['断粮'] }),
@@ -118,7 +120,6 @@ describe('断粮', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -133,7 +134,7 @@ describe('断粮', () => {
   // ─── 5. 红色牌 → 拒绝(非黑色)──────────────────────────────
   it('红色基本牌 → 拒绝', async () => {
     const red = makeCard('c1', '杀', '♥', '7'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
@@ -141,7 +142,6 @@ describe('断粮', () => {
       cardMap: { c1: red, d1: makeCard('d1', '闪', '♠', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -156,7 +156,7 @@ describe('断粮', () => {
   // ─── 6. 黑色锦囊牌 → 拒绝(非基本/装备)──────────────────────
   it('黑色锦囊牌 → 拒绝(只接受基本/装备)', async () => {
     const trick = makeCard('c1', '过河拆桥', '♠', '3', '锦囊牌'); // 黑色但锦囊
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
@@ -164,7 +164,6 @@ describe('断粮', () => {
       cardMap: { c1: trick, d1: makeCard('d1', '闪', '♠', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -179,7 +178,7 @@ describe('断粮', () => {
   // ─── 7. 对自己 → 拒绝 ───────────────────────────────────
   it('对自己使用 → 拒绝', async () => {
     const kill = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
@@ -187,7 +186,6 @@ describe('断粮', () => {
       cardMap: { c1: kill, d1: makeCard('d1', '闪', '♥', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('徐晃');
@@ -202,7 +200,7 @@ describe('断粮', () => {
   // ─── 8. 目标判定区已有兵粮寸断 → 拒绝 ────────────────────────
   it('目标判定区已有兵粮寸断 → 拒绝', async () => {
     const kill = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
@@ -210,7 +208,6 @@ describe('断粮', () => {
       cardMap: { c1: kill, d1: makeCard('d1', '闪', '♥', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 目标判定区预设一张兵粮寸断(实现:目标判定区已有同名延时锦囊则拒绝)
     state.players[1].pendingTricks = [

@@ -12,10 +12,9 @@
 //   6. 负面:牌名不是桃(用杀当桃)被拒绝
 //   7. 负面:无求桃 pending 时 respond 被拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 /** 默认技能集(刘备/曹操等的"系统级"基本技能,用于 setUp 真实开局) */
@@ -49,7 +48,7 @@ describe('桃', () => {
 
   it('use:出牌阶段对自己使用 → 血量 +1,桃进弃牌堆', async () => {
     const peach = makeCard('t1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -57,7 +56,6 @@ describe('桃', () => {
       cardMap: { t1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -77,7 +75,7 @@ describe('桃', () => {
 
   it('use:出牌阶段对受伤的其他角色使用 → 目标 +1 血', async () => {
     const peach = makeCard('t1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 2, maxHealth: 4 }),
@@ -85,7 +83,6 @@ describe('桃', () => {
       cardMap: { t1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -103,7 +100,7 @@ describe('桃', () => {
 
   it('use:满血角色被选为目标 → 拒绝(targetInjured 校验)', async () => {
     const peach = makeCard('t1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 4, maxHealth: 4 }),
@@ -111,7 +108,6 @@ describe('桃', () => {
       cardMap: { t1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -126,7 +122,7 @@ describe('桃', () => {
 
   it('use:自己满血时对自己用 → 拒绝(targetInjured 校验)', async () => {
     const peach = makeCard('t1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -134,7 +130,6 @@ describe('桃', () => {
       cardMap: { t1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -148,7 +143,7 @@ describe('桃', () => {
 
   it('use:非自己回合 → 拒绝', async () => {
     const peach = makeCard('t1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 3, maxHealth: 4 }),
@@ -157,7 +152,6 @@ describe('桃', () => {
       // currentPlayerIndex = 1 → P2 的回合,P1 试图出桃
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -171,7 +165,7 @@ describe('桃', () => {
 
   it('use:不在手牌的卡 → 拒绝', async () => {
     const fake: Card = makeCard('cX', '桃', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['桃'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 3, maxHealth: 4 }),
@@ -179,7 +173,6 @@ describe('桃', () => {
       cardMap: { cX: fake },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -193,7 +186,7 @@ describe('桃', () => {
 
   it('use:牌名不是桃(用杀当桃) → 拒绝', async () => {
     const slash: Card = makeCard('s1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['桃'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -201,7 +194,6 @@ describe('桃', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -219,7 +211,7 @@ describe('桃', () => {
   it('respond:濒死求桃 → 出桃救援,血量回升,桃进弃牌堆', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const peach = makeCard('p1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -241,7 +233,6 @@ describe('桃', () => {
       cardMap: { c1: slash, p1: peach, x1: makeCard('x1', '闪', '♥', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -287,7 +278,7 @@ describe('桃', () => {
 
   it('respond:无求桃 pending → 拒绝(没有「请求回应」slot)', async () => {
     const peach = makeCard('t1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -295,7 +286,6 @@ describe('桃', () => {
       cardMap: { t1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

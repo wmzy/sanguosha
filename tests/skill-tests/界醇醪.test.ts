@@ -17,14 +17,20 @@
 //   9. 用醇 reject:醇数不足 X 时被拒
 //  10. 用醇 reject:无求桃 pending 时被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState } from '../../src/engine/types';
 
-const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0] & { faction?: '魏' | '蜀' | '吴' | '群' }) => ({
+const makePlayer = (
+  o: Parameters<typeof sharedMakePlayer>[0] & { faction?: '魏' | '蜀' | '吴' | '群' },
+) => ({
   ...sharedMakePlayer({ character: '界程普', ...o }),
   faction: o.faction ?? '吴',
 });
@@ -46,7 +52,7 @@ describe('界醇醪', () => {
 
   it('存醇:owner 弃杀 → 加入醇列表', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -59,7 +65,6 @@ describe('界醇醪', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -77,7 +82,7 @@ describe('界醇醪', () => {
 
   it('存醇:相邻角色(P1)弃杀 → 加入 P0 醇列表(双人局互为相邻)', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -90,7 +95,6 @@ describe('界醇醪', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -105,7 +109,7 @@ describe('界醇醪', () => {
 
   it('存醇:非相邻角色弃杀 → 不加入(四人局 P0 vs P2 不相邻)', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -120,7 +124,6 @@ describe('界醇醪', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -137,7 +140,7 @@ describe('界醇醪', () => {
   it('存醇:弃桃/闪 → 不加入醇列表', async () => {
     const peach = makeCard('p1', '桃', '♥', '5');
     const dodge = makeCard('d1', '闪', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -150,7 +153,6 @@ describe('界醇醪', () => {
       cardMap: { p1: peach, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -169,7 +171,7 @@ describe('界醇醪', () => {
 
   it('存醇:重复弃同一杀 id → 不重复入库(after-hook 去重)', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -182,7 +184,6 @@ describe('界醇醪', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -203,7 +204,7 @@ describe('界醇醪', () => {
     const slashForDamage = makeCard('sd', '杀', '♠', 'A'); // P0 用于出杀造成伤害
     const slashFor醇 = makeCard('sc', '杀', '♠', '2'); // 用于弃置作醇
     const tao = makeCard('t1', '桃', '♥', '5'); // 让求桃询问 P0(normal),P0 选 用醇醪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -222,7 +223,6 @@ describe('界醇醪', () => {
       cardMap: { sd: slashForDamage, sc: slashFor醇, t1: tao },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -254,7 +254,7 @@ describe('界醇醪', () => {
 
   it('用醇 X=2:同轮第二次使用需 2 张醇 → 成功', async () => {
     const tao = makeCard('t1', '桃', '♥', '5'); // 让求桃询问 P0
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -273,7 +273,6 @@ describe('界醇醪', () => {
       cardMap: { t1: tao },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -307,7 +306,7 @@ describe('界醇醪', () => {
   it('用醇 reject:醇数不足 X → 拒绝', async () => {
     // 制造 X=2 但只有 1 醇的场景:先成功用 1 次(X=1 用 1 醇),然后再次濒死但只剩 0 醇
     const tao = makeCard('t1', '桃', '♥', '5'); // 让求桃询问 P0
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -326,7 +325,6 @@ describe('界醇醪', () => {
       cardMap: { t1: tao },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -364,7 +362,7 @@ describe('界醇醪', () => {
   // ─── 10. 用醇 reject:无求桃 pending 时被拒 ─────────────────────────────
 
   it('用醇 reject:无求桃 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -377,7 +375,6 @@ describe('界醇醪', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -398,7 +395,7 @@ describe('界醇醪', () => {
 
   it('用醇:轮次切换后 X 重置为 1', async () => {
     const tao = makeCard('t1', '桃', '♥', '5'); // 让求桃询问 P0
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -417,7 +414,6 @@ describe('界醇醪', () => {
       cardMap: { t1: tao },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

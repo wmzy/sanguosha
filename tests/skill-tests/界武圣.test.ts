@@ -11,9 +11,13 @@
 //   6. 正常距离内方片杀 → 命中(基础回归)
 //   7. 黑桃杀(物理) → 超距被拒(非方片不享受距离豁免)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -26,7 +30,7 @@ function makeFourPlayerState(opts: {
   p1Skills?: string[];
   cardMap?: Record<string, Card>;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -57,7 +61,6 @@ function makeFourPlayerState(opts: {
     cardMap: opts.cardMap ?? {},
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -81,12 +84,10 @@ describe('界武圣', () => {
     const P3 = harness.player('P3');
 
     // 转化:方片桃当杀,目标 P3(超距)
-    await P1.transformThenUse(
-      '界武圣',
-      { cardId: 'c1' },
-      '杀',
-      { cardId: 'c1#界武圣', targets: [2] },
-    );
+    await P1.transformThenUse('界武圣', { cardId: 'c1' }, '杀', {
+      cardId: 'c1#界武圣',
+      targets: [2],
+    });
 
     // P3 不闪 → 扣血(说明杀生效,距离豁免)
     await P3.pass();
@@ -151,12 +152,10 @@ describe('界武圣', () => {
     const P3 = harness.player('P3');
 
     // 转化装备区方片赤兔当杀,目标 P3(超距)
-    await P1.transformThenUse(
-      '界武圣',
-      { cardId: 'e1' },
-      '杀',
-      { cardId: 'e1#界武圣', targets: [2] },
-    );
+    await P1.transformThenUse('界武圣', { cardId: 'e1' }, '杀', {
+      cardId: 'e1#界武圣',
+      targets: [2],
+    });
 
     await P3.pass();
     expect(harness.state.players[2].health).toBe(3);

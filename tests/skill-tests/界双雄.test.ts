@@ -27,11 +27,15 @@
 //   D14. 结束阶段:伤害牌已被其他技能拿走(不在弃牌堆)→ 跳过
 //   E15. 转化卡(影子卡)造成伤害:记录原卡 id(shadowOf),结束阶段获得原卡
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
-import { createGameState } from '../../src/engine/types';
 import type { Card, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -57,7 +61,7 @@ describe('界双雄', () => {
   it('摸牌阶段结束发动双雄 → 弃置黑色手牌 → 记 color=黑,弃置牌入弃牌堆', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // 弃置代价(黑色)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '界颜良文丑', hand: ['c1'], skills: ['界双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -65,7 +69,6 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
     const Y = harness.player('界颜良文丑');
@@ -103,7 +106,7 @@ describe('界双雄', () => {
   it('摸牌阶段结束发动双雄 → 弃置红色手牌 → 记 color=红', async () => {
     const c1 = makeCard('c1', '闪', '♥', '2'); // 红色
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '界颜良文丑', hand: ['c1'], skills: ['界双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -111,7 +114,6 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
     const Y = harness.player('界颜良文丑');
@@ -134,7 +136,7 @@ describe('界双雄', () => {
   it('不发动双雄 → 无颜色标记(弃置牌不弃)', async () => {
     const c1 = makeCard('c1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '界颜良文丑', hand: ['c1'], skills: ['界双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -142,7 +144,6 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
     const Y = harness.player('界颜良文丑');
@@ -165,7 +166,7 @@ describe('界双雄', () => {
 
   it('摸牌阶段结束:无手牌 → 不询问发动(无 color 标记)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '界颜良文丑', hand: [], skills: ['界双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -173,7 +174,6 @@ describe('界双雄', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
 
@@ -193,7 +193,7 @@ describe('界双雄', () => {
     // 直接 阶段结束(摸牌) 而不先 阶段开始(摸牌) → NORMAL_KEY 未设 → 不触发
     const c1 = makeCard('c1', '闪', '♠', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '界颜良文丑', hand: ['c1'], skills: ['界双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -201,7 +201,6 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
 
@@ -223,7 +222,7 @@ describe('界双雄', () => {
     const c1 = makeCard('c1', '闪', '♥', '2');
     const p2k = makeCard('p2k', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -236,7 +235,7 @@ describe('界双雄', () => {
         cardMap: { c1, p2k },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '界双雄/color': '黑' } },
+        vars: { '界双雄/color': '黑' },
       }),
     );
     const P1 = harness.player('界颜良文丑');
@@ -273,7 +272,7 @@ describe('界双雄', () => {
   it('transform:颜色相同(弃置黑色,出♠黑色牌)→ 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // ♠ 黑色
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -286,7 +285,7 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '界双雄/color': '黑' } },
+        vars: { '界双雄/color': '黑' },
       }),
     );
     const P1 = harness.player('界颜良文丑');
@@ -307,7 +306,7 @@ describe('界双雄', () => {
   it('transform:未发动双雄(turn.vars 无颜色)→ 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -320,7 +319,7 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} }, // 未发动双雄
+        // 未发动双雄
       }),
     );
     const P1 = harness.player('界颜良文丑');
@@ -340,7 +339,7 @@ describe('界双雄', () => {
   it('availableActions:界双雄 transform + respond 声明', async () => {
     const c1 = makeCard('c1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -353,7 +352,7 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '界双雄/color': '黑' } },
+        vars: { '界双雄/color': '黑' },
       }),
     );
     const P1 = harness.player('界颜良文丑');
@@ -377,7 +376,7 @@ describe('界双雄', () => {
   it('造成伤害:杀对界颜良文丑造成伤害 → cardId 加入 damageCards', async () => {
     const s1 = makeCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -389,9 +388,9 @@ describe('界双雄', () => {
           makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
         ],
         cardMap: { s1 },
-        currentPlayerIndex: 0, // 界颜良文丑的回合(P2 用杀反击/决斗等都可能)
+        currentPlayerIndex: 0,
+        // 界颜良文丑的回合(P2 用杀反击/决斗等都可能)
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -410,7 +409,7 @@ describe('界双雄', () => {
     const s1 = makeCard('s1', '杀', '♠', '7');
     const j1 = makeCard('j1', '决斗', '♦', 'A', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -424,7 +423,6 @@ describe('界双雄', () => {
         cardMap: { s1, j1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -443,7 +441,7 @@ describe('界双雄', () => {
   it('结束阶段:获得本回合伤害牌(弃牌堆→手牌)', async () => {
     const s1 = makeCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -455,15 +453,12 @@ describe('界双雄', () => {
           makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
         ],
         cardMap: { s1 },
-        // s1 已在弃牌堆(伤害结算后入弃牌堆)
-        zones: { deck: [], discardPile: ['s1'], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: {
-          round: 1,
-          phase: '回合结束',
-          vars: { '界双雄/damageCards': ['s1'] },
-        },
+        deck: [],
+        discardPile: ['s1'],
+        processing: [],
+        vars: { '界双雄/damageCards': ['s1'] },
       }),
     );
 
@@ -482,7 +477,7 @@ describe('界双雄', () => {
 
   it('结束阶段:无伤害牌 → 无操作(手牌不变)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -496,7 +491,7 @@ describe('界双雄', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} }, // 无 damageCards
+        // 无 damageCards
       }),
     );
 
@@ -512,7 +507,7 @@ describe('界双雄', () => {
   it('结束阶段:伤害牌不在弃牌堆(被其他技能拿走)→ 跳过,不强行获取', async () => {
     const s1 = makeCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -524,14 +519,13 @@ describe('界双雄', () => {
           makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }), // s1 在 P2 手中
         ],
         cardMap: { s1 },
-        zones: { deck: [], discardPile: [], processing: [] }, // s1 不在弃牌堆
+        // s1 不在弃牌堆
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: {
-          round: 1,
-          phase: '回合结束',
-          vars: { '界双雄/damageCards': ['s1'] },
-        },
+        deck: [],
+        discardPile: [],
+        processing: [],
+        vars: { '界双雄/damageCards': ['s1'] },
       }),
     );
 
@@ -561,7 +555,7 @@ describe('界双雄', () => {
       shadowOf: 'ws',
     };
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -573,11 +567,11 @@ describe('界双雄', () => {
           makePlayer({ index: 1, name: 'P2', skills: ['武圣'] }),
         ],
         cardMap: { ws, 'ws#武圣': shadow },
-        // 武圣杀造成伤害后,影子入弃牌堆→引擎还原为原卡 ws;故弃牌堆含 ws(原卡)
-        zones: { deck: [], discardPile: ['ws'], processing: [] },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
+        deck: [],
+        discardPile: ['ws'],
+        processing: [],
       }),
     );
 
@@ -605,7 +599,7 @@ describe('界双雄', () => {
   it('带回合管理:双雄发动后出牌窗口不被孤立(slot 冲突回归)', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // 黑色弃置代价
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -618,7 +612,6 @@ describe('界双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
     const Y = harness.player('界颜良文丑');

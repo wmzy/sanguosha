@@ -15,27 +15,20 @@ import { frameCards } from '../../src/engine/core/frame';
 //   7. color:两张同色(♠+♣) → 影子卡 color=黑,suit=空
 //   8. color:两张异色(♠+♥) → 影子卡 color=无色,suit=空
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: '',
-    skills: opts.skills ?? ['杀', '闪'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['杀', '闪'], ...opts });
 
 const ZHANGBA = makeCard('zb', '丈八蛇矛', '♠', 'Q', '装备牌');
 
@@ -52,7 +45,7 @@ describe('丈八蛇矛', () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♣', '3');
     const d1 = makeCard('d1', '闪', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -66,7 +59,6 @@ describe('丈八蛇矛', () => {
       cardMap: { zb: ZHANGBA, c1, c2, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -102,7 +94,7 @@ describe('丈八蛇矛', () => {
 
   it('transform:1 张牌 → 拒绝(需要 2 张)', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -116,7 +108,6 @@ describe('丈八蛇矛', () => {
       cardMap: { zb: ZHANGBA, c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -130,7 +121,7 @@ describe('丈八蛇矛', () => {
 
   it('transform:同一张牌 → 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -144,7 +135,6 @@ describe('丈八蛇矛', () => {
       cardMap: { zb: ZHANGBA, c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -159,7 +149,7 @@ describe('丈八蛇矛', () => {
   it('transform:未装备丈八蛇矛 → 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], skills: ['丈八蛇矛'] }), // 无装备
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -167,7 +157,6 @@ describe('丈八蛇矛', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -182,7 +171,7 @@ describe('丈八蛇矛', () => {
   it('transform:非自己回合 → 拒绝(发动时机)', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -194,9 +183,9 @@ describe('丈八蛇矛', () => {
         makePlayer({ index: 1, name: 'P2', skills: [] }),
       ],
       cardMap: { zb: ZHANGBA, c1, c2 },
-      currentPlayerIndex: 1, // P2 的回合 → P1 非自己回合
+      currentPlayerIndex: 1,
+      // P2 的回合 → P1 非自己回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -213,7 +202,7 @@ describe('丈八蛇矛', () => {
   it('transform rollback:杀.use 失败(无目标)→ 两张原卡还原,影子卡删除', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -227,7 +216,6 @@ describe('丈八蛇矛', () => {
       cardMap: { zb: ZHANGBA, c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -253,7 +241,7 @@ describe('丈八蛇矛', () => {
   it('transformThenUse:两张同色(♠+♣) → 影子卡 color=黑, suit=空', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -267,7 +255,6 @@ describe('丈八蛇矛', () => {
       cardMap: { zb: ZHANGBA, c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -287,7 +274,7 @@ describe('丈八蛇矛', () => {
   it('transformThenUse:两张异色(♠+♥) → 影子卡 color=无色, suit=空', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -301,7 +288,6 @@ describe('丈八蛇矛', () => {
       cardMap: { zb: ZHANGBA, c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -329,7 +315,7 @@ describe('丈八蛇矛', () => {
     try {
       const c1 = makeCard('c1', '闪', '♠', '2');
       const c2 = makeCard('c2', '桃', '♣', '3');
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({
             index: 0,
@@ -341,9 +327,9 @@ describe('丈八蛇矛', () => {
           makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
         ],
         cardMap: { zb: ZHANGBA, c1, c2 },
-        currentPlayerIndex: 1, // P2 的回合(模拟南蛮入侵/决斗询问 P1 出杀)
+        currentPlayerIndex: 1,
+        // P2 的回合(模拟南蛮入侵/决斗询问 P1 出杀)
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P1 = harness.player('P1');

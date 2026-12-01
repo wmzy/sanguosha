@@ -5,22 +5,12 @@
 //   3. 有手牌时不触发
 //   4. 觉醒后再次准备阶段不再触发(整局一次)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -57,7 +47,7 @@ describe('志继', () => {
 
   it('无手牌准备阶段:选择摸两张牌 → 摸2牌 + 减1上限 + 获得观星', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -73,7 +63,6 @@ describe('志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('姜维');
@@ -96,7 +85,7 @@ describe('志继', () => {
 
   it('无手牌准备阶段:选择回复1点体力 → 回复1 + 减1上限 + 获得观星', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -112,7 +101,6 @@ describe('志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('姜维');
@@ -136,7 +124,7 @@ describe('志继', () => {
     // 满血(health===maxHealth)下选回复:amount=min(1,0)=0 → 不回复体力,
     // 但仍减1上限;设上限会 clamp 当前体力,故 4→夹至新上限3。
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -152,7 +140,6 @@ describe('志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('姜维');
@@ -175,7 +162,7 @@ describe('志继', () => {
   it('有手牌时准备阶段不触发志继', async () => {
     const c = mkCard('h1', '闪', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -191,7 +178,6 @@ describe('志继', () => {
         cardMap: { h1: c },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -208,7 +194,7 @@ describe('志继', () => {
   it('觉醒后再次准备阶段不再触发(整局一次)', async () => {
     // 预设已觉醒状态(参考 凿险 已觉醒测试手法):awakened=true + 上限已减,
     // 不含 观星(本用例只验证志继防重入,不验证观星)。
-    const state = createGameState({
+    const state = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -224,7 +210,7 @@ describe('志继', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 2, phase: '准备', vars: {} },
+      round: 2,
     });
     state.players[0].vars['志继/awakened'] = true;
     await harness.setup(state);

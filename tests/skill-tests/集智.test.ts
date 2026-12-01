@@ -10,20 +10,11 @@
 //   4. 负面:使用基本牌(杀)不触发集智(类型过滤)
 //   5. 负面:使用延时锦囊(乐不思蜀)不触发集智(非延时过滤)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import { SkillTestHarness, makePlayer, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 describe('集智', () => {
   let harness: SkillTestHarness;
@@ -38,7 +29,7 @@ describe('集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '闪', '♥', '6', '基本牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'], skills: ['集智', '无中生有'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -46,7 +37,6 @@ describe('集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -75,16 +65,16 @@ describe('集智', () => {
     const wz = makeCard('wz1', '无中生有', '♥', '7');
     const wx = makeCard('wx1', '无懈可击', '♠', 'J');
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1(集智 owner)持无懈可击:将在 P2 出锦囊时打出
         makePlayer({ index: 0, name: 'P1', hand: ['wx1'], skills: ['集智', '无懈可击'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['wz1'], skills: ['无中生有'] }),
       ],
       cardMap: { wz1: wz, wx1: wx, d1 },
-      currentPlayerIndex: 1, // P2 的回合,由 P2 出无中生有
+      currentPlayerIndex: 1,
+      // P2 的回合,由 P2 出无中生有
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -115,7 +105,7 @@ describe('集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '闪', '♥', '6', '基本牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'], skills: ['集智', '无中生有'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -123,7 +113,6 @@ describe('集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -143,7 +132,7 @@ describe('集智', () => {
   it('负面:使用基本牌(杀)不触发集智', async () => {
     const slash = makeCard('s1', '杀', '♠', '7', '基本牌');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['集智', '杀'] }),
         // P2 带一张闪:询问闪走 normal(验证是询问闪而非集智 confirm)
@@ -152,7 +141,6 @@ describe('集智', () => {
       cardMap: { s1: slash, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -169,7 +157,7 @@ describe('集智', () => {
   it('负面:使用延时锦囊(乐不思蜀)不触发集智(非延时过滤)', async () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
     const deckCard = makeCard('d1', '杀', '♠', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['l1'], skills: ['集智', '乐不思蜀'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -177,7 +165,6 @@ describe('集智', () => {
       cardMap: { l1: card, d1: deckCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -200,7 +187,7 @@ describe('集智', () => {
     const d1 = makeCard('d1', '杀', '♠', '5', '基本牌');
     const d2 = makeCard('d2', '闪', '♥', '6', '基本牌');
     const d3 = makeCard('d3', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wz1'], skills: ['集智', '无中生有'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -208,7 +195,6 @@ describe('集智', () => {
       cardMap: { wz1: wz, d1, d2, d3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);

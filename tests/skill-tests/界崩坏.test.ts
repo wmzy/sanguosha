@@ -11,9 +11,8 @@
 //   5. 非结束阶段(其他 phase)→ 不触发
 //   6. 非自己结束阶段 → 不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
@@ -27,7 +26,12 @@ function makePlayer(opts: {
   identity?: '主公' | '忠臣' | '反贼' | '内奸';
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ ...opts, character: '界董卓', health: opts.health ?? 8, maxHealth: opts.maxHealth ?? 8 }),
+    ...sharedMakePlayer({
+      ...opts,
+      character: '界董卓',
+      health: opts.health ?? 8,
+      maxHealth: opts.maxHealth ?? 8,
+    }),
     faction: opts.faction ?? '群',
     identity: opts.identity ?? '反贼',
   };
@@ -49,7 +53,7 @@ describe('界崩坏', () => {
 
   // ─── 1. 触发 → 减体力上限 ─────────────────────────────
   it('结束阶段:体力>最小 → confirm → 减 1 点体力上限', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 界董卓,体力 8(全场最高)
         makePlayer({
@@ -65,7 +69,6 @@ describe('界崩坏', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -89,7 +92,7 @@ describe('界崩坏', () => {
 
   // ─── 2. 触发 → 减体力 ─────────────────────────────────
   it('结束阶段:体力>最小 → cancel → 减 1 点体力', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -103,7 +106,6 @@ describe('界崩坏', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -122,7 +124,7 @@ describe('界崩坏', () => {
 
   // ─── 3. 禁用:turn.vars['崩坏/disabled']=true → 跳过 ───
   it('禁用标志为 true → 结束阶段不触发崩坏', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -136,7 +138,7 @@ describe('界崩坏', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: { '崩坏/disabled': true } },
+      vars: { '崩坏/disabled': true },
     });
     await harness.setup(state);
 
@@ -150,7 +152,7 @@ describe('界崩坏', () => {
 
   // ─── 4. 体力 == 全场最小 → 不触发 ─────────────────────
   it('体力 == 全场最小 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -164,7 +166,6 @@ describe('界崩坏', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 
@@ -177,7 +178,7 @@ describe('界崩坏', () => {
 
   // ─── 5. 非结束阶段 → 不触发 ───────────────────────────
   it('非结束阶段(摸牌)→ 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -191,7 +192,6 @@ describe('界崩坏', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -205,7 +205,7 @@ describe('界崩坏', () => {
 
   // ─── 6. 非自己结束阶段 → 不触发 ───────────────────────
   it('他人结束阶段(player≠owner)→ 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -217,9 +217,9 @@ describe('界崩坏', () => {
         makePlayer({ index: 1, name: 'P1', health: 4, maxHealth: 4, skills: [] }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 

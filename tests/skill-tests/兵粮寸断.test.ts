@@ -2,21 +2,19 @@
 // 兵粮寸断(延时锦囊):对距离1以内一名其他角色使用。
 //   判定:非梅花 → 跳过摸牌阶段;梅花 → 无效弃置。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, waitForStable, makePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  waitForStable,
+  makePlayer,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ type: '锦囊牌' });
 
 describe('兵粮寸断', () => {
   let harness: SkillTestHarness;
@@ -30,7 +28,7 @@ describe('兵粮寸断', () => {
   // ─────────────────────────────────────────────────────────────
   it('use action:对目标放置 兵粮寸断 延时锦囊', async () => {
     const card = makeCard('b1', '兵粮寸断', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['b1'], skills: ['兵粮寸断', '回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -38,7 +36,6 @@ describe('兵粮寸断', () => {
       cardMap: { b1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -58,7 +55,7 @@ describe('兵粮寸断', () => {
   it('判定为梅花:移除延时锦囊,不加跳过标签', async () => {
     const card = makeCard('b1', '兵粮寸断', '♣');
     const judgeCard = makeCard('j1', '判定牌', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -71,7 +68,6 @@ describe('兵粮寸断', () => {
       cardMap: { b1: card, j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -92,7 +88,7 @@ describe('兵粮寸断', () => {
   it('判定为黑桃:加跳过摸牌标签,移除延时锦囊', async () => {
     const card = makeCard('b1', '兵粮寸断', '♣');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -105,7 +101,6 @@ describe('兵粮寸断', () => {
       cardMap: { b1: card, j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -123,7 +118,7 @@ describe('兵粮寸断', () => {
   // 4. 判定后 + 摸牌阶段开始 → cancel 摸牌阶段,标签清除
   // ─────────────────────────────────────────────────────────────
   it('跳过摸牌标签存在 → 摸牌阶段开始被 cancel,标签清除', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -136,7 +131,6 @@ describe('兵粮寸断', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -157,7 +151,7 @@ describe('兵粮寸断', () => {
   // ─────────────────────────────────────────────────────────────
   it('validate 拒绝:对距离>1 的目标使用', async () => {
     const card = makeCard('b1', '兵粮寸断', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['b1'], skills: ['兵粮寸断', '回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -168,7 +162,6 @@ describe('兵粮寸断', () => {
       cardMap: { b1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -187,7 +180,7 @@ describe('兵粮寸断', () => {
   // ─────────────────────────────────────────────────────────────
   it('validate 拒绝:对自己使用(延时锦囊不可置入自己判定区)', async () => {
     const card = makeCard('b1', '兵粮寸断', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['b1'], skills: ['兵粮寸断', '回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -195,7 +188,6 @@ describe('兵粮寸断', () => {
       cardMap: { b1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -215,7 +207,7 @@ describe('兵粮寸断', () => {
   // ─────────────────────────────────────────────────────────────
   it('validate 拒绝:目标判定区已有兵粮寸断(不可叠加)', async () => {
     const card = makeCard('b1', '兵粮寸断', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['b1'], skills: ['兵粮寸断', '回合管理'] }),
         makePlayer({
@@ -228,7 +220,6 @@ describe('兵粮寸断', () => {
       cardMap: { b1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -255,7 +246,7 @@ describe('兵粮寸断', () => {
     const c2 = makeCard('d2', '闪', '♥', '2', '基本牌');
     const c3 = makeCard('d3', '桃', '♥', '3', '基本牌');
     const c4 = makeCard('d4', '杀', '♣', '8', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -268,7 +259,6 @@ describe('兵粮寸断', () => {
       cardMap: { d1: c1, d2: c2, d3: c3, d4: c4 },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] };
     await harness.setup(state);

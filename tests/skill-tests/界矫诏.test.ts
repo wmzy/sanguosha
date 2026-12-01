@@ -14,9 +14,13 @@
 //   9. 边界:原牌不在手牌 → 拒绝
 //   10. 追踪:矫诏转化使用的牌名被记入本轮已用集合
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
 import {
@@ -58,7 +62,7 @@ describe('界矫诏', () => {
   // ─── 1. 正面:转化杀 → P1 受伤 ─────────────────────────────
   it('transformThenUse:杀牌(源)→杀(目标),P1 受 1 伤', async () => {
     const src = makeCard('c1', '杀', '♠', '7'); // 任意源牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -66,7 +70,6 @@ describe('界矫诏', () => {
       cardMap: { c1: src },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -92,7 +95,7 @@ describe('界矫诏', () => {
   // ─── 2. 正面:转化无中生有 → 摸两张牌 ─────────────────────────
   it('transformThenUse:杀牌→无中生有,自己摸两张牌', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -105,7 +108,6 @@ describe('界矫诏', () => {
       cardMap: { c1: src },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -131,7 +133,7 @@ describe('界矫诏', () => {
   it('限一次:本回合第二次 transform 被拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
     const c2 = makeCard('c2', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -139,7 +141,6 @@ describe('界矫诏', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -167,15 +168,15 @@ describe('界矫诏', () => {
   it('本轮已用:P0 先出杀(使用过)→ 矫诏转化杀被拒', async () => {
     const p0杀 = makeCard('c0', '杀', '♠', '5');
     const p0源 = makeCard('c2', '闪', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c0', 'c2'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操', hand: [], skills: ['闪'] }),
       ],
       cardMap: { c0: p0杀, c2: p0源 },
-      currentPlayerIndex: 0, // P0 回合
+      currentPlayerIndex: 0,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -203,7 +204,7 @@ describe('界矫诏', () => {
   // 的 action 恒被拒(expectRejected 测不出语义),改为断言枚举结果里没有。
   it('声明名=无懈可击(响应锦囊):客户端枚举不出对应 action', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -211,7 +212,6 @@ describe('界矫诏', () => {
       cardMap: { c1: src },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     clearRegistry();
@@ -232,7 +232,7 @@ describe('界矫诏', () => {
   // 同用例 5:未注册的声明名没有 transform:<牌名> action,断言枚举缺席而非 dispatch 被拒。
   it('声明名=不存在的牌名:客户端枚举不出对应 action', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -240,7 +240,6 @@ describe('界矫诏', () => {
       cardMap: { c1: src },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     clearRegistry();
@@ -260,15 +259,15 @@ describe('界矫诏', () => {
   // ─── 7. 边界:非自己回合 → 拒绝 ─────────────────────────
   it('非自己回合 → 拒绝', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { c1: src },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -283,15 +282,14 @@ describe('界矫诏', () => {
   // ─── 8. 边界:非出牌阶段 → 拒绝 ────────────────────────
   it('非出牌阶段 → 拒绝', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { c1: src },
       currentPlayerIndex: 0,
-      phase: '摸牌', // 不是出牌
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      phase: '摸牌',
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -306,7 +304,7 @@ describe('界矫诏', () => {
   // ─── 9. 边界:原牌不在手牌 → 拒绝 ──────────────────────
   it('原牌不在手牌 → 拒绝', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操', hand: ['c1'] }),
@@ -314,7 +312,6 @@ describe('界矫诏', () => {
       cardMap: { c1: src },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -329,7 +326,7 @@ describe('界矫诏', () => {
   // ─── 10. 已用牌名追踪:转化后,本轮该牌名被记录 ────────────────
   it('追踪:矫诏转化后,该牌名被记入本轮已用集合', async () => {
     const src = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -337,7 +334,6 @@ describe('界矫诏', () => {
       cardMap: { c1: src },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

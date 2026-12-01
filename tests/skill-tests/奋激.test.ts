@@ -14,22 +14,12 @@
 // 触发方式:用 弃置/获得 atom 直接驱动(after-hook 挂在 弃置/获得)。
 // voluntary 字段标记主动弃牌(技能代价),奋激 弃置 hook 据此跳过。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import { suitColor } from '../../src/engine/types';
-import type { Card, GameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -74,7 +64,7 @@ describe('奋激', () => {
     const d2 = mkCard('d2', '酒', '♣');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -93,10 +83,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { p2c1, p2c2, d1, d2 },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -125,7 +116,7 @@ describe('奋激', () => {
     const p2c1 = mkCard('p2c1', '杀');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -144,10 +135,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { p2c1 },
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -171,7 +163,7 @@ describe('奋激', () => {
     const d2 = mkCard('d2', '酒', '♣');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -190,10 +182,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { zc1: ztCard, d1, d2 },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -220,7 +213,7 @@ describe('奋激', () => {
     const p2c1 = mkCard('p2c1', '杀');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -239,10 +232,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { p2c1 },
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -274,7 +268,7 @@ describe('奋激', () => {
     const zc2 = mkCard('zc2', '闪');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -293,10 +287,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { zc1, zc2 },
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -324,7 +319,7 @@ describe('奋激', () => {
     const p2c2 = mkCard('p2c2', '闪');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -343,10 +338,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { p2c1, p2c2 },
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -373,7 +369,7 @@ describe('奋激', () => {
     const d2 = mkCard('d2', '酒', '♣');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -392,10 +388,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { zc1, d1, d2 },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -424,7 +421,7 @@ describe('奋激', () => {
     const weapon = mkCard('zc1', '贯石斧', '♣', 'A', '装备牌');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -443,10 +440,11 @@ describe('奋激', () => {
           }),
         ],
         cardMap: { zc1: weapon },
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 

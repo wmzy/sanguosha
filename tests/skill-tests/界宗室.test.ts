@@ -12,11 +12,17 @@
 //   5. 不同势力均可触发一次:魏防后蜀仍可防
 //   6. 无来源伤害不触发:闪电/系统伤害(source=TARGET_SYSTEM)照常生效
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState, TARGET_SYSTEM } from '../../src/engine/types';
+import { TARGET_SYSTEM } from '../../src/engine/types';
 
 function makePlayer(opts: {
   index: number;
@@ -28,7 +34,12 @@ function makePlayer(opts: {
   maxHealth?: number;
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ ...opts, character: opts.name, health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 }),
+    ...sharedMakePlayer({
+      ...opts,
+      character: opts.name,
+      health: opts.health ?? 3,
+      maxHealth: opts.maxHealth ?? 3,
+    }),
     faction: opts.faction,
   };
 }
@@ -74,7 +85,7 @@ describe('界宗室', () => {
     for (const c of hand) cardMap[c.id] = c;
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // health=3, X=2(群+魏)→ 上限=5;手牌 5 → 不弃
           makePlayer({
@@ -94,10 +105,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap,
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('界刘表');
@@ -129,7 +141,7 @@ describe('界宗室', () => {
     for (const c of hand) cardMap[c.id] = c;
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -148,10 +160,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap,
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('界刘表');
@@ -175,7 +188,7 @@ describe('界宗室', () => {
     for (const c of deckCards) cardMap[c.id] = c;
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -197,14 +210,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap,
-        zones: {
-          deck: deckCards.map((c) => c.id),
-          discardPile: [],
-          processing: [],
-        },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: deckCards.map((c) => c.id),
+        discardPile: [],
+        processing: [],
       }),
     );
     const LH = harness.player('界刘表');
@@ -230,7 +240,7 @@ describe('界宗室', () => {
   //    使用 applyAtom 直接模拟伤害,避免杀次数限制干扰。
   it('每种势力限一次:魏第二次伤害 → 照常受伤', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -251,10 +261,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -275,7 +286,7 @@ describe('界宗室', () => {
   // ─── 4. 自伤不触发:刘表自伤 → 照常受伤 ────────────────
   it('自伤不触发:刘表自伤(source=self) → 照常受伤', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -294,10 +305,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -318,7 +330,7 @@ describe('界宗室', () => {
   //    使用 applyAtom 直接模拟伤害,避免跨回合并杀问题。
   it('不同势力均可触发一次:魏防后蜀仍可防', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -343,10 +355,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -372,7 +385,7 @@ describe('界宗室', () => {
   //    source 为系统值 TARGET_SYSTEM(-1,如闪电),无势力归属 → 不防止。
   it('无来源伤害不触发:系统伤害(source=TARGET_SYSTEM) → 照常受伤', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -391,10 +404,11 @@ describe('界宗室', () => {
           }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 

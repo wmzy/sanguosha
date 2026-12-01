@@ -17,27 +17,11 @@
 //   10. 超时兜底:目标不选 → 自动展示第一张
 //   11. 回合结束清标签
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { EquipSlot, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  equipment?: Partial<Record<EquipSlot, string>>;
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '界关羽',
-    skills: opts.skills ?? ['义绝'],
-  });
-}
+const makePlayer = playerMaker({ character: '界关羽', skills: ['义绝'] });
 
 describe('义绝', () => {
   let harness: SkillTestHarness;
@@ -51,7 +35,7 @@ describe('义绝', () => {
   it('黑色:弃代价 + 目标展示♠ → 加封非锁定技/禁出牌/红桃杀加伤标签', async () => {
     const cost = makeCard('c1', '杀', '♠', '7'); // 代价牌
     const targetCard = makeCard('t1', '杀', '♠', 'A'); // 目标手牌(黑色)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝', '杀'] }),
         makePlayer({
@@ -63,10 +47,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -97,7 +82,7 @@ describe('义绝', () => {
   it('红色+回血:目标展示♥ → owner 获得此牌 + 选择回血 → target +1 体力', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
     const targetCard = makeCard('t1', '桃', '♥', '5'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({
@@ -111,10 +96,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -142,7 +128,7 @@ describe('义绝', () => {
   it('红色+不回血:目标展示♦ → owner 获得此牌 + 选择不回血 → target 体力不变', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
     const targetCard = makeCard('t1', '闪', '♦', '5'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({
@@ -156,10 +142,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -183,7 +170,7 @@ describe('义绝', () => {
   it('红色+满血:目标已满血 → owner 选回血 → target 体力不变(不超上限)', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
     const targetCard = makeCard('t1', '闪', '♦', '5'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({
@@ -197,10 +184,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -225,7 +213,7 @@ describe('义绝', () => {
     const cost = makeCard('c1', '杀', '♠', '7');
     const targetCard = makeCard('t1', '桃', '♣', '5'); // 黑色(目标展示)
     const heartKill = makeCard('k1', '杀', '♥', '3'); // owner 红桃杀
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -242,10 +230,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard, k1: heartKill },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -275,7 +264,7 @@ describe('义绝', () => {
     const targetCard = makeCard('t1', '杀', '♣', '5'); // 黑色(目标展示)
     const kill = makeCard('k1', '杀', '♠', '3'); // 普通黑桃杀
     const dodge = makeCard('d1', '闪', '♥', '2'); // P2 有闪但不能用
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -292,10 +281,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard, k1: kill, d1: dodge },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -327,7 +317,7 @@ describe('义绝', () => {
     const kill = makeCard('k1', '杀', '♠', '3'); // 普通黑桃杀
     // P1 多一张装备可被反馈的牌
     const equip = makeCard('p1', '桃', '♦', '3', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -345,10 +335,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard, k1: kill, p1: equip },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -377,7 +368,7 @@ describe('义绝', () => {
     const cost1 = makeCard('c1', '杀', '♠', '7');
     const cost2 = makeCard('c2', '杀', '♠', '8');
     const targetCard = makeCard('t1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -394,10 +385,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost1, c2: cost2, t1: targetCard },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -419,7 +411,7 @@ describe('义绝', () => {
 
   it('use:目标无手牌 → 拒绝', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: [], skills: [] }),
@@ -427,7 +419,6 @@ describe('义绝', () => {
       cardMap: { c1: cost },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -441,7 +432,7 @@ describe('义绝', () => {
 
   it('use:对自己使用 → 拒绝', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({
@@ -455,7 +446,6 @@ describe('义绝', () => {
       cardMap: { c1: cost, t1: makeCard('t1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -469,7 +459,7 @@ describe('义绝', () => {
 
   it('use:非自己回合 → 拒绝', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({
@@ -481,9 +471,9 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: makeCard('t1', '杀', '♠', 'A') },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -497,7 +487,7 @@ describe('义绝', () => {
 
   it('use:无代价牌 → 拒绝', async () => {
     const targetCard = makeCard('t1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['义绝'] }),
         makePlayer({
@@ -511,7 +501,6 @@ describe('义绝', () => {
       cardMap: { t1: targetCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -528,7 +517,7 @@ describe('义绝', () => {
   it('超时:目标不选牌 → 自动展示手牌第一张', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
     const targetCard1 = makeCard('t1', '杀', '♠', 'A'); // 第一张(黑色)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['义绝'] }),
         makePlayer({
@@ -540,10 +529,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard1 },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -566,7 +556,7 @@ describe('义绝', () => {
   it('回合结束后义绝标签被清除', async () => {
     const cost = makeCard('c1', '杀', '♠', '7');
     const targetCard = makeCard('t1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -583,10 +573,11 @@ describe('义绝', () => {
         }),
       ],
       cardMap: { c1: cost, t1: targetCard },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -615,16 +606,17 @@ describe('义绝', () => {
     // findUseActionForCard 恒不匹配 → AI/无头客户端枚举不出义绝动作。
     const cost = makeCard('cost1', '杀', '♣', '7');
     const other = makeCard('other1', '闪', '♦', '3');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['cost1', 'other1'], skills: ['义绝'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['t1'], skills: [] }),
       ],
       cardMap: { cost1: cost, other1: other, t1: makeCard('t1', '桃', '♥', '5') },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

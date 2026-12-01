@@ -12,24 +12,9 @@
 //   8. 弃牌张数不等于 2 → 拒绝
 //   9. 孙尚香满血时发动 → 自身不额外回血,但目标仍回血
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, Json, TurnPhase } from '../../src/engine/types';
-
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character: string;
-  health?: number;
-  maxHealth?: number;
-  alive?: boolean;
-  hand?: string[];
-  skills?: string[];
-  vars?: Record<string, Json>;
-}) {
-  return sharedMakePlayer(opts);
-}
+import type { Card, GameState, TurnPhase } from '../../src/engine/types';
 
 function buildState(opts: {
   p0Hand?: string[];
@@ -43,7 +28,7 @@ function buildState(opts: {
   currentPlayer?: number;
   phase?: TurnPhase;
 }): GameState {
-  const state = createGameState({
+  const state = makeState({
     players: [
       makePlayer({
         index: 0,
@@ -77,7 +62,6 @@ function buildState(opts: {
     },
     currentPlayerIndex: opts.currentPlayer ?? 0,
     phase: opts.phase ?? '出牌',
-    turn: { round: 1, phase: opts.phase ?? '出牌', vars: {} },
   });
   return state;
 }
@@ -232,5 +216,4 @@ describe('结姻', () => {
     // P1 仍正常回血
     expect(harness.state.players[1].health).toBe(4);
   });
-
 });

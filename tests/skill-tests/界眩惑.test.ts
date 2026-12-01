@@ -11,13 +11,17 @@
 //   4. 触发条件不满足:手牌<2 → 不触发
 //   5. 仅有一项可选:X 无杀 → 强制走选项 2
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 界眩惑Module from '../../src/engine/skills/界眩惑';
 setSkillModuleOverride('界眩惑', async () => 界眩惑Module);
 
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { GameState } from '../../src/engine/types';
 
@@ -45,7 +49,7 @@ describe('界眩惑', () => {
     const c1 = makeCard('c1', '闪', '♠');
     const c2 = makeCard('c2', '闪', '♣');
     const xkill = makeCard('xkill', '杀', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['界眩惑'] }),
         makePlayer({
@@ -70,7 +74,6 @@ describe('界眩惑', () => {
       cardMap: { c1, c2, xkill },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -136,7 +139,7 @@ describe('界眩惑', () => {
     const c2 = makeCard('c2', '桃', '♣');
     const x1 = makeCard('x1', '桃', '♥');
     const x2 = makeCard('x2', '桃', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['界眩惑'] }),
         makePlayer({
@@ -152,7 +155,6 @@ describe('界眩惑', () => {
       cardMap: { c1, c2, x1, x2 },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -201,7 +203,7 @@ describe('界眩惑', () => {
   it('法正 confirm=false → 不发动,手牌不变,无询问', async () => {
     const c1 = makeCard('c1', '闪', '♠');
     const c2 = makeCard('c2', '杀', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['界眩惑'] }),
         makePlayer({
@@ -215,7 +217,6 @@ describe('界眩惑', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -236,7 +237,7 @@ describe('界眩惑', () => {
   // ─── 4. 手牌<2 → 不触发 ────────────────────────
   it('法正手牌<2 → 不触发(无询问)', async () => {
     const c1 = makeCard('c1', '闪', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界眩惑'] }),
         makePlayer({
@@ -250,7 +251,6 @@ describe('界眩惑', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -266,7 +266,7 @@ describe('界眩惑', () => {
     const c2 = makeCard('c2', '桃', '♣');
     const xkill = makeCard('xkill', '杀', '♦');
     const x1 = makeCard('x1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['界眩惑'] }),
         makePlayer({
@@ -289,7 +289,6 @@ describe('界眩惑', () => {
       cardMap: { c1, c2, xkill, x1 },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -338,7 +337,7 @@ describe('界眩惑', () => {
   it('阶段结束用 before-hook:询问完成后出牌窗口 slot 正常创建不被覆盖', async () => {
     const c1 = makeCard('c1', '闪', '♠');
     const c2 = makeCard('c2', '闪', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 回合管理在前:模拟真实注册顺序(DEFAULT_SKILLS 早于角色技能)
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['回合管理', '界眩惑'] }),
@@ -347,7 +346,6 @@ describe('界眩惑', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -16,9 +16,9 @@ import {
   waitForStable,
   makeCard,
   makePlayer as sharedMakePlayer,
+  makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -49,7 +49,7 @@ describe('界雷击', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♠', '5'); // ♠5 黑桃 → 造伤
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -69,9 +69,9 @@ describe('界雷击', () => {
         }),
       ],
       cardMap: { d1: dodge, k1: kill, j1: judge },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -107,7 +107,7 @@ describe('界雷击', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♣', '5'); // ♣5 梅花
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -129,7 +129,6 @@ describe('界雷击', () => {
       cardMap: { d1: dodge, k1: kill, j1: judge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.players[0].maxHealth = 3;
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
@@ -162,7 +161,7 @@ describe('界雷击', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -184,7 +183,6 @@ describe('界雷击', () => {
       cardMap: { d1: dodge, k1: kill, j1: judge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -213,7 +211,7 @@ describe('界雷击', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♠', '5'); // ♠5 → 可造伤
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -235,7 +233,6 @@ describe('界雷击', () => {
       cardMap: { d1: dodge, k1: kill, j1: judge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -265,7 +262,7 @@ describe('界雷击', () => {
   it('界张角使用闪电触发界雷击,判定黑桃→目标受2点雷电伤害', async () => {
     const lightning = makeCard('lt1', '闪电', '♠', 'A', '锦囊牌');
     const judge = makeCard('j1', '杀', '♠', 'K'); // ♠K 黑桃(非2-9,闪电不命中但界雷击仅看花色)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -286,9 +283,9 @@ describe('界雷击', () => {
         }),
       ],
       cardMap: { lt1: lightning, j1: judge },
-      currentPlayerIndex: 0, // 界张角回合
+      currentPlayerIndex: 0,
+      // 界张角回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -322,7 +319,7 @@ describe('界雷击', () => {
   it('界张角被询问闪但未出闪(pass)→界雷击不触发', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -344,7 +341,6 @@ describe('界雷击', () => {
       cardMap: { k1: kill, j1: judge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -368,7 +364,7 @@ describe('界雷击', () => {
     const dodge = makeCard('d1', '闪', '♠', '3');
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♥', '5'); // ♥5 → 无效果
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -390,7 +386,6 @@ describe('界雷击', () => {
       cardMap: { d1: dodge, k1: kill, j1: judge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.players[0].maxHealth = 3;
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
@@ -422,7 +417,7 @@ describe('界雷击', () => {
     const judge = makeCard('j1', '杀', '♥', '5'); // ♥5 原本不命中
     const replace = makeCard('r1', '杀', '♠', '3'); // ♠3 黑色牌 → 界鬼道改判命中
     const drawCard = makeCard('dd1', '闪', '♥', '3'); // 界鬼道 ♠3 是黑桃2-9 → 摸牌(但需牌堆有牌)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -444,39 +439,38 @@ describe('界雷击', () => {
       cardMap: { d1: dodge, k1: kill, j1: judge, r1: replace, dd1: drawCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
-      state.zones = { deck: ['dd1', 'j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界张角');
-      const P1 = harness.player('攻击者');
+    state.zones = { deck: ['dd1', 'j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界张角');
+    const P1 = harness.player('攻击者');
 
-      await P1.useCardAndTarget('杀', 'k1', [0]);
-      await waitForStable(harness.state);
-      await P0.respond('闪', { cardId: 'd1' });
-      await waitForStable(harness.state);
+    await P1.useCardAndTarget('杀', 'k1', [0]);
+    await waitForStable(harness.state);
+    await P0.respond('闪', { cardId: 'd1' });
+    await waitForStable(harness.state);
 
-      // 界雷击:确认判定
-      P0.expectPending('请求回应');
-      await P0.respond('界雷击', { confirmed: true });
-      await waitForStable(harness.state);
+    // 界雷击:确认判定
+    P0.expectPending('请求回应');
+    await P0.respond('界雷击', { confirmed: true });
+    await waitForStable(harness.state);
 
-      // 判定后 → 界鬼道询问是否替换
-      P0.expectPending('请求回应');
-      await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
-      await waitForStable(harness.state);
+    // 判定后 → 界鬼道询问是否替换
+    P0.expectPending('请求回应');
+    await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
+    await waitForStable(harness.state);
 
-      // 界鬼道:♠3 是黑桃2-9 → 摸一张牌(dd1)
-      expect(harness.state.players[0].hand).toContain('dd1');
+    // 界鬼道:♠3 是黑桃2-9 → 摸一张牌(dd1)
+    expect(harness.state.players[0].hand).toContain('dd1');
 
-      // 界雷击:选择伤害目标
-      P0.expectPending('请求回应');
-      await P0.respond('界雷击', { target: 1 });
-      await waitForStable(harness.state);
+    // 界雷击:选择伤害目标
+    P0.expectPending('请求回应');
+    await P0.respond('界雷击', { target: 1 });
+    await waitForStable(harness.state);
 
-      // 改判为 ♠3(黑桃)→ P1 受 2 点雷电伤害
-      expect(harness.state.players[1].health).toBe(2); // 4 - 2
-      // 替换牌消耗
-      expect(harness.state.players[0].hand).not.toContain('r1');
+    // 改判为 ♠3(黑桃)→ P1 受 2 点雷电伤害
+    expect(harness.state.players[1].health).toBe(2); // 4 - 2
+    // 替换牌消耗
+    expect(harness.state.players[0].hand).not.toContain('r1');
   });
 });

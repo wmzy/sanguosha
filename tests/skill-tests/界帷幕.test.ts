@@ -9,24 +9,14 @@
 //   5. 界版新增:非贾诩回合受伤 → 不防止(标版黑色锦囊规则仍生效)
 //   6. 界版新增:0 伤害不触发摸牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import { applyAtom } from '../../src/engine/core/apply'
+import { applyAtom } from '../../src/engine/core/apply';
 import { pushFrame, popFrame } from '../../src/engine/core/frame';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +54,7 @@ describe('界帷幕', () => {
   // ─── 1. 黑色决斗以贾诩为目标 → 成为目标被 cancel(标版沿用)──
   it('黑色决斗 → 成为目标被 cancel(免疫)', async () => {
     const blackDuel = mkCard('d1', '决斗', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
         mkPlayer({ index: 1, name: '界贾诩', character: '界贾诩', skills: ['界帷幕'], health: 3 }),
@@ -72,7 +62,6 @@ describe('界帷幕', () => {
       cardMap: { d1: blackDuel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -93,7 +82,7 @@ describe('界帷幕', () => {
   it('黑色过河拆桥 → 弃置被 cancel(免疫)', async () => {
     const blackGH = mkCard('gh1', '过河拆桥', '♠', 'Q', '锦囊牌');
     const target = mkCard('t2', '闪', '♣', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
         mkPlayer({
@@ -108,7 +97,6 @@ describe('界帷幕', () => {
       cardMap: { gh1: blackGH, t2: target },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -128,7 +116,7 @@ describe('界帷幕', () => {
   // ─── 3. 红色锦囊正常受影响(标版沿用)──
   it('负面:红色决斗 → 成为目标不被 cancel', async () => {
     const redDuel = mkCard('d2', '决斗', '♥', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
         mkPlayer({ index: 1, name: '界贾诩', character: '界贾诩', skills: ['界帷幕'], health: 3 }),
@@ -136,7 +124,6 @@ describe('界帷幕', () => {
       cardMap: { d2: redDuel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -164,7 +151,7 @@ describe('界帷幕', () => {
     ];
     const cardMap: Record<string, Card> = {};
     for (const c of tops) cardMap[c.id] = c;
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -177,10 +164,12 @@ describe('界帷幕', () => {
         mkPlayer({ index: 1, name: 'P2', skills: [], health: 4 }),
       ],
       cardMap,
-      zones: { deck: ['top4', 'top3', 'top2', 'top1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 贾诩回合
+      currentPlayerIndex: 0,
+      // 贾诩回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['top4', 'top3', 'top2', 'top1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -201,7 +190,7 @@ describe('界帷幕', () => {
     const tops = [mkCard('top1', '杀', '♥', '2'), mkCard('top2', '杀', '♥', '3')];
     const cardMap: Record<string, Card> = { nm1: blackAOE };
     for (const c of tops) cardMap[c.id] = c;
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -214,10 +203,11 @@ describe('界帷幕', () => {
         mkPlayer({ index: 1, name: 'P2', skills: [], health: 4 }),
       ],
       cardMap,
-      zones: { deck: ['top2', 'top1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['top2', 'top1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -236,7 +226,7 @@ describe('界帷幕', () => {
     const blackAOE = mkCard('nm2', '南蛮入侵', '♠', '7', '锦囊牌');
     const slash = mkCard('sk1', '杀', '♥', '4');
     const cardMap: Record<string, Card> = { nm2: blackAOE, sk1: slash };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -249,9 +239,9 @@ describe('界帷幕', () => {
         mkPlayer({ index: 1, name: 'P2', skills: [], health: 4 }),
       ],
       cardMap,
-      currentPlayerIndex: 1, // P2 回合,非贾诩回合
+      currentPlayerIndex: 1,
+      // P2 回合,非贾诩回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -270,7 +260,7 @@ describe('界帷幕', () => {
 
   // ─── 7. 边界:0 伤害不触发摸牌 ──
   it('边界:0 伤害(amount=0)→ 不触发摸牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -285,7 +275,6 @@ describe('界帷幕', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

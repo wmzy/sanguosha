@@ -13,10 +13,14 @@
 //   8. 阴仅在阴态:阳态时指定目标不触发阴;目标无牌不触发
 //   9. 转换态跨回合持久 + 回合开始重新同步 view
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Faction, GameState, PlayerState } from '../../src/engine/types';
 
@@ -35,7 +39,11 @@ function makePlayer(opts: {
   faction?: Faction;
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ ...opts, character: opts.character ?? '严颜', skills: opts.skills ?? ['拒战'] }),
+    ...sharedMakePlayer({
+      ...opts,
+      character: opts.character ?? '严颜',
+      skills: opts.skills ?? ['拒战'],
+    }),
     faction: opts.faction ?? '蜀',
     identity: '忠臣',
   };
@@ -64,7 +72,7 @@ describe('拒战', () => {
 
   // ─── 1. 阳 happy path ─────────────────────────────────
   it('阳: 成为目标后双方各摸一, 翻阴, 杀仍命中', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'] }),
         makePlayer({
@@ -82,11 +90,12 @@ describe('拒战', () => {
           skills: ['闪', '回合管理'],
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { s1: makeCard('s1', '杀', '♠', '7') },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -116,7 +125,7 @@ describe('拒战', () => {
 
   // ─── 2. 阳禁制生效 ─────────────────────────────────────
   it('阳禁制: 发动后 source→owner 成目标被 cancel, 其它方向不受影响', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'] }),
         makePlayer({
@@ -134,11 +143,12 @@ describe('拒战', () => {
           skills: ['闪', '回合管理'],
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { s1: makeCard('s1', '杀', '♠', '7') },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -185,7 +195,7 @@ describe('拒战', () => {
 
   // ─── 3. 阳拒绝发动 ─────────────────────────────────────
   it('阳: 不发动则不摸/不翻/不设禁制', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'] }),
         makePlayer({
@@ -197,11 +207,12 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { s1: makeCard('s1', '杀', '♠', '7') },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -231,7 +242,7 @@ describe('拒战', () => {
 
   // ─── 4. 阳仅在阳态 ────────────────────────────────────
   it('阳: 阴态时不触发(成目标不询问阳)', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'] }),
         makePlayer({
@@ -243,11 +254,12 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { s1: makeCard('s1', '杀', '♠', '7') },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     // 预置为阴态
@@ -267,7 +279,7 @@ describe('拒战', () => {
 
   // ─── 5. 阴 happy path ─────────────────────────────────
   it('阴: 指定目标后获得其一张牌, 翻阳, 杀仍命中', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'], hand: ['s1'] }),
         makePlayer({
@@ -280,7 +292,6 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         f1: makeCard('f1', '闪', '♥', '2'),
@@ -288,7 +299,9 @@ describe('拒战', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     // 预置为阴态
@@ -322,7 +335,7 @@ describe('拒战', () => {
 
   // ─── 6. 阴禁制生效 ─────────────────────────────────────
   it('阴禁制: 发动后 owner→target 成目标被 cancel', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'], hand: ['s1'] }),
         makePlayer({
@@ -341,7 +354,6 @@ describe('拒战', () => {
           skills: ['闪', '回合管理'],
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         f1: makeCard('f1', '闪', '♥', '2'),
@@ -349,7 +361,9 @@ describe('拒战', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     state.players[0].vars[STATE_KEY] = '阴';
@@ -382,7 +396,7 @@ describe('拒战', () => {
 
   // ─── 7. 阴拒绝发动 ─────────────────────────────────────
   it('阴: 不发动则不获/不翻/不设禁制', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'], hand: ['s1'] }),
         makePlayer({
@@ -395,7 +409,6 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         f1: makeCard('f1', '闪', '♥', '2'),
@@ -403,7 +416,9 @@ describe('拒战', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     state.players[0].vars[STATE_KEY] = '阴';
@@ -434,7 +449,7 @@ describe('拒战', () => {
   // ─── 8. 阴仅在阴态 + 目标无牌不触发 ────────────────────
   it('阴: 阳态时不触发; 目标无牌时不触发', async () => {
     // 8a. 阳态:严颜出杀 → 阴不触发
-    const stateA = createGameState({
+    const stateA = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'], hand: ['s1'] }),
         makePlayer({
@@ -446,14 +461,15 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         f1: makeCard('f1', '闪', '♥', '2'),
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(stateA);
     // 阳态(默认)
@@ -466,7 +482,7 @@ describe('拒战', () => {
 
     // 8b. 阴态但目标无牌(手牌+装备皆空):阴不触发
     harness = new SkillTestHarness();
-    const stateB = createGameState({
+    const stateB = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'], hand: ['s1'] }),
         makePlayer({
@@ -478,11 +494,12 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { s1: makeCard('s1', '杀', '♠', '7') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(stateB);
     stateB.players[0].vars[STATE_KEY] = '阴';
@@ -495,7 +512,7 @@ describe('拒战', () => {
 
   // ─── 9. 转换态跨回合持久 + 回合开始重新同步 view ────────
   it('转换态跨回合持久: 翻阴后下回合开始仍为阴, view 重新同步', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: '严颜', skills: ['拒战'] }),
         makePlayer({
@@ -507,11 +524,12 @@ describe('拒战', () => {
           faction: '魏',
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { s1: makeCard('s1', '杀', '♠', '7') },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);

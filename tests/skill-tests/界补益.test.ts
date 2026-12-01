@@ -12,9 +12,8 @@
 //   6. respond validate:无 pending → 拒绝
 //   7. respond validate:PICK 下 zone 缺失 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 /** 直接向 state 注入一个 fake 请求回应 pending(单元测试 validate/execute 用)。 */
@@ -58,7 +57,7 @@ describe('界补益', () => {
     P1: ReturnType<SkillTestHarness['player']>;
     P2: ReturnType<SkillTestHarness['player']>;
   }> {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -98,7 +97,6 @@ describe('界补益', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -118,7 +116,7 @@ describe('界补益', () => {
   // ─── respond validate ─────────────────────────
 
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界补益'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -126,7 +124,6 @@ describe('界补益', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -139,7 +136,7 @@ describe('界补益', () => {
   });
 
   it('respond:PICK 下缺 zone → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界补益'] }),
         makePlayer({
@@ -154,7 +151,6 @@ describe('界补益', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

@@ -6,10 +6,9 @@
 //
 // 前置:新生依赖化身牌池(由 化身 初始化)。测试先触发化身初始化。
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 
@@ -52,8 +51,7 @@ async function autoRespond化身Skill(harness: SkillTestHarness): Promise<void> 
     const rt0 = (slot.atom as Record<string, unknown>).requestType as string | undefined;
     if (rt0 === '化身/选化身牌') {
       const opts =
-        (slot.atom as { prompt?: { options?: Array<{ value: string }> } }).prompt?.options ??
-        [];
+        (slot.atom as { prompt?: { options?: Array<{ value: string }> } }).prompt?.options ?? [];
       if (opts.length > 0) {
         await harness.player(0).respond('化身', { option: opts[0].value });
         await harness.waitForStable();
@@ -87,7 +85,7 @@ describe('新生', () => {
   // ─── 1. 受伤后询问 + 确认 → 牌池 +1 ────────────────────
   it('受到 1 点伤害后:确认获得新化身牌 → 牌池 +1', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -102,7 +100,6 @@ describe('新生', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
         rngSeed: 55,
       }),
     );
@@ -142,7 +139,7 @@ describe('新生', () => {
   // ─── 1b. 多点伤害仍只 +1(每伤害事件一次,非每点伤害)────
   it('受到 2 点伤害后:确认 → 牌池仍只 +1(非每点 +1)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -157,7 +154,6 @@ describe('新生', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
         rngSeed: 55,
       }),
     );
@@ -194,7 +190,7 @@ describe('新生', () => {
   // ─── 2. 取消 → 牌池不变 ───────────────────────────────
   it('受到伤害后取消:牌池不变', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -209,7 +205,6 @@ describe('新生', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
         rngSeed: 88,
       }),
     );
@@ -239,7 +234,7 @@ describe('新生', () => {
   // ─── 3. 非左慈受伤不触发新生 ───────────────────────────
   it('其他玩家受伤不触发新生', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -254,7 +249,6 @@ describe('新生', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
         rngSeed: 11,
       }),
     );

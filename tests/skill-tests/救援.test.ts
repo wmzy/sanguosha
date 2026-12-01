@@ -10,9 +10,13 @@
 //
 // 备注:官方描述为准(docs/research/武将技能/吴国/孙权.md)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Faction, GameState, Json, PlayerState } from '../../src/engine/types';
 
@@ -45,7 +49,7 @@ describe('救援', () => {
   // ─── happy path ───────────────────────────────
   it('吴角色出桃救濒死主公孙权 → 救援触发,孙权额外 +1 体力(0→2)', async () => {
     const peach = makeCard('peach', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 孙权(主公位 0,吴),体力 1,即将被打入濒死
         makePlayer({
@@ -71,10 +75,11 @@ describe('救援', () => {
         }),
       ],
       cardMap: { peach, s0: makeCard('s0', '闪', '♠', '3') },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('孙权');
@@ -104,7 +109,7 @@ describe('救援', () => {
   // ─── 非吴势力救援者 → 救援不触发 ────────────────────────────
   it('蜀势力角色出桃救孙权 → 救援不触发(仅吴势力)', async () => {
     const peach = makeCard('peach', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -129,10 +134,11 @@ describe('救援', () => {
         }),
       ],
       cardMap: { peach, s0: makeCard('s0', '闪', '♠', '3') },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('孙权');
@@ -155,7 +161,7 @@ describe('救援', () => {
   // ─── 孙权非主公(座次≠0) → 救援不触发 ────────────────────────
   it('孙权不在主公位 → 救援不触发(主公技限制)', async () => {
     const peach = makeCard('peach', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 甘宁(吴),救援者;占据主公位 0 但此处非主公技持有者
         makePlayer({
@@ -180,10 +186,11 @@ describe('救援', () => {
         }),
       ],
       cardMap: { peach },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const _P1 = harness.player('孙权');
@@ -206,7 +213,7 @@ describe('救援', () => {
   // ─── 孙权自救 → 救援不触发("其他角色"限制) ──────────────────
   it('孙权自己出桃自救 → 救援不触发(仅其他角色)', async () => {
     const peach = makeCard('peach', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 孙权(主公位 0,吴),自持桃
         makePlayer({
@@ -229,10 +236,11 @@ describe('救援', () => {
         }),
       ],
       cardMap: { peach },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('孙权');

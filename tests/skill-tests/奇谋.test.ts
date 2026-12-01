@@ -16,9 +16,8 @@
 // 来源:界魏延缺少技能奇谋的补全任务。奇谋为独立技能,按 tests/skill-tests/<技能名>.test.ts
 // 约定独立成文件;若未来新建界魏延武将级测试文件,本文件用例可归并过去。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { slashMax } from '../../src/engine/rules/slash-quota';
@@ -52,12 +51,14 @@ function mkPlayer(opts: {
 }
 
 /** 标准局:N 名玩家,界魏延在座次 0,当前回合。 */
-function makeState(opts: {
-  playerCount?: number;
-  health?: number;
-  phase?: GameState['phase'];
-  currentPlayerIndex?: number;
-} = {}): GameState {
+function makeScenario(
+  opts: {
+    playerCount?: number;
+    health?: number;
+    phase?: GameState['phase'];
+    currentPlayerIndex?: number;
+  } = {},
+): GameState {
   const n = opts.playerCount ?? 2;
   const players: PlayerState[] = [
     mkPlayer({
@@ -72,12 +73,11 @@ function makeState(opts: {
   for (let i = 1; i < n; i++) {
     players.push(mkPlayer({ index: i, name: `P${i + 1}` }));
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: {},
     currentPlayerIndex: opts.currentPlayerIndex ?? 0,
     phase: opts.phase ?? '出牌',
-    turn: { round: 1, phase: (opts.phase ?? '出牌'), vars: {} },
   });
 }
 
@@ -89,7 +89,7 @@ describe('奇谋', () => {
 
   // ─── 1. happy path:X=2 → 失血+摸牌+距离-2+出杀上限+2+view 投影 ───
   it('X=2:失去2体力、摸2牌,距离-2(5人局 0↔2 距离 2→1),出杀上限 1→3,view 投影正确', async () => {
-    const state = makeState({ playerCount: 5 });
+    const state = makeScenario({ playerCount: 5 });
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -117,7 +117,7 @@ describe('奇谋', () => {
 
   // ─── 2. 限定技:用过一次后再次发动被拒绝 ───
   it('限定技:用过一次后再次发动被拒绝', async () => {
-    const state = makeState();
+    const state = makeScenario();
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -130,7 +130,7 @@ describe('奇谋', () => {
 
   // ─── 3. 负面:非出牌阶段(弃牌)发动 → 拒绝 ───
   it('负面:非出牌阶段(弃牌)发动被拒绝', async () => {
-    const state = makeState({ phase: '弃牌' });
+    const state = makeScenario({ phase: '弃牌' });
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -140,7 +140,7 @@ describe('奇谋', () => {
 
   // ─── 4. 负面:非自己回合发动 → 拒绝 ───
   it('负面:非自己回合发动被拒绝', async () => {
-    const state = makeState({ currentPlayerIndex: 1 });
+    const state = makeScenario({ currentPlayerIndex: 1 });
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -150,7 +150,7 @@ describe('奇谋', () => {
 
   // ─── 5. 负面:选X回应非法值 → 拒绝,pending 保留,合法值仍可提交 ───
   it('负面:选X非法值(0 / 超过体力 / 非数字)被拒绝,pending 保留', async () => {
-    const state = makeState();
+    const state = makeScenario();
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -167,7 +167,7 @@ describe('奇谋', () => {
 
   // ─── 6. 选X超时(pass)→ 限定技不消耗 ───
   it('选X超时 → 限定技不消耗(无任何状态变化,可再次发动)', async () => {
-    const state = makeState();
+    const state = makeScenario();
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -187,7 +187,7 @@ describe('奇谋', () => {
 
   // ─── 7. 回合结束:增益全部还原 ───
   it('回合结束:距离修正还原、mark 移除、出杀上限回到 1、view 投影清空', async () => {
-    const state = makeState();
+    const state = makeScenario();
     await harness.setup(state);
     const WY = harness.player('界魏延');
 
@@ -216,7 +216,7 @@ describe('奇谋', () => {
   // ─── 8. X=当前体力 → 濒死无人救 → 死亡:不摸牌不发增益,限定技已消耗 ───
   it('X=当前体力 → 濒死无人救 → 死亡,不摸牌无增益,限定技已消耗', async () => {
     // 3 人局(避免 2 人局死亡即游戏结束的合成流边界);全员无手牌 → 无桃可救
-    const state = makeState({ playerCount: 3, health: 3 });
+    const state = makeScenario({ playerCount: 3, health: 3 });
     await harness.setup(state);
     const WY = harness.player('界魏延');
 

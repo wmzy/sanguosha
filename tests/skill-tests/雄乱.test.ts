@@ -4,12 +4,17 @@
 //   从谏(被动技):成为多目标锦囊的目标时,可交给其中一名目标角色一张牌,
 //     然后摸一张牌,若给出的是装备牌,改为摸两张牌。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 雄乱Module from '../../src/engine/skills/雄乱';
 import * as 从谏Module from '../../src/engine/skills/从谏';
-import { createGameState } from '../../src/engine/types';
 import { slashMax } from '../../src/engine/rules/slash-quota';
 import { isDistanceExempted } from '../../src/engine/rules/distance';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
@@ -75,12 +80,11 @@ function makeZhangXiuState(opts?: {
     );
   }
   const cardMap: Record<string, Card> = { ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players,
     cardMap,
     currentPlayerIndex: opts?.currentPlayer ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -299,7 +303,7 @@ describe('从谏', () => {
   it('成为万箭齐发目标(多目标)→ 给另一目标一张牌,摸1张', async () => {
     const wanjian = makeCard('wj1', '万箭齐发', '♥', 'A', '锦囊牌');
     const give = makeCard('g1', '杀', '♠', '3'); // 张绣给出的牌(基本牌→摸1)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 万箭使用者
         makePlayer({
@@ -323,7 +327,6 @@ describe('从谏', () => {
       cardMap: { wj1: wanjian, g1: give },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -355,7 +358,7 @@ describe('从谏', () => {
   it('从谏给出装备牌 → 摸2张', async () => {
     const wanjian = makeCard('wj1', '万箭齐发', '♥', 'A', '锦囊牌');
     const equip = makeCard('e1', '诸葛连弩', '♣', 'A', '装备牌', '武器'); // 张绣给出的装备牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -376,7 +379,6 @@ describe('从谏', () => {
       cardMap: { wj1: wanjian, e1: equip },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -400,7 +402,7 @@ describe('从谏', () => {
   it('成为单目标锦囊(顺手牵羊)目标 → 从谏不触发', async () => {
     const shunshou = makeCard('ss1', '顺手牵羊', '♠', 'A', '锦囊牌');
     const give = makeCard('g1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -420,7 +422,6 @@ describe('从谏', () => {
       cardMap: { ss1: shunshou, g1: give },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -449,7 +450,7 @@ describe('从谏', () => {
   it('从谏放弃发动(pass)→ 不给牌不摸牌', async () => {
     const wanjian = makeCard('wj1', '万箭齐发', '♥', 'A', '锦囊牌');
     const give = makeCard('g1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -470,7 +471,6 @@ describe('从谏', () => {
       cardMap: { wj1: wanjian, g1: give },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

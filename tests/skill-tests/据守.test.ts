@@ -14,9 +14,8 @@
 //   7. 负面:已使用过 → 拒绝
 //   8. 正面:不跳过整回合(下一回合 cPI 推进到下家,但据守发动者不会因据守被跳过)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -30,26 +29,11 @@ function makeWeapon(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '武器', range };
 }
 
-function makeArmor(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-): Card {
+function makeArmor(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦', rank = 'A'): Card {
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '防具' };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '曹仁', skills: opts.skills ?? ['据守'] });
-}
+const makePlayer = playerMaker({ character: '曹仁', skills: ['据守'] });
 
 function buildDeck(cardMap: Record<string, Card>, n: number): string[] {
   const ids: string[] = [];
@@ -72,16 +56,17 @@ describe('据守', () => {
   it('正面:发动据守 → 摸 4 张 + 标记已用 + 无翻面标签', async () => {
     const cardMap: Record<string, Card> = {};
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -103,16 +88,17 @@ describe('据守', () => {
   it('正面:在 回合结束 阶段发动也可以', async () => {
     const cardMap: Record<string, Card> = {};
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -129,16 +115,17 @@ describe('据守', () => {
     const base: Card = makeCard('base0', '闪', '♥', '2');
     const cardMap: Record<string, Card> = { base0: base };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['base0'], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -170,16 +157,17 @@ describe('据守', () => {
     const weapon = makeWeapon('wp1', '诸葛连弩', '♣', 1);
     const cardMap: Record<string, Card> = { wp1: weapon };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wp1'], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -207,16 +195,17 @@ describe('据守', () => {
     const armor = makeArmor('ar1', '八卦阵', '♣', '2');
     const cardMap: Record<string, Card> = { ar1: armor };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['ar1'], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -237,16 +226,17 @@ describe('据守', () => {
   it('正面:空手发动据守 → 摸 4 后产生 据守/弃牌 pending(仍需弃 1)', async () => {
     const cardMap: Record<string, Card> = {};
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -275,7 +265,7 @@ describe('据守', () => {
 
   // ─── 6. 负面:出牌阶段发动 → 拒绝(非结束阶段) ────────────────
   it('负面:出牌阶段发动 → 拒绝(非结束阶段)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -283,7 +273,6 @@ describe('据守', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -297,16 +286,17 @@ describe('据守', () => {
   it('负面:已使用过 → 拒绝', async () => {
     const cardMap: Record<string, Card> = {};
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -328,16 +318,17 @@ describe('据守', () => {
   it('正面:据守完整结算后无 翻面/skipAll 残留(OL 加强版不跳过整回合)', async () => {
     const cardMap: Record<string, Card> = {};
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -366,16 +357,17 @@ describe('据守', () => {
     const base: Card = makeCard('base0', '闪', '♥', '2');
     const cardMap: Record<string, Card> = { base0: base };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['base0'], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -407,16 +399,17 @@ describe('据守', () => {
     const base: Card = makeCard('base0', '闪', '♥', '2');
     const cardMap: Record<string, Card> = { base0: base };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['base0'], skills: ['界据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -448,16 +441,17 @@ describe('据守', () => {
     const extra: Card = makeCard('extra0', '杀', '♠', '3');
     const cardMap: Record<string, Card> = { base0: base, extra0: extra };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['base0', 'extra0'], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -484,16 +478,17 @@ describe('据守', () => {
     const others: Card = makeCard('others0', '杀', '♠', '3');
     const cardMap: Record<string, Card> = { mine0: mine, others0: others };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['mine0'], skills: ['据守'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['others0'], skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -517,16 +512,17 @@ describe('据守', () => {
     const weapon = makeWeapon('wp9', '诸葛连弩', '♣', 1);
     const cardMap: Record<string, Card> = { keep0: keep, wp9: weapon };
     const deck = buildDeck(cardMap, 6);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['keep0', 'wp9'], skills: ['界据守'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck,
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

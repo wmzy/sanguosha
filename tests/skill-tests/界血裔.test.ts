@@ -14,23 +14,22 @@
 //   8. 群角色死亡后裔数不变(游戏开始时锁定)
 //   9. 手牌上限动态:裔变动后立即反映
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
 import { handLimit } from '../../src/engine/rules/hand-limit';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
-const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0] & { faction?: PlayerState['faction'] }) => ({
+const makePlayer = (
+  o: Parameters<typeof sharedMakePlayer>[0] & { faction?: PlayerState['faction'] },
+) => ({
   ...sharedMakePlayer({ ...o, character: o.name }),
   faction: o.faction,
 });
 
 /** 当前玩家裔标记数 */
 function yiCount(state: GameState, player: number): number {
-  return (
-    state.players[player]?.marks.filter((m) => m.id.startsWith('界血裔/裔:')).length ?? 0
-  );
+  return state.players[player]?.marks.filter((m) => m.id.startsWith('界血裔/裔:')).length ?? 0;
 }
 
 /** 当前唯一 pending 的 requestType(无 pending 返回 null) */
@@ -51,7 +50,7 @@ describe('界血裔', () => {
 
   it('主公首回合开始:获得 2 × 群角色数 枚裔(2 群角色 → 4 裔)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // P0 界袁绍(主公) + 群;P1 群;P2 魏 → 群角色数=2,裔=4
           makePlayer({
@@ -66,7 +65,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -81,9 +79,16 @@ describe('界血裔', () => {
   // ─── 2. 出牌阶段开始:发动血裔 → 移除 1 裔 + 摸 1 牌 ────────
 
   it('出牌阶段开始:发动血裔 → 移除 1 裔 + 摸 1 张', async () => {
-    const deckCard = { id: 'd1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' } as const;
+    const deckCard = {
+      id: 'd1',
+      name: '杀',
+      suit: '♠',
+      color: '黑',
+      rank: '7',
+      type: '基本牌',
+    } as const;
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -95,10 +100,11 @@ describe('界血裔', () => {
           makePlayer({ index: 1, name: 'P1', faction: '群', skills: [] }),
         ],
         cardMap: { d1: deckCard },
-        zones: { deck: ['d1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -125,7 +131,7 @@ describe('界血裔', () => {
 
   it('出牌阶段开始:不发动 → 裔数/手牌不变', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -139,7 +145,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -163,7 +168,7 @@ describe('界血裔', () => {
 
   it('出牌阶段开始:无裔 → 不询问(直接跳过)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -177,7 +182,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -196,7 +200,7 @@ describe('界血裔', () => {
 
   it('手牌上限:health(3) + 裔(2) = 5', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -212,7 +216,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -228,7 +231,7 @@ describe('界血裔', () => {
 
   it('非主公(ownerId=1):不获得裔,手牌上限不修正', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // P0 是另一个主公武将,P1 是界袁绍但非主公
           makePlayer({
@@ -249,7 +252,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -271,7 +273,7 @@ describe('界血裔', () => {
 
   it('游戏开始初始化:仅触发一次(后续回合开始不再加裔)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -284,7 +286,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -307,7 +308,7 @@ describe('界血裔', () => {
 
   it('群角色死亡:裔数不变(游戏开始时锁定,不随后续变化)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -321,7 +322,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -340,7 +340,7 @@ describe('界血裔', () => {
 
   it('手牌上限动态:裔变动后立即反映', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -355,7 +355,6 @@ describe('界血裔', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 

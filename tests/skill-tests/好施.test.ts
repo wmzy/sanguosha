@@ -7,9 +7,13 @@
 //   2. 发动好施 + 手牌 > 5 → 额外摸 2 张,给 floor(handCount/2) 张给手牌最少的角色
 //   3. 不发动好施 → 正常摸 2 张
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -41,7 +45,7 @@ describe('好施', () => {
 
   // ─── 1. 发动好施,手牌 ≤ 5 → 摸 4 张,无需给牌 ─────────────
   it('发动好施 + 手牌=4(≤5):摸 4 张,无需给牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -64,10 +68,11 @@ describe('好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -86,7 +91,7 @@ describe('好施', () => {
 
   // ─── 2. 发动好施,手牌 > 5 → 给 floor(handCount/2) 张 ──────
   it('发动好施 + 手牌=7(>5):给 3 张给手牌最少的角色', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -111,10 +116,11 @@ describe('好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -142,7 +148,7 @@ describe('好施', () => {
   // 回归(2026-08-26):「分半给最少者」是效果必要部分,给牌询问必须带 mandatory 标记——
   // 缺失时浏览器按两步式单选只发 {cardId},execute 静默忽略 → 一张都不给(锁定效果失灵)。
   it('给牌询问带 mandatory 标记(浏览器多选弃牌 UI 契约)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -167,10 +173,11 @@ describe('好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -191,7 +198,7 @@ describe('好施', () => {
 
   // ─── 3. 不发动好施 → 正常摸 2 张 ─────────────────────────
   it('不发动好施 → 正常摸 2 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -212,10 +219,11 @@ describe('好施', () => {
         d1: makeCard('d1', '杀', '♠'),
         d2: makeCard('d2', '闪', '♥'),
       },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -234,7 +242,7 @@ describe('好施', () => {
   // 「分半给最少者」被静默跳过(锁定效果失灵,鲁肃白留全部手牌)。
   // 修复:兜底从手牌首张起补足(与庸肆/英魂/成略范式一致)。
   it('给牌超时(pass)→ 兜底自动从手牌首张起给 3 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -259,10 +267,11 @@ describe('好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');

@@ -13,7 +13,12 @@
 //   7. 发动后禁出牌:任何牌使用被拒
 //   8. 装备/延时锦囊不触发往烈选择(但仍计首张)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import { createGameState } from '../../src/engine/types';
@@ -34,7 +39,11 @@ function makePlayer(opts: {
   faction?: Faction;
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ ...opts, character: opts.character ?? '陈到', skills: opts.skills ?? ['往烈'] }),
+    ...sharedMakePlayer({
+      ...opts,
+      character: opts.character ?? '陈到',
+      skills: opts.skills ?? ['往烈'],
+    }),
     faction: opts.faction ?? '蜀',
     identity: '忠臣',
   };
@@ -59,18 +68,19 @@ describe('往烈', () => {
     const cardMap: Record<string, Card> = {
       s1: makeCard('s1', '杀', '♠', '7'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '陈到', hand: ['s1'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: ['闪'] }),
         makePlayer({ index: 2, name: 'P3', character: '刘备', health: 4, skills: ['闪'] }),
         makePlayer({ index: 3, name: 'P4', character: '孙权', health: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -94,7 +104,7 @@ describe('往烈', () => {
       sn: makeCard('sn', '顺手牵羊', '♠', 'J', '锦囊牌'),
       target: makeCard('target', '杀', '♥', '3'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '陈到', hand: ['sn'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: ['无懈可击'] }),
@@ -108,11 +118,12 @@ describe('往烈', () => {
         }),
         makePlayer({ index: 3, name: 'P4', character: '孙权', health: 4, skills: ['无懈可击'] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -143,7 +154,7 @@ describe('往烈', () => {
       p1: makeCard('p1', '桃', '♥', '5'),
       s1: makeCard('s1', '杀', '♠', '7'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -156,11 +167,12 @@ describe('往烈', () => {
         makePlayer({ index: 2, name: 'P3', character: '刘备', health: 4, skills: ['闪'] }),
         makePlayer({ index: 3, name: 'P4', character: '孙权', health: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -187,7 +199,7 @@ describe('往烈', () => {
       s1: makeCard('s1', '杀', '♠', '7'),
       dodge: makeCard('dodge', '闪', '♥', '2'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '陈到', hand: ['s1'] }),
         makePlayer({
@@ -199,11 +211,12 @@ describe('往烈', () => {
           skills: ['闪'],
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -230,7 +243,7 @@ describe('往烈', () => {
       s1: makeCard('s1', '杀', '♠', '7'),
       dodge: makeCard('dodge', '闪', '♥', '2'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '陈到', hand: ['s1'] }),
         makePlayer({
@@ -242,11 +255,12 @@ describe('往烈', () => {
           skills: ['闪'],
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -272,7 +286,7 @@ describe('往烈', () => {
       wuxie: makeCard('wuxie', '无懈可击', '♠', 'J', '锦囊牌'),
     };
     (cardMap.wuxie as Card & { trickSubtype?: string }).trickSubtype = '响应锦囊';
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '陈到', hand: ['ex'] }),
         makePlayer({
@@ -284,11 +298,12 @@ describe('往烈', () => {
           skills: ['无懈可击'],
         }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -317,16 +332,17 @@ describe('往烈', () => {
       s1: makeCard('s1', '杀', '♠', '7'),
       s2: makeCard('s2', '杀', '♠', '8'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '陈到', hand: ['s1', 's2'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -352,7 +368,7 @@ describe('往烈', () => {
       p1: makeCard('p1', '桃', '♥', '5'),
       s1: makeCard('s1', '杀', '♠', '7'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -363,11 +379,12 @@ describe('往烈', () => {
         }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);

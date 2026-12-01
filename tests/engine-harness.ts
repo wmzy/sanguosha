@@ -35,9 +35,11 @@ import type {
   PlayerState,
   Suit,
   TargetFilter,
+  TrickSubType,
+  TurnPhase,
   ViewEvent,
 } from '../src/engine/types';
-import { suitColor } from '../src/engine/types';
+import { createGameState, suitColor } from '../src/engine/types';
 import {
   dispatch as engineDispatch,
   fireTimeout as engineFireTimeout,
@@ -94,11 +96,16 @@ export interface ActionDef {
   activeWhen?: (ctx: { view: GameView; perspectiveIdx: number }) => boolean;
 }
 
-// ─── 测试装置工厂(makeCard / makePlayer)────────────────────
-// 与 tests/ 下历史手写工厂的主流变体逐字同构(变体分析与迁移工具说明见
-// local://fixture-brief.md;批量迁移用 /tmp/fixture-codemod.mjs):
+// ─── 测试装置工厂(makeCard / makePlayer / playerMaker / cardMaker / makeState)──
+// 与 tests/ 下历史手写工厂的主流变体逐字同构:
 //   makeCard  : suit='♠' / rank='A' / color=suitColor(suit) / type='基本牌'
 //   makePlayer: character='主公' / health=maxHealth=4 / alive / 手牌装备技能全空
+//
+// 场景工厂(2026-12-01 起):
+//   playerMaker       调用方优先(defaults 可被 opts 覆盖) ← 历史 {...opts, k: opts.k ?? lit} / {k: lit, ...opts}
+//   playerMakerStrict 默认值优先(defaults 覆盖调用方)     ← 历史 {...opts, k: lit}
+//   cardMaker         固定牌型;type 仍是逐调用位置参数
+//   makeState         createGameState 的薄封装;phase 必填(消除 '准备'/'出牌' 默认值歧义)
 
 /** 构造测试用 Card(主流变体默认:♠/A/基本牌,color 由花色派生;type/subtype 覆盖装备/锦囊场景)。 */
 export function makeCard(
@@ -131,6 +138,10 @@ export type MakePlayerOpts = {
     | 'pendingTricks'
     | 'tags'
     | 'judgeZone'
+    // 历史本地工厂在用的三个字段(43 / 7 / 2 个文件)
+    | 'faction'
+    | 'identity'
+    | 'nickname'
   >
 >;
 
@@ -151,7 +162,82 @@ export function makePlayer(opts: MakePlayerOpts): PlayerState {
     pendingTricks: opts.pendingTricks ?? [],
     tags: opts.tags ?? [],
     judgeZone: opts.judgeZone ?? [],
+    // 可选字段:只在提供时写,保持键存在性不漂移
+    ...(opts.faction !== undefined ? { faction: opts.faction } : {}),
+    ...(opts.identity !== undefined ? { identity: opts.identity } : {}),
+    ...(opts.nickname !== undefined ? { nickname: opts.nickname } : {}),
   };
+}
+
+/**
+ * 调用方优先的玩家工厂:`{ ...defaults, ...opts }`。
+ * 对应历史写法 `{...opts, k: opts.k ?? 字面量}` 与 `{k: 字面量, ...opts}`(两者有效结果相同)。
+ */
+export function playerMaker(
+  defaults: Partial<MakePlayerOpts>,
+): (opts: MakePlayerOpts) => PlayerState {
+  return (opts) => makePlayer({ ...defaults, ...opts });
+}
+
+/**
+ * 默认值优先的玩家工厂:`{ ...opts, ...defaults }`。
+ * 对应历史写法 `{...opts, k: 字面量}`(文件级默认值强制覆盖调用方)。
+ */
+export function playerMakerStrict(
+  defaults: Partial<MakePlayerOpts>,
+): (opts: MakePlayerOpts) => PlayerState {
+  return (opts) => makePlayer({ ...opts, ...defaults });
+}
+
+/** 固定牌型的卡片工厂。`type` 仍是逐调用位置参数(实测 47/56 个手写工厂这么用)。 */
+export function cardMaker(defaults: {
+  type?: CardType;
+  subtype?: string;
+  trickSubtype?: TrickSubType;
+  suit?: Suit;
+  /** 其余 Card 字段(range / damageType / shadowOf / ephemeral / slashUnlimited …)原样并入 */
+  extra?: Partial<Card>;
+}): (id: string, name: string, suit?: Suit, rank?: string, type?: CardType) => Card {
+  return (id, name, suit, rank, type) => ({
+    ...makeCard(id, name, suit ?? defaults.suit, rank, type ?? defaults.type, defaults.subtype),
+    ...(defaults.trickSubtype ? { trickSubtype: defaults.trickSubtype } : {}),
+    ...defaults.extra,
+  });
+}
+
+/** makeState 选项:phase 必填;turn.phase 由 phase 派生。 */
+export type MakeStateOpts = {
+  players: PlayerState[];
+  /** 必填:消除 '准备' vs '出牌' 的默认值歧义(turn.phase 由此派生)。 */
+  phase: TurnPhase;
+  cardMap?: Record<string, Card>;
+  deck?: string[];
+  discardPile?: string[];
+  processing?: string[];
+  round?: number;
+  currentPlayerIndex?: number;
+  vars?: Record<string, Json>;
+  rngSeed?: number;
+};
+
+/**
+ * 标准局状态工厂:委派 createGameState(保留 clock/pendingSlots/settlementStack 等默认值),
+ * 并把 `phase` 同时写进顶层与 `turn.phase`。
+ */
+export function makeState(opts: MakeStateOpts): GameState {
+  return createGameState({
+    players: opts.players,
+    cardMap: opts.cardMap ?? {},
+    zones: {
+      deck: opts.deck ?? [],
+      discardPile: opts.discardPile ?? [],
+      processing: opts.processing ?? [],
+    },
+    phase: opts.phase,
+    turn: { round: opts.round ?? 1, phase: opts.phase, vars: opts.vars ?? {} },
+    currentPlayerIndex: opts.currentPlayerIndex ?? 0,
+    rngSeed: opts.rngSeed ?? 0,
+  });
 }
 
 // ─── FakeFrontendAPI ──────────────────────────────────────────

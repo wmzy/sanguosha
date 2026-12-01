@@ -10,9 +10,14 @@
 //   6. 非闪/闪电的牌不可交
 //   7. 非自己回合 → 不可用(发动时机)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -41,7 +46,7 @@ describe('黄天', () => {
   // ─── 1. 群盟友交闪给张角(主公) ────────────────────────────
   it('群盟友出牌阶段交闪给张角 → 牌转移到张角手牌', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -62,9 +67,9 @@ describe('黄天', () => {
         }),
       ],
       cardMap: { d1: dodge },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -81,7 +86,7 @@ describe('黄天', () => {
   // ─── 2. 交闪电 → 牌转移 ──────────────────────────────────
   it('群盟友交闪电给张角 → 牌转移', async () => {
     const lightning = makeCard('lt1', '闪电', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -104,7 +109,6 @@ describe('黄天', () => {
       cardMap: { lt1: lightning },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -121,7 +125,7 @@ describe('黄天', () => {
   it('同一盟友每回合只能交一次 → 第二次被拒', async () => {
     const dodge1 = makeCard('d1', '闪', '♥', '2');
     const dodge2 = makeCard('d2', '闪', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -144,7 +148,6 @@ describe('黄天', () => {
       cardMap: { d1: dodge1, d2: dodge2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -167,7 +170,7 @@ describe('黄天', () => {
   // ─── 4. 非群势力 → 不可用 ────────────────────────────────
   it('非群势力角色不能使用黄天 → 被拒', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -190,7 +193,6 @@ describe('黄天', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -208,7 +210,7 @@ describe('黄天', () => {
   // ─── 5. 张角非主公 → 不可用 ──────────────────────────────
   it('张角非主公(ownerId≠0)→ 黄天不可用', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 主公(非张角)
         makePlayer({
@@ -241,9 +243,9 @@ describe('黄天', () => {
         }),
       ],
       cardMap: { d1: dodge },
-      currentPlayerIndex: 2, // P2 回合
+      currentPlayerIndex: 2,
+      // P2 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -261,7 +263,7 @@ describe('黄天', () => {
   // ─── 6. 非闪/闪电的牌不可交 ──────────────────────────────
   it('只能交闪或闪电 → 交杀被拒', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -284,7 +286,6 @@ describe('黄天', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -301,7 +302,7 @@ describe('黄天', () => {
   // ─── 7. 非自己回合 → 不可用(发动时机) ──────────────────────
   it('群盟友非自己回合使用黄天 → 被拒', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -322,9 +323,9 @@ describe('黄天', () => {
         }),
       ],
       cardMap: { d1: dodge },
-      currentPlayerIndex: 0, // P0(张角)回合,非 P1 回合
+      currentPlayerIndex: 0,
+      // P0(张角)回合,非 P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);

@@ -15,22 +15,19 @@
 //   7. 负面拒绝:选择不发动(CONFIRM 取消)→ 界小乔正常受伤,红桃牌保留
 //   8. 摸牌封顶:选项①目标已损失体力>5 → 摸牌数封顶 5(至多5)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, EquipSlot, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Partial<Record<EquipSlot, string>>;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '界小乔', maxHealth: opts.maxHealth ?? opts.health ?? 4 });
-}
+const makePlayerBase = playerMakerStrict({ character: '界小乔' });
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('界天香', () => {
   let harness: SkillTestHarness;
@@ -45,7 +42,7 @@ describe('界天香', () => {
     const heartCard = makeCard('h1', '闪', '♥', '5');
     // P2 maxHealth=4,health=4 → 受1伤后 3/4,已损失1 → 摸1
     const d1 = makeCard('d1', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -61,7 +58,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, h1: heartCard, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -99,7 +95,7 @@ describe('界天香', () => {
   it('选项②:弃红桃手牌 → 界小乔不受伤,P2失1体力+获得弃置的牌', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const heartCard = makeCard('h1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -115,7 +111,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, h1: heartCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -151,7 +146,7 @@ describe('界天香', () => {
     const slash = makeCard('k1', '杀', '♣', '7');
     const clubHand = makeCard('c1', '闪', '♣', '5');
     const heartEquip = makeCard('eq1', '白银狮子', '♥', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -168,7 +163,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, c1: clubHand, eq1: heartEquip },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -200,7 +194,7 @@ describe('界天香', () => {
   it('红颜联动:界小乔仅有黑桃手牌 → 视为红桃,可发动界天香', async () => {
     const slash = makeCard('k1', '杀', '♣', '7');
     const spadeHand = makeCard('s1', '闪', '♠', '5'); // 黑桃(界红颜下视为红桃)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -216,7 +210,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, s1: spadeHand },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -248,7 +241,7 @@ describe('界天香', () => {
   it('手牌和装备区均无红桃/黑桃牌 → 界天香不触发,界小乔正常受伤', async () => {
     const slash = makeCard('k1', '杀', '♣', '7');
     const clubCard = makeCard('c1', '闪', '♣', '5'); // 梅花(非红桃/黑桃)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -263,7 +256,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, c1: clubCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -281,7 +273,7 @@ describe('界天香', () => {
   it('respond 校验:选择自己为目标 → 被拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const heartCard = makeCard('h1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -297,7 +289,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, h1: heartCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -325,7 +316,7 @@ describe('界天香', () => {
   it('选择不发动界天香 → 界小乔正常受伤,红桃牌保留', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const heartCard = makeCard('h1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -341,7 +332,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, h1: heartCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -370,7 +360,7 @@ describe('界天香', () => {
     const drawCards = Array.from({ length: 6 }, (_, i) => makeCard(`d${i}`, '桃', '♥', '3'));
     const cardMap: Record<string, Card> = { k1: slash, h1: heartCard };
     for (const c of drawCards) cardMap[c.id] = c;
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -386,7 +376,6 @@ describe('界天香', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: drawCards.map((c) => c.id), discardPile: [], processing: [] };
     await harness.setup(state);
@@ -418,7 +407,7 @@ describe('界天香', () => {
     const heartCard = makeCard('h1', '闪', '♥', '5');
     // P2 受1伤后 3/4,已损失1 → 摸1
     const d1 = makeCard('d1', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['w1', 'k1'], skills: ['酒', '杀'] }),
         makePlayer({
@@ -434,7 +423,6 @@ describe('界天香', () => {
       cardMap: { k1: slash, w1: wine, h1: heartCard, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);

@@ -11,22 +11,20 @@
 //   4. 非红桃判定:无效果(判定牌留在弃牌堆)
 //   5. 不发动判定:跳过
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '界小乔', ...opts, health: opts.health ?? 3, maxHealth: opts.maxHealth ?? opts.health ?? 3 });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ character: '界小乔', health: 3, maxHealth: opts.health ?? 3, ...opts });
 
 /** 触发飘零:直接 applyAtom 阶段开始(回合结束)= 结束阶段开始 */
 async function triggerEndPhase(harness: SkillTestHarness): Promise<void> {
@@ -45,7 +43,7 @@ describe('飘零', () => {
   // ─── 1. 红桃判定 → 交给其他角色 ──────────────────────────────
   it('红桃判定 → 交给 P1 → 判定牌进入 P1 手牌', async () => {
     const judgeCard = makeCard('j1', '杀', '♥', '7'); // 红桃判定牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界小乔', skills: ['飘零'] }),
         makePlayer({ index: 1, name: 'P1', skills: [], hand: [] }),
@@ -53,7 +51,6 @@ describe('飘零', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -81,7 +78,7 @@ describe('飘零', () => {
   // ─── 2. 红桃判定 → 置牌堆顶 ──────────────────────────────────
   it('红桃判定 → 置牌堆顶 → 判定牌回到牌堆', async () => {
     const judgeCard = makeCard('j1', '杀', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界小乔', skills: ['飘零'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -89,7 +86,6 @@ describe('飘零', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -112,7 +108,7 @@ describe('飘零', () => {
   it('红桃判定 → 给自己 → 判定牌入手 + 弃1张手牌', async () => {
     const judgeCard = makeCard('j1', '杀', '♥', '7');
     const existing = makeCard('c1', '闪', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界小乔', skills: ['飘零'], hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -120,7 +116,6 @@ describe('飘零', () => {
       cardMap: { j1: judgeCard, c1: existing },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -155,7 +150,7 @@ describe('飘零', () => {
   // ─── 4. 非红桃判定 → 无效果 ──────────────────────────────────
   it('非红桃判定(梅花) → 无效果,判定牌留在弃牌堆', async () => {
     const judgeCard = makeCard('j1', '杀', '♣', '7'); // 梅花(非红桃)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界小乔', skills: ['飘零'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -163,7 +158,6 @@ describe('飘零', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -185,7 +179,7 @@ describe('飘零', () => {
   // ─── 5. 不发动判定 ────────────────────────────────────────────
   it('不发动飘零判定 → 直接跳过,无判定发生', async () => {
     const judgeCard = makeCard('j1', '杀', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界小乔', skills: ['飘零'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -193,7 +187,6 @@ describe('飘零', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);

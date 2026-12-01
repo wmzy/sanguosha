@@ -4,10 +4,9 @@
 //   3. 体力>1(如2)→ 不触发
 //   4. 已觉醒再次准备阶段 → 不再触发(整局一次)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
 function mkPlayer(opts: {
@@ -43,7 +42,7 @@ describe('魂姿', () => {
 
   it('准备阶段体力为1 → 减1上限 + 获得英姿、英魂', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['魂姿'], health: 1, maxHealth: 4 }),
           mkPlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4 }),
@@ -51,7 +50,6 @@ describe('魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const SC = harness.player('孙策');
@@ -74,7 +72,7 @@ describe('魂姿', () => {
 
   it('体力>1(为2)时准备阶段不触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['魂姿'], health: 2, maxHealth: 4 }),
           mkPlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4 }),
@@ -82,7 +80,6 @@ describe('魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -98,7 +95,7 @@ describe('魂姿', () => {
 
   it('回合开始时不触发(触发时机为准备阶段)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['魂姿'], health: 1, maxHealth: 4 }),
           mkPlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4 }),
@@ -106,7 +103,6 @@ describe('魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -122,7 +118,7 @@ describe('魂姿', () => {
 
   it('已觉醒再次准备阶段不再触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['魂姿'], health: 1, maxHealth: 4 }),
           mkPlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4 }),
@@ -130,7 +126,6 @@ describe('魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const SC = harness.player('孙策');

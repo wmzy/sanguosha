@@ -10,9 +10,13 @@
 //   6. 负面:非装备牌 → 拒绝
 //   7. 负面:非自己回合主动 use → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -40,7 +44,7 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('主动 use:将装备牌置于他人空装备区 → 装备成功 + 摸1张', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -48,7 +52,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { rw: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -66,7 +69,7 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('主动 use:武器牌置于他人空武器区 → 装备成功 + 摸1张', async () => {
     const weapon = makeEquip('w1', '诸葛连弩', '武器', '♦', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1'], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -74,7 +77,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -91,7 +93,7 @@ describe('界直谏(OL 界限突破版)', () => {
     // 使用未注册技能的装备名,隔离替换机制本身(不牵涉 添加/移除技能)
     const armor1 = makeEquip('rw1', '测试防具甲', '防具', '♣', '2');
     const armor2 = makeEquip('rw2', '测试防具乙', '防具', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw2'], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', equipment: { 防具: 'rw1' } }),
@@ -99,7 +101,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { rw1: armor1, rw2: armor2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -118,7 +119,7 @@ describe('界直谏(OL 界限突破版)', () => {
   it('可替换(带技能装备):旧技能移除、新技能挂载', async () => {
     const armor1 = makeEquip('rw1', '仁王盾', '防具', '♣', '2');
     const armor2 = makeEquip('rw2', '白银狮子', '防具', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw2'], skills: ['界直谏'] }),
         makePlayer({
@@ -131,7 +132,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { rw1: armor1, rw2: armor2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -149,7 +149,7 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('【被动已删除】自己出牌阶段用装备通用装装备 → 不再摸牌', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['界直谏', '装备通用'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -157,7 +157,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { rw: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -174,15 +173,15 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('【不误触发】他人装装备时,自己的界直谏不摸牌', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['rw'], skills: ['装备通用'] }),
       ],
       cardMap: { rw: armor },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -197,7 +196,7 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('负面:对自己使用 → 拒绝', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -205,7 +204,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { rw: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -219,7 +217,7 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('负面:非装备牌(基本牌)→ 拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -227,7 +225,6 @@ describe('界直谏(OL 界限突破版)', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -241,15 +238,15 @@ describe('界直谏(OL 界限突破版)', () => {
 
   it('负面:非自己回合主动 use → 拒绝', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['界直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
       ],
       cardMap: { rw: armor },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

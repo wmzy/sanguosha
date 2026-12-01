@@ -12,22 +12,12 @@
 // 注意:跳过出牌后,回合管理的阶段推进 after-hook 会立即链式触发 阶段开始(弃牌),
 //   故 respond(choice:true) 返回时 ACTIVE 标记已被 弃牌 hook 消费(不再持久)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -68,7 +58,7 @@ describe('界放权', () => {
     //   dispatch 找不到 respond handler → 发动/不发动按钮都不可点击。
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -84,7 +74,6 @@ describe('界放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');
@@ -113,7 +102,7 @@ describe('界放权', () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '闪', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -129,7 +118,6 @@ describe('界放权', () => {
         cardMap: { c1, c2 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');
@@ -154,7 +142,7 @@ describe('界放权', () => {
   it('不发动放权 → 出牌阶段正常进行', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -170,7 +158,6 @@ describe('界放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');
@@ -203,7 +190,7 @@ describe('界放权', () => {
     const c4 = mkCard('c4', '杀', '♠', '8');
     const c5 = mkCard('c5', '杀', '♠', '9');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -219,7 +206,6 @@ describe('界放权', () => {
         cardMap: { c1, c2, c3, c4, c5 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');
@@ -260,7 +246,7 @@ describe('界放权', () => {
     // 座次 0=界刘禅(放权), 1=P1, 2=P2
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -277,7 +263,6 @@ describe('界放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     // 预设 P2 的限一次标记:验证额外回合的 per-turn 清理(额外回合应是全新回合)
@@ -348,7 +333,7 @@ describe('界放权', () => {
     // 座次 0=界刘禅, 1=P1
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -364,7 +349,6 @@ describe('界放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');
@@ -402,7 +386,7 @@ describe('界放权', () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '闪', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -418,7 +402,6 @@ describe('界放权', () => {
         cardMap: { c1, c2 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');
@@ -448,7 +431,7 @@ describe('界放权', () => {
   it('弃牌代价:超时/不回应 → 未支付代价 → 不发动额外回合(放行正常回合)', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -464,7 +447,6 @@ describe('界放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('界刘禅');

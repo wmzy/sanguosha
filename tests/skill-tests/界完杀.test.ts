@@ -10,21 +10,11 @@
 //   5. 界版新增:濒死被救活(回复体力)后,压制 tag 被 cleanup 清除
 //   6. 标版完杀沿用:濒死者本人可对自己使用桃自救
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import type { Card, PlayerState } from '../../src/engine/types';
+import type { PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +54,7 @@ describe('界完杀', () => {
     const slash = mkCard('s1', '杀', '♠', '7');
     const peach = mkCard('p1', '桃', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -75,13 +65,19 @@ describe('界完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2sh'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2sh'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           mkPlayer({ index: 2, name: 'P3', hand: [peach.id], skills: ['桃'], health: 4 }),
         ],
         cardMap: { s1: slash, p1: peach, p2sh: mkCard('p2sh', '闪', '♥', '2') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -111,7 +107,7 @@ describe('界完杀', () => {
     const slash = mkCard('s2', '杀', '♠', '8');
     const peach = mkCard('p2', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -122,13 +118,19 @@ describe('界完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2sh'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2sh'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           mkPlayer({ index: 2, name: 'P3', hand: [], skills: [], health: 4 }),
         ],
         cardMap: { s2: slash, p2: peach, p2sh: mkCard('p2sh', '闪', '♥', '2') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -151,7 +153,7 @@ describe('界完杀', () => {
     const slash = mkCard('s4', '杀', '♠', '6');
     const peach = mkCard('p4', '桃', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -162,7 +164,14 @@ describe('界完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2sh'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2sh'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           mkPlayer({
             index: 2,
             name: 'P3',
@@ -173,9 +182,9 @@ describe('界完杀', () => {
           }),
         ],
         cardMap: { s4: slash, p4: peach, p2sh: mkCard('p2sh', '闪', '♥', '2') },
-        currentPlayerIndex: 2, // P3 回合
+        currentPlayerIndex: 2,
+        // P3 回合
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P2 = harness.player('P2');
@@ -208,7 +217,7 @@ describe('界完杀', () => {
     const slash = mkCard('s5', '杀', '♠', '5');
     const equip = mkCard('w5', '丈八蛇矛', '♥', 'A', '装备牌'); // 界仁心发动时弃置
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -219,7 +228,14 @@ describe('界完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2sh'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2sh'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           // P3 = 界曹冲,持装备牌可发动仁心,但被完杀压制
           mkPlayer({
             index: 2,
@@ -233,7 +249,6 @@ describe('界完杀', () => {
         cardMap: { s5: slash, w5: equip, p2sh: mkCard('p2sh', '闪', '♥', '2') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -272,7 +287,7 @@ describe('界完杀', () => {
     const slash = mkCard('s6', '杀', '♠', '4');
     const peach = mkCard('p6', '桃', '♥', '8');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -283,13 +298,19 @@ describe('界完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2sh'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2sh'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           mkPlayer({ index: 2, name: 'P3', hand: [], skills: [], health: 4 }),
         ],
         cardMap: { s6: slash, p6: peach, p2sh: mkCard('p2sh', '闪', '♥', '2') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -317,7 +338,7 @@ describe('界完杀', () => {
     const slash = mkCard('s7', '杀', '♠', '9');
     const peach = mkCard('p7', '桃', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -341,7 +362,6 @@ describe('界完杀', () => {
         cardMap: { s7: slash, p7: peach },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');

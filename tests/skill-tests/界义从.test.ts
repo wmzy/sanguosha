@@ -11,22 +11,12 @@
 //   7. 触发:回复到 3 血 → after hook 同步防御修正被清除
 //   8. 触发:失去体力掉到 2 血 → after hook 同步防御修正 = 1
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { effectiveDistance } from '../../src/engine/rules/distance';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '界公孙瓒' });
-}
+const makePlayer = playerMakerStrict({ character: '界公孙瓒' });
 
 /** 4 人存活局:P0/P1/P2/P3,环形座位 */
 function build4PlayerState(opts: {
@@ -35,7 +25,7 @@ function build4PlayerState(opts: {
   p0Health?: number;
   cardMap?: Record<string, Card>;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -51,7 +41,6 @@ function build4PlayerState(opts: {
     cardMap: opts.cardMap ?? {},
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -134,7 +123,7 @@ describe('界义从', () => {
   // ─────────────────────────────────────────────────────────────
   it('触发:受伤害从 3 血掉到 2 血 → 防御修正同步 = 1', async () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界义从'], health: 3 }),
         makePlayer({
@@ -145,9 +134,9 @@ describe('界义从', () => {
         }),
       ],
       cardMap: { s1: slash },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     // 初始 3 血 → 防御未设
@@ -168,7 +157,7 @@ describe('界义从', () => {
   // ─────────────────────────────────────────────────────────────
   it('触发:回复体力从 2 到 3 → 防御修正被清除', async () => {
     const peach = makeCard('p1', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -182,7 +171,6 @@ describe('界义从', () => {
       cardMap: { p1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     // 初始 2 血 → 防御 = 1
@@ -213,11 +201,9 @@ describe('界义从', () => {
     // 但角色技能限制只允许同武将。改用直接 applyAtom 模拟失去体力。
     //
     // 更简单:dispatch 一个 失去体力 atom 直接走 hook 链。
-    const { registerSkillsFromState } = await import(
-      '../../src/engine/index'
-    );
+    const { registerSkillsFromState } = await import('../../src/engine/index');
     const { applyAtom } = await import('../../src/engine/core/apply');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界义从'], health: 3 }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -225,7 +211,6 @@ describe('界义从', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
     expect(state.players[0].vars['距离/防御修正']).toBeUndefined();

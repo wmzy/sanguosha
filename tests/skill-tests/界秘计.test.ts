@@ -13,9 +13,13 @@
 // 触发方式:applyAtom({ type: '阶段开始', player: 0, phase: '回合结束' })
 //   引擎中"结束阶段" = phase '回合结束'(详见 勤学/崩坏/界志继)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -25,7 +29,6 @@ const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => (
 
 /** 触发结束阶段:阶段开始(回合结束) atom */
 async function triggerEndPhase(harness: SkillTestHarness, player: number): Promise<void> {
-   
   const { applyAtom } = await import('../../src/engine/core/apply');
   void applyAtom(harness.state, { type: '阶段开始', player, phase: '回合结束' });
   await harness.waitForStable();
@@ -43,7 +46,7 @@ describe('界秘计', () => {
   it('①:结束阶段已损2体 → 摸2张牌,不分发', async () => {
     const draw1 = makeCard('dr1', '杀', '♠', '3');
     const draw2 = makeCard('dr2', '闪', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -62,10 +65,11 @@ describe('界秘计', () => {
         }),
       ],
       cardMap: { dr1: draw1, dr2: draw2 },
-      zones: { deck: ['dr2', 'dr1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['dr2', 'dr1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -91,7 +95,7 @@ describe('界秘计', () => {
     const draw1 = makeCard('dr1', '杀', '♠', '3');
     const draw2 = makeCard('dr2', '闪', '♥', '4');
     const ownCard = makeCard('own1', '桃', '♦', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -110,10 +114,11 @@ describe('界秘计', () => {
         }),
       ],
       cardMap: { dr1: draw1, dr2: draw2, own1: ownCard },
-      zones: { deck: ['dr2', 'dr1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['dr2', 'dr1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -142,7 +147,7 @@ describe('界秘计', () => {
   // ─── ③ X=0(满血)→ 不触发 ───────────────────────────────
 
   it('③:结束阶段满血(X=0)→ 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -155,10 +160,11 @@ describe('界秘计', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 4, maxHealth: 4 }),
       ],
       cardMap: {},
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -171,7 +177,7 @@ describe('界秘计', () => {
 
   it('④:结束阶段询问发动 → 选择不发动 → 无效果', async () => {
     const draw1 = makeCard('dr1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -184,10 +190,11 @@ describe('界秘计', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 4, maxHealth: 4 }),
       ],
       cardMap: { dr1: draw1 },
-      zones: { deck: ['dr1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['dr1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -211,7 +218,7 @@ describe('界秘计', () => {
     const draw2 = makeCard('dr2', '闪', '♥', '4');
     const draw3 = makeCard('dr3', '桃', '♦', '5');
     const draw4 = makeCard('dr4', '酒', '♣', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -224,10 +231,11 @@ describe('界秘计', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 4, maxHealth: 4 }),
       ],
       cardMap: { dr1: draw1, dr2: draw2, dr3: draw3, dr4: draw4 },
-      zones: { deck: ['dr4', 'dr3', 'dr2', 'dr1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['dr4', 'dr3', 'dr2', 'dr1'],
+      discardPile: [],
+      processing: [],
     });
     // 挂起标志存于 player.vars(跨回合持久,由界秘计在结束阶段消费)
     state.players[0].vars['秘计/pendingFrom贞烈/0'] = true;
@@ -270,7 +278,7 @@ describe('界秘计', () => {
     const draw1 = makeCard('dr1', '杀', '♠', '3');
     const draw2 = makeCard('dr2', '闪', '♥', '4');
     const ownCard = makeCard('own1', '桃', '♦', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -283,10 +291,11 @@ describe('界秘计', () => {
         makePlayer({ index: 1, name: 'P1', skills: [], health: 4, maxHealth: 4 }),
       ],
       cardMap: { dr1: draw1, dr2: draw2, own1: ownCard },
-      zones: { deck: ['dr2', 'dr1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['dr2', 'dr1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

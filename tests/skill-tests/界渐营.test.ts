@@ -16,9 +16,14 @@
 //   9. 第二段花色继承:上一张有花色 → 转化卡视为同花色(transform 单独触发,验证影子)
 //  10. 第二段无上一张:不继承花色(影子卡保留源卡花色)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const LAST_SUIT_KEY = '界渐营/lastSuit';
@@ -74,7 +79,7 @@ describe('界渐营', () => {
   it('同花色(♠→♠):询问 → 确认 → 摸一张', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
     const c2 = makeCard('c2', '桃', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 health=2(受伤,可用桃自回血)
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], health: 2 }),
@@ -83,7 +88,6 @@ describe('界渐营', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -113,7 +117,7 @@ describe('界渐营', () => {
   it('同点数(♠3→♥3):询问摸牌', async () => {
     const c1 = makeCard('c1', '杀', '♠', '3');
     const c2 = makeCard('c2', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], health: 2 }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -121,7 +125,6 @@ describe('界渐营', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -142,7 +145,7 @@ describe('界渐营', () => {
   it('不同花色点数:不询问,"上一张"仍更新', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
     const c2 = makeCard('c2', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], health: 2 }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -150,7 +153,6 @@ describe('界渐营', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -170,7 +172,7 @@ describe('界渐营', () => {
   // ─── 4. 阶段首张牌:无"上一张",不询问 ────────────────────
   it('阶段首张牌:不询问', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -178,7 +180,6 @@ describe('界渐营', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -194,7 +195,7 @@ describe('界渐营', () => {
   it('拒绝摸牌:不摸牌,"上一张"仍更新', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
     const c2 = makeCard('c2', '桃', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], health: 2 }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -202,7 +203,6 @@ describe('界渐营', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -230,7 +230,7 @@ describe('界渐营', () => {
       // ♣ 武器 + ♣ 杀(同花色)
       const w1 = makeWeapon('w1', '诸葛连弩', '♣', 1, 'A');
       const c2 = makeCard('c2', '杀', '♣', '5');
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['w1', 'c2'] }),
           makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -238,7 +238,6 @@ describe('界渐营', () => {
         cardMap: { w1, c2 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P0 = harness.player('P0');
@@ -267,7 +266,7 @@ describe('界渐营', () => {
     const restoreAutoCompare = disableAutoCompare();
     try {
       const src = makeCard('c1', '杀', '♠', '7');
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
           makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -275,7 +274,6 @@ describe('界渐营', () => {
         cardMap: { c1: src },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P0 = harness.player('P0');
@@ -303,7 +301,7 @@ describe('界渐营', () => {
   it('transform 限一次:第二次被拒绝', async () => {
     const src1 = makeCard('c1', '杀', '♠', '7');
     const src2 = makeCard('c2', '杀', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -311,7 +309,6 @@ describe('界渐营', () => {
       cardMap: { c1: src1, c2: src2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -343,7 +340,7 @@ describe('界渐营', () => {
       const first = makeCard('f1', '杀', '♥', '3');
       // 第二张:用 ♣7 转化为杀,应继承 ♥ 花色
       const src = makeCard('s1', '杀', '♣', '7');
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['f1', 's1'] }),
           makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -351,7 +348,6 @@ describe('界渐营', () => {
         cardMap: { f1: first, s1: src },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P0 = harness.player('P0');
@@ -379,7 +375,7 @@ describe('界渐营', () => {
     const restoreAutoCompare = disableAutoCompare();
     try {
       const src = makeCard('c1', '杀', '♣', '7');
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
           makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -387,7 +383,6 @@ describe('界渐营', () => {
         cardMap: { c1: src },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P0 = harness.player('P0');

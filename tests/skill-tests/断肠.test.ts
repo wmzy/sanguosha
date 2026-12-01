@@ -7,10 +7,9 @@
 //   3. 未死亡(存活)→ 断肠不触发,杀手技能不变
 //   4. 体力致死(无来源 killer=undefined)→ 断肠不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 function mkCard(
@@ -74,7 +73,7 @@ describe('断肠', () => {
   it('被杀致死:杀手失去武将技(保留默认技能)', async () => {
     const slash = mkCard('k1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '蔡文姬', hand: [], skills: ['悲歌', '断肠'], health: 1 }),
           mkPlayer({
@@ -88,7 +87,6 @@ describe('断肠', () => {
         cardMap: { k1: slash },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -111,7 +109,7 @@ describe('断肠', () => {
     const slash = mkCard('k1', '杀', '♠', '7');
     const nu = mkCard('np1', '诸葛连弩', '♣', 'A', '装备牌', '武器');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '蔡文姬', hand: [], skills: ['悲歌', '断肠'], health: 1 }),
           mkPlayer({
@@ -126,7 +124,6 @@ describe('断肠', () => {
         cardMap: { k1: slash, np1: nu },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -149,7 +146,7 @@ describe('断肠', () => {
   it('未死亡:断肠不触发,杀手技能不变', async () => {
     const slash = mkCard('k1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 满血:受 1 点杀伤后仍存活(3→2)
           mkPlayer({ index: 0, name: '蔡文姬', hand: [], skills: ['悲歌', '断肠'], health: 3 }),
@@ -164,7 +161,6 @@ describe('断肠', () => {
         cardMap: { k1: slash },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -184,7 +180,7 @@ describe('断肠', () => {
   // ─── 体力致死(无来源):断肠不触发 ────────────────────
   it('体力致死(无来源):断肠不触发,技能不变', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '蔡文姬', hand: [], skills: ['悲歌', '断肠'], health: 1 }),
           mkPlayer({
@@ -198,7 +194,6 @@ describe('断肠', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 

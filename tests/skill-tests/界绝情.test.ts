@@ -7,9 +7,13 @@
 //   3. 反馈/奸雄不触发(因为已转为失去体力,无造成伤害事件)—— 反馈 owner=来源 不触发
 //   4. 春华自己受伤时,正常走 造成伤害(她不是来源,绝情不干预)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -37,7 +41,7 @@ describe('界绝情', () => {
   // ─── 1. 春华出杀 → 目标失去体力(不出现造成伤害事件) ────────────
   it('春华杀P1,P1不闪 → P1失去1点体力(atom 流为 失去体力,非 造成伤害)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '春华', hand: ['k1'], skills: ['界绝情', '杀'] }),
         makePlayer({
@@ -50,7 +54,6 @@ describe('界绝情', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -72,7 +75,7 @@ describe('界绝情', () => {
   // ─── 2. 春华自己受伤时,正常走造成伤害 ────────────────────
   it('春华自己受伤(被杀),正常走造成伤害(她不是来源,绝情不干预)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -91,7 +94,6 @@ describe('界绝情', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('攻击者');
@@ -109,7 +111,7 @@ describe('界绝情', () => {
   // ─── 3. 反馈不触发(因伤害转为失去体力) ────────────────────
   it('伤害转为失去体力 → 目标的反馈不触发(无造成伤害事件)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -128,7 +130,6 @@ describe('界绝情', () => {
       cardMap: { k1: slash, extra: makeCard('extra', '桃', '♥', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');

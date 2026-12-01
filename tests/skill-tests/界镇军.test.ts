@@ -11,9 +11,14 @@
 //   4. X 计算正确:手牌-体力,最小1
 //   5. 装备牌计入X但不计入N(非装备牌数)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -44,7 +49,7 @@ describe('界镇军', () => {
   it('选项1:发动镇军弃 P1 X=3 张手牌,选选项1 → 自己弃 N=3 张手牌', async () => {
     // P1 手牌5,体力2 → X = 5-2 = 3
     // P0 手牌3 → 弃 N=3 (P1 全是手牌,N=3)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -75,7 +80,6 @@ describe('界镇军', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -119,7 +123,7 @@ describe('界镇军', () => {
     // 选选项2:延迟摸牌 → 结束阶段 P1 摸 N=2
     const deckTop1 = makeCard('d1', '杀');
     const deckTop2 = makeCard('d2', '闪', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -148,7 +152,6 @@ describe('界镇军', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     // 牌堆顶放 d1, d2(摸牌从末尾抽,末尾为顶,期望摸顺序:d1→d2)
     state.zones = { deck: ['d2', 'd1'], discardPile: [], processing: [] };
@@ -188,7 +191,7 @@ describe('界镇军', () => {
   // ─── 不发动 → 无效果 ─────────────────────────────────────
 
   it('不发动镇军 → 无副作用,usedThisTurn 标记被撤销', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -210,7 +213,6 @@ describe('界镇军', () => {
       cardMap: { t1: makeCard('t1', '杀') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -231,7 +233,7 @@ describe('界镇军', () => {
 
   it('X 计算边界:P1 手牌2-体力4=-2 → X 至少为1', async () => {
     // P1 手牌2,体力4 → X = max(2-4, 1) = 1
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -257,7 +259,6 @@ describe('界镇军', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -292,7 +293,7 @@ describe('界镇军', () => {
     // 改为 P1 手牌3+装备1,体力1 → X = 3-1 = 2(从手牌+装备任选2)
     const weapon = makeCard('rw', '仁王盾', '♣', '2', '装备牌');
     (weapon as Card & { subtype?: string }).subtype = '防具';
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -321,7 +322,6 @@ describe('界镇军', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -348,15 +348,13 @@ describe('界镇军', () => {
     expect(harness.state.players[1].hand).toEqual(['t2', 't3']);
     expect(harness.state.players[1].equipment['防具']).toBeUndefined();
     expect(harness.state.players[0].hand).toEqual([]);
-    expect(harness.state.zones.discardPile).toEqual(
-      expect.arrayContaining(['t1', 'rw', 'm1']),
-    );
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['t1', 'rw', 'm1']));
   });
 
   // ─── 选项2延迟摸牌在目标已死亡时不摸 ───────────────────
 
   it('选项2延迟摸牌:目标在结束阶段前死亡 → 不摸牌(无异常)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -382,7 +380,6 @@ describe('界镇军', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -14,21 +14,12 @@
 //   G. 自己弃牌两次 → 两次均触发(自己弃置无每回合次数限制)
 //   H. 界虞翻阵亡 → 弃置不触发(须存活)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type: '基本牌' };
-}
+const mkCard = cardMaker({ suit: '♠' });
 
 function mkPlayer(opts: {
   index: number;
@@ -76,7 +67,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
 
   // ─── A. 自己弃牌 → 选1张置顶 ─────────────────────────────
   it('自己弃[c1,c2] → 发动,选 c1 置顶 → c1 成为牌堆顶(deck 末尾),c2 留弃牌堆', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -95,7 +86,6 @@ describe('界纵玄(界虞翻·被动技)', () => {
       },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -129,7 +119,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
 
   // ─── B. 自己弃牌 → 选2张(顺序)→ 后选的牌成为最顶 ─────────
   it('自己弃[c1,c2,c3] → 选 c1 再选 c2 → c2 在最顶,c1 次顶(后选先摸)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -148,7 +138,6 @@ describe('界纵玄(界虞翻·被动技)', () => {
       },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -177,7 +166,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
 
   // ─── C. 自己弃牌 → 不发动 → 牌留弃牌堆 ─────────────────
   it('自己弃[c1] → 不发动 → c1 留弃牌堆,牌堆不变', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -192,7 +181,6 @@ describe('界纵玄(界虞翻·被动技)', () => {
       cardMap: { c1: mkCard('c1', '杀') },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -212,7 +200,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
   // ─── D. 上家弃牌(本回合首次)→ 触发 ─────────────────────
   it('上家(P1)弃[c1] → P0(界虞翻)首次触发', async () => {
     // 2人:P0=界虞翻,P1 是 P0 的上家(findNextAlive(P1)=P0)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -225,9 +213,9 @@ describe('界纵玄(界虞翻·被动技)', () => {
         mkPlayer({ index: 1, name: 'P1', hand: ['c1'] }),
       ],
       cardMap: { c1: mkCard('c1', '杀') },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -245,7 +233,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
 
   // ─── E. 上家弃牌(本回合第二次)→ 不再触发 ───────────────
   it('上家(P1)第二次弃牌 → P0 不再触发(每回合首次)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -263,7 +251,6 @@ describe('界纵玄(界虞翻·被动技)', () => {
       },
       currentPlayerIndex: 1,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -286,7 +273,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
   it('非上家的其他角色弃牌 → 不触发(4人场景)', async () => {
     // 4人:P0=界虞翻,P1=下家,P2=非上家也非自己,P3=上家(findNextAlive(P3)=P0)
     // P2 弃牌 → 不是 P0 的上家 → P0 不触发
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -301,9 +288,9 @@ describe('界纵玄(界虞翻·被动技)', () => {
         mkPlayer({ index: 3, name: 'P3', hand: [] }),
       ],
       cardMap: { c1: mkCard('c1', '杀') },
-      currentPlayerIndex: 2, // P2 的回合
+      currentPlayerIndex: 2,
+      // P2 的回合
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -318,7 +305,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
   // ─── G. 自己弃牌两次 → 两次均触发(无每回合次数限制)──────
   // 区别于上家弃牌的「每回合首次」:自己弃置任意次均可触发。
   it('自己弃牌两次 → 两次均触发(自己弃置无每回合次数限制)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -336,7 +323,6 @@ describe('界纵玄(界虞翻·被动技)', () => {
       },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -361,7 +347,7 @@ describe('界纵玄(界虞翻·被动技)', () => {
 
   // ─── H. 界虞翻阵亡 → 弃置不触发(须存活)──────────────────
   it('界虞翻阵亡(alive:false)→ 弃置不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -377,7 +363,6 @@ describe('界纵玄(界虞翻·被动技)', () => {
       cardMap: { c1: mkCard('c1', '杀') },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');

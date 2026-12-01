@@ -13,9 +13,13 @@
 //   8. 非自己回合 / 非出牌阶段 → 拒绝
 //   9. 0 名目标 → 拒绝(描述"任意名"但需至少 1 名才有战略意义)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -45,7 +49,7 @@ describe('界除疠', () => {
 
   // ─── 1. happy path:自身弃♥,目标唯一手牌♠被弃 → 目标摸 1,自身不摸 ────
   it('happy path:自身弃♥,目标唯一手牌♠被弃 → 目标摸 1,自身不摸', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -68,10 +72,11 @@ describe('界除疠', () => {
         // 牌堆:给黑桃补偿摸牌用
         d1: makeCard('d1', '闪', '♣'),
       },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -92,7 +97,7 @@ describe('界除疠', () => {
 
   // ─── 2. 自身弃黑桃:自身也摸 1 ────────────────────────────
   it('自身弃♠:自身也摸 1(自身补偿)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -114,10 +119,11 @@ describe('界除疠', () => {
         p1a: makeCard('p1a', '杀', '♥'),
         d1: makeCard('d1', '闪', '♣'),
       },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -132,7 +138,7 @@ describe('界除疠', () => {
 
   // ─── 3. 多目标(势力各不相同):遍历自身+所有目标做黑桃补偿 ────
   it('多目标:P1(魏)+P2(蜀),黑桃补偿遍历自身+所有目标', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -162,10 +168,11 @@ describe('界除疠', () => {
         p2a: makeCard('p2a', '杀', '♣'),
         d1: makeCard('d1', '闪', '♦'),
       },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -179,14 +186,12 @@ describe('界除疠', () => {
     // P2:p2a(♣)弃,非黑桃 → 不摸 → 空
     expect(harness.state.players[2].hand).toEqual([]);
     // 弃牌堆:c1, p1a, p2a
-    expect(harness.state.zones.discardPile).toEqual(
-      expect.arrayContaining(['c1', 'p1a', 'p2a']),
-    );
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['c1', 'p1a', 'p2a']));
   });
 
   // ─── 4. 势力重复:2 名同势力目标 → 拒绝 ────────────────────
   it('势力重复:2 名同势力目标 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -217,7 +222,6 @@ describe('界除疠', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -235,7 +239,7 @@ describe('界除疠', () => {
 
   // ─── 5. 自己为目标 → 拒绝 ────────────────────────────────
   it('自己为目标 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -258,7 +262,6 @@ describe('界除疠', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -272,7 +275,7 @@ describe('界除疠', () => {
 
   // ─── 6. 限一次:第二次发动 → 拒绝 ────────────────────────
   it('限一次:第二次发动 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -297,7 +300,6 @@ describe('界除疠', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -316,7 +318,7 @@ describe('界除疠', () => {
 
   // ─── 7. 目标无牌可弃 → 拒绝 ──────────────────────────────
   it('目标无牌可弃 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -339,7 +341,6 @@ describe('界除疠', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -353,7 +354,7 @@ describe('界除疠', () => {
 
   // ─── 8. 非自己回合 → 拒绝 ────────────────────────────────
   it('非自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -374,9 +375,9 @@ describe('界除疠', () => {
         c1: makeCard('c1', '杀', '♥'),
         p1a: makeCard('p1a', '杀', '♠'),
       },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -390,7 +391,7 @@ describe('界除疠', () => {
 
   // ─── 9. 非出牌阶段 → 拒绝 ────────────────────────────────
   it('非出牌阶段(摸牌阶段)→ 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -412,8 +413,7 @@ describe('界除疠', () => {
         p1a: makeCard('p1a', '杀', '♠'),
       },
       currentPlayerIndex: 0,
-      phase: '摸牌', // 非出牌阶段
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      phase: '摸牌',
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -427,7 +427,7 @@ describe('界除疠', () => {
 
   // ─── 10. 0 名目标 → 拒绝(至少 1 名才有意义)──────────────
   it('0 名目标 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -450,7 +450,6 @@ describe('界除疠', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -468,7 +467,7 @@ describe('界除疠', () => {
     // AI/无头客户端枚举不出主动动作。
     const c1 = makeCard('c1', '杀', '♥');
     const oc = makeCard('oc', '闪', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -487,7 +486,6 @@ describe('界除疠', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

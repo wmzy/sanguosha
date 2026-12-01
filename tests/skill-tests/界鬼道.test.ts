@@ -14,24 +14,17 @@ import {
   waitForStable,
   fireTimeoutAndWait,
   makeCard,
-  makePlayer as sharedMakePlayer,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
 } from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  pendingTricks?: Array<{ name: string; source: number; card: Card }>;
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, maxHealth: opts.maxHealth ?? opts.health ?? 4 });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('界鬼道', () => {
   let harness: SkillTestHarness;
@@ -45,7 +38,7 @@ describe('界鬼道', () => {
     const lightningCard = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // ♠5 → 闪电命中(2-9)
     const replaceCard = makeCard('r1', '杀', '♣', '5'); // ♣5 黑色非黑桃 → 不命中,不摸牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,29 +58,28 @@ describe('界鬼道', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard, r1: replaceCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界张角');
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界张角');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state); // 无懈窗口
-      await fireTimeoutAndWait(harness.state); // 跳过无懈
-      await waitForStable(harness.state); // 界鬼道询问
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state); // 无懈窗口
+    await fireTimeoutAndWait(harness.state); // 跳过无懈
+    await waitForStable(harness.state); // 界鬼道询问
 
-      // 界鬼道用 ♣5(黑色)替换
-      await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
-      await waitForStable(harness.state);
+    // 界鬼道用 ♣5(黑色)替换
+    await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
+    await waitForStable(harness.state);
 
-      // 判定牌变为 ♣5(非黑桃)→ 闪电不命中 → P1 不受伤
-      expect(harness.state.players[1].health).toBe(4);
-      // 替换牌消耗,原判定牌进弃牌堆
-      expect(harness.state.players[0].hand).not.toContain('r1');
-      // ♣5 非黑桃2-9 → 不摸牌(手牌仍为空)
-      expect(harness.state.players[0].hand.length).toBe(0);
-      // 闪电传给下家(界张角)
-      expect(harness.state.players[0].pendingTricks.some((t) => t.name === '闪电')).toBe(true);
+    // 判定牌变为 ♣5(非黑桃)→ 闪电不命中 → P1 不受伤
+    expect(harness.state.players[1].health).toBe(4);
+    // 替换牌消耗,原判定牌进弃牌堆
+    expect(harness.state.players[0].hand).not.toContain('r1');
+    // ♣5 非黑桃2-9 → 不摸牌(手牌仍为空)
+    expect(harness.state.players[0].hand.length).toBe(0);
+    // 闪电传给下家(界张角)
+    expect(harness.state.players[0].pendingTricks.some((t) => t.name === '闪电')).toBe(true);
   });
 
   // ─── 2. 用♠3(黑桃2-9)替换 → 替换成功 + 摸一张牌 ──────────────
@@ -96,7 +88,7 @@ describe('界鬼道', () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // ♠5 → 闪电命中
     const replaceCard = makeCard('r1', '杀', '♠', '3'); // ♠3 黑桃2-9 → 替换+摸牌
     const drawCard = makeCard('dd1', '杀', '♥', '4'); // 摸牌堆顶
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -116,28 +108,27 @@ describe('界鬼道', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard, r1: replaceCard, dd1: drawCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
-      // 牌堆末尾 = 牌堆顶:j1 先被判定消耗,dd1 其下(界鬼道摸牌将抽到)
-      state.zones = { deck: ['dd1', 'j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界张角');
+    // 牌堆末尾 = 牌堆顶:j1 先被判定消耗,dd1 其下(界鬼道摸牌将抽到)
+    state.zones = { deck: ['dd1', 'j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界张角');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state);
-      await fireTimeoutAndWait(harness.state);
-      await waitForStable(harness.state); // 界鬼道询问
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state);
+    await fireTimeoutAndWait(harness.state);
+    await waitForStable(harness.state); // 界鬼道询问
 
-      // 界鬼道用 ♠3(黑桃2-9)替换
-      await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
-      await waitForStable(harness.state);
+    // 界鬼道用 ♠3(黑桃2-9)替换
+    await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
+    await waitForStable(harness.state);
 
-      // ♠3 黑桃2-9 → 摸一张牌(dd1)
-      expect(harness.state.players[0].hand).toContain('dd1');
-      // 替换牌 r1 已消耗
-      expect(harness.state.players[0].hand).not.toContain('r1');
-      // 判定牌变为 ♠3(黑桃2-9)→ 闪电仍命中 → P1 受 3 点伤害
-      expect(harness.state.players[1].health).toBe(1); // 4 - 3
+    // ♠3 黑桃2-9 → 摸一张牌(dd1)
+    expect(harness.state.players[0].hand).toContain('dd1');
+    // 替换牌 r1 已消耗
+    expect(harness.state.players[0].hand).not.toContain('r1');
+    // 判定牌变为 ♠3(黑桃2-9)→ 闪电仍命中 → P1 受 3 点伤害
+    expect(harness.state.players[1].health).toBe(1); // 4 - 3
   });
 
   // ─── 3. 用♠A(黑桃非2-9)替换 → 替换成功,不摸牌 ───────────────
@@ -146,7 +137,7 @@ describe('界鬼道', () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // ♠5 → 闪电命中
     const replaceCard = makeCard('r1', '杀', '♠', 'A'); // ♠A 黑桃非2-9 → 替换但不摸牌
     const drawCard = makeCard('dd1', '杀', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -166,29 +157,28 @@ describe('界鬼道', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard, r1: replaceCard, dd1: drawCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
-      // 牌堆末尾 = 牌堆顶:j1(♠5)先被判定翻开,dd1 其下(界鬼道不摸牌,留在牌堆)
+    // 牌堆末尾 = 牌堆顶:j1(♠5)先被判定翻开,dd1 其下(界鬼道不摸牌,留在牌堆)
     state.zones = { deck: ['dd1', 'j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界张角');
+    await harness.setup(state);
+    const P0 = harness.player('界张角');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state);
-      await fireTimeoutAndWait(harness.state);
-      await waitForStable(harness.state);
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state);
+    await fireTimeoutAndWait(harness.state);
+    await waitForStable(harness.state);
 
-      // 用 ♠A 替换
-      await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
-      await waitForStable(harness.state);
+    // 用 ♠A 替换
+    await P0.respond('界鬼道', { choice: true, cardId: 'r1' });
+    await waitForStable(harness.state);
 
-      // ♠A 非黑桃2-9 → 不摸牌(dd1 仍在牌堆)
-      expect(harness.state.players[0].hand).not.toContain('dd1');
-      expect(harness.state.players[0].hand.length).toBe(0);
-      // 替换牌 r1 已消耗
-      expect(harness.state.players[0].hand).not.toContain('r1');
-      // ♠A 非黑桃2-9 → 闪电不命中 → P1 不受伤
-      expect(harness.state.players[1].health).toBe(4);
+    // ♠A 非黑桃2-9 → 不摸牌(dd1 仍在牌堆)
+    expect(harness.state.players[0].hand).not.toContain('dd1');
+    expect(harness.state.players[0].hand.length).toBe(0);
+    // 替换牌 r1 已消耗
+    expect(harness.state.players[0].hand).not.toContain('r1');
+    // ♠A 非黑桃2-9 → 闪电不命中 → P1 不受伤
+    expect(harness.state.players[1].health).toBe(4);
   });
 
   // ─── 4. 不替换 → 无摸牌 ──────────────────────────────────
@@ -197,7 +187,7 @@ describe('界鬼道', () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
     const hand = makeCard('r1', '杀', '♣', '5');
     const drawCard = makeCard('dd1', '杀', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -217,7 +207,6 @@ describe('界鬼道', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard, r1: hand, dd1: drawCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['dd1', 'j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -245,7 +234,7 @@ describe('界鬼道', () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
     const redCard = makeCard('red1', '杀', '♥', '5'); // ♥5 红色 → 不允许
     const blackCard = makeCard('blk1', '杀', '♣', '5'); // ♣5 黑色 → 允许
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -265,33 +254,32 @@ describe('界鬼道', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard, red1: redCard, blk1: blackCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界张角');
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界张角');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state);
-      await fireTimeoutAndWait(harness.state);
-      await waitForStable(harness.state);
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state);
+    await fireTimeoutAndWait(harness.state);
+    await waitForStable(harness.state);
 
-      // 尝试用红色牌 → 被拒
-      await P0.expectRejected({
-        skillId: '界鬼道',
-        actionType: 'respond',
-        params: { choice: true, cardId: 'red1' },
-      });
+    // 尝试用红色牌 → 被拒
+    await P0.expectRejected({
+      skillId: '界鬼道',
+      actionType: 'respond',
+      params: { choice: true, cardId: 'red1' },
+    });
 
-      // 改用黑色牌 → 成功
-      await P0.respond('界鬼道', { choice: true, cardId: 'blk1' });
-      await waitForStable(harness.state);
+    // 改用黑色牌 → 成功
+    await P0.respond('界鬼道', { choice: true, cardId: 'blk1' });
+    await waitForStable(harness.state);
 
-      // 替换成功:blk1 消耗,red1 仍在
-      expect(harness.state.players[0].hand).not.toContain('blk1');
-      expect(harness.state.players[0].hand).toContain('red1');
-      // ♣5 替换 → 闪电不命中
-      expect(harness.state.players[1].health).toBe(4);
+    // 替换成功:blk1 消耗,red1 仍在
+    expect(harness.state.players[0].hand).not.toContain('blk1');
+    expect(harness.state.players[0].hand).toContain('red1');
+    // ♣5 替换 → 闪电不命中
+    expect(harness.state.players[1].health).toBe(4);
   });
 
   // ─── 6. 无黑色手牌 → 不询问 ────────────────────────────────
@@ -299,7 +287,7 @@ describe('界鬼道', () => {
     const lightningCard = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // ♠5 → 命中
     const redOnly = makeCard('red1', '杀', '♥', '5'); // 仅红色手牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -319,7 +307,6 @@ describe('界鬼道', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard, red1: redOnly },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -345,7 +332,7 @@ describe('界鬼道', () => {
     const lightningCard = makeCard('sd1r', '闪电', '♠');
     const judgeCard = makeCard('j1r', '判定牌', '♠', '5'); // ♠5 → 命中(2-9)
     const replaceCard = makeCard('r1r', '杀', '♣', '5'); // ♣5 黑色非黑桃 → 不命中,不摸牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -365,23 +352,22 @@ describe('界鬼道', () => {
       cardMap: { sd1r: lightningCard, j1r: judgeCard, r1r: replaceCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
-      state.zones = { deck: ['j1r'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界张角');
+    state.zones = { deck: ['j1r'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界张角');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state); // 无懈窗口
-      await fireTimeoutAndWait(harness.state); // 跳过无懈
-      await waitForStable(harness.state); // 界鬼道询问
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state); // 无懈窗口
+    await fireTimeoutAndWait(harness.state); // 跳过无懈
+    await waitForStable(harness.state); // 界鬼道询问
 
-      // 模拟浏览器/HeadlessGameClient 的真实发送形状:只有 cardId,无 choice
-      await P0.respond('界鬼道', { cardId: 'r1r' });
-      await waitForStable(harness.state);
+    // 模拟浏览器/HeadlessGameClient 的真实发送形状:只有 cardId,无 choice
+    await P0.respond('界鬼道', { cardId: 'r1r' });
+    await waitForStable(harness.state);
 
-      expect(harness.state.players[0].hand).not.toContain('r1r');
-      expect(harness.state.zones.discardPile).toContain('r1r');
-      expect(harness.state.players[1].health).toBe(4);
+    expect(harness.state.players[0].hand).not.toContain('r1r');
+    expect(harness.state.zones.discardPile).toContain('r1r');
+    expect(harness.state.players[1].health).toBe(4);
   });
 });

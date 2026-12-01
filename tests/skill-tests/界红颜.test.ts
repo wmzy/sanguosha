@@ -11,11 +11,15 @@
 //   4. 装备区有梅花牌 → 不视为红桃,手牌上限=体力(默认公式)
 //   5. 无装备时 → 手牌上限=体力(默认公式)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { pushFrame, popFrame } from '../../src/engine/core/frame';
 import { runJudgeFlow } from '../../src/engine/flows/judge';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -36,7 +40,7 @@ describe('界红颜', () => {
   // ─── 1. 判定牌黑桃→红桃 ─────────────────────────────────────
   it('界小乔判定:牌堆顶黑桃 → 花色转为红桃', async () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界小乔', skills: ['界红颜'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -44,7 +48,6 @@ describe('界红颜', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -63,7 +66,7 @@ describe('界红颜', () => {
   // ─── 2. 装备区有红桃牌 → 手牌上限=体力上限 ──────────────────
   it('弃牌阶段:装备区有红桃牌 → 手牌上限=体力上限(health=1,maxHealth=3,手牌3不弃)', async () => {
     const heartEquip = makeCard('eq1', '白银狮子', '♥', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -84,7 +87,6 @@ describe('界红颜', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界小乔');
@@ -103,7 +105,7 @@ describe('界红颜', () => {
   it('弃牌阶段:装备区有黑桃牌 → 视为红桃(界红颜),手牌上限=体力上限(health=1,maxHealth=3,手牌3不弃)', async () => {
     // 黑桃装备:界红颜使黑桃牌视为红桃,实现中 hasHeartInEquipment 同时计 ♥ 与 ♠
     const spadeEquip = makeCard('eq1', '丈八蛇矛', '♠', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -124,7 +126,6 @@ describe('界红颜', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -142,7 +143,7 @@ describe('界红颜', () => {
   it('弃牌阶段:装备区有梅花牌 → 不视为红桃,手牌上限=体力(health=1,手牌3应弃2)', async () => {
     // 梅花装备(界红颜下不视为红桃)→ 不满足条件
     const clubEquip = makeCard('eq1', '寒冰剑', '♣', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -163,7 +164,6 @@ describe('界红颜', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界小乔');
@@ -183,7 +183,7 @@ describe('界红颜', () => {
 
   // ─── 5. 无装备时 → 默认上限=体力 ────────────────────────────
   it('弃牌阶段:无装备 → 手牌上限=体力(health=2,手牌3应弃1)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -202,7 +202,6 @@ describe('界红颜', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界小乔');

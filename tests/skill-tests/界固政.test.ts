@@ -11,27 +11,16 @@
 //   D. ≥2 门槛:仅弃1张 → 不触发
 //   E. 每阶段限一次:同一阶段第二次弃置不再触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '' });
-}
+const makePlayer = playerMaker({ character: '' });
 
 /** 构建标准场景:P0=界张昭张纮(界固政),P1=制衡手(当前回合),P1 hand 可定制 */
 function buildState(opts: { p1Hand: string[]; extraCards?: Record<string, Card> }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -59,9 +48,9 @@ function buildState(opts: { p1Hand: string[]; extraCards?: Record<string, Card> 
       c4: makeCard('c4', '酒'),
       ...(opts.extraCards ?? {}),
     },
-    currentPlayerIndex: 1, // P1 的回合
+    currentPlayerIndex: 1,
+    // P1 的回合
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

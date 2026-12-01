@@ -12,9 +12,13 @@
 //   ②负面:我用红杀打低手牌角色 → 正常询问闪
 //   ②边界:等手牌黑杀打目标 → 直接扣血(<= 含等于)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -31,7 +35,7 @@ describe('界毅重', () => {
 
   it('①正面:P1(5血)用黑杀打 P0(4血,界毅重)→ 无效,不询问闪不扣血', async () => {
     const blackKill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -53,7 +57,6 @@ describe('界毅重', () => {
       cardMap: { k1: blackKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -69,7 +72,7 @@ describe('界毅重', () => {
 
   it('①边界:P1(4血=我)用黑杀打 P0(4血,界毅重)→ 无效', async () => {
     const blackKill = makeCard('k2', '杀', '♣', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -91,7 +94,6 @@ describe('界毅重', () => {
       cardMap: { k2: blackKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -106,7 +108,7 @@ describe('界毅重', () => {
 
   it('①负面:P1(2血<我)用黑杀打 P0(4血,界毅重)→ 正常询问闪', async () => {
     const blackKill = makeCard('k3', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -128,7 +130,6 @@ describe('界毅重', () => {
       cardMap: { k3: blackKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -144,7 +145,7 @@ describe('界毅重', () => {
 
   it('①负面:P1(5血)用红杀打 P0(4血,界毅重)→ 正常询问闪', async () => {
     const redKill = makeCard('k4', '杀', '♥', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -166,7 +167,6 @@ describe('界毅重', () => {
       cardMap: { k4: redKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -182,7 +182,7 @@ describe('界毅重', () => {
 
   it('②正面:P0(3手牌,界毅重)用黑杀打 P1(1手牌)→ 不询问闪,直接扣血', async () => {
     const blackKill = makeCard('b1', '杀', '♣', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -210,7 +210,6 @@ describe('界毅重', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -226,7 +225,7 @@ describe('界毅重', () => {
 
   it('②边界:P0(2手牌,界毅重)用黑杀打 P1(1手牌)→ 直接扣血(<= 含等于)', async () => {
     const blackKill = makeCard('b2', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -252,7 +251,6 @@ describe('界毅重', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -267,7 +265,7 @@ describe('界毅重', () => {
 
   it('②负面:P0(1手牌,界毅重)用黑杀打 P1(3手牌)→ 正常询问闪', async () => {
     const blackKill = makeCard('b3', '杀', '♣', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -294,7 +292,6 @@ describe('界毅重', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -310,7 +307,7 @@ describe('界毅重', () => {
 
   it('②负面:P0(2手牌,界毅重)用红杀打 P1(1手牌)→ 正常询问闪', async () => {
     const redKill = makeCard('r1', '杀', '♦', 'J');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -336,7 +333,6 @@ describe('界毅重', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

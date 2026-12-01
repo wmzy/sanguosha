@@ -11,22 +11,11 @@
 //   4. 负面:指定的 markId 不存在 → 拒绝
 //   5. 负面:非自己回合 → transform 被拒绝(发动时机)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, Mark, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  marks?: Mark[];
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '' });
-}
+const makePlayer = playerMakerStrict({ character: '' });
 
 describe('急袭', () => {
   let harness: SkillTestHarness;
@@ -41,7 +30,7 @@ describe('急袭', () => {
     const judgeCard = makeCard('jc1', '杀', '♣', '5');
     // P1 的手牌(被顺手牵羊的目标)
     const p1Card = makeCard('p1c', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -55,21 +44,20 @@ describe('急袭', () => {
       cardMap: { jc1: judgeCard, p1c: p1Card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
 
     // 急袭转化:田 → 顺手牵羊,然后使用
-    await P0.transformThenUse(
-      '急袭',
-      { markId: '屯田/田:1' },
-      '顺手牵羊',
-      { cardId: '屯田/田:1#急袭', targets: [1] },
-    );
+    await P0.transformThenUse('急袭', { markId: '屯田/田:1' }, '顺手牵羊', {
+      cardId: '屯田/田:1#急袭',
+      targets: [1],
+    });
 
     // 田被消耗
-    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(0);
+    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(
+      0,
+    );
 
     // 无懈可击窗口 → 无人打无懈
     await P0.pass();
@@ -89,7 +77,7 @@ describe('急袭', () => {
     const judgeCard1 = makeCard('jc1', '杀', '♣', '5');
     const judgeCard2 = makeCard('jc2', '杀', '♠', '3');
     const p1Card = makeCard('p1c', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         {
           ...makePlayer({
@@ -110,7 +98,6 @@ describe('急袭', () => {
       cardMap: { jc1: judgeCard1, jc2: judgeCard2, p1c: p1Card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -118,16 +105,16 @@ describe('急袭', () => {
     expect(harness.state.players[0].vars['距离/进攻修正']).toBe(2);
 
     const P0 = harness.player('P0');
-    await P0.transformThenUse(
-      '急袭',
-      { markId: '屯田/田:1' },
-      '顺手牵羊',
-      { cardId: '屯田/田:1#急袭', targets: [1] },
-    );
+    await P0.transformThenUse('急袭', { markId: '屯田/田:1' }, '顺手牵羊', {
+      cardId: '屯田/田:1#急袭',
+      targets: [1],
+    });
 
     // 消耗1张田后:距离/进攻修正 = 1
     expect(harness.state.players[0].vars['距离/进攻修正']).toBe(1);
-    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(1);
+    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(
+      1,
+    );
 
     // 完成顺手牵羊流程
     await P0.pass(); // 无懈
@@ -138,7 +125,7 @@ describe('急袭', () => {
 
   it('负面:无田时使用急袭 → transform 被拒绝', async () => {
     const p1Card = makeCard('p1c', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -152,7 +139,6 @@ describe('急袭', () => {
       cardMap: { p1c: p1Card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -174,7 +160,7 @@ describe('急袭', () => {
   it('负面:指定的 markId 不存在 → 拒绝', async () => {
     const judgeCard = makeCard('jc1', '杀', '♣', '5');
     const p1Card = makeCard('p1c', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -188,7 +174,6 @@ describe('急袭', () => {
       cardMap: { jc1: judgeCard, p1c: p1Card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -202,7 +187,9 @@ describe('急袭', () => {
     });
 
     // 原田未被消耗
-    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(1);
+    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(
+      1,
+    );
   });
 
   // ─── 负面:非自己回合 → transform 被拒绝(发动时机) ────────────
@@ -210,7 +197,7 @@ describe('急袭', () => {
   it('负面:非自己回合发动急袭 → transform 被拒绝', async () => {
     const judgeCard = makeCard('jc1', '杀', '♣', '5');
     const p1Card = makeCard('p1c', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -222,9 +209,9 @@ describe('急袭', () => {
         makePlayer({ index: 1, name: 'P1', hand: ['p1c'], skills: [] }),
       ],
       cardMap: { jc1: judgeCard, p1c: p1Card },
-      currentPlayerIndex: 1, // P1 的回合 → P0 非自己回合
+      currentPlayerIndex: 1,
+      // P1 的回合 → P0 非自己回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -238,7 +225,9 @@ describe('急袭', () => {
     });
 
     // 状态不变:田未被消耗、影子卡未创建
-    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(1);
+    expect(harness.state.players[0].marks.filter((m) => m.id.startsWith('屯田/田:'))).toHaveLength(
+      1,
+    );
     expect(harness.state.cardMap['屯田/田:1#急袭']).toBeUndefined();
   });
 });

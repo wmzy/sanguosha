@@ -15,9 +15,8 @@
 //   7. 负面:牌名不是酒(用杀当酒)被拒绝
 //   8. 负面:不是自己 use(给自己以外的 use)— 实际酒只能给自己用,validate 用 targetSelf 校验
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 describe('酒', () => {
@@ -31,7 +30,7 @@ describe('酒', () => {
 
   it('use:出牌阶段对自己使用 → 加 mark + 酒进弃牌堆', async () => {
     const wine = makeCard('w1', '酒', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1'], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -39,7 +38,6 @@ describe('酒', () => {
       cardMap: { w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -61,7 +59,7 @@ describe('酒', () => {
     // 准备:P0 有酒和杀,P1 HP=4,1 个角色
     const wine = makeCard('w1', '酒', '♠', 'A');
     const slash = makeCard('s1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -76,7 +74,6 @@ describe('酒', () => {
       cardMap: { w1: wine, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -106,7 +103,7 @@ describe('酒', () => {
   it('限一次:使用方法Ⅰ后,本回合第二次 use 被拒', async () => {
     const wine1 = makeCard('w1', '酒', '♠', 'A');
     const wine2 = makeCard('w2', '酒', '♦', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1', 'w2'], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -114,7 +111,6 @@ describe('酒', () => {
       cardMap: { w1: wine1, w2: wine2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -132,7 +128,7 @@ describe('酒', () => {
   it('回归:回合结束后限一次标记清除,下回合可再用', async () => {
     const wine1 = makeCard('w1', '酒', '♠', 'A');
     const wine2 = makeCard('w2', '酒', '♦', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1', 'w2'], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -140,7 +136,6 @@ describe('酒', () => {
       cardMap: { w1: wine1, w2: wine2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -167,7 +162,7 @@ describe('酒', () => {
     // P0 出杀击杀 P1(1 血)→ P1 濒死。P1 已"用过方法Ⅰ"(预设标记),仍可用酒自救(方法Ⅱ)。
     const slash = makeCard('c1', '杀', '♠', 'A');
     const wine = makeCard('w1', '酒', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -189,7 +184,6 @@ describe('酒', () => {
       cardMap: { c1: slash, w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 模拟 P2 本回合已用过方法Ⅰ(限一次标记已设)
     state.players[1].vars['酒/usedThisTurn'] = true;
@@ -212,15 +206,15 @@ describe('酒', () => {
 
   it('use:非自己回合 → 拒绝', async () => {
     const wine = makeCard('w1', '酒', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1'], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
       ],
       cardMap: { w1: wine },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -230,7 +224,7 @@ describe('酒', () => {
 
   it('use:牌名不是酒(用杀当酒) → 拒绝', async () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -238,7 +232,6 @@ describe('酒', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -249,7 +242,7 @@ describe('酒', () => {
   it('use:目标不是自己(给他人用酒) → 拒绝', async () => {
     // 酒 validate: targetSelf 校验
     const wine = makeCard('w1', '酒', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1'], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -257,7 +250,6 @@ describe('酒', () => {
       cardMap: { w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -272,7 +264,7 @@ describe('酒', () => {
 
   it('use:不在手牌的酒 → 拒绝', async () => {
     const fake = makeCard('wX', '酒', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['酒'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -280,7 +272,6 @@ describe('酒', () => {
       cardMap: { wX: fake },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -293,7 +284,7 @@ describe('酒', () => {
   it('respond:濒死求桃 → 酒当桃救援,血量回升,酒进弃牌堆', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const wine = makeCard('w1', '酒', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -315,7 +306,6 @@ describe('酒', () => {
       cardMap: { c1: slash, w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -358,7 +348,7 @@ describe('酒', () => {
     // 引擎层验证:酒.respond 在 requestType='桃/求桃' 时被接受 → 求桃/已救 → 回复体力 → 存活。
     // (前端路由 bug 见 tests/client/pendingRespond.test.ts「求桃 rescue 路由」。)
     const wine = makeCard('w1', '酒', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -378,9 +368,9 @@ describe('酒', () => {
         }),
       ],
       cardMap: { w1: wine },
-      currentPlayerIndex: 0, // P1 当前回合 → runDyingFlow 从 P1 起逆时针,先问 P1 自己
+      currentPlayerIndex: 0,
+      // P1 当前回合 → runDyingFlow 从 P1 起逆时针,先问 P1 自己
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -415,7 +405,7 @@ describe('酒', () => {
 
   it('respond:无求桃 pending → 拒绝', async () => {
     const wine = makeCard('w1', '酒', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1'], skills: ['酒'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -423,7 +413,6 @@ describe('酒', () => {
       cardMap: { w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

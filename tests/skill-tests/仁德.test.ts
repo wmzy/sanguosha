@@ -17,25 +17,18 @@
 //   10. 负面:非自己回合 → 拒绝
 //   11. 负面:不出牌(targets=空) → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '刘备',
-    skills: opts.skills ?? ['仁德'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '刘备' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['仁德'], ...opts });
 
 describe('仁德', () => {
   let harness: SkillTestHarness;
@@ -48,7 +41,7 @@ describe('仁德', () => {
 
   it('use:给 1 人 1 张牌 → 目标拿到牌,自己手牌数 -1', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -56,7 +49,6 @@ describe('仁德', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -81,7 +73,7 @@ describe('仁德', () => {
   it('use:给 1 人 2 张牌 → 自己回 1 血(等同 4/4)', async () => {
     const c1 = makeCard('c1', '桃', '♥', 'A');
     const c2 = makeCard('c2', '桃', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -89,7 +81,6 @@ describe('仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -113,7 +104,7 @@ describe('仁德', () => {
   it('use:给多人各 1 张牌,总数 ≥2 → 自己也回 1 血', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -122,7 +113,6 @@ describe('仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -144,7 +134,7 @@ describe('仁德', () => {
   it('use:通过 allocation 提交(distribute UI 路径)→ 等同 targets 分配格式', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '桃', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -152,7 +142,6 @@ describe('仁德', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -174,7 +163,7 @@ describe('仁德', () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
     const c3 = makeCard('c3', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2', 'c3'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -182,7 +171,6 @@ describe('仁德', () => {
       cardMap: { c1, c2, c3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -206,7 +194,7 @@ describe('仁德', () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '杀', '♠', '2');
     const c3 = makeCard('c3', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 起始体力 2(满血 4):给 2 张回 1 血到 3(未达上限),
         // 再给 1 张若再次回血会到 4——停在 3 才能确证"每回合仅回 1 次",
@@ -217,7 +205,6 @@ describe('仁德', () => {
       cardMap: { c1, c2, c3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -240,7 +227,7 @@ describe('仁德', () => {
 
   it('负面:目标是自己 → 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -248,7 +235,6 @@ describe('仁德', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -265,7 +251,7 @@ describe('仁德', () => {
 
   it('负面:目标牌不在手牌 → 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -273,7 +259,6 @@ describe('仁德', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -289,7 +274,7 @@ describe('仁德', () => {
 
   it('负面:重复 cardId → 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -298,7 +283,6 @@ describe('仁德', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -318,7 +302,7 @@ describe('仁德', () => {
 
   it('负面:非自己回合 → 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -326,7 +310,6 @@ describe('仁德', () => {
       cardMap: { c1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -341,7 +324,7 @@ describe('仁德', () => {
   });
 
   it('负面:不出牌(targets=空) → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -349,7 +332,6 @@ describe('仁德', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

@@ -10,9 +10,14 @@
 //   4. owner 被杀 → 发动求援 → helper 无符合牌 → 自动转为成为额外目标
 //   5. owner 被【决斗】指定 → 发动求援(伤害锦囊触发时机,补杀以外触发覆盖)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -38,7 +43,7 @@ describe('界求援', () => {
     // 杀是基本牌,helper 的闪也是基本牌,且牌名不同 → 符合条件
     const slash = makeCard('s1', '杀', '♠', '5');
     const dodge = makeCard('d1', '闪', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -64,7 +69,6 @@ describe('界求援', () => {
       cardMap: { s1: slash, d1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -112,7 +116,7 @@ describe('界求援', () => {
     // P0=界伏皇后(目标);P1=杀来源;P2=helper(无闪,会被虚拟杀命中)
     const slash = makeCard('s1', '杀', '♠', '5');
     const helperCard = makeCard('p1', '桃', '♥', '7'); // 桃:基本牌,不同牌名(但 helper 选 2 不给)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -138,7 +142,6 @@ describe('界求援', () => {
       cardMap: { s1: slash, p1: helperCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -171,7 +174,7 @@ describe('界求援', () => {
   // ─── 3. owner 拒绝发动 → 不触发 ────────────────────────
   it('owner 拒绝发动 → 杀正常结算(无求援)', async () => {
     const slash = makeCard('s1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -197,7 +200,6 @@ describe('界求援', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -222,7 +224,7 @@ describe('界求援', () => {
     // 杀是基本牌;helper 手牌只有锦囊(无懈可击)→ 无同类型不同牌名的基本牌
     const slash = makeCard('s1', '杀', '♠', '5');
     const wx = makeCard('w1', '无懈可击', '♥', '7', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -248,7 +250,6 @@ describe('界求援', () => {
       cardMap: { s1: slash, w1: wx },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -283,7 +284,7 @@ describe('界求援', () => {
   it('owner 被【决斗】指定 → 求援/confirm 触发(伤害锦囊触发时机)', async () => {
     // 决斗为伤害锦囊 → 成为目标 after-hook 触发求援(杀以外的触发覆盖)
     const duel = makeCard('j1', '决斗', '♣', '4', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -309,7 +310,6 @@ describe('界求援', () => {
       cardMap: { j1: duel },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

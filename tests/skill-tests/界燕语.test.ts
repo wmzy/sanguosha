@@ -14,10 +14,14 @@
 //   9. 选目标为女性 → 拒绝
 //  10. 阶段结束触发后取消 → 无副作用
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -36,7 +40,7 @@ interface BuildOpts {
 }
 
 function buildState(opts: BuildOpts = {}): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -58,10 +62,12 @@ function buildState(opts: BuildOpts = {}): GameState {
       }),
     ],
     cardMap: opts.extraCards ?? {},
-    zones: { deck: opts.deck ?? [], discardPile: [], processing: [] },
     currentPlayerIndex: opts.currentPlayer ?? 0,
     phase: opts.phase ?? '出牌',
-    turn: { round: opts.round ?? 1, phase: opts.phase ?? '出牌', vars: {} },
+    deck: opts.deck ?? [],
+    discardPile: [],
+    processing: [],
+    round: opts.round ?? 1,
   });
 }
 

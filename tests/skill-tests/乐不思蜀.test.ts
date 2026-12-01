@@ -1,22 +1,20 @@
 // tests/skill-tests/乐不思蜀.test.ts
 // 验证乐不思蜀延时锦囊:对目标判定区放入 + 判定阶段判定 + 跳过出牌阶段
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, waitForStable, makePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  waitForStable,
+  makePlayer,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import { 判定 as 判定Atom } from '../../src/engine/atoms/判定';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ type: '锦囊牌' });
 
 describe('乐不思蜀', () => {
   let harness: SkillTestHarness;
@@ -27,7 +25,7 @@ describe('乐不思蜀', () => {
 
   it('use action:对目标放置 乐不思蜀 延时锦囊', async () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['l1'], skills: ['乐不思蜀', '回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -35,7 +33,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -51,7 +48,7 @@ describe('乐不思蜀', () => {
   // 目标合法性(canUseIndulgence 负面路径):不能对自己使用、判定区已有同名延时锦囊时拒绝。
   it('canUse:对自己使用被拒绝(延时锦囊不置入判定区,手牌不消耗)', async () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['l1'], skills: ['回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -59,7 +56,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -76,7 +72,7 @@ describe('乐不思蜀', () => {
 
   it('canUse:目标判定区已有乐不思蜀 → 拒绝(不可叠加)', async () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['l1'], skills: ['回合管理'] }),
         makePlayer({
@@ -89,7 +85,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -108,7 +103,7 @@ describe('乐不思蜀', () => {
     // 牌堆顶设为红桃 → 判定牌为 ♥ → 乐不思蜀无效
     const card = makeCard('l1', '乐不思蜀', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -121,7 +116,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card, j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     // 把判定牌放到牌堆顶(牌堆数组头部 = 顶)
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
@@ -143,7 +137,7 @@ describe('乐不思蜀', () => {
     // 牌堆顶设为黑桃 → 判定牌为 ♠ → 乐不思蜀生效
     const card = makeCard('l1', '乐不思蜀', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -156,7 +150,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card, j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -181,7 +174,7 @@ describe('乐不思蜀', () => {
     const d3 = makeCard('d3', '杀', '♠', '2', '基本牌');
     const d4 = makeCard('d4', '杀', '♣', '3', '基本牌');
     const d5 = makeCard('d5', '杀', '♣', '4', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -195,7 +188,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card, j1: judgeCard, d1, d2, d3, d4, d5 },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -221,7 +213,7 @@ describe('乐不思蜀', () => {
   it('判定事件携带待判定牌牌面(延时锦囊判定)', () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -234,7 +226,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card, j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
 
@@ -247,7 +238,7 @@ describe('乐不思蜀', () => {
 
   it('技能判定(判定区无同名牌)不携带待判定牌', () => {
     const judgeCard = makeCard('j1', '判定牌', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -255,7 +246,6 @@ describe('乐不思蜀', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
 
@@ -271,7 +261,7 @@ describe('乐不思蜀', () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // 若判定将生效（跳过出牌）
     const nullifCard = makeCard('wx1', '无懈可击', '♠', 'J');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -289,7 +279,6 @@ describe('乐不思蜀', () => {
       cardMap: { l1: card, j1: judgeCard, wx1: nullifCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -319,7 +308,7 @@ describe('乐不思蜀', () => {
     const lb1 = makeCard('lb1', '乐不思蜀', '♠', '3');
     const lb2 = makeCard('lb2', '乐不思蜀', '♠', '4');
     const judgeCard = makeCard('jd1', '杀', '♠', '7', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -335,8 +324,9 @@ describe('乐不思蜀', () => {
       cardMap: { lb1, lb2, jd1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
-      zones: { deck: [judgeCard.id], discardPile: [], processing: [] },
+      deck: [judgeCard.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     expect(harness.state.players[0].pendingTricks.length).toBe(2);
@@ -364,7 +354,7 @@ describe('乐不思蜀', () => {
     const judgeForLightning = makeCard('jd1', '杀', '♠', 'K', '基本牌');
     // jd2 → 乐不思蜀 → ♠5 非♥ → 加 SKIP_TAG
     const judgeForIndulgence = makeCard('jd2', '杀', '♠', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -386,8 +376,9 @@ describe('乐不思蜀', () => {
       },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
-      zones: { deck: [judgeForIndulgence.id, judgeForLightning.id], discardPile: [], processing: [] },
+      deck: [judgeForIndulgence.id, judgeForLightning.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -399,7 +390,9 @@ describe('乐不思蜀', () => {
     await fireTimeoutAndWait(harness.state); // 乐不思蜀的无懈窗口
 
     // 两者都被结算:P1 判定区清空
-    expect(harness.state.players[0].pendingTricks.find((t) => t.name === '乐不思蜀')).toBeUndefined();
+    expect(
+      harness.state.players[0].pendingTricks.find((t) => t.name === '乐不思蜀'),
+    ).toBeUndefined();
     expect(harness.state.players[0].pendingTricks.find((t) => t.name === '闪电')).toBeUndefined();
     // 闪电(最后置入)先结算 → ♠K 非命中 → 传给 P2
     expect(harness.state.players[1].pendingTricks.find((t) => t.name === '闪电')).toBeDefined();
@@ -413,7 +406,7 @@ describe('乐不思蜀', () => {
   // use validate:乐不思蜀 只能在出牌阶段使用,摸牌阶段使用被拒绝
   it('use validate:非出牌阶段(摸牌)使用乐不思蜀 → 被拒绝', async () => {
     const lb = makeCard('lb1', '乐不思蜀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['lb1'], skills: ['乐不思蜀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -421,7 +414,6 @@ describe('乐不思蜀', () => {
       cardMap: { lb1: lb },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -439,7 +431,7 @@ describe('乐不思蜀', () => {
   // 判定区无乐不思蜀 → 判定阶段钩子不触发:牌堆不动、不加 SKIP_TAG
   it('判定区无乐不思蜀 → 判定阶段钩子不触发,牌堆不动', async () => {
     const judgeCard = makeCard('jd1', '杀', '♠', '7', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['乐不思蜀'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
@@ -447,8 +439,9 @@ describe('乐不思蜀', () => {
       cardMap: { jd1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
-      zones: { deck: [judgeCard.id], discardPile: [], processing: [] },
+      deck: [judgeCard.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -470,7 +463,7 @@ describe('乐不思蜀', () => {
     // 牌堆补充:下家摸牌阶段需抽 2 张
     const d1 = makeCard('d1', '杀', '♠', '8', '基本牌');
     const d2 = makeCard('d2', '闪', '♥', '9', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2', 'c3'], skills: ['回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -478,8 +471,9 @@ describe('乐不思蜀', () => {
       cardMap: { c1, c2, c3, d1, d2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     // P1 已被乐不思蜀判定(非♥),带跳过出牌标签;体力 2 但手牌 3 → 弃牌阶段需弃 1 张
     state.players[0].health = 2;

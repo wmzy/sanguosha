@@ -25,9 +25,14 @@
 //   8. 负面:非自己回合 use → 拒绝
 //   9. 负面 respond:无蜀势力角色 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, Faction, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -56,7 +61,7 @@ describe('激将', () => {
   it('use 正面:主公激将 → 蜀势力角色出杀 → killTarget 扣血', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', hand: ['k1'], skills: ['杀'], faction: '蜀' }),
@@ -65,7 +70,6 @@ describe('激将', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -100,10 +104,17 @@ describe('激将', () => {
   it('use 火杀:主公激将 → 蜀角色用火杀 → P2(藤甲)受 2 点火焰伤害', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const fireSlash = { ...makeCard('k1', '杀', '♥', '5'), damageType: '火焰' as const };
-    const armor: Card = { id: 'ar1', name: '藤甲', suit: '♠', color: '黑', rank: '2', type: '装备牌' };
+    const armor: Card = {
+      id: 'ar1',
+      name: '藤甲',
+      suit: '♠',
+      color: '黑',
+      rank: '2',
+      type: '装备牌',
+    };
     // P2 非闪填充牌(使询问闪可观察,空手会 skip)
     const p2Filler = makeCard('f2', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
         makePlayer({
@@ -118,7 +129,6 @@ describe('激将', () => {
       cardMap: { k1: fireSlash, ar1: armor, f2: p2Filler },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // P2 装备藤甲(火焰伤害 +1,普通伤害 -1)
     state.players[2].equipment = { 防具: 'ar1' };
@@ -147,7 +157,7 @@ describe('激将', () => {
 
   it('use 正面:蜀势力角色不出杀 → 主公不摸牌(补充规则已移除)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', hand: ['k1'], skills: ['杀'], faction: '蜀' }),
@@ -156,7 +166,6 @@ describe('激将', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -191,7 +200,7 @@ describe('激将', () => {
       type: '锦囊牌',
     };
     const slash = makeCard('k1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 主公刘备(有激将,无杀)
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
@@ -207,9 +216,9 @@ describe('激将', () => {
         makePlayer({ index: 2, name: 'P2', hand: ['jd1'], skills: ['决斗'], faction: '魏' }),
       ],
       cardMap: { jd1: duel, k1: slash },
-      currentPlayerIndex: 2, // P2 回合
+      currentPlayerIndex: 2,
+      // P2 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -270,7 +279,7 @@ describe('激将', () => {
       type: '锦囊牌',
     };
     const slash = makeCard('k1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
         makePlayer({
@@ -285,7 +294,6 @@ describe('激将', () => {
       cardMap: { jd1: duel, k1: slash },
       currentPlayerIndex: 2,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -322,7 +330,7 @@ describe('激将', () => {
 
   it('负面:非主公(ownerId≠0)使用激将 → 拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: [] }),
         makePlayer({
@@ -335,9 +343,9 @@ describe('激将', () => {
         makePlayer({ index: 2, name: 'P2', skills: [], faction: '蜀' }),
       ],
       cardMap: { k1: slash },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -353,7 +361,7 @@ describe('激将', () => {
   // ─── 负面:目标非蜀势力 → 拒绝 ────────────────────────────────
 
   it('负面:目标非蜀势力(魏)→ 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', skills: ['杀'], faction: '魏' }),
@@ -362,7 +370,6 @@ describe('激将', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -378,16 +385,16 @@ describe('激将', () => {
   // ─── 负面:非自己回合 use → 拒绝 ──────────────────────────────
 
   it('负面:非自己回合使用激将 use → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', skills: ['杀'], faction: '蜀' }),
         makePlayer({ index: 2, name: 'P2', skills: [] }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -410,7 +417,7 @@ describe('激将', () => {
       rank: 'A',
       type: '锦囊牌',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 主公刘备,有激将
         makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
@@ -427,7 +434,6 @@ describe('激将', () => {
       cardMap: { jd1: duel, k1: makeCard('k1', '杀', '♠', '5') },
       currentPlayerIndex: 2,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

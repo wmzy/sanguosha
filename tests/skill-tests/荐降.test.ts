@@ -8,29 +8,18 @@
 //   4. 令其他最少手牌角色摸牌
 //   5. 自己使用牌以自己为目标(桃) → 不触发(仅"其他角色")
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import 荐降Mod from '../../src/engine/skills/荐降';
 import 审时Mod from '../../src/engine/skills/审时';
-import { createGameState } from '../../src/engine/types';
 
 // 运行时注册(subagent 不碰 index.ts 源文件;主 agent 统一注册)。
 // 此处赋值让测试可加载技能模块;主 agent 在 index.ts 注册后,同 key 覆盖无副作用。
 setSkillModuleOverride('荐降', async () => 荐降Mod);
 setSkillModuleOverride('审时', async () => 审时Mod);
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}) {
-  return sharedMakePlayer({ character: '蒯越蒯良', health: 3, maxHealth: 3, ...opts });
-}
+const makePlayer = playerMaker({ character: '蒯越蒯良', health: 3, maxHealth: 3 });
 
 describe('荐降', () => {
   let harness: SkillTestHarness;
@@ -45,7 +34,7 @@ describe('荐降', () => {
     const deck = ['d1', 'd2', 'd3', 'd4'].map((id, i) =>
       makeCard(id, i === 3 ? '闪' : '杀', '♠', '2'),
     );
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['荐降'] }), // 0 手牌(最少)
         // P1 带 2 张额外牌,出杀后仍持有 2 张,避免与 P0(0)并列最少
@@ -61,10 +50,12 @@ describe('荐降', () => {
         c: makeCard('c', '闪', '♥', '4'),
         ...Object.fromEntries(deck.map((crd) => [crd.id, crd])),
       },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -96,7 +87,7 @@ describe('荐降', () => {
   // ─── 不发动荐降 → 不摸牌 ────────────────────────────
   it('不发动荐降 → 不摸牌', async () => {
     const deck = ['d1', 'd2'].map((id) => makeCard(id, '闪', '♠', '2'));
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['荐降'] }),
         // P1 带额外牌,出杀后不与 P0(0)并列
@@ -109,7 +100,6 @@ describe('荐降', () => {
       },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -127,7 +117,7 @@ describe('荐降', () => {
   // ─── 并列最少 → choosePlayer 选择目标摸牌 ────────────────────
   it('并列最少手牌 → choosePlayer 选择一名最少者摸牌', async () => {
     const deck = ['d1', 'd2'].map((id) => makeCard(id, '闪', '♠', '2'));
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['x'], skills: ['荐降'] }), // 1 张
         makePlayer({ index: 1, name: 'P1', hand: ['s1', 'y'], character: '张飞' }), // 2 张
@@ -142,7 +132,6 @@ describe('荐降', () => {
       },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -174,7 +163,7 @@ describe('荐降', () => {
   // ─── 令其他最少手牌角色摸牌 ────────────────────────────
   it('其他角色手牌最少 → 该角色摸一张', async () => {
     const deck = ['d1', 'd2'].map((id) => makeCard(id, '闪', '♠', '2'));
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['p', 'q'], skills: ['荐降'] }), // 2 张
         makePlayer({ index: 1, name: 'P1', hand: ['s1', 'r', 't'], character: '张飞' }), // 3 张(最多)
@@ -190,7 +179,6 @@ describe('荐降', () => {
       },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -213,7 +201,7 @@ describe('荐降', () => {
   // ─── 自己使用牌以自己为目标 → 不触发(仅"其他角色")────────────
   it('自己对自己使用桃 → 不触发荐降', async () => {
     const deck = ['d1', 'd2'].map((id) => makeCard(id, '闪', '♠', '2'));
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P0 受过伤(hp=2),可对自己用桃回血
         makePlayer({ index: 0, name: 'P0', hand: ['peach'], skills: ['荐降'], health: 2 }),
@@ -225,9 +213,9 @@ describe('荐降', () => {
         b: makeCard('b', '闪', '♣', '3'),
         ...Object.fromEntries(deck.map((c) => [c.id, c])),
       },
-      currentPlayerIndex: 0, // P0 自己回合
+      currentPlayerIndex: 0,
+      // P0 自己回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -8,10 +8,9 @@
 //   4. 杀命中 + 无麒麟弓 → 不触发弃马
 //   5. 目标持防御马(无进攻马)→ 确认发动 → 弃防御马(进攻马优先的反面边界)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState, Json, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 function makePlayer(opts: {
   index: number;
@@ -23,7 +22,11 @@ function makePlayer(opts: {
   maxHealth?: number;
   vars?: Record<string, unknown>;
 }): PlayerState {
-  return sharedMakePlayer({ ...opts, maxHealth: opts.maxHealth ?? opts.health ?? 4, vars: (opts.vars ?? {}) as Record<string, Json> });
+  return sharedMakePlayer({
+    ...opts,
+    maxHealth: opts.maxHealth ?? opts.health ?? 4,
+    vars: (opts.vars ?? {}) as Record<string, Json>,
+  });
 }
 
 describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
@@ -57,7 +60,7 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
     };
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -78,7 +81,6 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       cardMap: { [qilin.id]: qilin, [mount.id]: mount, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -128,7 +130,7 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
     };
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -153,7 +155,6 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -189,7 +190,7 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
     };
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -210,7 +211,6 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       cardMap: { [qilin.id]: qilin, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -238,7 +238,7 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
     };
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -259,7 +259,6 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       cardMap: { [mount.id]: mount, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -300,7 +299,7 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
     };
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -321,7 +320,6 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       cardMap: { [qilin.id]: qilin, [mount.id]: mount, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -364,9 +362,16 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       type: '装备牌',
       subtype: '进攻马',
     };
-    const duel: Card = { id: 'jd1', name: '决斗', suit: '♠', color: '黑', rank: 'A', type: '锦囊牌' };
+    const duel: Card = {
+      id: 'jd1',
+      name: '决斗',
+      suit: '♠',
+      color: '黑',
+      rank: 'A',
+      type: '锦囊牌',
+    };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -387,7 +392,6 @@ describe('麒麟弓:杀造成伤害时可弃目标1匹马', () => {
       cardMap: { [qilin.id]: qilin, [mount.id]: mount, [duel.id]: duel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

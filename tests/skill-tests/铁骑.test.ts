@@ -2,21 +2,11 @@
 //   红色判定 → 目标不能出闪(强制命中)
 //   黑色判定 / 不发动 → 目标正常出闪
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '马超', ...opts });
-}
+const makePlayer = playerMaker({ character: '马超' });
 
 describe('铁骑', () => {
   let harness: SkillTestHarness;
@@ -29,7 +19,7 @@ describe('铁骑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const judge = makeCard('j1', '桃', '♦', '5'); // 方块=红色判定
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['铁骑', '杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -37,7 +27,6 @@ describe('铁骑', () => {
       cardMap: { k1: kill, d1: dodge, j1: judge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -62,7 +51,7 @@ describe('铁骑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const judge = makeCard('j1', '杀', '♠', '3'); // 黑桃=黑色判定
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['铁骑', '杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -70,7 +59,6 @@ describe('铁骑', () => {
       cardMap: { k1: kill, d1: dodge, j1: judge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -96,7 +84,7 @@ describe('铁骑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const judge = makeCard('j1', '桃', '♦', '5'); // 方块=红色(若发动则会禁闪)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['铁骑', '杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -104,7 +92,6 @@ describe('铁骑', () => {
       cardMap: { k1: kill, d1: dodge, j1: judge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -125,7 +112,7 @@ describe('铁骑', () => {
   // ─── 非马超出杀 → 铁骑不触发 ─────────────────────────────
   it('他人出杀 → 铁骑(P1)不触发', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['铁骑'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k1'], skills: ['杀'] }),
@@ -133,7 +120,6 @@ describe('铁骑', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');

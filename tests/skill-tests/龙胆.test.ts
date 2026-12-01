@@ -2,21 +2,11 @@
 //   杀当闪(防御):被询问闪时,preceding=[龙胆.transform{to:'闪'}] + 闪.respond
 //   闪当杀(进攻):自己回合,transformThenUse 龙胆{to:'杀'} + 杀.use
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '赵云', ...opts });
-}
+const makePlayer = playerMaker({ character: '赵云' });
 
 describe('龙胆', () => {
   let harness: SkillTestHarness;
@@ -27,7 +17,7 @@ describe('龙胆', () => {
   // ─── 闪当杀(进攻):自己回合,闪→杀 ─────────────────────────────
   it('闪当杀:赵云把闪当杀使用 → P2 扣血', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['龙胆', '杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
@@ -35,7 +25,6 @@ describe('龙胆', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -62,7 +51,7 @@ describe('龙胆', () => {
   it('杀当闪:赵云被杀时把杀当闪打出 → 不扣血', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k2'], skills: ['龙胆', '闪'] }),
@@ -70,7 +59,6 @@ describe('龙胆', () => {
       cardMap: { k1: kill, k2: kill2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -100,7 +88,7 @@ describe('龙胆', () => {
   // ─── 负面:转化方向与原卡不符 ─────────────────────────────
   it('transform:to=杀 但原卡是杀 → 拒绝(只能将闪当杀)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['龙胆'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -108,7 +96,6 @@ describe('龙胆', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -122,7 +109,7 @@ describe('龙胆', () => {
 
   it('transform:to=闪 但原卡是闪 → 拒绝(只能将杀当闪)', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['龙胆'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -130,7 +117,6 @@ describe('龙胆', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -145,7 +131,7 @@ describe('龙胆', () => {
   // ─── 负面:转化方向无效 ─────────────────────────────
   it('transform:to 不是 杀/闪 → 拒绝(无效转化方向)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['龙胆'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -153,7 +139,6 @@ describe('龙胆', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -168,7 +153,7 @@ describe('龙胆', () => {
   // ─── 负面:不在手牌 ─────────────────────────────
   it('transform:牌不在手牌 → 拒绝', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['龙胆'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -176,7 +161,6 @@ describe('龙胆', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -194,7 +178,7 @@ describe('龙胆', () => {
   // 则所有真实客户端提交的龙胆转化恒被拒 → 整个技能不可用(只有手写 to 的测试能过)。
   it('客户端风格消息(不带 params.to):闪当杀被接受,方向由原卡名推导', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['龙胆', '杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
@@ -202,7 +186,6 @@ describe('龙胆', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -227,7 +210,7 @@ describe('龙胆', () => {
   it('客户端风格消息(不带 params.to):杀当闪被接受', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k2'], skills: ['龙胆', '闪'] }),
@@ -235,7 +218,6 @@ describe('龙胆', () => {
       cardMap: { k1: kill, k2: kill2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -259,7 +241,7 @@ describe('龙胆', () => {
   // ─── rollback:转化后主 action 失败 → 原卡还原 ──────────────────
   it('rollback:闪当杀但无目标 → 杀.validate 失败,原卡还原', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['龙胆', '杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -267,7 +249,6 @@ describe('龙胆', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

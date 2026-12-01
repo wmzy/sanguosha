@@ -2,21 +2,11 @@
 //   1. 南蛮入侵对祝融无效:不被询问出杀、不受伤害,且结算后祝融获得该南蛮入侵
 //   2. 祝融自己使用的南蛮入侵不被巨象获得(只获得"其他角色"使用的)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -63,7 +53,7 @@ describe('巨象', () => {
     const zKill = mkCard('k1b', '杀', '♠', '3');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -84,7 +74,6 @@ describe('巨象', () => {
         cardMap: { nm1: nanman, k1b: zKill },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -112,7 +101,7 @@ describe('巨象', () => {
     const nanman = mkCard('nm2', '南蛮入侵', '♥', '7', '锦囊牌');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -134,7 +123,6 @@ describe('巨象', () => {
         cardMap: { nm2: nanman },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ZR = harness.player('祝融');
@@ -164,7 +152,7 @@ describe('巨象', () => {
     const kill = mkCard('sk1', '杀', '♠', '4');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -185,7 +173,6 @@ describe('巨象', () => {
         cardMap: { sk1: kill },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');

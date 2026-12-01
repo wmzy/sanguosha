@@ -15,27 +15,20 @@
 //   6. 负面:摸牌/判定/准备阶段 end → 拒绝
 //   7. 负面:不是出牌/弃牌阶段(例如回合结束)end → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Atom, Card, GameState } from '../../src/engine/types';
 import { findActionEntry } from '../../src/engine/core/skill';
 import { registerSystemRespondActions } from '../../src/engine/skills/系统规则';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '主公',
-    skills: opts.skills ?? ['回合管理'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['回合管理'], ...opts });
 
 describe('回合管理', () => {
   let harness: SkillTestHarness;
@@ -54,7 +47,7 @@ describe('回合管理', () => {
       // 直接构造 cardMap
     }
     // P0 当前出牌阶段,P0 1 张手牌(不超限)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -62,7 +55,6 @@ describe('回合管理', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 给 deck 一些牌让 P2 摸牌
     const deckCards: Card[] = [];
@@ -102,7 +94,7 @@ describe('回合管理', () => {
 
   it('弃牌阶段:手牌超上限 → 弃牌 pending 出现,弃完后推进下家', async () => {
     // 准备:HP=2,手牌 5 张 > 手牌上限(=体力 2)→ 超限 3 张
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -122,7 +114,6 @@ describe('回合管理', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -157,7 +148,7 @@ describe('回合管理', () => {
 
   it('弃牌阶段:手牌未超上限 → 无弃牌 pending,直接下家', async () => {
     // HP=4,手牌 1 张 < 4 → 不超限,直接下家
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -165,7 +156,6 @@ describe('回合管理', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 给 deck 一些牌
     for (let i = 0; i < 20; i++) {
@@ -200,15 +190,15 @@ describe('回合管理', () => {
   // ─── 负面:end ─────────────────────────────
 
   it('end:非自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -217,15 +207,14 @@ describe('回合管理', () => {
   });
 
   it('end:摸牌阶段 → 拒绝(不是出牌/弃牌)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
       ],
       cardMap: {},
       currentPlayerIndex: 0,
-      phase: '摸牌', // 摸牌阶段不能 end
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      phase: '摸牌',
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -234,15 +223,14 @@ describe('回合管理', () => {
   });
 
   it('end:判定阶段 → 拒绝(不是出牌/弃牌)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
       ],
       cardMap: {},
       currentPlayerIndex: 0,
-      phase: '判定', // 判定阶段不能 end
-      turn: { round: 1, phase: '判定', vars: {} },
+      phase: '判定',
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -254,7 +242,7 @@ describe('回合管理', () => {
     // 构造:有 pending 时 end 被拒
     // 通过 dispatch 一个出杀(产生 闪 pending)然后 P0 试图 end
     const slash: Card = makeCard('s1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['杀', '闪'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['闪'] }),
@@ -262,7 +250,6 @@ describe('回合管理', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -275,15 +262,14 @@ describe('回合管理', () => {
 
   it('end:弃牌阶段(手牌不超限)→ 合法(出牌/弃牌都可 end)', async () => {
     // 构造:已经在弃牌阶段(无 pending),end 应能推进
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
       ],
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
-      phase: '弃牌', // 直接构造弃牌阶段
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      phase: '弃牌',
     });
     for (let i = 0; i < 20; i++) {
       const id = `d${i}`;
@@ -310,7 +296,11 @@ describe('回合管理', () => {
   // 来源: tests/integration/respond-registration.test.ts
 
   it('registerSystemRespondActions 注册到具体座次,findActionEntry 精确命中', () => {
-    const state = createGameState({ players: [], cardMap: {} });
+    const state = makeState({
+      players: [],
+      cardMap: {},
+      phase: '准备',
+    });
     registerSystemRespondActions(state, 0);
     registerSystemRespondActions(state, 1);
     // 玩家0 的选将/respond
@@ -325,7 +315,11 @@ describe('回合管理', () => {
   });
 
   it('选将 validate 校验只有被问询玩家能回应', () => {
-    const regState = createGameState({ players: [], cardMap: {} });
+    const regState = makeState({
+      players: [],
+      cardMap: {},
+      phase: '准备',
+    });
     registerSystemRespondActions(regState, 0);
     registerSystemRespondActions(regState, 1);
     const entry0 = findActionEntry(regState, '系统规则', 0, '选将')!;
@@ -386,7 +380,7 @@ describe('回合管理', () => {
   it('__出牌 超时 → 自动结束回合,推进到下家', async () => {
     // P0 摸牌阶段(即将推进到出牌),P0 有 1 张手牌(不超体力)
     // 从摸牌阶段开始,让 hook 链自然推进到出牌 → __出牌 循环启动
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P2', hand: [] }),
@@ -394,7 +388,6 @@ describe('回合管理', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     // 给 deck 一些牌让 P2 摸牌
     for (let i = 0; i < 20; i++) {
@@ -482,7 +475,7 @@ describe('回合管理 · 翻面跳过整回合', () => {
 
   it('翻面玩家整回合被跳过:不 fire 回合开始/回合结束,翻回正面,cPI 逆时针跳到下下家', async () => {
     // 3 人:P0 当前出牌(将 end)。逆时针顺序 0→2→1,P2 翻面(应被跳过),P1 正常
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', hand: [] }),
@@ -491,7 +484,6 @@ describe('回合管理 · 翻面跳过整回合', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     fillDeck(state, 20);
     // P2 已翻面(模拟上一回合被放逐/悲歌等翻面)
@@ -520,7 +512,7 @@ describe('回合管理 · 翻面跳过整回合', () => {
 
   it('连续两个翻面玩家都被跳过:cPI 连跳到第一个正面玩家', async () => {
     // 4 人:P0 end,逆时针 0→3→2→1,P3/P2 翻面(连跳),P1 正常
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', hand: [] }),
@@ -530,7 +522,6 @@ describe('回合管理 · 翻面跳过整回合', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     fillDeck(state, 20);
     state.players[3].tags = ['放逐/翻面'];
@@ -557,7 +548,7 @@ describe('回合管理 · 翻面跳过整回合', () => {
 
   it('回归:无翻面时正常轮转(不误跳)', async () => {
     // 对照组:无人翻面,P0 end → P1 正常回合(cPI=1)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', hand: [] }),
@@ -565,7 +556,6 @@ describe('回合管理 · 翻面跳过整回合', () => {
       cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     fillDeck(state, 20);
     await harness.setup(state);

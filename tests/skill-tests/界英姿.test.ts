@@ -10,9 +10,13 @@
 //   4. 手牌>体力上限才弃:health=1,maxHealth=3,手牌 4 → 只弃 1
 //   5. 集成:开局摸 3 → 结束回合 → 弃牌阶段按体力上限(3)结算
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -61,16 +65,17 @@ describe('界英姿', () => {
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
     const d4 = makeCard('d4', '酒', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界英姿', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['回合管理'] }),
       ],
       cardMap: { d1, d2, d3, d4 },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -88,7 +93,7 @@ describe('界英姿', () => {
 
   // ─── 2. 手牌上限=体力上限:health=3,maxHealth=3,手牌 3 → 不弃 ──
   it('弃牌阶段:手牌=体力上限(3)时不触发弃牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -107,7 +112,6 @@ describe('界英姿', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -121,7 +125,7 @@ describe('界英姿', () => {
 
   // ─── 3. 体力<上限时上限仍=体力上限:health=1,maxHealth=3,手牌 3 → 不弃 ──
   it('弃牌阶段:体力(1)<体力上限(3)时,手牌 3 仍不弃(按体力上限)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // health=1,maxHealth=3:若按"体力"上限应弃 2;按"体力上限"不弃
         makePlayer({
@@ -141,7 +145,6 @@ describe('界英姿', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -155,7 +158,7 @@ describe('界英姿', () => {
 
   // ─── 4. 手牌>体力上限才弃:health=1,maxHealth=3,手牌 4 → 弃 1 ──
   it('弃牌阶段:手牌>体力上限时只弃超出部分(health=1,maxHealth=3,手牌4→弃1)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -175,7 +178,6 @@ describe('界英姿', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -195,7 +197,7 @@ describe('界英姿', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // HP=3,maxHealth=3,初始手牌 1;锁定技摸 3 → 手牌 4;上限=体力上限=3 → 弃 1
         makePlayer({
@@ -214,10 +216,11 @@ describe('界英姿', () => {
         d2,
         d3,
       },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

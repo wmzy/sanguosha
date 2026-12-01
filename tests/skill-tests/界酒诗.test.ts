@@ -16,9 +16,13 @@
 //   8. 端到端:翻面后下张杀伤害 +1(视为使用酒生效)
 //   9. respond:无 pending → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -37,15 +41,15 @@ describe('界酒诗', () => {
   // ─── use validate ─────────────────────────
 
   it('use:非自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界酒诗'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -58,15 +62,14 @@ describe('界酒诗', () => {
   });
 
   it('use:非出牌阶段 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界酒诗'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: {},
       currentPlayerIndex: 0,
-      phase: '摸牌', // 不是出牌阶段
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      phase: '摸牌',
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -79,7 +82,7 @@ describe('界酒诗', () => {
   });
 
   it('use:已翻面(有 /翻面 标签)→ 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -92,7 +95,6 @@ describe('界酒诗', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -107,7 +109,7 @@ describe('界酒诗', () => {
   // ─── use execute ─────────────────────────
 
   it('use:发动 → 加 酒诗/翻面 标签 + 酒/nextKillDamageBonus 标记', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界酒诗'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -115,7 +117,6 @@ describe('界酒诗', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -136,7 +137,7 @@ describe('界酒诗', () => {
 
   it('端到端:翻面后受到伤害 → confirm → 翻回正面', async () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -150,9 +151,9 @@ describe('界酒诗', () => {
         makePlayer({ index: 1, name: 'P1', hand: ['k1'], skills: ['杀'] }),
       ],
       cardMap: { k1: slash },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -181,7 +182,7 @@ describe('界酒诗', () => {
 
   it('端到端:翻面后受到伤害 → 取消 → 保持背面', async () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -197,7 +198,6 @@ describe('界酒诗', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -218,7 +218,7 @@ describe('界酒诗', () => {
 
   it('端到端:正面朝上时受伤 → 不触发翻回询问', async () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -234,7 +234,6 @@ describe('界酒诗', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -261,7 +260,7 @@ describe('界酒诗', () => {
 
   it('端到端:发动酒诗后,本回合下一张杀伤害+1(视为酒生效)', async () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 曹植,先发动酒诗翻面,然后出杀
         makePlayer({
@@ -281,9 +280,9 @@ describe('界酒诗', () => {
         }),
       ],
       cardMap: { k1: slash },
-      currentPlayerIndex: 0, // P0 回合
+      currentPlayerIndex: 0,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -314,7 +313,7 @@ describe('界酒诗', () => {
   // ─── respond validate ─────────────────────────
 
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界酒诗'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -322,7 +321,6 @@ describe('界酒诗', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

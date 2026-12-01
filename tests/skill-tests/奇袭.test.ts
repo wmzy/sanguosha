@@ -15,27 +15,11 @@
 //   9. availableActions:奇袭 声明 transform action,cardFilter 仅黑色牌
 //   10. 无懈可击抵消:奇袭转化的过河拆桥可被无懈可击抵消(不弃目标牌)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '甘宁',
-    skills: opts.skills ?? ['奇袭', '过河拆桥'],
-  });
-}
+const makePlayer = playerMaker({ character: '甘宁', skills: ['奇袭', '过河拆桥'] });
 
 describe('奇袭', () => {
   let harness: SkillTestHarness;
@@ -49,7 +33,7 @@ describe('奇袭', () => {
   it('transformThenUse:黑桃牌当过河拆桥 → 创建影子 + P2 被弃牌 + 原牌进弃牌堆', async () => {
     const black = makeCard('c1', '杀', '♠', 'A'); // 黑桃黑牌
     const victim = makeCard('v1', '闪', '♥', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['奇袭', '过河拆桥'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: ['v1'], skills: [] }),
@@ -57,7 +41,6 @@ describe('奇袭', () => {
       cardMap: { c1: black, v1: victim },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -93,7 +76,7 @@ describe('奇袭', () => {
   it('transformThenUse:梅花(♣)黑色牌当过河拆桥 → 同样成功', async () => {
     const club = makeCard('c2', '杀', '♣', '8'); // 梅花黑牌
     const victim = makeCard('v1', '闪', '♥', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c2'], skills: ['奇袭', '过河拆桥'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: ['v1'], skills: [] }),
@@ -101,7 +84,6 @@ describe('奇袭', () => {
       cardMap: { c2: club, v1: victim },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -136,7 +118,7 @@ describe('奇袭', () => {
       range: 2,
     };
     const victim = makeCard('v1', '闪', '♥', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 起手无手牌,仅装备区一张黑色武器
         makePlayer({
@@ -151,7 +133,6 @@ describe('奇袭', () => {
       cardMap: { e1: weapon, v1: victim },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -181,7 +162,7 @@ describe('奇袭', () => {
   it('影子卡 shadowOf 指向原卡,转化后 name=过河拆桥', async () => {
     const black = makeCard('c1', '杀', '♠', 'A');
     const victim = makeCard('v1', '闪', '♥', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['奇袭', '过河拆桥'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: ['v1'], skills: [] }),
@@ -189,7 +170,6 @@ describe('奇袭', () => {
       cardMap: { c1: black, v1: victim },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -212,7 +192,7 @@ describe('奇袭', () => {
 
   it('transform:红桃(♥) → 拒绝(不是黑色)', async () => {
     const red = makeCard('h1', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1'], skills: ['奇袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', skills: [] }),
@@ -220,7 +200,6 @@ describe('奇袭', () => {
       cardMap: { h1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -234,7 +213,7 @@ describe('奇袭', () => {
 
   it('transform:方块(♦) → 拒绝(不是黑色)', async () => {
     const red = makeCard('d1', '桃', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['奇袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', skills: [] }),
@@ -242,7 +221,6 @@ describe('奇袭', () => {
       cardMap: { d1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -256,15 +234,15 @@ describe('奇袭', () => {
 
   it('transform:非自己回合 → 拒绝', async () => {
     const black = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['奇袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', skills: [] }),
       ],
       cardMap: { c1: black },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -278,7 +256,7 @@ describe('奇袭', () => {
 
   it('transform:不在手牌也不在装备区的卡 → 拒绝', async () => {
     const black = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['奇袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', skills: [] }),
@@ -286,7 +264,6 @@ describe('奇袭', () => {
       cardMap: { c1: black },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -302,7 +279,7 @@ describe('奇袭', () => {
 
   it('rollback:transform 后 过河拆桥.use 失败(目标无牌)→ 原卡还原,影子删除', async () => {
     const black = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['奇袭', '过河拆桥'] }),
         // P2 无手牌无装备 → 过河拆桥.use validate 拒绝
@@ -311,7 +288,6 @@ describe('奇袭', () => {
       cardMap: { c1: black },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -337,7 +313,7 @@ describe('奇袭', () => {
     const blackSpade = makeCard('c1', '杀', '♠', 'A');
     const blackClub = makeCard('c2', '杀', '♣', '3');
     const redHeart = makeCard('c3', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -355,7 +331,6 @@ describe('奇袭', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -385,7 +360,7 @@ describe('奇袭', () => {
     const black = makeCard('c1', '杀', '♠', 'A');
     const victim = makeCard('v1', '闪', '♥', '5', '基本牌');
     const wuxie = makeCard('wx1', '无懈可击', '♠', 'J', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['奇袭', '过河拆桥'] }),
         // P2 持有无懈可击:在无懈窗口打出抵消过河拆桥
@@ -400,7 +375,6 @@ describe('奇袭', () => {
       cardMap: { c1: black, v1: victim, wx1: wuxie },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

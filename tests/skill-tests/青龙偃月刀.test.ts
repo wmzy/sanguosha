@@ -16,22 +16,11 @@
 //   5. 无杀可用:owner 手牌没杀 → 不触发 confirm(直接被闪)
 //   6. confirm 后超时不出杀 → 放弃追杀(不凭空杀人)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', skills: ['杀', '闪'], ...opts });
-}
+const makePlayer = playerMaker({ character: '', skills: ['杀', '闪'] });
 
 const QINGLONG = makeCard('ql', '青龙偃月刀', '♠', '5', '装备牌');
 
@@ -48,7 +37,7 @@ describe('青龙偃月刀', () => {
     const kill1 = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♠', '8');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -62,7 +51,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, k2: kill2, d1: dodge1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -104,7 +92,7 @@ describe('青龙偃月刀', () => {
     const kill3 = makeCard('k3', '杀', '♠', '9');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
     const dodge2 = makeCard('d2', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -118,7 +106,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, k2: kill2, k3: kill3, d1: dodge1, d2: dodge2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -158,7 +145,7 @@ describe('青龙偃月刀', () => {
     const kill1 = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♠', '8');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -172,7 +159,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, k2: kill2, d1: dodge1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -198,7 +184,7 @@ describe('青龙偃月刀', () => {
     const kill1 = makeCard('k1', '杀', '♠', '7');
     const peach = makeCard('p1', '桃', '♥', '3');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -212,7 +198,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, p1: peach, d1: dodge1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -236,7 +221,7 @@ describe('青龙偃月刀', () => {
     const kill1 = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♠', '8');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -250,7 +235,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, k2: kill2, d1: dodge1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -283,7 +267,7 @@ describe('青龙偃月刀', () => {
     const kill2 = makeCard('k2', '杀', '♠', '8');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
     const dodge2 = makeCard('d2', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -297,7 +281,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, k2: kill2, d1: dodge1, d2: dodge2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -334,7 +317,7 @@ describe('青龙偃月刀', () => {
     const kill2 = makeCard('k2', '杀', '♠', '8');
     const peach = makeCard('p1', '桃', '♥', '3');
     const dodge1 = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -348,7 +331,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, k1: kill1, k2: kill2, p1: peach, d1: dodge1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -386,7 +368,7 @@ describe('青龙偃月刀', () => {
     const kill2 = makeCard('k2', '杀', '♠', '8');
     // deck 顶放红色牌(红桃):八卦阵判定翻到 → 视为出闪
     const judgeRed = makeCard('j1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -404,10 +386,11 @@ describe('青龙偃月刀', () => {
         }),
       ],
       cardMap: { ql: QINGLONG, b1: bagua, k1: kill1, k2: kill2, j1: judgeRed },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -449,7 +432,7 @@ describe('青龙偃月刀', () => {
     const renwang = makeCard('r1', '仁王盾', '♣', '2', '装备牌');
     const blackKill = makeCard('k1', '杀', '♠', '7'); // 黑桃=黑色 → 仁王盾无效
     const spareKill = makeCard('k2', '杀', '♥', '8'); // 备用杀(若误触发追杀会消耗)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -469,7 +452,6 @@ describe('青龙偃月刀', () => {
       cardMap: { ql: QINGLONG, r1: renwang, k1: blackKill, k2: spareKill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -499,7 +481,7 @@ describe('青龙偃月刀', () => {
     // deck 顶两张红色牌:连续两次八卦判定都判红
     const judgeRed1 = makeCard('j1', '桃', '♥', '5');
     const judgeRed2 = makeCard('j2', '桃', '♦', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -525,10 +507,11 @@ describe('青龙偃月刀', () => {
         j1: judgeRed1,
         j2: judgeRed2,
       },
-      zones: { deck: ['j1', 'j2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1', 'j2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

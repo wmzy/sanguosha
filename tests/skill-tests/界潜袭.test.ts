@@ -17,9 +17,13 @@
 //   (注:owner 起手无手牌时仍可发动已由 1/3 覆盖——摸1后必展示该牌;
 //    "摸1后仍无牌则效果落空"为不可达分支:摸牌 count=1 成功必给≥1 张牌,空牌堆时摸牌 atom 直接抛错而非优雅落空)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState } from '../../src/engine/types';
@@ -47,7 +51,7 @@ describe('界潜袭', () => {
   it('正面:准备阶段发动 → 摸1 → 展示红牌 → 距离1目标加禁红标签', async () => {
     // deck 顶摸入一张红闪(owner 选它展示)
     const drawn = makeCard('d1', '闪', '♥', '4'); // 红闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界潜袭'] }),
         makePlayer({
@@ -59,10 +63,11 @@ describe('界潜袭', () => {
         }),
       ],
       cardMap: { d1: drawn },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -96,16 +101,17 @@ describe('界潜袭', () => {
 
   it('负面:confirm=false → 不摸牌/不展示/无标签', async () => {
     const drawn = makeCard('d1', '闪', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界潜袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: [], skills: [] }),
       ],
       cardMap: { d1: drawn },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -130,16 +136,17 @@ describe('界潜袭', () => {
 
   it('黑牌:展示黑牌 → 距离1目标加禁黑标签', async () => {
     const drawn = makeCard('d1', '闪', '♠', '4'); // 黑闪
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界潜袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: [], skills: [] }),
       ],
       cardMap: { d1: drawn },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -163,7 +170,7 @@ describe('界潜袭', () => {
   it('增伤:owner 用潜袭牌(杀)造成伤害 → +1', async () => {
     // 直接在出牌阶段启动,手动预设 turn.vars 模拟已发动潜袭(准备阶段逻辑已在测试 1-3 覆盖)
     const slash = makeCard('s1', '杀', '♠', 'A'); // 潜袭牌兼出杀牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['界潜袭', '杀'] }),
         makePlayer({
@@ -177,10 +184,12 @@ describe('界潜袭', () => {
         }),
       ],
       cardMap: { s1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '界潜袭/cardId': 's1', '界潜袭/color': '黑' } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '界潜袭/cardId': 's1', '界潜袭/color': '黑' },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -209,16 +218,26 @@ describe('界潜袭', () => {
     // 手动设 turn.vars 模拟已展示,然后造两次伤害(模拟 AOE 多目标/牌复用场景)
     // P2 体力设 6:两次各 2 点(1+1)→ 4 → 2,避免触发濒死/求桃导致超时
     const slash = makeCard('s1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界潜袭'] }),
-        makePlayer({ index: 1, name: 'P2', character: '曹操', hand: [], skills: [], health: 6, maxHealth: 6 }),
+        makePlayer({
+          index: 1,
+          name: 'P2',
+          character: '曹操',
+          hand: [],
+          skills: [],
+          health: 6,
+          maxHealth: 6,
+        }),
       ],
       cardMap: { s1: slash },
-      zones: { deck: ['s1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: { '界潜袭/cardId': 's1', '界潜袭/color': '黑' } },
+      deck: ['s1'],
+      discardPile: [],
+      processing: [],
+      vars: { '界潜袭/cardId': 's1', '界潜袭/color': '黑' },
     });
     await harness.setup(state);
 
@@ -240,7 +259,7 @@ describe('界潜袭', () => {
     // 直接在出牌阶段启动,手动预设禁红标签(准备阶段逻辑已在测试 1-3 覆盖)
     const slash = makeCard('s1', '杀', '♠', 'A');
     const redDodge = makeCard('rd1', '闪', '♥', '4'); // P2 红闪(被禁)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -259,10 +278,11 @@ describe('界潜袭', () => {
         }),
       ],
       cardMap: { s1: slash, rd1: redDodge },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -284,7 +304,7 @@ describe('界潜袭', () => {
   it('禁红:目标有黑闪 → 询问闪放行,P2 可出黑闪抵消', async () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
     const blackDodge = makeCard('bd1', '闪', '♠', '5'); // P2 黑闪(可用)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['界潜袭', '杀'] }),
         makePlayer({
@@ -298,10 +318,11 @@ describe('界潜袭', () => {
         }),
       ],
       cardMap: { s1: slash, bd1: blackDodge },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -331,7 +352,7 @@ describe('界潜袭', () => {
   it('距离>1:4 人局中距离 2 的目标不加标签', async () => {
     // 4 人环形:P0-P1 距离1,P0-P2 距离2,P0-P3 距离1
     const reveal = makeCard('r0', '桃', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界潜袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: [], skills: [] }),
@@ -339,10 +360,11 @@ describe('界潜袭', () => {
         makePlayer({ index: 3, name: 'P4', character: '孙权', hand: [], skills: [] }),
       ],
       cardMap: { r0: reveal },
-      zones: { deck: ['r0'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['r0'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -367,16 +389,17 @@ describe('界潜袭', () => {
 
   it('回合结束:owner 自己回合结束 → 清所有玩家的禁色标签', async () => {
     const reveal = makeCard('r0', '桃', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界潜袭'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', hand: [], skills: [] }),
       ],
       cardMap: { r0: reveal },
-      zones: { deck: ['r0'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['r0'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

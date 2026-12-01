@@ -18,24 +18,21 @@
 //   6. 无手牌不能发动
 //   7. 目标选非法 choice(非布尔)被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '界周瑜', health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 });
-}
+const makePlayerBase = playerMakerStrict({ character: '界周瑜' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ health: 3, maxHealth: 3, ...opts });
 
 function buildState(opts: { p1Hand: string[]; p2Hand?: string[]; cards: Record<string, Card> }) {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -48,7 +45,6 @@ function buildState(opts: { p1Hand: string[]; p2Hand?: string[]; cards: Record<s
     cardMap: opts.cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

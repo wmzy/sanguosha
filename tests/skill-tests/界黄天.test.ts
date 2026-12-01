@@ -13,9 +13,14 @@
 //   7. 界张角非主公 → 不可用
 //   8. 群盟友在非自己回合使用(发动时机) → 被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -44,7 +49,7 @@ describe('界黄天', () => {
   // ─── 1. 群盟友交闪给界张角(主公) ────────────────────────────
   it('群盟友出牌阶段交闪给界张角 → 牌转移到界张角手牌', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,9 +70,9 @@ describe('界黄天', () => {
         }),
       ],
       cardMap: { d1: dodge },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -84,7 +89,7 @@ describe('界黄天', () => {
   // ─── 2. 群盟友交黑桃杀(非闪电)→ 牌转移(界限突破新增) ────────
   it('群盟友交黑桃杀给界张角 → 牌转移(界限突破新增)', async () => {
     const spadeKill = makeCard('sk1', '杀', '♠', '7'); // ♠7 黑桃杀(非闪电)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -107,7 +112,6 @@ describe('界黄天', () => {
       cardMap: { sk1: spadeKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -124,7 +128,7 @@ describe('界黄天', () => {
   // ─── 3. 群盟友交红桃牌被拒(仅接受闪或黑桃) ──────────────────
   it('群盟友交红桃牌给界张角 → 被拒(界黄天只接受闪或黑桃)', async () => {
     const heartKill = makeCard('hk1', '杀', '♥', '7'); // ♥7 红桃杀 → 不接受
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -147,7 +151,6 @@ describe('界黄天', () => {
       cardMap: { hk1: heartKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -167,7 +170,7 @@ describe('界黄天', () => {
   // ─── 4. 群盟友交梅花牌被拒(仅黑桃,非任意黑色) ────────────────
   it('群盟友交梅花牌给界张角 → 被拒(界黄天只接受黑桃,不接受梅花)', async () => {
     const clubKill = makeCard('ck1', '杀', '♣', '7'); // ♣7 梅花(黑色但非黑桃) → 不接受
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -190,7 +193,6 @@ describe('界黄天', () => {
       cardMap: { ck1: clubKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -211,7 +213,7 @@ describe('界黄天', () => {
   it('同一盟友每回合只能交一次 → 第二次被拒', async () => {
     const dodge1 = makeCard('d1', '闪', '♥', '2');
     const spadeKill = makeCard('sk1', '杀', '♠', '5'); // 第二张(黑桃)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -234,7 +236,6 @@ describe('界黄天', () => {
       cardMap: { d1: dodge1, sk1: spadeKill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -258,7 +259,7 @@ describe('界黄天', () => {
   // ─── 6. 非群势力 → 不可用 ────────────────────────────────
   it('非群势力角色不能使用界黄天 → 被拒', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -281,7 +282,6 @@ describe('界黄天', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -301,7 +301,7 @@ describe('界黄天', () => {
   // ─── 7. 界张角非主公 → 不可用 ──────────────────────────────
   it('界张角非主公(ownerId≠0)→ 界黄天不可用', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -330,9 +330,9 @@ describe('界黄天', () => {
         }),
       ],
       cardMap: { d1: dodge },
-      currentPlayerIndex: 2, // 群盟友回合
+      currentPlayerIndex: 2,
+      // 群盟友回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -353,7 +353,7 @@ describe('界黄天', () => {
   // ─── 8. 发动时机:非自己回合 → 不可用 ────────────────────
   it('群盟友在界张角回合(非自己回合)使用界黄天 → 被拒', async () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -374,9 +374,9 @@ describe('界黄天', () => {
         }),
       ],
       cardMap: { d1: dodge },
-      currentPlayerIndex: 0, // 界张角回合,非群盟友回合
+      currentPlayerIndex: 0,
+      // 界张角回合,非群盟友回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);

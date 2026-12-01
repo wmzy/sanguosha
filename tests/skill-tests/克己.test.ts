@@ -9,26 +9,11 @@
 //   3. 边界:未出杀但选择不发动 → 进入正常弃牌阶段
 //   4. 边界:超时不回应(defaultChoice=false)→ 进入正常弃牌阶段
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '吕蒙',
-    skills: opts.skills ?? ['克己', '回合管理'],
-  });
-}
+const makePlayer = playerMaker({ character: '吕蒙', skills: ['克己', '回合管理'] });
 
 /** 取当前唯一 pending 的 requestType(无 pending 返回 null) */
 function currentRequestType(state: GameState): string | null {
@@ -48,7 +33,7 @@ describe('克己', () => {
 
   it('未出杀 → 发动克己确认 → 跳过弃牌阶段,手牌全保留', async () => {
     // P0(吕蒙):HP=2,手牌 5 张(均非杀)→ 正常应弃 3 张
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -69,7 +54,6 @@ describe('克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -94,7 +78,7 @@ describe('克己', () => {
 
   it('本回合出过杀 → 克己不触发,进入正常弃牌阶段', async () => {
     // P0(吕蒙):HP=2,手牌 5 张(含 1 张杀)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -115,7 +99,6 @@ describe('克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -144,7 +127,7 @@ describe('克己', () => {
   // ─── 边界:未出杀但选择不发动 ──────────────────────────────
 
   it('未出杀但选择不发动克己 → 进入正常弃牌阶段', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -165,7 +148,6 @@ describe('克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -187,7 +169,7 @@ describe('克己', () => {
   // ─── 边界:超时不回应 → 等同不发动 ─────────────────────────
 
   it('未出杀但超时不回应 → 进入正常弃牌阶段', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -208,7 +190,6 @@ describe('克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

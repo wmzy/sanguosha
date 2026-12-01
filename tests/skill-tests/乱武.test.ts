@@ -6,21 +6,11 @@
 //   3. 限定技:用过一次后再次发动被拒绝
 //   4. 多人:按座次依次处理,最近目标可自选
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import type { Card, PlayerState } from '../../src/engine/types';
+import type { PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -58,7 +48,7 @@ describe('乱武', () => {
   // ─── 1. 无杀角色 → 失去1点体力 ─────────────────
   it('无杀角色无法出杀 → 失去1点体力', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -73,7 +63,6 @@ describe('乱武', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -100,7 +89,7 @@ describe('乱武', () => {
     const slash = mkCard('sk1', '杀', '♠', '7');
     const shan = mkCard('sh1', '闪', '♥', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -116,7 +105,6 @@ describe('乱武', () => {
         cardMap: { sk1: slash, sh1: shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -144,7 +132,7 @@ describe('乱武', () => {
   // ─── 3. 限定技:用过一次后再次发动被拒绝 ─────────────────
   it('限定技:用过一次后再次发动被拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -159,7 +147,6 @@ describe('乱武', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -181,7 +168,7 @@ describe('乱武', () => {
     const slash = mkCard('sk2', '杀', '♣', '8');
     const shan = mkCard('sh2', '闪', '♥', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -197,7 +184,6 @@ describe('乱武', () => {
         cardMap: { sk2: slash, sh2: shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -242,7 +228,7 @@ describe('乱武', () => {
     // 贾诩非闪填充牌(使询问闪可观察,空手会 skip)
     const jwFiller = mkCard('jf1', '杀', '♠', '2');
     const armor = mkCard('ar1', '藤甲', '♠', '2', '装备牌');
-    const state = createGameState({
+    const state = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -258,7 +244,6 @@ describe('乱武', () => {
       cardMap: { sk1: fireSlash, jf1: jwFiller, ar1: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 贾诩装备藤甲
     state.players[0].equipment = { 防具: 'ar1' };
@@ -290,7 +275,7 @@ describe('乱武', () => {
   // ─── 5. 负面对照:非出牌阶段 → 拒绝 ─────────────────
   it('负面:非出牌阶段发动乱武被拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -304,8 +289,7 @@ describe('乱武', () => {
         ],
         cardMap: {},
         currentPlayerIndex: 0,
-        phase: '摸牌', // 非出牌阶段
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        phase: '摸牌',
       }),
     );
     const JX = harness.player('贾诩');
@@ -316,7 +300,7 @@ describe('乱武', () => {
   //    首条分支 currentPlayerIndex !== ownerId → '不是你的回合')─────────
   it('负面:非自己回合发动乱武被拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -329,9 +313,9 @@ describe('乱武', () => {
           mkPlayer({ index: 1, name: 'P2', hand: [], skills: [], health: 4 }),
         ],
         cardMap: {},
-        currentPlayerIndex: 1, // P2 的回合,非贾诩
+        currentPlayerIndex: 1,
+        // P2 的回合,非贾诩
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');

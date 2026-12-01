@@ -9,24 +9,12 @@
 //   5. 边界:无牌死亡角色不触发行殇
 //   6. 边界:官方为「其他角色」死亡——曹丕自己死亡不触发行殇
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDeathFlow } from '../../src/engine/flows/death';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: PlayerState['equipment'];
-  skills?: string[];
-  pendingTricks?: PlayerState['pendingTricks'];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '曹丕', ...opts });
-}
+const makePlayer = playerMaker({ character: '曹丕' });
 
 describe('行殇', () => {
   let harness: SkillTestHarness;
@@ -40,7 +28,7 @@ describe('行殇', () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
     const c2 = makeCard('c2', '闪', '♥', '5');
     const c3 = makeCard('c3', '桃', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['行殇'] }),
         makePlayer({
@@ -54,7 +42,6 @@ describe('行殇', () => {
       cardMap: { c1, c2, c3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -78,7 +65,7 @@ describe('行殇', () => {
   it('发动行殇同时获得装备区牌', async () => {
     const weapon = makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌');
     const hand = makeCard('h1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['行殇'] }),
         makePlayer({
@@ -93,7 +80,6 @@ describe('行殇', () => {
       cardMap: { w1: weapon, h1: hand },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -114,7 +100,7 @@ describe('行殇', () => {
   it('发动行殇同时获得判定区牌(乐不思蜀)', async () => {
     const trickCard = makeCard('t1', '乐不思蜀', '♠', 'A', '锦囊牌');
     const hand = makeCard('h1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['行殇'] }),
         makePlayer({
@@ -129,7 +115,6 @@ describe('行殇', () => {
       cardMap: { t1: trickCard, h1: hand },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -150,7 +135,7 @@ describe('行殇', () => {
   it('发动行殇:判定区延时锦囊实体牌从弃牌堆移入发动者手牌(不复制)', async () => {
     const trickCard = makeCard('t2', '乐不思蜀', '♠', 'A', '锦囊牌');
     const hand = makeCard('h2', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['行殇'] }),
         makePlayer({
@@ -163,11 +148,11 @@ describe('行殇', () => {
         }),
       ],
       cardMap: { t2: trickCard, h2: hand },
-      // 实体牌在使用乐不思蜀时已入弃牌堆,判定区只剩快照
-      zones: { deck: [], discardPile: ['t2'], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: ['t2'],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -190,7 +175,7 @@ describe('行殇', () => {
   // ─── 不发动:可以选择不拿牌 ────────────────────
   it('不发动行殇:P0 不获得 P1 的牌(牌进入弃牌堆)', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['行殇'] }),
         makePlayer({
@@ -204,7 +189,6 @@ describe('行殇', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -224,7 +208,7 @@ describe('行殇', () => {
 
   // ─── 边界:无牌死亡角色不触发 ────────────────────
   it('P1 无牌死亡:行殇不触发(无询问)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['行殇'] }),
         makePlayer({
@@ -238,7 +222,6 @@ describe('行殇', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -252,7 +235,7 @@ describe('行殇', () => {
   // ─── 边界:曹丕自己死亡不触发行殇 ────────────────────
   it('曹丕自己死亡:不触发行殇', async () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['行殇'], health: 1 }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -260,7 +243,6 @@ describe('行殇', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

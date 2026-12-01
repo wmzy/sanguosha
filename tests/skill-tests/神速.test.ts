@@ -15,26 +15,20 @@
 //   8. 翻面:下一回合准备阶段消费标签 + 回合推进到下家
 //   9. 出杀次数:神速虚拟杀计入出杀次数(charge),再出真杀被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  playerMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { validateCardUse } from '../../src/engine/skills/cards/validate';
 import { slashUsed } from '../../src/engine/rules/slash-quota';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-  character?: string;
-}) {
-  return sharedMakePlayer({ character: '夏侯渊', skills: ['神速'], ...opts });
-}
+const makePlayer = playerMaker({ character: '夏侯渊', skills: ['神速'] });
 
 /** 触发判定阶段:applyAtom(阶段开始, ownerId, 判定) → 神速 before-hook 询问 */
 async function triggerJudgePhase(harness: SkillTestHarness, player = 0): Promise<void> {
@@ -72,7 +66,7 @@ describe('神速', () => {
   });
 
   it('选项1:发动 → 选目标 → 目标受 1 点伤害', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['神速'] }),
         makePlayer({
@@ -86,7 +80,6 @@ describe('神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -127,16 +120,17 @@ describe('神速', () => {
       deck.push(c);
       cardMap[id] = c;
     }
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['神速'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck: deck.map((c) => c.id), processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
+      deck: deck.map((c) => c.id),
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -175,7 +169,7 @@ describe('神速', () => {
   });
 
   it('负面(选项1):不发动 → 神速①未使用,无伤害', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['神速'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -183,7 +177,6 @@ describe('神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -211,21 +204,20 @@ describe('神速', () => {
       type: '装备牌',
       range: 1,
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
           name: 'P1',
           hand: [],
           skills: ['神速'],
-          equipment: { '武器': 'w1' },
+          equipment: { 武器: 'w1' },
         }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
       ],
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -262,7 +254,7 @@ describe('神速', () => {
   });
 
   it('负面(选项2):无装备 → 不询问(直接进入出牌)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['神速'], equipment: {} }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -270,7 +262,6 @@ describe('神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -290,7 +281,7 @@ describe('神速', () => {
   // ── 选项3:跳过弃牌阶段 + 翻面 ──
 
   it('选项3:发动 → 选目标 → 目标受 1 点伤害 + 加翻面标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['神速'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -298,7 +289,6 @@ describe('神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -330,7 +320,7 @@ describe('神速', () => {
   });
 
   it('负面(选项3):不发动 → 无伤害,无翻面标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['神速'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], character: '曹操' }),
@@ -338,7 +328,6 @@ describe('神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -358,7 +347,7 @@ describe('神速', () => {
 
   it('翻面:下一回合准备阶段 → 翻面标签消费 + cPI 推进到下家', async () => {
     // 预设翻面标签(模拟上一回合已发动神速③)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -371,7 +360,7 @@ describe('神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 2, phase: '准备', vars: {} },
+      round: 2,
     });
     // 预设翻面标签
     state.players[0].tags = ['神速/翻面'];
@@ -399,7 +388,7 @@ describe('神速', () => {
   // ── Phase 4 回归:神速虚拟杀统一 useCard(charge,virtual),计入出杀次数 ──
   it('神速①虚拟杀计入出杀次数(charge)→ 再出真杀被拒(出杀次数达上限)', async () => {
     const realSlash = makeCard('rs1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rs1'], skills: ['神速'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [], character: '曹操' }),
@@ -407,7 +396,6 @@ describe('神速', () => {
       cardMap: { rs1: realSlash },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

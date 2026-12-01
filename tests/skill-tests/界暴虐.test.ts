@@ -14,9 +14,13 @@
 //   7. 非主公 → 不触发
 //   8. 系统伤害(source<0)→ 不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState } from '../../src/engine/types';
 
@@ -46,7 +50,7 @@ describe('界暴虐', () => {
   // ─── 1. 端到端:1点伤害 → confirm → 黑桃 → 回复+获牌 ────
   it('其他群角色造成1点伤害 → confirm → 判定黑桃 → 回复1点体力+获得判定牌', async () => {
     const judgeCard = makeCard('jc1', '杀', '♠', 'K'); // 牌堆顶 = 判定牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 界董卓(主公),受伤状态
         makePlayer({
@@ -72,7 +76,6 @@ describe('界暴虐', () => {
       cardMap: { jc1: judgeCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['jc1']);
     await harness.setup(state);
@@ -107,7 +110,7 @@ describe('界暴虐', () => {
   // ─── 2. 判定非黑桃 → 不回复、不得牌 ───────────────────
   it('判定为红桃 → 不回复体力,判定牌入弃牌堆', async () => {
     const judgeCard = makeCard('jc2', '杀', '♥', 'K'); // 红桃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -130,7 +133,6 @@ describe('界暴虐', () => {
       cardMap: { jc2: judgeCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['jc2']);
     await harness.setup(state);
@@ -156,7 +158,7 @@ describe('界暴虐', () => {
 
   // ─── 3. 取消判定 → 不判定 ─────────────────────────────
   it('取消发动 → 不判定,无效果', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -179,7 +181,6 @@ describe('界暴虐', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -203,7 +204,7 @@ describe('界暴虐', () => {
 
   // ─── 4. amount=2 → 不触发 ─────────────────────────────
   it('2点伤害(amount=2)→ 不触发界暴虐', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -226,7 +227,6 @@ describe('界暴虐', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -243,7 +243,7 @@ describe('界暴虐', () => {
 
   // ─── 5. 自己造成伤害 → 不触发 ─────────────────────────
   it('董卓自己造成伤害 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -259,7 +259,6 @@ describe('界暴虐', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -275,7 +274,7 @@ describe('界暴虐', () => {
 
   // ─── 6. 非群势力角色造成伤害 → 不触发 ─────────────────
   it('非群势力(魏)角色造成伤害 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -299,7 +298,6 @@ describe('界暴虐', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -314,7 +312,7 @@ describe('界暴虐', () => {
 
   // ─── 7. 非主公 → 不触发 ───────────────────────────────
   it('董卓非主公身份 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 不是主公
         makePlayer({
@@ -338,7 +336,6 @@ describe('界暴虐', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -353,7 +350,7 @@ describe('界暴虐', () => {
 
   // ─── 8. 系统伤害(source<0)→ 不触发 ────────────────────
   it('系统伤害(source=-1,如闪电)→ 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -375,7 +372,6 @@ describe('界暴虐', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

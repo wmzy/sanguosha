@@ -19,28 +19,16 @@
 //   11. 负面-无手牌作代价 → 拒绝
 //   12. 超时兜底-给牌:目标不选 → 自动交第一张
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
-import { createGameState } from '../../src/engine/types';
-import type { EquipSlot, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
 // 注册飞军/兵略(测试注入,见 lifecycle.setSkillModuleOverride)
 setSkillModuleOverride('飞军', async () => await import('../../src/engine/skills/飞军'));
 setSkillModuleOverride('兵略', async () => await import('../../src/engine/skills/兵略'));
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  equipment?: Partial<Record<EquipSlot, string>>;
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '王平', skills: ['飞军', '兵略'], ...opts });
-}
+const makePlayer = playerMaker({ character: '王平', skills: ['飞军', '兵略'] });
 
 describe('飞军 + 兵略', () => {
   let harness: SkillTestHarness;
@@ -52,7 +40,7 @@ describe('飞军 + 兵略', () => {
   // ─── 选项1(给牌):两选项有效 → chooseOption ────────────────────
 
   it('选项1:弃代价 + chooseOption=hand → 目标给牌 + 兵略摸2', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -72,10 +60,11 @@ describe('飞军 + 兵略', () => {
         t3: makeCard('t3', '闪', '♦', '4'),
         w2: makeCard('w2', '诸葛弩', '♣', 'A', '装备牌'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -113,7 +102,7 @@ describe('飞军 + 兵略', () => {
   // ─── 选项2(弃装备):两选项有效 → chooseOption ────────────────────
 
   it('选项2:弃代价 + chooseOption=equip → 目标弃装备 + 兵略摸2', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -134,10 +123,11 @@ describe('飞军 + 兵略', () => {
         w2: makeCard('w2', '诸葛弩', '♣', 'A', '装备牌'),
         a2: makeCard('a2', '仁王盾', '♣', '2', '装备牌'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -169,7 +159,7 @@ describe('飞军 + 兵略', () => {
   // ─── 仅选项1有效:自动选定 ─────────────────────────────
 
   it('仅选项1有效:自动选定(无 chooseOption) → 目标给牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -187,10 +177,11 @@ describe('飞军 + 兵略', () => {
         t2: makeCard('t2', '杀', '♣', '3'),
         t3: makeCard('t3', '闪', '♦', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -211,7 +202,7 @@ describe('飞军 + 兵略', () => {
   // ─── 仅选项2有效:自动选定 ─────────────────────────────
 
   it('仅选项2有效:自动选定(无 chooseOption) → 目标弃装备', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], equipment: { 武器: 'w1' } }),
         makePlayer({
@@ -231,10 +222,11 @@ describe('飞军 + 兵略', () => {
         w2: makeCard('w2', '诸葛弩', '♣', 'A', '装备牌'),
         a2: makeCard('a2', '仁王盾', '♣', '2', '装备牌'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -258,7 +250,7 @@ describe('飞军 + 兵略', () => {
   // ─── 多目标选择:choosePlayer ─────────────────────────────
 
   it('多目标:3人 → choosePlayer → 选 P2 给牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -286,10 +278,11 @@ describe('飞军 + 兵略', () => {
         t5: makeCard('t5', '杀', '♠', '8'),
         t6: makeCard('t6', '闪', '♣', '9'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -317,7 +310,7 @@ describe('飞军 + 兵略', () => {
   // ─── 兵略不重复触发:同目标第二次(跨回合)────────────────
 
   it('兵略不重复:同目标跨回合第二次 → 不再摸2', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -338,10 +331,11 @@ describe('飞军 + 兵略', () => {
         t5: makeCard('t5', '杀', '♠', '8'),
         t6: makeCard('t6', '闪', '♣', '9'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -375,7 +369,7 @@ describe('飞军 + 兵略', () => {
   // ─── 兵略不同目标触发 ─────────────────────────────
 
   it('兵略不同目标:新目标 P3 → 再次摸2', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -409,10 +403,11 @@ describe('飞军 + 兵略', () => {
         u5: makeCard('u5', '杀', '♦', '3'),
         u6: makeCard('u6', '闪', '♠', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -448,7 +443,7 @@ describe('飞军 + 兵略', () => {
   // ─── 限一次:本回合已用 → 再次被拒 ─────────────────────────────
 
   it('限一次:本回合已用 → 再次使用被拒(状态不变)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -466,10 +461,11 @@ describe('飞军 + 兵略', () => {
         t2: makeCard('t2', '杀', '♣', '3'),
         t3: makeCard('t3', '闪', '♦', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -494,7 +490,7 @@ describe('飞军 + 兵略', () => {
   // ─── 负面-非自己回合 → 拒绝 ─────────────────────────────
 
   it('负面:非自己回合 → 拒绝(状态不变)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -512,10 +508,12 @@ describe('飞军 + 兵略', () => {
         t2: makeCard('t2', '杀', '♣', '3'),
         t3: makeCard('t3', '闪', '♦', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -532,7 +530,7 @@ describe('飞军 + 兵略', () => {
   // ─── 负面-无手牌作代价 → 拒绝 ─────────────────────────────
 
   it('负面:无手牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({
@@ -548,10 +546,11 @@ describe('飞军 + 兵略', () => {
         t2: makeCard('t2', '杀', '♣', '3'),
         t3: makeCard('t3', '闪', '♦', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -566,7 +565,7 @@ describe('飞军 + 兵略', () => {
   // ─── 超时兜底-给牌:目标不选 → 自动交第一张 ────────────────────
 
   it('超时兜底:目标不回应给牌 → 自动交第一张手牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'] }),
         makePlayer({
@@ -584,10 +583,11 @@ describe('飞军 + 兵略', () => {
         t2: makeCard('t2', '杀', '♣', '3'),
         t3: makeCard('t3', '闪', '♦', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -609,7 +609,7 @@ describe('飞军 + 兵略', () => {
     const c1 = makeCard('c1', '杀', '♠', '7');
     const p1a = makeCard('p1a', '闪', '♥', '2');
     const p1b = makeCard('p1b', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['飞军'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1a', 'p1b'], skills: [] }),
@@ -617,7 +617,6 @@ describe('飞军 + 兵略', () => {
       cardMap: { c1, p1a, p1b },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

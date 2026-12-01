@@ -11,10 +11,9 @@
 //     涉及嵌套 pending + after-hook 调度,依赖 dispatch 路径完整。当前测试只覆盖
 //     respond action 的 validate/execute 单元语义。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 describe('反馈', () => {
   let harness: SkillTestHarness;
@@ -26,7 +25,7 @@ describe('反馈', () => {
   // ─── respond validate ─────────────────────────
 
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['反馈'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -34,7 +33,6 @@ describe('反馈', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -47,7 +45,7 @@ describe('反馈', () => {
   //   → validate 落到 fallback 分支,返回「当前不是反馈回应」拒绝。
   //   复用与 execute 单测相同的 fake-slot 注入模式,仅改 requestType 并断言拒绝。
   it('respond:pending 非 反馈/* → 拒绝(fallback 分支)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['反馈'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -55,7 +53,6 @@ describe('反馈', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -87,7 +84,7 @@ describe('反馈', () => {
   // 直接构造「请求回应/反馈/confirm」pending,验证 respond execute 写 localVars。
 
   it('respond:choice=true 在 反馈/confirm pending 下被接受,设 localVars', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['反馈'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -95,7 +92,6 @@ describe('反馈', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -134,7 +130,7 @@ describe('反馈', () => {
   });
 
   it('respond:choice=false 在 反馈/confirm pending 下被接受,但 localVars 不为 true', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['反馈'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -142,7 +138,6 @@ describe('反馈', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -177,7 +172,7 @@ describe('反馈', () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
     const stolen: Card = makeCard('s1', '闪', '♥', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id, stolen.id], skills: ['杀'] }),
         makePlayer({
@@ -192,7 +187,6 @@ describe('反馈', () => {
       cardMap: { [slash.id]: slash, [stolen.id]: stolen },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -235,7 +229,7 @@ describe('反馈', () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
     const victimCard: Card = makeCard('v1', '闪', '♥', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id, victimCard.id], skills: ['杀'] }),
         makePlayer({
@@ -250,7 +244,6 @@ describe('反馈', () => {
       cardMap: { [slash.id]: slash, [victimCard.id]: victimCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -281,7 +274,7 @@ describe('反馈', () => {
     const slash: Card = makeCard('k1', '杀', '♠', '7');
     const weapon: Card = makeCard('wp1', '诸葛连弩', '♣', 'A', '装备牌');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['杀'] }),
         makePlayer({
@@ -296,7 +289,6 @@ describe('反馈', () => {
       cardMap: { [slash.id]: slash, [weapon.id]: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // P0 装备区装上武器(模拟已装备)
     state.players[0].equipment['武器'] = weapon.id;

@@ -6,18 +6,21 @@
 // 通过直接 dispatch 阶段开始(准备/回合结束)触发阶段技;
 // 箜声置牌走 移出至暂存区 → 触发良姻(挂在其 after-hook)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import type { Card, Faction, GameState, PlayerState } from '../../src/engine/types';
 
 // 注册周妃技能(测试注入,见 lifecycle.setSkillModuleOverride)
-setSkillModuleOverride('良姻', () =>
-  import('../../src/engine/skills/良姻').then((m) => m.default));
-setSkillModuleOverride('箜声', () =>
-  import('../../src/engine/skills/箜声').then((m) => m.default));
+setSkillModuleOverride('良姻', () => import('../../src/engine/skills/良姻').then((m) => m.default));
+setSkillModuleOverride('箜声', () => import('../../src/engine/skills/箜声').then((m) => m.default));
 
 function makeCard(
   id: string,
@@ -43,7 +46,13 @@ function makePlayer(opts: {
   faction?: Faction;
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ character: '周妃', health: 3, maxHealth: 3, skills: ['良姻', '箜声'], ...opts }),
+    ...sharedMakePlayer({
+      character: '周妃',
+      health: 3,
+      maxHealth: 3,
+      skills: ['良姻', '箜声'],
+      ...opts,
+    }),
     faction: opts.faction ?? '吴',
     identity: '忠臣',
   };
@@ -86,7 +95,7 @@ describe('箜声', () => {
 
   // ─── 准备阶段:置牌于武将牌上 ──────────────────────────────
   it('准备阶段置牌 → 牌移至武将牌上(vars),手牌减少', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: ['c1', 'c2'], health: 2 }),
         makePlayer({
@@ -100,7 +109,6 @@ describe('箜声', () => {
       cardMap: { c1: makeCard('c1', '杀'), c2: makeCard('c2', '闪') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -128,7 +136,7 @@ describe('箜声', () => {
 
   // ─── 准备阶段:不发动 ────────────────────────────────────────
   it('准备阶段选择不发动箜声 → 无置牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: ['c1'] }),
         makePlayer({
@@ -142,7 +150,6 @@ describe('箜声', () => {
       cardMap: { c1: makeCard('c1', '杀') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -160,7 +167,7 @@ describe('箜声', () => {
 
   // ─── 结束阶段:获得非装备牌 ──────────────────────────────────
   it('结束阶段:非装备箜声牌获得到手牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: [] }),
         makePlayer({
@@ -174,7 +181,6 @@ describe('箜声', () => {
       cardMap: { c1: makeCard('c1', '杀'), c2: makeCard('c2', '闪') },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -187,9 +193,7 @@ describe('箜声', () => {
     await harness.waitForStable();
 
     // 非装备牌获得到手牌;无装备牌故无询问、无失体力
-    expect(harness.state.players[0].hand).toEqual(
-      expect.arrayContaining(['c1', 'c2']),
-    );
+    expect(harness.state.players[0].hand).toEqual(expect.arrayContaining(['c1', 'c2']));
     expect(kongshengCards(harness.state)).toEqual([]);
     expect(harness.state.pendingSlots.size).toBe(0);
     expect(harness.state.players[1].health).toBe(3); // 未失体力
@@ -197,7 +201,7 @@ describe('箜声', () => {
 
   // ─── 结束阶段:装备牌使用 + 失体力 ───────────────────────────
   it('结束阶段:装备牌令目标使用并失去1点体力', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: [] }),
         makePlayer({
@@ -213,7 +217,6 @@ describe('箜声', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -237,7 +240,7 @@ describe('箜声', () => {
 
   // ─── 结束阶段:无箜声牌时不触发 ───────────────────────────────
   it('结束阶段无箜声牌 → 无效果', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: [] }),
         makePlayer({
@@ -251,7 +254,6 @@ describe('箜声', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -272,7 +274,7 @@ describe('良姻', () => {
 
   // ─── 摸模式 + 回血(完整流程)──────────────────────────────
   it('箜声置牌触发良姻 → 选目标+各摸1 → 回血手牌数==X者', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -297,7 +299,6 @@ describe('良姻', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -333,7 +334,7 @@ describe('良姻', () => {
 
   // ─── 弃模式 ────────────────────────────────────────────────
   it('良姻弃模式 → 双方各弃一张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -356,7 +357,6 @@ describe('良姻', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -388,14 +388,12 @@ describe('良姻', () => {
     expect(harness.state.pendingSlots.size).toBe(0);
     expect(harness.state.players[0].hand).toEqual([]);
     expect(harness.state.players[1].hand).toEqual([]);
-    expect(harness.state.zones.discardPile).toEqual(
-      expect.arrayContaining(['c2', 'p1']),
-    );
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['c2', 'p1']));
   });
 
   // ─── 每回合只触发一次 ───────────────────────────────────────
   it('良姻每回合仅触发一次(结束阶段归还不再触发)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -414,7 +412,6 @@ describe('良姻', () => {
       cardMap: { c1: makeCard('c1', '杀'), c2: makeCard('c2', '闪') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -442,7 +439,7 @@ describe('良姻', () => {
 
   // ─── 拒绝发动良姻 ───────────────────────────────────────────
   it('拒绝发动良姻 → 无摸弃无回血', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: ['c1'], health: 2 }),
         makePlayer({
@@ -456,7 +453,6 @@ describe('良姻', () => {
       cardMap: { c1: makeCard('c1', '杀') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -478,7 +474,7 @@ describe('良姻', () => {
 
   // ─── 回血可放弃(不选目标)──────────────────────────────────
   it('回血阶段放弃(不选)→ 不回血', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -503,7 +499,6 @@ describe('良姻', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -532,7 +527,7 @@ describe('良姻', () => {
   });
 
   it('良姻/弃牌:非手牌/数量≠1 均拒绝,合法单张放行', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '周妃', hand: ['c1', 'c2'], health: 3 }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1'], skills: [], faction: '魏' }),
@@ -544,7 +539,6 @@ describe('良姻', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);

@@ -6,25 +6,16 @@
 // respond{cardId}(单数),点「不回应」发 respond{} → 浏览器玩家无法置牌且询问卡到超时。
 // 该技能此前无专属测试文件,按测试放置规范新建(归并建议:后续箜声其余用例并入本文件)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import 箜声Mod from '../../src/engine/skills/箜声';
-import { createGameState, suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 
 setSkillModuleOverride('箜声', async () => 箜声Mod);
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +55,7 @@ describe('箜声', () => {
   });
 
   function setupState() {
-    return createGameState({
+    return makeState({
       players: [
         mkPlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['箜声'] }),
         mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -75,8 +66,9 @@ describe('箜声', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
-      zones: { deck: [], discardPile: [], processing: [] },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
   }
 
@@ -84,7 +76,11 @@ describe('箜声', () => {
     await harness.setup(setupState());
     const P0 = harness.player('P0');
 
-    void applyAtom(harness.state, { type: '阶段开始', phase: '准备', player: 0 } as unknown as Parameters<typeof applyAtom>[1]);
+    void applyAtom(harness.state, {
+      type: '阶段开始',
+      phase: '准备',
+      player: 0,
+    } as unknown as Parameters<typeof applyAtom>[1]);
     await harness.waitForStable();
 
     // confirm → select
@@ -102,7 +98,11 @@ describe('箜声', () => {
     await harness.setup(setupState());
     const P0 = harness.player('P0');
 
-    void applyAtom(harness.state, { type: '阶段开始', phase: '准备', player: 0 } as unknown as Parameters<typeof applyAtom>[1]);
+    void applyAtom(harness.state, {
+      type: '阶段开始',
+      phase: '准备',
+      player: 0,
+    } as unknown as Parameters<typeof applyAtom>[1]);
     await harness.waitForStable();
 
     await P0.respond('箜声', { choice: true });
@@ -118,7 +118,11 @@ describe('箜声', () => {
     await harness.setup(setupState());
     const P0 = harness.player('P0');
 
-    void applyAtom(harness.state, { type: '阶段开始', phase: '准备', player: 0 } as unknown as Parameters<typeof applyAtom>[1]);
+    void applyAtom(harness.state, {
+      type: '阶段开始',
+      phase: '准备',
+      player: 0,
+    } as unknown as Parameters<typeof applyAtom>[1]);
     await harness.waitForStable();
 
     await P0.respond('箜声', { choice: true });
@@ -134,7 +138,7 @@ describe('箜声', () => {
   // validate 抛错,打断准备阶段 hook。修复:全部在自己手牌 + 去重,非法视为未选
   // (镜像 明任/审时 的消费端守卫写法)。
   it('异常 cardIds(含他人牌 id)→ 视为未选,技能不被打断、暂存区为空', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['箜声'] }),
         mkPlayer({ index: 1, name: 'P1', character: '曹操', hand: ['x1'] }),
@@ -146,13 +150,18 @@ describe('箜声', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
-      zones: { deck: [], discardPile: [], processing: [] },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
 
-    void applyAtom(harness.state, { type: '阶段开始', phase: '准备', player: 0 } as unknown as Parameters<typeof applyAtom>[1]);
+    void applyAtom(harness.state, {
+      type: '阶段开始',
+      phase: '准备',
+      player: 0,
+    } as unknown as Parameters<typeof applyAtom>[1]);
     await harness.waitForStable();
 
     await P0.respond('箜声', { choice: true });

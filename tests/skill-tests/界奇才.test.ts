@@ -16,20 +16,11 @@
 //   7. 边界:过河拆桥仍可弃界黄月英的武器(未受保护)
 //   8. 边界:过河拆桥目标仅防具+宝物(均受保护)且无手牌 → 使用被拒(无可弃牌)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import { SkillTestHarness, makePlayer, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 describe('界奇才', () => {
   let harness: SkillTestHarness;
@@ -41,7 +32,7 @@ describe('界奇才', () => {
   // ─── 1-3. 单元:onInit 后三个保护标签均注入 ─────────────────
   it('onInit 后 owner.tags 含全部三个奇才保护标签', async () => {
     const sq = makeCard('sq1', '顺手牵羊', '♠', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['sq1'], skills: ['界奇才', '顺手牵羊'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -49,7 +40,6 @@ describe('界奇才', () => {
       cardMap: { sq1: sq },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -62,7 +52,7 @@ describe('界奇才', () => {
   // ─── 4. 触发:无距离限制(顺手牵羊打距离 2 目标)────────────
   it('P0(界奇才)对距离 2 的 P3 用顺手牵羊 → validate 通过(忽略距离)', async () => {
     const sq = makeCard('sq1', '顺手牵羊', '♠', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['sq1'], skills: ['界奇才', '顺手牵羊'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -75,7 +65,6 @@ describe('界奇才', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -92,7 +81,7 @@ describe('界奇才', () => {
     const armor = makeCard('ar1', '八卦阵', '♠', '2', '装备牌');
     // P2 还有手牌,确保过河拆桥 validate 通过
     const v1 = makeCard('v1', '杀', '♥', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['gq1'], skills: ['过河拆桥'] }),
         makePlayer({
@@ -106,7 +95,6 @@ describe('界奇才', () => {
       cardMap: { gq1: gq, ar1: armor, v1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -127,7 +115,7 @@ describe('界奇才', () => {
     const gq = makeCard('gq1', '过河拆桥', '♠', '3');
     const treasure = makeCard('tr1', '木牛流马', '♦', 'A', '装备牌');
     const v1 = makeCard('v1', '杀', '♥', '5', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['gq1'], skills: ['过河拆桥'] }),
         makePlayer({
@@ -141,7 +129,6 @@ describe('界奇才', () => {
       cardMap: { gq1: gq, tr1: treasure, v1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -161,7 +148,7 @@ describe('界奇才', () => {
   it('过河拆桥目标 P2(界奇才)→ 武器仍可被弃(武器未受保护)', async () => {
     const gq = makeCard('gq1', '过河拆桥', '♠', '3');
     const weapon = makeCard('wp1', '诸葛连弩', '♠', '1', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['gq1'], skills: ['过河拆桥'] }),
         makePlayer({
@@ -175,7 +162,6 @@ describe('界奇才', () => {
       cardMap: { gq1: gq, wp1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -194,7 +180,7 @@ describe('界奇才', () => {
     const gq = makeCard('gq1', '过河拆桥', '♠', '3');
     const armor = makeCard('ar1', '八卦阵', '♠', '2', '装备牌');
     const treasure = makeCard('tr1', '木牛流马', '♦', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['gq1'], skills: ['过河拆桥'] }),
         makePlayer({
@@ -208,7 +194,6 @@ describe('界奇才', () => {
       cardMap: { gq1: gq, ar1: armor, tr1: treasure },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

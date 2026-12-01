@@ -12,22 +12,11 @@
 //   5. 界版独有差异:出牌阶段外打出杀(白盒模拟)→ 不写入 playedSlash,不阻止克己
 //      (标版会在非出牌阶段也写入并阻止;界版按官方"出牌阶段内"判定)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '界吕蒙', skills: opts.skills ?? ['界克己', '回合管理'] });
-}
+const makePlayer = playerMaker({ character: '界吕蒙', skills: ['界克己', '回合管理'] });
 
 /** 取当前唯一 pending 的 requestType(无 pending 返回 null) */
 function currentRequestType(state: GameState): string | null {
@@ -47,7 +36,7 @@ describe('界克己', () => {
 
   it('未出杀 → 发动界克己确认 → 跳过弃牌阶段,手牌全保留', async () => {
     // P0(界吕蒙):HP=2,手牌 5 张(均非杀)→ 正常应弃 3 张
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -68,7 +57,6 @@ describe('界克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -93,7 +81,7 @@ describe('界克己', () => {
 
   it('出牌阶段出过杀 → 界克己不触发,进入正常弃牌阶段', async () => {
     // P0(界吕蒙):HP=2,手牌 5 张(含 1 张杀)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -114,7 +102,6 @@ describe('界克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -144,7 +131,7 @@ describe('界克己', () => {
   // ─── 边界:未出杀但选择不发动 ──────────────────────────────
 
   it('未出杀但选择不发动界克己 → 进入正常弃牌阶段', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -165,7 +152,6 @@ describe('界克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -187,7 +173,7 @@ describe('界克己', () => {
   // ─── 边界:超时不回应 → 等同不发动 ─────────────────────────
 
   it('未出杀但超时不回应 → 进入正常弃牌阶段', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -208,7 +194,6 @@ describe('界克己', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -233,7 +218,7 @@ describe('界克己', () => {
     // 白盒验证 移动牌 after hook 的阶段守卫:phase !== '出牌' 时,杀从手牌移入处理区
     // 不写 turn.vars['界克己/playedSlash']。这是界克己仍可发动的必要前提
     // (标版缺少阶段守卫,会在非出牌阶段也写入并阻止克己)。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -253,7 +238,6 @@ describe('界克己', () => {
       currentPlayerIndex: 0,
       // 关键:当前阶段为「弃牌」(非出牌),此时若发生「杀」的移动牌,界版 hook 不应记录。
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 

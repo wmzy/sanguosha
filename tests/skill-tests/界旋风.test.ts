@@ -12,9 +12,13 @@
 //   7. 触发后选择不发动 → 不弃牌
 //   8. 同时失装备+丢2张(同一弃置 atom 弃 2 张装备)→ 仅触发 1 次
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -40,7 +44,7 @@ describe('界旋风', () => {
 
   // ─── 1. 替换装备(卸下)→ 触发 → 选目标 → 弃 1 张 ────────────
   it('替换装备(卸下)→ 触发 → 选目标 → 弃 1 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -62,10 +66,11 @@ describe('界旋风', () => {
         p1: makeCard('p1', '闪', '♦', '2'),
         p2: makeCard('p2', '杀', '♠', '3'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界凌统');
@@ -98,7 +103,7 @@ describe('界旋风', () => {
 
   // ─── 2. 过河拆桥拆装备(弃置)→ 触发 → 弃 1 张 ──────────────
   it('过河拆桥拆我装备 → 触发 → 弃 1 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -121,10 +126,11 @@ describe('界旋风', () => {
         p1: makeCard('p1', '闪', '♦', '2'),
         p2: makeCard('p2', '杀', '♠', '3'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -161,7 +167,7 @@ describe('界旋风', () => {
 
   // ─── 3. 顺手牵羊顺装备(获得)→ 触发 → 弃 1 张 ──────────────
   it('顺手牵羊顺我装备 → 触发 → 弃 1 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -184,10 +190,11 @@ describe('界旋风', () => {
         p1: makeCard('p1', '闪', '♦', '2'),
         p2: makeCard('p2', '杀', '♠', '3'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -224,7 +231,7 @@ describe('界旋风', () => {
   // ─── 4. 一次性失去≥2 张(被 弃置 atom 弃 2 张手牌)→ 触发条件 B ──
   it('一次性被弃 2 张手牌 → 触发(条件 B)', async () => {
     // 直接构造 弃置 atom 触发(模拟技能/效果一次性弃我 2 张)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -245,10 +252,11 @@ describe('界旋风', () => {
         e1: makeCard('e1', '闪', '♦', '4'),
         e2: makeCard('e2', '杀', '♠', '5'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界凌统');
@@ -283,7 +291,7 @@ describe('界旋风', () => {
 
   // ─── 5. 单次失去 1 张手牌(非装备)→ 不触发 ────────────────
   it('单次失去 1 张手牌 → 不触发旋风', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -305,10 +313,11 @@ describe('界旋风', () => {
         gq1: makeCard('gq1', '过河拆桥', '♠', 'A', '锦囊牌'),
         e1: makeCard('e1', '闪', '♦', '4'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -326,7 +335,7 @@ describe('界旋风', () => {
 
   // ─── 6. 触发后弃 2 张(选 2 名不同角色)────────────────────
   it('依次弃 2 名不同角色各 1 张牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -355,10 +364,11 @@ describe('界旋风', () => {
         p3: makeCard('p3', '闪', '♦', '4'),
         p4: makeCard('p4', '杀', '♠', '5'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界凌统');
@@ -401,7 +411,7 @@ describe('界旋风', () => {
 
   // ─── 7. 触发后选择不发动 → 不弃牌 ────────────────────────
   it('替换装备 → 不发动旋风 → 不弃他人牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -423,10 +433,11 @@ describe('界旋风', () => {
         p1: makeCard('p1', '闪', '♦', '2'),
         p2: makeCard('p2', '杀', '♠', '3'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界凌统');
@@ -445,7 +456,7 @@ describe('界旋风', () => {
 
   // ─── 8. 同一弃置 atom 弃 2 件装备(失装备+丢2张)→ 仅触发 1 次 ─
   it('同一弃置 atom 弃 2 件装备 → 仅触发 1 次', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -467,10 +478,11 @@ describe('界旋风', () => {
         p1: makeCard('p1', '闪', '♦', '2'),
         p2: makeCard('p2', '杀', '♠', '3'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界凌统');

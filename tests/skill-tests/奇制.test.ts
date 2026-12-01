@@ -14,7 +14,13 @@
 //     7. 不发动:confirm=false → 不摸不弃
 //     8. 奇制+进趋联动:发动奇制后进趋 X=1
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 // 临时注册奇制/进趋(主 agent 会统一注册到 index.ts)
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
@@ -24,7 +30,6 @@ setSkillModuleOverride('奇制', async () => 奇制Module);
 setSkillModuleOverride('进趋', async () => 进趋Module);
 
 import type { GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 function makePlayer(opts: {
   index: number;
@@ -60,17 +65,18 @@ describe('奇制', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const p2card = makeCard('p2c', '桃', '♦', '3');
     const drawn = makeCard('d1', '闪', '♥', '5'); // P2 摸的牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '王基', hand: ['k1'], skills: ['奇制', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
         makePlayer({ index: 2, name: 'P2', hand: ['p2c'], skills: [] }),
       ],
       cardMap: { k1: slash, p2c: p2card, d1: drawn },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -112,7 +118,7 @@ describe('奇制', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const weapon = makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌');
     const drawn = makeCard('d1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '王基', hand: ['k1'], skills: ['奇制', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
@@ -125,10 +131,11 @@ describe('奇制', () => {
         }),
       ],
       cardMap: { k1: slash, w1: weapon, d1: drawn },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -156,17 +163,18 @@ describe('奇制', () => {
   it('不发动奇制:无弃牌无摸牌,计数不变', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const p2card = makeCard('p2c', '桃', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '王基', hand: ['k1'], skills: ['奇制', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
         makePlayer({ index: 2, name: 'P2', hand: ['p2c'], skills: [] }),
       ],
       cardMap: { k1: slash, p2c: p2card },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -194,17 +202,18 @@ describe('奇制', () => {
   // ─── 4. 无可弃目标:其他角色均无牌 → 不触发 ────────────────────
   it('无可弃目标:其他角色均无牌 → 不触发奇制', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '王基', hand: ['k1'], skills: ['奇制', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
         makePlayer({ index: 2, name: 'P2', hand: [], skills: [], equipment: {} }),
       ],
       cardMap: { k1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -232,7 +241,7 @@ describe('奇制', () => {
     const p2c2 = makeCard('p2b', '桃', '♦', '4');
     const d1 = makeCard('d1', '闪', '♥', '5');
     const d2 = makeCard('d2', '闪', '♥', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -253,10 +262,11 @@ describe('奇制', () => {
         d2,
         wn: makeCard('wn', '诸葛连弩', '♣', 'A', '装备牌'),
       },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     // 手动补齐攻击范围(初始装备不走 atom)
     state.players[0].vars['距离/出杀范围'] = 1;
@@ -301,7 +311,7 @@ describe('进趋', () => {
     const c2 = makeCard('c2', '闪', '♥', '3');
     const d1 = makeCard('d1', '桃', '♦', '4');
     const d2 = makeCard('d2', '酒', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -314,11 +324,12 @@ describe('进趋', () => {
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
       ],
       cardMap: { c1, c2, d1, d2 },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      // 预设奇制发动 2 次
-      turn: { round: 1, phase: '出牌', vars: { '奇制/count': 2 } },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
+      vars: { '奇制/count': 2 },
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -356,7 +367,7 @@ describe('进趋', () => {
     // 额外牌堆牌:进趋摸空牌堆后,P1 回合摸牌不触发重洗(避免清空弃牌堆)
     const e1 = makeCard('e1', '杀', '♠', '9');
     const e2 = makeCard('e2', '闪', '♥', '10');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -369,11 +380,11 @@ describe('进趋', () => {
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
       ],
       cardMap: { c1, c2, d1, d2, e1, e2 },
-      zones: { deck: ['d1', 'd2', 'e1', 'e2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      // 未发动奇制 → X=0
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2', 'e1', 'e2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -409,7 +420,7 @@ describe('进趋', () => {
   it('不发动进趋:不摸牌不弃牌', async () => {
     const c1 = makeCard('c1', '杀', '♠', '2');
     const c2 = makeCard('c2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -422,10 +433,12 @@ describe('进趋', () => {
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
       ],
       cardMap: { c1, c2 },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '奇制/count': 2 } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '奇制/count': 2 },
     });
     await harness.setup(state);
     const P0 = harness.player('王基');
@@ -456,7 +469,7 @@ describe('进趋', () => {
     const jd1 = makeCard('jd1', '杀', '♠', '2');
     const jd2 = makeCard('jd2', '闪', '♥', '3');
     const keep = makeCard('kp', '桃', '♦', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -470,11 +483,11 @@ describe('进趋', () => {
         makePlayer({ index: 2, name: 'P2', hand: ['p2c'], skills: [] }),
       ],
       cardMap: { k1: slash, p2c, d1, jd1, jd2, kp: keep },
-      // 牌堆:奇制摸1(d1) + 进趋摸2(jd1,jd2)
-      zones: { deck: ['d1', 'jd1', 'jd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'jd1', 'jd2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('王基');

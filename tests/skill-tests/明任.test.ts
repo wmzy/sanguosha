@@ -7,14 +7,13 @@
 //   贞良阳——弃同色牌造成伤害+翻阴 / 异色拒绝 / 超出攻击范围拒绝 / 限一次
 //   贞良阴——回合外打出同色闪入弃牌堆→令摸牌+翻阳 / 异色不触发 / 自己回合不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import 明任Mod from '../../src/engine/skills/明任';
 import 贞良Mod from '../../src/engine/skills/贞良';
-import { createGameState, suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, Json, Mark, PlayerState } from '../../src/engine/types';
+import type { GameState, Json, Mark, PlayerState } from '../../src/engine/types';
 
 // 本地注册(subagent 不碰 index.ts;主 agent 统一注册)
 setSkillModuleOverride('明任', async () => 明任Mod);
@@ -22,15 +21,7 @@ setSkillModuleOverride('贞良', async () => 贞良Mod);
 
 const REN_MARK_ID = '明任/任';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -85,7 +76,7 @@ describe('明任', () => {
   // 1. 游戏开始(首次回合开始)→ 摸2张 + 选一张手牌置为任
   it('首次回合开始 → 摸2张牌并置一张手牌为"任"', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['明任', '贞良'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -97,8 +88,9 @@ describe('明任', () => {
         },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('P0');
@@ -122,7 +114,7 @@ describe('明任', () => {
   // 2. 初始化仅触发一次
   it('游戏开始初始化仅触发一次', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['明任', '贞良'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -136,8 +128,9 @@ describe('明任', () => {
         },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
-        zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
+        deck: ['d1', 'd2', 'd3', 'd4'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('P0');
@@ -159,7 +152,7 @@ describe('明任', () => {
   // 3. 结束阶段可用手牌替换任
   it('结束阶段 → 用手牌替换"任"', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -176,7 +169,6 @@ describe('明任', () => {
         },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -204,7 +196,7 @@ describe('明任', () => {
   // 4. 结束阶段选择不替换 → 任不变
   it('结束阶段选择不替换 → 任不变', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -221,7 +213,6 @@ describe('明任', () => {
         },
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -246,7 +237,7 @@ describe('贞良(阳)', () => {
   // 1. 阳:弃一张与任同色的牌 → 对攻击范围内角色造成1伤害 → 翻阴
   it('弃同色牌对攻击范围内角色造成1点伤害,翻转为阴', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -264,7 +255,6 @@ describe('贞良(阳)', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -284,7 +274,7 @@ describe('贞良(阳)', () => {
   // 2. 阳:弃异色牌 → 拒绝
   it('弃与任异色的牌 → 拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -301,7 +291,6 @@ describe('贞良(阳)', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -318,7 +307,7 @@ describe('贞良(阳)', () => {
   // 3. 阳:目标超出攻击范围 → 拒绝
   it('目标超出攻击范围 → 拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -337,7 +326,6 @@ describe('贞良(阳)', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -354,7 +342,7 @@ describe('贞良(阳)', () => {
   // 4. 阳:本回合已用过 → 拒绝
   it('本回合已用过贞良阳 → 拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -373,7 +361,6 @@ describe('贞良(阳)', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -388,7 +375,7 @@ describe('贞良(阳)', () => {
   // 5. 阳:阴态时无法发动阳
   it('阴态时发动阳 → 拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -406,7 +393,6 @@ describe('贞良(阳)', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -428,7 +414,7 @@ describe('贞良(阴)', () => {
   // 1. 阴:回合外打出同色闪入弃牌堆 → 令一名角色摸一张牌 → 翻阳
   it('回合外打出与任同色的闪入弃牌堆 → 令一名角色摸一张牌,翻为阳', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // P0 阴态,任=红,手牌仅一张红闪
           mkPlayer({
@@ -439,7 +425,14 @@ describe('贞良(阴)', () => {
             marks: [renMark('renR')],
             vars: { '贞良/态': '阴' },
           }),
-          mkPlayer({ index: 1, name: 'P1', character: '张飞', health: 4, maxHealth: 4, hand: ['s1'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '张飞',
+            health: 4,
+            maxHealth: 4,
+            hand: ['s1'],
+          }),
           mkPlayer({ index: 2, name: 'P2', character: '刘备', health: 4, maxHealth: 4, hand: [] }),
         ],
         cardMap: {
@@ -448,10 +441,12 @@ describe('贞良(阴)', () => {
           s1: mkCard('s1', '杀', '♠', '7'),
           dd0: mkCard('dd0', '杀', '♣'),
         },
-        currentPlayerIndex: 1, // P1 回合(P0 回合外)
+        currentPlayerIndex: 1,
+        // P1 回合(P0 回合外)
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
-        zones: { deck: ['dd0'], discardPile: [], processing: [] },
+        deck: ['dd0'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P1 = harness.player('P1');
@@ -489,7 +484,7 @@ describe('贞良(阴)', () => {
   // 2. 阴:打出与任异色的闪 → 不触发
   it('回合外打出与任异色的牌 → 不触发阴', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -499,7 +494,14 @@ describe('贞良(阴)', () => {
             marks: [renMark('renR')], // 任=红
             vars: { '贞良/态': '阴' },
           }),
-          mkPlayer({ index: 1, name: 'P1', character: '张飞', health: 4, maxHealth: 4, hand: ['s1'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '张飞',
+            health: 4,
+            maxHealth: 4,
+            hand: ['s1'],
+          }),
         ],
         cardMap: {
           renR: mkCard('renR', '杀', '♥', '5'),
@@ -508,7 +510,6 @@ describe('贞良(阴)', () => {
         },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -529,7 +530,7 @@ describe('贞良(阴)', () => {
   // 3. 阴:自己回合打出 → 不触发(仅回合外)
   it('自己回合打出同色牌 → 不触发阴', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -539,7 +540,14 @@ describe('贞良(阴)', () => {
             marks: [renMark('renR')], // 任=红
             vars: { '贞良/态': '阴' },
           }),
-          mkPlayer({ index: 1, name: 'P1', character: '张飞', health: 4, maxHealth: 4, hand: ['shan1'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '张飞',
+            health: 4,
+            maxHealth: 4,
+            hand: ['shan1'],
+          }),
         ],
         cardMap: {
           renR: mkCard('renR', '杀', '♥', '5'),
@@ -547,9 +555,9 @@ describe('贞良(阴)', () => {
           s0: mkCard('s0', '杀', '♠', '7'),
           shan1: mkCard('shan1', '闪', '♣', '2'),
         },
-        currentPlayerIndex: 0, // P0 自己回合
+        currentPlayerIndex: 0,
+        // P0 自己回合
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -569,7 +577,7 @@ describe('贞良(阴)', () => {
   // 4. 阴:选择不发动 → 不翻转
   it('阴触发但选择不发动 → 不翻转,保持阴态', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -579,7 +587,14 @@ describe('贞良(阴)', () => {
             marks: [renMark('renR')],
             vars: { '贞良/态': '阴' },
           }),
-          mkPlayer({ index: 1, name: 'P1', character: '张飞', health: 4, maxHealth: 4, hand: ['s1'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '张飞',
+            health: 4,
+            maxHealth: 4,
+            hand: ['s1'],
+          }),
         ],
         cardMap: {
           renR: mkCard('renR', '杀', '♥', '5'),
@@ -588,7 +603,6 @@ describe('贞良(阴)', () => {
         },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -614,7 +628,7 @@ describe('贞良(阴)', () => {
   // 只认 cardIds 数组 → 浏览器玩家永远无法置任/换任(贞良断粮)。
   it('浏览器形状:仅 {cardId} 单数也能完成置任', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['明任', '贞良'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -626,8 +640,9 @@ describe('贞良(阴)', () => {
         },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('P0');
@@ -644,7 +659,7 @@ describe('贞良(阴)', () => {
 
   it('浏览器形状:{}(不回应)视为放弃置任,不卡询问', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['明任', '贞良'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -656,8 +671,9 @@ describe('贞良(阴)', () => {
         },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('P0');

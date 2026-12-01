@@ -9,21 +9,18 @@
 //   3. 负面:体力 == 全场最小 → 不触发(无询问)
 //   4. 边界:体力上限最低降至 1(不越界)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  health: number;
-  maxHealth: number;
-  skills?: string[];
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '董卓', skills: opts.skills ?? ['崩坏'] });
-}
+const makePlayerBase = playerMakerStrict({ character: '董卓' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['崩坏'], ...opts });
 
 function buildState(opts: {
   p0Health: number;
@@ -31,7 +28,7 @@ function buildState(opts: {
   p1Health: number;
   p1MaxHealth?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -50,7 +47,6 @@ function buildState(opts: {
     cardMap: {},
     currentPlayerIndex: 0,
     phase: '回合结束',
-    turn: { round: 1, phase: '回合结束', vars: {} },
   });
 }
 

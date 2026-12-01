@@ -2,9 +2,8 @@
 //   出牌阶段限两次:失去1点体力或弃一张武器牌,
 //   对一名本回合内未以此法指定过的其他角色造成1点伤害。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
@@ -25,18 +24,7 @@ function makeWeapon(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '武器', range };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-  character?: string;
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '典韦' });
-}
+const makePlayer = playerMaker({ character: '典韦' });
 
 function buildCount(state: GameState, ownerId: number): number {
   const v = state.players[ownerId]?.vars['强袭/usedThisTurn'];
@@ -57,7 +45,7 @@ describe('强袭', () => {
 
   // ─── 自减体力造成伤害 ────────────────────────
   it('cost=hp:自减 1 体力,对目标造成 1 点伤害', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -65,7 +53,6 @@ describe('强袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -81,7 +68,7 @@ describe('强袭', () => {
   // ─── 弃手牌武器造成伤害 ────────────────────────────
   it('cost=discard(手牌武器):弃武器,对目标造成 1 点伤害', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['w1'], skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -89,7 +76,6 @@ describe('强袭', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -107,7 +93,7 @@ describe('强袭', () => {
   // ─── 弃装备区武器造成伤害 ────────────────────────────
   it('cost=discard(装备区武器):卸下并弃置,造成 1 点伤害', async () => {
     const weapon = makeWeapon('w1', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', equipment: { 武器: 'w1' }, skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -115,7 +101,6 @@ describe('强袭', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -131,7 +116,7 @@ describe('强袭', () => {
 
   // ─── 限两次:第二次对不同目标可执行,第三次被拒绝 ──────────────
   it('限两次:第二次对不同目标可执行,第三次被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -141,7 +126,6 @@ describe('强袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -169,7 +153,7 @@ describe('强袭', () => {
 
   // ─── 目标去重:同一目标本回合第二次发动被拒绝 ──────────────
   it('目标去重:同一目标本回合第二次发动被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -178,7 +162,6 @@ describe('强袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -205,15 +188,15 @@ describe('强袭', () => {
 
   // ─── 非出牌阶段/非自己回合 → 拒绝 ────────────────────
   it('非自己回合:拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -227,15 +210,15 @@ describe('强袭', () => {
 
   // ─── 非出牌阶段(自己回合)→ 拒绝 ────────────────────
   it('非出牌阶段:拒绝(即便自己回合)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: {},
-      currentPlayerIndex: 0, // 自己回合
-      phase: '摸牌', // 但非出牌阶段
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      currentPlayerIndex: 0,
+      // 自己回合
+      phase: '摸牌',
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -249,7 +232,7 @@ describe('强袭', () => {
 
   // ─── 以自己为目标 → 拒绝 ────────────────────
   it('以自己为目标:拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -257,7 +240,6 @@ describe('强袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -272,7 +254,7 @@ describe('强袭', () => {
 
   // ─── 官方无距离限制:远距离目标仍可指定 ────────────────
   it('官方无距离限制:徒手时目标距离 2 仍可指定', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -282,7 +264,6 @@ describe('强袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -296,7 +277,7 @@ describe('强袭', () => {
   // ─── cost=discard 但非武器牌 → 拒绝 ────────────────────
   it('cost=discard 但 cardId 非武器:拒绝', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['强袭'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -304,7 +285,6 @@ describe('强袭', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -319,7 +299,7 @@ describe('强袭', () => {
   // ─── 失去体力致死:典韦 1 血发动 → 失血濒死(无桃)→ 死亡 → 不造成伤害 ──
   // 官方 FAQ:失去体力致死则不再造成伤害(apply 早退,与奋激/武烈 失血致死一致)
   it('cost=hp 典韦 1 血发动 → 失血濒死(无桃)→ 死亡 → 目标不受伤害', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['强袭'], health: 1, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -327,7 +307,6 @@ describe('强袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -354,7 +333,7 @@ describe('强袭', () => {
   describe('客户端声明(paramVariants)必须被引擎接受', () => {
     async function variantActions() {
       clearRegistry();
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P0', hand: ['w1'], skills: ['强袭'] }),
           makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -363,7 +342,6 @@ describe('强袭', () => {
         cardMap: { w1: makeWeapon('w1', '青釭剑', '♠', 2) },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       state.zones = { deck: [], discardPile: [], processing: [] };
       await harness.setup(state);

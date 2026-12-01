@@ -13,23 +13,20 @@
 //   - 杀.execute 下一轮 结算 读帧 resolvedTargets[i] 而非原始 targets[i]
 import { describe, it, expect } from 'vitest';
 import { registerSkillsFromState } from '../../src/engine/index';
-import { dispatchAndWait, fireTimeoutAndWait, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  dispatchAndWait,
+  fireTimeoutAndWait,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import { buildView } from '../../src/engine/view/buildView';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '主公', maxHealth: opts.maxHealth ?? opts.health ?? 4 });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('流离:成为杀的目标时转移', () => {
   // ─────────────────────────────────────────────────────────────
@@ -50,7 +47,7 @@ describe('流离:成为杀的目标时转移', () => {
       type: '基本牌',
     };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -79,7 +76,6 @@ describe('流离:成为杀的目标时转移', () => {
       cardMap: { [slash.id]: slash, [discard1.id]: discard1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -128,7 +124,7 @@ describe('流离:成为杀的目标时转移', () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
     const dodge: Card = { id: 'd1', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [dodge.id], skills: ['流离', '闪'], health: 4 }),
@@ -136,7 +132,6 @@ describe('流离:成为杀的目标时转移', () => {
       cardMap: { [slash.id]: slash, [dodge.id]: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -183,7 +178,7 @@ describe('流离:成为杀的目标时转移', () => {
   it('用例3:P1 无手牌 → 跳过流离询问,直接进入询问闪,P1 受伤', async () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['流离'], health: 4 }),
@@ -191,7 +186,6 @@ describe('流离:成为杀的目标时转移', () => {
       cardMap: { [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -219,20 +213,33 @@ describe('流离:成为杀的目标时转移', () => {
 
   it('用例4:转移候选按流离使用者的攻击范围过滤(非杀来源)', async () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
-    const discard1: Card = { id: 'd1', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
+    const discard1: Card = {
+      id: 'd1',
+      name: '闪',
+      suit: '♥',
+      color: '红',
+      rank: '2',
+      type: '基本牌',
+    };
     // 4 人环:P0(攻击者)杀 P1(流离)。P2 距 P1=1(合法);P3 距 P1=2(超出 P1 范围1)。
     // 回归锚点:修复前 filter 用 inAttackRange(source=P0),P3 距 P0=1 会被错误纳入。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], equipment: {}, skills: ['杀'] }),
-        makePlayer({ index: 1, name: 'P1', hand: [discard1.id], equipment: {}, skills: ['流离'], health: 4 }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: [discard1.id],
+          equipment: {},
+          skills: ['流离'],
+          health: 4,
+        }),
         makePlayer({ index: 2, name: 'P2', hand: [], equipment: {}, skills: [], health: 4 }),
         makePlayer({ index: 3, name: 'P3', hand: [], equipment: {}, skills: [], health: 4 }),
       ],
       cardMap: { k1: slash, d1: discard1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -303,7 +310,7 @@ describe('流离:成为杀的目标时转移', () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
     const peach: Card = { id: 'd1', name: '桃', suit: '♥', color: '红', rank: '3', type: '基本牌' };
     const dodge: Card = { id: 'd2', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], equipment: {}, skills: ['杀'] }),
         makePlayer({
@@ -319,7 +326,6 @@ describe('流离:成为杀的目标时转移', () => {
       cardMap: { k1: slash, d1: peach, d2: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -365,7 +371,7 @@ describe('流离:成为杀的目标时转移', () => {
   it('用例6:选牌超时 → 未支付代价不转移,杀仍命中 P1', async () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
     const dodge: Card = { id: 'd1', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], equipment: {}, skills: ['杀'] }),
         makePlayer({
@@ -381,7 +387,6 @@ describe('流离:成为杀的目标时转移', () => {
       cardMap: { k1: slash, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -422,17 +427,30 @@ describe('流离:成为杀的目标时转移', () => {
   // ─────────────────────────────────────────────────────────────
   it('用例8:pickDiscard 接受浏览器 {cardId} 单数形状完成转移', async () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
-    const discard1: Card = { id: 'd1', name: '闪', suit: '♥', color: '红', rank: '3', type: '基本牌' };
-    const state: GameState = createGameState({
+    const discard1: Card = {
+      id: 'd1',
+      name: '闪',
+      suit: '♥',
+      color: '红',
+      rank: '3',
+      type: '基本牌',
+    };
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], equipment: {}, skills: ['杀'] }),
-        makePlayer({ index: 1, name: 'P1', hand: [discard1.id], equipment: {}, skills: ['流离'], health: 4 }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: [discard1.id],
+          equipment: {},
+          skills: ['流离'],
+          health: 4,
+        }),
         makePlayer({ index: 2, name: 'P2', hand: [], equipment: {}, skills: [], health: 4 }),
       ],
       cardMap: { k1: slash, d1: discard1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -476,16 +494,22 @@ describe('流离:成为杀的目标时转移', () => {
   it('用例7:pickDiscard 收到 {}(不回应)立即视为未支付代价', async () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
     const dodge: Card = { id: 'd2', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], equipment: {}, skills: ['杀'] }),
-        makePlayer({ index: 1, name: 'P1', hand: [dodge.id], equipment: {}, skills: ['流离'], health: 4 }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: [dodge.id],
+          equipment: {},
+          skills: ['流离'],
+          health: 4,
+        }),
         makePlayer({ index: 2, name: 'P2', hand: [], equipment: {}, skills: [], health: 4 }),
       ],
       cardMap: { k1: slash, d2: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -521,6 +545,10 @@ describe('流离:成为杀的目标时转移', () => {
     // 未支付:手牌保留、无转移;询问已结束(无需等超时)
     expect(state.players[1].hand).toContain(dodge.id);
     expect(state.localVars['流离/target']).toBeUndefined();
-    expect([...state.pendingSlots.values()].some((s) => (s.atom as { requestType?: string }).requestType === '流离/pickDiscard')).toBe(false);
+    expect(
+      [...state.pendingSlots.values()].some(
+        (s) => (s.atom as { requestType?: string }).requestType === '流离/pickDiscard',
+      ),
+    ).toBe(false);
   });
 });

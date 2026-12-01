@@ -25,9 +25,14 @@
 //
 // 事实来源:OL 官方 界刘备·激将
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, Faction, GameState } from '../../src/engine/types';
 
@@ -48,7 +53,7 @@ describe('界激将', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const jink = makeCard('j1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', hand: ['k1'], skills: ['杀'], faction: '蜀' }),
@@ -57,7 +62,6 @@ describe('界激将', () => {
       cardMap: { k1: slash, j1: jink },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -98,10 +102,17 @@ describe('界激将', () => {
   it('use 火杀:主公界激将 → 蜀角色用火杀 → P2(藤甲)受 2 点火焰伤害', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const fireSlash = { ...makeCard('k1', '杀', '♥', '5'), damageType: '火焰' as const };
-    const armor: Card = { id: 'ar1', name: '藤甲', suit: '♠', color: '黑', rank: '2', type: '装备牌' };
+    const armor: Card = {
+      id: 'ar1',
+      name: '藤甲',
+      suit: '♠',
+      color: '黑',
+      rank: '2',
+      type: '装备牌',
+    };
     // P2 非闪填充牌(使询问闪可观察,空手会 skip)
     const p2Filler = makeCard('f2', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
         makePlayer({
@@ -111,12 +122,17 @@ describe('界激将', () => {
           skills: ['杀'],
           faction: '蜀',
         }),
-        makePlayer({ index: 2, name: 'P2', hand: [p2Filler.id], skills: ['闪', '藤甲'], faction: '群' }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: [p2Filler.id],
+          skills: ['闪', '藤甲'],
+          faction: '群',
+        }),
       ],
       cardMap: { k1: fireSlash, ar1: armor, f2: p2Filler },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // P2 装备藤甲(火焰伤害 +1,普通伤害 -1)
     state.players[2].equipment = { 防具: 'ar1' };
@@ -157,7 +173,7 @@ describe('界激将', () => {
       type: '锦囊牌',
     };
     const slash = makeCard('k1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 主公界刘备(有界激将,无杀)
         makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
@@ -167,9 +183,9 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: 'P2', hand: ['jd1'], skills: ['决斗'], faction: '魏' }),
       ],
       cardMap: { jd1: duel, k1: slash },
-      currentPlayerIndex: 2, // P2 回合
+      currentPlayerIndex: 2,
+      // P2 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -241,17 +257,18 @@ describe('界激将', () => {
     };
     const slash = makeCard('k1', '杀', '♠', '5');
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', hand: ['k1'], skills: ['杀'], faction: '蜀' }),
         makePlayer({ index: 2, name: 'P2', hand: ['jd1'], skills: ['决斗'], faction: '魏' }),
       ],
       cardMap: { jd1: duel, k1: slash, draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 2,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -292,7 +309,7 @@ describe('界激将', () => {
 
   it('主动技:蜀势力角色不出杀 → 无效果(同标激将)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', hand: ['k1'], skills: ['杀'], faction: '蜀' }),
@@ -301,7 +318,6 @@ describe('界激将', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -319,7 +335,7 @@ describe('界激将', () => {
   });
 
   it('负面:非主公(ownerId≠0)使用界激将 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: [], faction: '蜀' }),
         makePlayer({
@@ -333,7 +349,6 @@ describe('界激将', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -346,7 +361,7 @@ describe('界激将', () => {
   });
 
   it('负面:目标非蜀势力 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
         makePlayer({ index: 1, name: 'P1', skills: ['杀'], faction: '魏' }),
@@ -355,7 +370,6 @@ describe('界激将', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -374,7 +388,7 @@ describe('界激将', () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
     // 模拟蜀角色(P1)用杀的卡
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界刘备(主公位,蜀),空手便于断言摸牌
         makePlayer({
@@ -395,10 +409,12 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: '张角', hand: [], skills: [], faction: '群' }),
       ],
       cardMap: { draw1: draw, s1: slash },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 刘备的回合 → P1 在回合外
+      currentPlayerIndex: 0,
+      // 刘备的回合 → P1 在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -428,7 +444,7 @@ describe('界激将', () => {
   it('被动:蜀角色回合外用杀 → 拒绝 → 主公不摸', async () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界刘备', skills: ['界激将'], faction: '蜀' }),
         makePlayer({
@@ -441,10 +457,11 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: '张角', skills: [], faction: '群' }),
       ],
       cardMap: { draw1: draw, s1: slash },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -476,7 +493,7 @@ describe('界激将', () => {
     };
     const slash = makeCard('s1', '杀', '♠', '5');
     const draw = makeCard('draw1', '杀', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界刘备(主公,蜀,界激将)
         makePlayer({ index: 0, name: '界刘备', skills: ['界激将'], faction: '蜀' }),
@@ -486,10 +503,12 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: '曹操', hand: ['jd1'], skills: ['决斗'], faction: '魏' }),
       ],
       cardMap: { jd1: duel, s1: slash, draw1: draw },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 2, // P2 回合 → P1(关羽)在回合外
+      currentPlayerIndex: 2,
+      // P2 回合 → P1(关羽)在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('关羽');
@@ -529,7 +548,7 @@ describe('界激将', () => {
 
   it('负面:蜀角色自己回合用杀 → 不触发(须回合外)', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界刘备', skills: ['界激将'], faction: '蜀' }),
         makePlayer({
@@ -542,10 +561,12 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: '张角', skills: [], faction: '群' }),
       ],
       cardMap: { s1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P1(关羽)的回合 → P1 在自己回合内 → 不触发
+      currentPlayerIndex: 1,
+      // P1(关羽)的回合 → P1 在自己回合内 → 不触发
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -558,7 +579,7 @@ describe('界激将', () => {
 
   it('负面:非蜀角色用杀 → 不触发', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界刘备', skills: ['界激将'], faction: '蜀' }),
         // P1 = 魏势力角色(非蜀)
@@ -572,10 +593,12 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: '张角', skills: [], faction: '群' }),
       ],
       cardMap: { s1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 刘备回合,P1 在回合外
+      currentPlayerIndex: 0,
+      // 刘备回合,P1 在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -590,7 +613,7 @@ describe('界激将', () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
     const slash1 = makeCard('s1', '杀', '♠', '7');
     const slash2 = makeCard('s2', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界刘备', skills: ['界激将'], faction: '蜀' }),
         // 两个蜀角色,会各自用杀
@@ -611,10 +634,11 @@ describe('界激将', () => {
         makePlayer({ index: 3, name: '目标', skills: [], faction: '群' }),
       ],
       cardMap: { draw1: draw, s1: slash1, s2: slash2 },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -637,7 +661,7 @@ describe('界激将', () => {
 
   it('负面:界刘备非主公位(座次≠0) → 被动不触发', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 关羽(蜀),用杀者;占据座次 0
         makePlayer({
@@ -652,10 +676,12 @@ describe('界激将', () => {
         makePlayer({ index: 2, name: '张角', skills: [], faction: '群' }),
       ],
       cardMap: { s1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // 界刘备回合 → 关羽在回合外
+      currentPlayerIndex: 1,
+      // 界刘备回合 → 关羽在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 

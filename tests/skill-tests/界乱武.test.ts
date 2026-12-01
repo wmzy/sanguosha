@@ -12,21 +12,11 @@
 //   6. 界版新增:贾诩出杀次数已满(canSlash=false)→ 跳过最终杀询问
 //   7. 界版新增:无距离限制(目标可在攻击范围外)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import type { Card, PlayerState } from '../../src/engine/types';
+import type { PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +54,7 @@ describe('界乱武', () => {
   // ─── 1. 标版主循环沿用:无杀角色 → 失去1点体力 ──
   it('无杀角色 → 失去1点体力(主循环结束后贾诩 pass 最终杀)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -79,7 +69,6 @@ describe('界乱武', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -115,7 +104,7 @@ describe('界乱武', () => {
     // 贾诩非闪填充牌(使询问闪可观察,空手会 skip)
     const jwFiller = mkCard('jf1', '杀', '♠', '2');
     const armor = mkCard('ar1', '藤甲', '♠', '2', '装备牌');
-    const state = createGameState({
+    const state = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -131,7 +120,6 @@ describe('界乱武', () => {
       cardMap: { sk1: fireSlash, jf1: jwFiller, ar1: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 贾诩装备藤甲(火焰伤害 +1,普通伤害 -1)
     state.players[0].equipment = { 防具: 'ar1' };
@@ -167,7 +155,7 @@ describe('界乱武', () => {
   // ─── 2. 限定技:用过一次后再次发动被拒绝 ──
   it('限定技:用过一次后再次发动被拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -182,7 +170,6 @@ describe('界乱武', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -202,7 +189,7 @@ describe('界乱武', () => {
   // ─── 3. 非出牌阶段 → 拒绝 ──
   it('负面:非出牌阶段发动乱武被拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -216,8 +203,7 @@ describe('界乱武', () => {
         ],
         cardMap: {},
         currentPlayerIndex: 0,
-        phase: '摸牌', // 非出牌
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        phase: '摸牌',
       }),
     );
     const JX = harness.player('界贾诩');
@@ -227,7 +213,7 @@ describe('界乱武', () => {
   // ─── 3b. 负面:非自己回合 → 拒绝 ──
   it('负面:非自己回合发动乱武被拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -240,9 +226,9 @@ describe('界乱武', () => {
           mkPlayer({ index: 1, name: 'P2', hand: [], skills: [], health: 4 }),
         ],
         cardMap: {},
-        currentPlayerIndex: 1, // P2 的回合,非贾诩
+        currentPlayerIndex: 1,
+        // P2 的回合,非贾诩
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -253,7 +239,7 @@ describe('界乱武', () => {
   it('界版:贾诩视为使用无距离限制【杀】(主循环 P2 失血后,贾诩选择 P2 为最终杀目标)', async () => {
     const p2shan = mkCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -268,7 +254,6 @@ describe('界乱武', () => {
         cardMap: { sh1: p2shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -299,7 +284,7 @@ describe('界乱武', () => {
   // ─── 5. 界版新增:贾诩 pass 最终杀询问 → 不视为使用 ──
   it('界版:贾诩 pass 最终杀询问 → 不视为使用(不消耗出杀次数)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -314,7 +299,6 @@ describe('界乱武', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -336,7 +320,7 @@ describe('界乱武', () => {
   // ─── 6. 界版新增:贾诩出杀次数已满 → 跳过最终杀询问 ──
   it('界版:贾诩出杀次数已满 → 跳过最终杀询问(直接结束)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -351,7 +335,8 @@ describe('界乱武', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '杀/quotaUsed/0': 1 } }, // 已出1次杀(达上限)
+        // 已出1次杀(达上限)
+        vars: { '杀/quotaUsed/0': 1 },
       }),
     );
     const JX = harness.player('界贾诩');
@@ -373,7 +358,7 @@ describe('界乱武', () => {
     // 验证界版最终杀"无距离限制":贾诩可指定攻击范围外的 P3 为目标。
     const p3shan = mkCard('sh1', '闪', '♥', '2'); // P3 含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -392,7 +377,6 @@ describe('界乱武', () => {
         cardMap: { sh1: p3shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('界贾诩');

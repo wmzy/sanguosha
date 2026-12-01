@@ -7,16 +7,21 @@
 //   会经 弃置 atom 的 discardPile.push(...cardIds) 造成弃牌堆同 id 复制。
 //
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, fireTimeoutAndWait, makeCard } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  fireTimeoutAndWait,
+  makeCard,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState } from '../../src/engine/types';
 
 function buildState(hand: string[]): GameState {
   const cardMap: Record<string, Card> = {};
   for (const id of hand) cardMap[id] = makeCard(id, '杀', '♠', '7');
-  const state = createGameState({
+  const state = makeState({
     players: [
       {
         index: 0,
@@ -52,10 +57,12 @@ function buildState(hand: string[]): GameState {
       },
     ],
     cardMap,
-    zones: { deck: [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: '回合结束',
-    turn: { round: 1, phase: '回合结束', vars: { '奇制/count': 2 } },
+    deck: [],
+    discardPile: [],
+    processing: [],
+    vars: { '奇制/count': 2 },
   });
   return state;
 }
@@ -109,7 +116,11 @@ describe('进趋', () => {
     const P0 = harness.player('王基');
     const handNow = [...harness.state.players[0].hand];
     // 仅提交 1 张(需 2 张) → validate 拒绝
-    await P0.expectRejected({ skillId: '进趋', actionType: 'respond', params: { cardIds: [handNow[0]] } });
+    await P0.expectRejected({
+      skillId: '进趋',
+      actionType: 'respond',
+      params: { cardIds: [handNow[0]] },
+    });
 
     // 未发生任何弃置
     expect(harness.state.zones.discardPile.length).toBe(0);

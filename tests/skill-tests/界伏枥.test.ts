@@ -5,22 +5,12 @@
 //   4. 伤害数 >= X:不翻面
 //   5. 翻面:下一回合开始时跳过(验证 skipAll 机制)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { suitColor } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -81,7 +71,7 @@ describe('界伏枥', () => {
 
     // 4 势力:蜀(廖化)/魏(P1)/吴(P2)/群(P3)→ X = 4
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -113,14 +103,11 @@ describe('界伏枥', () => {
           }),
         ],
         cardMap,
-        zones: {
-          deck: deckCards.map((c) => c.id),
-          discardPile: [],
-          processing: [],
-        },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: deckCards.map((c) => c.id),
+        discardPile: [],
+        processing: [],
       }),
     );
     const LH = harness.player('界廖化');
@@ -160,7 +147,7 @@ describe('界伏枥', () => {
     const slash = mkCard('s2', '杀', '♠', '8');
     const lhShan = mkCard('sh1', '闪', '♥', '2'); // 廖化含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -182,7 +169,6 @@ describe('界伏枥', () => {
         cardMap: { s2: slash, sh1: lhShan },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LH = harness.player('界廖化');
@@ -222,7 +208,7 @@ describe('界伏枥', () => {
     const crossbow = mkCard('cb', '诸葛连弩', '♣', 'A', '装备牌');
     const lhShan = mkCard('sh1', '闪', '♥', '2'); // 廖化含闪:首杀走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -244,7 +230,6 @@ describe('界伏枥', () => {
         cardMap: { s3: slash1, s4: slash2, cb: crossbow, sh1: lhShan },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LH = harness.player('界廖化');
@@ -294,7 +279,7 @@ describe('界伏枥', () => {
     const slash = mkCard('s5', '杀', '♠', '7');
     const lhShan = mkCard('sh1', '闪', '♥', '2'); // 廖化含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -318,7 +303,6 @@ describe('界伏枥', () => {
         cardMap: { s5: slash, sh1: lhShan },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LH = harness.player('界廖化');
@@ -353,7 +337,7 @@ describe('界伏枥', () => {
   it('伏枥翻面后,廖化下一回合开始时跳过', async () => {
     const slash = mkCard('s7', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -378,7 +362,7 @@ describe('界伏枥', () => {
         cardMap: { s7: slash },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 2, phase: '准备', vars: {} },
+        round: 2,
       }),
     );
 

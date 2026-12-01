@@ -8,7 +8,7 @@
 //   遗礼——失去体力给橘 / 移除橘给橘 / 不发动 / 无橘时仅失去体力(跳过代价选择)
 //   整论——无橘跳过摸牌获橘 / 无橘不发动正常摸牌 / 有橘不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 // 临时注册怀橘/遗礼/整论(主 agent 会统一注册到 index.ts)
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
@@ -19,22 +19,13 @@ setSkillModuleOverride('怀橘', async () => 怀橘Module);
 setSkillModuleOverride('遗礼', async () => 遗礼Module);
 setSkillModuleOverride('整论', async () => 整论Module);
 
-import { createGameState, suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
-import type { Card, GameState, Json, Mark, PlayerState } from '../../src/engine/types';
+import type { GameState, Json, Mark, PlayerState } from '../../src/engine/types';
 
 const JU_PREFIX = '怀橘/橘:';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -97,7 +88,7 @@ describe('怀橘', () => {
   // ─── 1. 游戏开始:获得 3 枚橘 ──────────────────────────
   it('首次回合开始 → 获得 3 枚橘标记', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -105,7 +96,6 @@ describe('怀橘', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -118,7 +108,7 @@ describe('怀橘', () => {
   // ─── 2. 游戏开始初始化仅触发一次 ──────────────────────────
   it('游戏开始初始化仅触发一次', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -126,7 +116,6 @@ describe('怀橘', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -145,7 +134,7 @@ describe('怀橘', () => {
   // ─── 3. 有橘受到伤害:防止伤害并移除 1 枚橘 ──────────────────────────
   it('有橘受到伤害 → 防止伤害(不扣血)+ 移除 1 枚橘', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(3), skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -153,7 +142,6 @@ describe('怀橘', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -168,7 +156,7 @@ describe('怀橘', () => {
   // ─── 4. 多点伤害也只移除 1 枚橘并完全防止 ──────────────────────────
   it('多点伤害(3)有橘 → 完全防止 + 仅移除 1 枚橘', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(2), skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -176,7 +164,6 @@ describe('怀橘', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -191,7 +178,7 @@ describe('怀橘', () => {
   // ─── 5. 无橘:正常受到伤害 ──────────────────────────
   it('无橘 → 正常受到伤害(不防止)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', health: 3, marks: [], skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -199,7 +186,6 @@ describe('怀橘', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -213,15 +199,22 @@ describe('怀橘', () => {
   // ─── 6. 橘保护其他角色(遗礼给的橘同样免伤) ──────────────────────────
   it('橘保护其他角色:P1 有橘受到伤害 → 防止 + 移除 1 橘', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', skills: ['怀橘'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '曹操', health: 4, maxHealth: 4, marks: makeJuMarks(2, 1), skills: [] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '曹操',
+            health: 4,
+            maxHealth: 4,
+            marks: makeJuMarks(2, 1),
+            skills: [],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -240,16 +233,17 @@ describe('怀橘', () => {
     const d2 = mkCard('d2', '闪', '♥', '3');
     const d3 = mkCard('d3', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', hand: [], marks: makeJuMarks(1), skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
         ],
         cardMap: { d1, d2, d3 },
-        zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['d1', 'd2', 'd3'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -265,16 +259,17 @@ describe('怀橘', () => {
     const d2 = mkCard('d2', '闪', '♥', '3');
     const d3 = mkCard('d3', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', hand: [], marks: [], skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
         ],
         cardMap: { d1, d2, d3 },
-        zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['d1', 'd2', 'd3'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -290,17 +285,18 @@ describe('怀橘', () => {
     const d2 = mkCard('d2', '闪', '♥', '3');
     const d3 = mkCard('d3', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', hand: [], marks: makeJuMarks(1), skills: ['怀橘'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
         ],
         cardMap: { d1, d2, d3 },
-        zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
         // P1 的回合,P0 有橘但非自己摸牌阶段
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1', 'd2', 'd3'],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -323,15 +319,27 @@ describe('遗礼', () => {
   // ─── 1. 发动:失去体力 → 目标获得 1 枚橘 ──────────────────────────
   it('出牌阶段开始 → 发动遗礼(失去体力)→ 目标获得 1 枚橘', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(0), skills: ['遗礼', '怀橘'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '曹操', health: 4, maxHealth: 4, skills: [] }),
+          mkPlayer({
+            index: 0,
+            name: '陆绩',
+            health: 3,
+            marks: makeJuMarks(0),
+            skills: ['遗礼', '怀橘'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '曹操',
+            health: 4,
+            maxHealth: 4,
+            skills: [],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('陆绩');
@@ -356,15 +364,27 @@ describe('遗礼', () => {
   // ─── 2. 发动:有橘时选"移除橘" → 目标获得 1 枚橘 ──────────────────────────
   it('出牌阶段开始 → 有橘时选择移除橘 → 目标获得橘', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(2), skills: ['遗礼', '怀橘'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '曹操', health: 4, maxHealth: 4, skills: [] }),
+          mkPlayer({
+            index: 0,
+            name: '陆绩',
+            health: 3,
+            marks: makeJuMarks(2),
+            skills: ['遗礼', '怀橘'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '曹操',
+            health: 4,
+            maxHealth: 4,
+            skills: [],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('陆绩');
@@ -392,15 +412,27 @@ describe('遗礼', () => {
   // ─── 3. 有橘时选"失去体力" ──────────────────────────
   it('有橘时选择失去体力 → 自己体力-1,橘不变,目标获得橘', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(2), skills: ['遗礼', '怀橘'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '曹操', health: 4, maxHealth: 4, skills: [] }),
+          mkPlayer({
+            index: 0,
+            name: '陆绩',
+            health: 3,
+            marks: makeJuMarks(2),
+            skills: ['遗礼', '怀橘'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '曹操',
+            health: 4,
+            maxHealth: 4,
+            skills: [],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('陆绩');
@@ -423,15 +455,27 @@ describe('遗礼', () => {
   // ─── 4. 不发动 ──────────────────────────
   it('出牌阶段开始 → 不发动遗礼 → 状态不变', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(1), skills: ['遗礼', '怀橘'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '曹操', health: 4, maxHealth: 4, skills: [] }),
+          mkPlayer({
+            index: 0,
+            name: '陆绩',
+            health: 3,
+            marks: makeJuMarks(1),
+            skills: ['遗礼', '怀橘'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '曹操',
+            health: 4,
+            maxHealth: 4,
+            skills: [],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('陆绩');
@@ -449,15 +493,28 @@ describe('遗礼', () => {
   // ─── 5. 无其他存活角色 → 不触发 ──────────────────────────
   it('无其他存活角色 → 不触发遗礼', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '陆绩', health: 3, marks: makeJuMarks(1), skills: ['遗礼', '怀橘'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '曹操', health: 4, maxHealth: 4, alive: false, skills: [] }),
+          mkPlayer({
+            index: 0,
+            name: '陆绩',
+            health: 3,
+            marks: makeJuMarks(1),
+            skills: ['遗礼', '怀橘'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '曹操',
+            health: 4,
+            maxHealth: 4,
+            alive: false,
+            skills: [],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -485,16 +542,17 @@ describe('整论', () => {
     const d1 = mkCard('d1', '杀', '♠', '2');
     const d2 = mkCard('d2', '闪', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', hand: [], marks: [], skills: ['整论', '回合管理'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
         ],
         cardMap: { d1, d2 },
-        zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '判定',
-        turn: { round: 1, phase: '判定', vars: {} },
+        deck: ['d1', 'd2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('陆绩');
@@ -521,16 +579,17 @@ describe('整论', () => {
     const d2 = mkCard('d2', '闪', '♥', '3');
     const d3 = mkCard('d3', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '陆绩', hand: [], marks: [], skills: ['整论', '回合管理'] }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
         ],
         cardMap: { d1, d2, d3 },
-        zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '判定',
-        turn: { round: 1, phase: '判定', vars: {} },
+        deck: ['d1', 'd2', 'd3'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('陆绩');
@@ -555,16 +614,23 @@ describe('整论', () => {
     const d2 = mkCard('d2', '闪', '♥', '3');
     const d3 = mkCard('d3', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '陆绩', hand: [], marks: makeJuMarks(1), skills: ['整论', '怀橘', '回合管理'] }),
+          mkPlayer({
+            index: 0,
+            name: '陆绩',
+            hand: [],
+            marks: makeJuMarks(1),
+            skills: ['整论', '怀橘', '回合管理'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '曹操' }),
         ],
         cardMap: { d1, d2, d3 },
-        zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '判定',
-        turn: { round: 1, phase: '判定', vars: {} },
+        deck: ['d1', 'd2', 'd3'],
+        discardPile: [],
+        processing: [],
       }),
     );
 

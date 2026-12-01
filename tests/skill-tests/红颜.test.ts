@@ -7,25 +7,24 @@
 //   3. 红颜只影响小乔自己的判定:其他角色判定黑桃不受影响
 //   4. 非黑桃判定牌不受影响
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
-import { applyAtom } from '../../src/engine/core/apply'
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  waitForStable,
+  makeCard,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
+import { applyAtom } from '../../src/engine/core/apply';
 import { pushFrame, popFrame } from '../../src/engine/core/frame';
 import { runJudgeFlow } from '../../src/engine/flows/judge';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  pendingTricks?: Array<{ name: string; source: number; card: Card }>;
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, maxHealth: opts.maxHealth ?? opts.health ?? 4 });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('红颜', () => {
   let harness: SkillTestHarness;
@@ -37,7 +36,7 @@ describe('红颜', () => {
   // ─── 1. 直接判定:黑桃 → 红桃 ───────────────────────
   it('小乔判定:牌堆顶黑桃 → 花色转为红桃', async () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // 黑桃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '小乔', skills: ['红颜'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -45,7 +44,6 @@ describe('红颜', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -68,7 +66,7 @@ describe('红颜', () => {
   it('闪电判定黑桃5 → 红颜转为红桃 → 不受伤害,闪电传给下家', async () => {
     const lightningCard = makeCard('sd1', '闪电', '♠', 'A', '锦囊牌');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // 黑桃5(本应命中闪电)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -83,7 +81,6 @@ describe('红颜', () => {
       cardMap: { sd1: lightningCard, j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -108,7 +105,7 @@ describe('红颜', () => {
   // ─── 3. 红颜只影响小乔自己的判定 ───────────────────────
   it('其他角色判定黑桃 → 红颜不生效,花色不变', async () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '小乔', skills: ['红颜'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -116,7 +113,6 @@ describe('红颜', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -135,7 +131,7 @@ describe('红颜', () => {
   // ─── 4. 非黑桃判定牌不受影响 ───────────────────────
   it('梅花判定牌 → 红颜不改变(仅黑桃转为红桃)', async () => {
     const judgeCard = makeCard('j1', '判定牌', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '小乔', skills: ['红颜'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -143,7 +139,6 @@ describe('红颜', () => {
       cardMap: { j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);

@@ -15,24 +15,19 @@
 //   9. 不是自己回合 → 拒绝;不能与自己拼点;目标无手牌 → 拒绝
 //  10. 回合结束 → turn.vars 自动清空
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { slashMax, slashUsed } from '../../src/engine/rules/slash-quota';
 import { handLimit } from '../../src/engine/rules/hand-limit';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: PlayerState['equipment'];
-}): PlayerState {
-  return sharedMakePlayer({ character: '界高顺', ...opts });
-}
+const makePlayer = playerMaker({ character: '界高顺' });
 
 describe('界陷阵', () => {
   let harness: SkillTestHarness;
@@ -45,7 +40,7 @@ describe('界陷阵', () => {
   it('拼点赢 → turn.vars[陷阵/winTarget] 置位,两张拼点牌进弃牌堆,限一次标记', async () => {
     const ownerHigh = makeCard('c1', '杀', '♠', 'K');
     const targetLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界陷阵'] }),
         makePlayer({
@@ -58,7 +53,6 @@ describe('界陷阵', () => {
       cardMap: { c1: ownerHigh, c2: targetLow },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -82,7 +76,7 @@ describe('界陷阵', () => {
     const pdWin = makeCard('c1', '杀', '♠', 'K');
     const pdLow = makeCard('c2', '闪', '♥', '2');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -101,7 +95,6 @@ describe('界陷阵', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -130,7 +123,7 @@ describe('界陷阵', () => {
     const pdLow = makeCard('c2', '闪', '♥', '2');
     const s1 = makeCard('s1', '杀', '♣', '5');
     const s2 = makeCard('s2', '杀', '♠', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -148,7 +141,6 @@ describe('界陷阵', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1, s2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -184,7 +176,7 @@ describe('界陷阵', () => {
     const pdLow = makeCard('c2', '闪', '♥', '2');
     const blackSlash = makeCard('s1', '杀', '♠', '5'); // 黑杀,正常被仁王盾无效
     const renwang = makeCard('rw1', '仁王盾', '♠', '2', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -203,7 +195,6 @@ describe('界陷阵', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1: blackSlash, rw1: renwang },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -230,7 +221,7 @@ describe('界陷阵', () => {
     const ownerLow = makeCard('c1', '杀', '♠', '2');
     const targetHigh = makeCard('c2', '闪', '♥', 'K');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -248,7 +239,6 @@ describe('界陷阵', () => {
       cardMap: { c1: ownerLow, c2: targetHigh, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -277,7 +267,7 @@ describe('界陷阵', () => {
     const s1 = makeCard('s1', '杀', '♣', '5');
     const s2 = makeCard('s2', '杀', '♠', '6');
     const s3 = makeCard('s3', '杀', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -297,7 +287,6 @@ describe('界陷阵', () => {
       cardMap: { c1: ownerLow, c2: targetHigh, s1, s2, s3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -318,7 +307,7 @@ describe('界陷阵', () => {
   it('拼点平 → 算没赢,lostTarget 置位', async () => {
     const ownerK = makeCard('c1', '杀', '♠', 'K');
     const targetK = makeCard('c2', '闪', '♥', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界陷阵'] }),
         makePlayer({
@@ -331,7 +320,6 @@ describe('界陷阵', () => {
       cardMap: { c1: ownerK, c2: targetK },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -353,7 +341,7 @@ describe('界陷阵', () => {
     const targetLow = makeCard('c2', '闪', '♥', '2');
     const secondCard = makeCard('c3', '杀', '♣', '8');
     const secondTarget = makeCard('c4', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -371,7 +359,6 @@ describe('界陷阵', () => {
       cardMap: { c1: ownerHigh, c2: targetLow, c3: secondCard, c4: secondTarget },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -396,7 +383,7 @@ describe('界陷阵', () => {
   it('不是自己回合 → 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界陷阵'] }),
         makePlayer({
@@ -407,9 +394,9 @@ describe('界陷阵', () => {
         }),
       ],
       cardMap: { c1, c2 },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -424,7 +411,7 @@ describe('界陷阵', () => {
   it('不能与自己拼点', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -437,7 +424,6 @@ describe('界陷阵', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -451,7 +437,7 @@ describe('界陷阵', () => {
 
   it('目标无手牌 → 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界陷阵'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['回合管理'] }), // 无手牌
@@ -459,7 +445,6 @@ describe('界陷阵', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -475,7 +460,7 @@ describe('界陷阵', () => {
   it('回合结束 → 陷阵/winTarget 与 lostTarget 自动清空', async () => {
     const ownerHigh = makeCard('c1', '杀', '♠', 'K');
     const targetLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界陷阵'] }),
         makePlayer({
@@ -488,11 +473,7 @@ describe('界陷阵', () => {
       cardMap: { c1: ownerHigh, c2: targetLow },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: {
-        round: 1,
-        phase: '出牌',
-        vars: { '陷阵/winTarget': 1, '陷阵/lostTarget': 2 },
-      },
+      vars: { '陷阵/winTarget': 1, '陷阵/lostTarget': 2 },
     });
     await harness.setup(state);
 
@@ -511,7 +492,7 @@ describe('界陷阵', () => {
     // findUseActionForCard 恒不匹配 → AI/无头客户端枚举不出陷阵动作(浏览器不受影响)。
     const pdWin = makeCard('c1', '杀', '♠', 'K');
     const other = makeCard('c3', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c3'], skills: ['界陷阵'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: [] }),
@@ -519,7 +500,6 @@ describe('界陷阵', () => {
       cardMap: { c1: pdWin, c2: makeCard('c2', '闪', '♥', '2'), c3: other },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

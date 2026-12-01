@@ -14,10 +14,9 @@
 //
 // 简化:技能选择若出现多技能候选,测试自动选第一个(任务允许的合理简化)。
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
 // 已知引擎局限:化身通过「添加技能」动态获得任意武将技能,而「添加技能」atom 的
@@ -79,8 +78,7 @@ async function autoRespond化身Skill(harness: SkillTestHarness, playerIndex = 0
     const rt0 = (slot.atom as Record<string, unknown>).requestType as string | undefined;
     if (rt0 === '化身/选化身牌') {
       const opts =
-        (slot.atom as { prompt?: { options?: Array<{ value: string }> } }).prompt?.options ??
-        [];
+        (slot.atom as { prompt?: { options?: Array<{ value: string }> } }).prompt?.options ?? [];
       if (opts.length > 0) {
         await ZUO.respond('化身', { option: opts[0].value });
         await harness.waitForStable();
@@ -115,7 +113,7 @@ describe('化身', () => {
   // ─── 1. 首次回合开始 → 初始化化身 ─────────────────────
   it('首次回合开始:抽 2 张未登场武将牌,亮出一张,获得一个技能', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '左慈', character: '左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '曹操', character: '曹操', skills: [] }),
@@ -123,7 +121,6 @@ describe('化身', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 42,
       }),
     );
@@ -156,7 +153,7 @@ describe('化身', () => {
   // ─── 3. 第二次自己回合开始 → 询问是否更换 ────────────────
   it('第二次自己回合开始:询问是否更换化身牌', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '左慈', character: '左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '刘备', character: '刘备', skills: [] }),
@@ -164,7 +161,6 @@ describe('化身', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 100,
       }),
     );
@@ -198,7 +194,7 @@ describe('化身', () => {
   // ─── 4. 回合结束 → 询问是否更换 ────────────────────────
   it('回合结束:询问是否更换化身牌', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '左慈', character: '左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '张飞', character: '张飞', skills: [] }),
@@ -206,7 +202,6 @@ describe('化身', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
         rngSeed: 200,
       }),
     );
@@ -233,7 +228,7 @@ describe('化身', () => {
   // ─── 5. 确认更换 → 卸载旧技能 + 获得新技能 ───────────────
   it('确认更换:卸载旧技能,亮出另一张并获得新技能', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '左慈', character: '左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '貂蝉', character: '貂蝉', skills: [] }),
@@ -241,7 +236,6 @@ describe('化身', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 333,
       }),
     );
@@ -288,7 +282,7 @@ describe('化身', () => {
   // 此用例验证左慈不在座次 0 时,座次 0(主公)回合开始也能让左慈同步初始化。
   it('简化①:左慈非首位时,主公首回合开始即触发化身初始化', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '曹操', character: '曹操', skills: [] }),
           mkPlayer({ index: 1, name: '左慈', character: '左慈', skills: ['化身', '新生'] }),
@@ -296,7 +290,6 @@ describe('化身', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 999,
       }),
     );
@@ -341,7 +334,7 @@ describe('化身(界左慈)', () => {
   // ─── 1. 首次回合开始 → 初始化化身(3 张牌) ─────────────────────
   it('首次回合开始:抽 3 张未登场武将牌,亮出一张,获得一个技能', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '曹操', character: '曹操', skills: [] }),
@@ -349,7 +342,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 42,
       }),
     );
@@ -382,7 +374,7 @@ describe('化身(界左慈)', () => {
   // ─── 2. 第二次自己回合开始 → 询问选择行动 ────────────────
   it('第二次自己回合开始:询问选择行动(1/2/3)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '刘备', character: '刘备', skills: [] }),
@@ -390,7 +382,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 100,
       }),
     );
@@ -427,7 +418,7 @@ describe('化身(界左慈)', () => {
   // ─── 3. 回合结束 → 询问选择行动 ────────────────────────
   it('回合结束:询问选择行动', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '张飞', character: '张飞', skills: [] }),
@@ -435,7 +426,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
         rngSeed: 200,
       }),
     );
@@ -462,7 +452,7 @@ describe('化身(界左慈)', () => {
   // ─── 4. 选 1(替换)→ 卸载旧技能 + 获得新技能 ───────────────
   it('选 1(替换):卸载旧技能,亮出另一张并获得新技能', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '貂蝉', character: '貂蝉', skills: [] }),
@@ -470,7 +460,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 333,
       }),
     );
@@ -519,7 +508,7 @@ describe('化身(界左慈)', () => {
   // ─── 5. 选 2(移去)count=1 → 池大小不变,展示牌与技能保留 ──
   it('选 2 count=1:移去 1 张并获得 1 张新化身牌,展示牌和技能保留', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '华佗', character: '华佗', skills: [] }),
@@ -527,7 +516,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 555,
       }),
     );
@@ -580,7 +568,7 @@ describe('化身(界左慈)', () => {
   // ─── 6. 选 2(移去)count=2 → 池大小不变,展示牌与技能保留 ──
   it('选 2 count=2:移去 2 张并获得 2 张新化身牌,展示牌和技能保留', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '吕布', character: '吕布', skills: [] }),
@@ -588,7 +576,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 888,
       }),
     );
@@ -639,7 +626,7 @@ describe('化身(界左慈)', () => {
   // 官方"游戏开始时"由"首次回合开始"近似:任意玩家的首个回合开始即触发初始化。
   it('简化①:界左慈非首位时,主公首回合开始即触发化身初始化', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '曹操', character: '曹操', skills: [] }),
           mkPlayer({
@@ -652,7 +639,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 999,
       }),
     );
@@ -686,7 +672,7 @@ describe('化身(界左慈)', () => {
   // doSwap 中 maxRemovable = min(2, pool.length - 1) = 1,count=2 超限 → validate 拒绝。
   it('边界:池大小为 2 时,选 2 count=2 被拒(必须保留展示牌)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界左慈', character: '界左慈', skills: ['化身', '新生'] }),
           mkPlayer({ index: 1, name: '贾诩', character: '贾诩', skills: [] }),
@@ -694,7 +680,6 @@ describe('化身(界左慈)', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
         rngSeed: 111,
       }),
     );

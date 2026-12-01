@@ -9,23 +9,19 @@
 //   4. 边界:黑色非杀伤害(火攻)不受护甲影响(护甲只认「杀」)
 //   5. 边界:有护甲时出闪仍可正常抵消杀(护甲不干扰闪)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMakerStrict,
+  makeState,
+} from '../engine-harness';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '' });
-}
+const makePlayer = playerMakerStrict({ character: '' });
 
 describe('护甲', () => {
   let harness: SkillTestHarness;
@@ -38,7 +34,7 @@ describe('护甲', () => {
   it('正面:黑色杀(黑桃)→ 伤害 -1,不扣血', async () => {
     const blackSlash = makeCard('k1', '杀', '♠', '7'); // 黑桃=黑色
     const shan = makeCard('s1', '闪', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['闪', '护甲'] }),
@@ -46,7 +42,6 @@ describe('护甲', () => {
       cardMap: { k1: blackSlash, s1: shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -66,7 +61,7 @@ describe('护甲', () => {
 
   it('负面:红色杀(红桃)→ 正常扣 1 血(护甲不触发)', async () => {
     const redSlash = makeCard('k2', '杀', '♥', '8'); // 红桃=红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪', '护甲'] }),
@@ -74,7 +69,6 @@ describe('护甲', () => {
       cardMap: { k2: redSlash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -91,7 +85,7 @@ describe('护甲', () => {
 
   it('负面:无护甲 → 黑色杀正常扣 1 血', async () => {
     const blackSlash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }), // 无护甲
@@ -99,7 +93,6 @@ describe('护甲', () => {
       cardMap: { k1: blackSlash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -124,7 +117,7 @@ describe('护甲', () => {
       rank: '5',
       type: '锦囊牌',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪', '护甲'] }),
@@ -132,7 +125,6 @@ describe('护甲', () => {
       cardMap: { f1: blackTrick },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -149,7 +141,7 @@ describe('护甲', () => {
   it('边界:有护甲时出闪仍可正常抵消杀', async () => {
     const blackSlash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['闪', '护甲'] }),
@@ -157,7 +149,6 @@ describe('护甲', () => {
       cardMap: { k1: blackSlash, s1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

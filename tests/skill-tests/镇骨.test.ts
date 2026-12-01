@@ -12,7 +12,7 @@
 //   5. 相等→无变化
 //   6. 两段全流程 + 状态清除
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import { applyAtom } from '../../src/engine/core/apply';
@@ -20,7 +20,6 @@ import { applyAtom } from '../../src/engine/core/apply';
 // 注册镇骨技能模块(主 agent 统一注册 index.ts,此处测试内直接挂载)
 setSkillModuleOverride('镇骨', () => import('../../src/engine/skills/镇骨'));
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 function mkCard(id: string, name: string): Card {
   return { id, name, suit: '♠', color: '黑', rank: 'A', type: '基本牌' };
@@ -76,15 +75,28 @@ describe('镇骨', () => {
   it('结束阶段选目标 → 本回合结束:目标手牌少则摸至与郝昭相同', async () => {
     // 郝昭(P0)4 张,P1 1 张。差额3,摸3。
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2', 'h3', 'h4'], skills: ['镇骨', '回合管理'] }),
+          mkPlayer({
+            index: 0,
+            name: '郝昭',
+            hand: ['h1', 'h2', 'h3', 'h4'],
+            skills: ['镇骨', '回合管理'],
+          }),
           mkPlayer({ index: 1, name: 'P1', hand: ['p1'], skills: ['回合管理'] }),
         ],
-        cardMap: cardMapFor(['h1', 'h2', 'h3', 'h4', 'p1', '__test_deck_0', '__test_deck_1', '__test_deck_2']),
+        cardMap: cardMapFor([
+          'h1',
+          'h2',
+          'h3',
+          'h4',
+          'p1',
+          '__test_deck_0',
+          '__test_deck_1',
+          '__test_deck_2',
+        ]),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');
@@ -115,7 +127,7 @@ describe('镇骨', () => {
   it('至多摸至五张:差额超过5时只摸5张', async () => {
     // 郝昭(P0)10 张,P1 0 张。差额10,但只摸5。
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -126,12 +138,24 @@ describe('镇骨', () => {
           mkPlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
         ],
         cardMap: cardMapFor([
-          'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10',
-          '__test_deck_0', '__test_deck_1', '__test_deck_2', '__test_deck_3', '__test_deck_4',
+          'h1',
+          'h2',
+          'h3',
+          'h4',
+          'h5',
+          'h6',
+          'h7',
+          'h8',
+          'h9',
+          'h10',
+          '__test_deck_0',
+          '__test_deck_1',
+          '__test_deck_2',
+          '__test_deck_3',
+          '__test_deck_4',
         ]),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');
@@ -152,15 +176,19 @@ describe('镇骨', () => {
   it('目标下回合结束:目标手牌多则弃至与郝昭相同', async () => {
     // 郝昭(P0)2 张,P1 5 张。第二段:P1 弃 3 → 2 张。
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2'], skills: ['镇骨', '回合管理'] }),
-          mkPlayer({ index: 1, name: 'P1', hand: ['p1', 'p2', 'p3', 'p4', 'p5'], skills: ['回合管理'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            hand: ['p1', 'p2', 'p3', 'p4', 'p5'],
+            skills: ['回合管理'],
+          }),
         ],
         cardMap: cardMapFor(['h1', 'h2', 'p1', 'p2', 'p3', 'p4', 'p5']),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');
@@ -205,15 +233,19 @@ describe('镇骨', () => {
 
   it('校验:弃牌回应 cardIds 含重复 id → 拒绝(不卡死)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2'], skills: ['镇骨', '回合管理'] }),
-          mkPlayer({ index: 1, name: 'P1', hand: ['p1', 'p2', 'p3', 'p4', 'p5'], skills: ['回合管理'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            hand: ['p1', 'p2', 'p3', 'p4', 'p5'],
+            skills: ['回合管理'],
+          }),
         ],
         cardMap: cardMapFor(['h1', 'h2', 'p1', 'p2', 'p3', 'p4', 'p5']),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');
@@ -244,7 +276,7 @@ describe('镇骨', () => {
   // ─── 4. 不发动(pass 选目标)→ 无效果 ─────────────────────
   it('结束阶段 pass(不选目标)→ 镇骨不发动,无状态记录', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2'], skills: ['镇骨', '回合管理'] }),
           mkPlayer({ index: 1, name: 'P1', hand: ['p1'], skills: ['回合管理'] }),
@@ -252,7 +284,6 @@ describe('镇骨', () => {
         cardMap: cardMapFor(['h1', 'h2', 'p1']),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 
@@ -279,15 +310,19 @@ describe('镇骨', () => {
   // ─── 5. 相等 → 无变化 ───────────────────────────────────
   it('目标手牌与郝昭相等 → 本回合结束无变化', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2', 'h3'], skills: ['镇骨', '回合管理'] }),
+          mkPlayer({
+            index: 0,
+            name: '郝昭',
+            hand: ['h1', 'h2', 'h3'],
+            skills: ['镇骨', '回合管理'],
+          }),
           mkPlayer({ index: 1, name: 'P1', hand: ['p1', 'p2', 'p3'], skills: ['回合管理'] }),
         ],
         cardMap: cardMapFor(['h1', 'h2', 'h3', 'p1', 'p2', 'p3']),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');
@@ -307,20 +342,30 @@ describe('镇骨', () => {
   // ─── 6. 两段全流程(摸→摸) + 状态清除 ─────────────────────
   it('两段全流程:第一段摸牌,第二段也摸牌,结束后状态清除', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2', 'h3'], skills: ['镇骨', '回合管理'] }),
+          mkPlayer({
+            index: 0,
+            name: '郝昭',
+            hand: ['h1', 'h2', 'h3'],
+            skills: ['镇骨', '回合管理'],
+          }),
           mkPlayer({ index: 1, name: 'P1', hand: ['p1'], skills: ['回合管理'] }),
           mkPlayer({ index: 2, name: 'P2', hand: [], skills: ['回合管理'] }),
         ],
         cardMap: cardMapFor([
-          'h1', 'h2', 'h3', 'p1',
-          '__test_deck_0', '__test_deck_1', '__test_deck_2',
-          '__test_deck_3', '__test_deck_4',
+          'h1',
+          'h2',
+          'h3',
+          'p1',
+          '__test_deck_0',
+          '__test_deck_1',
+          '__test_deck_2',
+          '__test_deck_3',
+          '__test_deck_4',
         ]),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');
@@ -354,15 +399,19 @@ describe('镇骨', () => {
   // 修复:仿进趋,从 slot.atom.prompt.cardFilter.min 读期望张数比对长度。
   it('校验:弃牌数量不足(少于 excess)→ 拒绝,手牌不动', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '郝昭', hand: ['h1', 'h2'], skills: ['镇骨', '回合管理'] }),
-          mkPlayer({ index: 1, name: 'P1', hand: ['p1', 'p2', 'p3', 'p4', 'p5'], skills: ['回合管理'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            hand: ['p1', 'p2', 'p3', 'p4', 'p5'],
+            skills: ['回合管理'],
+          }),
         ],
         cardMap: cardMapFor(['h1', 'h2', 'p1', 'p2', 'p3', 'p4', 'p5']),
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const Hao = harness.player('郝昭');

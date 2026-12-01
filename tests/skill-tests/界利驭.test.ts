@@ -11,18 +11,12 @@
 //   6. 杀来源非自己(P0 受到 P1 杀的伤害)不触发利驭
 //   7. 两人场景:装备分支无第三者可选 → 跳过决斗,仍正常获牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makeBasic(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-): Card {
+function makeBasic(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦' = '♠', rank = 'A'): Card {
   return { id, name, suit, color: suitColor(suit), rank, type: '基本牌' };
 }
 
@@ -46,7 +40,7 @@ describe('界利驭', () => {
   // ─── 1. respond validate:无 pending 时被拒绝 ─────────────
   it('respond:无 pending → 拒绝', async () => {
     const slash = makeBasic('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['界利驭', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
@@ -54,7 +48,6 @@ describe('界利驭', () => {
       cardMap: { [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -72,7 +65,7 @@ describe('界利驭', () => {
     const victimCard = makeBasic('v1', '闪', '♥', '5');
     const drawCard = makeBasic('d1', '杀', '♣', '3');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -90,10 +83,11 @@ describe('界利驭', () => {
         }),
       ],
       cardMap: { [slash.id]: slash, [victimCard.id]: victimCard, [drawCard.id]: drawCard },
-      zones: { deck: [drawCard.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [drawCard.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -138,7 +132,7 @@ describe('界利驭', () => {
     const slash = makeBasic('k1', '杀', '♠', '7');
     const weapon = makeEquip('wp1', '诸葛连弩', '♣', 'A', '武器');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界吕布(主公/利驭主),不挂无双以免影响决斗询问双杀
         makePlayer({
@@ -172,7 +166,6 @@ describe('界利驭', () => {
       cardMap: { [slash.id]: slash, [weapon.id]: weapon, p1sh: makeBasic('p1sh', '闪', '♥', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -223,7 +216,7 @@ describe('界利驭', () => {
     const slash = makeBasic('k1', '杀', '♠', '7');
     const victimCard = makeBasic('v1', '闪', '♥', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -243,7 +236,6 @@ describe('界利驭', () => {
       cardMap: { [slash.id]: slash, [victimCard.id]: victimCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -279,7 +271,7 @@ describe('界利驭', () => {
     const duel = { ...makeBasic('duel1', '决斗', '♠', 'A'), type: '锦囊牌' as const };
     const slashForDuel = makeBasic('kd1', '杀', '♠', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -299,7 +291,6 @@ describe('界利驭', () => {
       cardMap: { [duel.id]: duel, [slashForDuel.id]: slashForDuel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -327,7 +318,7 @@ describe('界利驭', () => {
   it('P1 杀 P0 → P0 受到伤害 → P0 的利驭不触发(source 非自己)', async () => {
     const slash = makeBasic('k1', '杀', '♠', '7');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -347,9 +338,9 @@ describe('界利驭', () => {
         }),
       ],
       cardMap: { [slash.id]: slash },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -374,7 +365,7 @@ describe('界利驭', () => {
     const slash = makeBasic('k1', '杀', '♠', '7');
     const weapon = makeEquip('wp1', '诸葛连弩', '♣', 'A', '武器');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -397,7 +388,6 @@ describe('界利驭', () => {
       cardMap: { [slash.id]: slash, [weapon.id]: weapon, p1sh: makeBasic('p1sh', '闪', '♥', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

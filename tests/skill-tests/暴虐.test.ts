@@ -9,9 +9,13 @@
 //   5. 负面:董卓非主公 → 不触发
 //   6. 负面:自己造成伤害 → 不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Card, Faction, GameState, Identity, PlayerState } from '../../src/engine/types';
 
@@ -43,7 +47,7 @@ function buildState(opts: {
     cards[opts.judgeCard.id] = opts.judgeCard;
     deck.push(opts.judgeCard.id);
   }
-  return createGameState({
+  return makeState({
     players: [
       // P0 = 董卓(主公,暴虐 owner)
       makePlayer({
@@ -73,10 +77,11 @@ function buildState(opts: {
       }),
     ],
     cardMap: cards,
-    zones: { deck, discardPile: [], processing: [] },
     currentPlayerIndex: 1,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck,
+    discardPile: [],
+    processing: [],
   });
 }
 

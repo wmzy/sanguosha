@@ -13,15 +13,25 @@
 //   4. 拒绝发动:受伤 → 询问 → 取消 → 无变化(摸 0,计数不变)
 //   5. 触发条件不满足:其他玩家受伤 → 不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const MOD_COUNT_KEY = '界殚心/修改次数';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
-  sharedMakePlayer({ character: '界郭皇后', health: 3, maxHealth: 3, skills: ['界矫诏', '界殚心', '杀', '闪', '桃'], ...o });
+  sharedMakePlayer({
+    character: '界郭皇后',
+    health: 3,
+    maxHealth: 3,
+    skills: ['界矫诏', '界殚心', '杀', '闪', '桃'],
+    ...o,
+  });
 
 function modCount(state: GameState, ownerId: number): number {
   const v = state.players[ownerId]?.vars[MOD_COUNT_KEY];
@@ -39,15 +49,15 @@ describe('界殚心', () => {
   it('首次受伤发动:摸 0 张,修改次数 0→1', async () => {
     // P1 出杀 → P0(界郭皇后)受 1 伤 → 询问殚心 → 确认
     const p1Card = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操', hand: ['c1'], skills: ['杀'] }),
       ],
       cardMap: { c1: p1Card },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -73,7 +83,7 @@ describe('界殚心', () => {
   it('第二次受伤发动:摸 1 张,修改次数 1→2', async () => {
     const p1Card = makeCard('c1', '杀', '♠', '7');
     const p1Card2 = makeCard('c2', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -88,7 +98,6 @@ describe('界殚心', () => {
       cardMap: { c1: p1Card, c2: p1Card2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -118,7 +127,7 @@ describe('界殚心', () => {
       makeCard('c2', '杀', '♠', '3'),
       makeCard('c3', '杀', '♠', '4'),
     ];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], health: 5, maxHealth: 5 }),
         makePlayer({
@@ -133,7 +142,6 @@ describe('界殚心', () => {
       cardMap: { c1: cards[0], c2: cards[1], c3: cards[2] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -159,7 +167,7 @@ describe('界殚心', () => {
   // ─── 4. 拒绝发动:受伤 → 取消 → 无变化 ────────────────────
   it('拒绝发动:摸 0 张,修改次数保持 0', async () => {
     const p1Card = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -173,7 +181,6 @@ describe('界殚心', () => {
       cardMap: { c1: p1Card },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -196,7 +203,7 @@ describe('界殚心', () => {
   it('其他玩家受伤 → 不触发殚心(P0 不被询问)', async () => {
     // P0(界郭皇后)回合,P0 出杀打 P1 → P1 受伤但 P0 不被询问殚心
     const p0Card = makeCard('c1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操', hand: [], skills: ['闪'] }),
@@ -204,7 +211,6 @@ describe('界殚心', () => {
       cardMap: { c1: p0Card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -218,5 +224,4 @@ describe('界殚心', () => {
     expect(harness.state.pendingSlots.size).toBe(0); // 无 pending
     expect(modCount(harness.state, 0)).toBe(0); // 修改次数未变
   });
-
 });

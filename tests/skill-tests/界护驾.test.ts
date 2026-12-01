@@ -24,9 +24,14 @@
 //
 // 事实来源:OL 官方 界曹操·护驾
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Faction, GameState } from '../../src/engine/types';
 
@@ -50,7 +55,7 @@ describe('界护驾', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -77,9 +82,9 @@ describe('界护驾', () => {
         }),
       ],
       cardMap: { k1: slash, s1: dodge },
-      currentPlayerIndex: 2, // P2 的回合 → P1(魏)在回合外
+      currentPlayerIndex: 2,
+      // P2 的回合 → P1(魏)在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -124,7 +129,7 @@ describe('界护驾', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -145,7 +150,6 @@ describe('界护驾', () => {
       cardMap: { k1: slash, s1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -173,7 +177,7 @@ describe('界护驾', () => {
 
   it('负面:无魏势力角色 → 护驾被拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -194,7 +198,6 @@ describe('界护驾', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -219,7 +222,7 @@ describe('界护驾', () => {
   it('负面:非主公(ownerId≠0) → 护驾被拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 张辽(主公位,魏),用杀者
         makePlayer({
@@ -242,7 +245,6 @@ describe('界护驾', () => {
       cardMap: { k1: slash, s1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -272,7 +274,7 @@ describe('界护驾', () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
     // 模拟魏角色(P1)用的闪
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界曹操(主公位,魏),空手便于断言摸牌
         makePlayer({
@@ -291,10 +293,12 @@ describe('界护驾', () => {
         }),
       ],
       cardMap: { draw1: draw, s1: dodge },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 曹操回合 → P1 在回合外
+      currentPlayerIndex: 0,
+      // 曹操回合 → P1 在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -325,7 +329,7 @@ describe('界护驾', () => {
     const restoreAutoCompare = disableAutoCompare();
     const draw = makeCard('draw1', '杀', '♠', '3');
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界曹操', skills: ['界护驾'], faction: '魏' }),
         makePlayer({
@@ -337,10 +341,11 @@ describe('界护驾', () => {
         }),
       ],
       cardMap: { draw1: draw, s1: dodge },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -364,7 +369,7 @@ describe('界护驾', () => {
   it('负面:魏角色自己回合用闪 → 不触发(须回合外)', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界曹操', skills: ['界护驾'], faction: '魏' }),
         makePlayer({
@@ -376,10 +381,12 @@ describe('界护驾', () => {
         }),
       ],
       cardMap: { s1: dodge },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P1(张辽)的回合 → P1 在自己回合内 → 不触发
+      currentPlayerIndex: 1,
+      // P1(张辽)的回合 → P1 在自己回合内 → 不触发
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -399,7 +406,7 @@ describe('界护驾', () => {
   it('负面:非魏角色用闪 → 不触发', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界曹操', skills: ['界护驾'], faction: '魏' }),
         // P1 = 蜀势力角色(非魏)
@@ -412,10 +419,12 @@ describe('界护驾', () => {
         }),
       ],
       cardMap: { s1: dodge },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // 曹操回合,P1 在回合外
+      currentPlayerIndex: 0,
+      // 曹操回合,P1 在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -437,7 +446,7 @@ describe('界护驾', () => {
     const draw = makeCard('draw1', '杀', '♠', '3');
     const dodge1 = makeCard('s1', '闪', '♥', '2');
     const dodge2 = makeCard('s2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界曹操', skills: ['界护驾'], faction: '魏' }),
         // 两个魏角色,各自用闪
@@ -457,10 +466,11 @@ describe('界护驾', () => {
         }),
       ],
       cardMap: { draw1: draw, s1: dodge1, s2: dodge2 },
-      zones: { deck: ['draw1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['draw1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -495,7 +505,7 @@ describe('界护驾', () => {
   it('负面:界曹操非主公位(座次≠0) → 被动不触发', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 张辽(魏),用闪者;占据座次 0
         makePlayer({
@@ -511,10 +521,12 @@ describe('界护驾', () => {
         makePlayer({ index: 2, name: '路人', skills: [], faction: '群' }),
       ],
       cardMap: { s1: dodge },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 2, // 路人回合 → 张辽在回合外
+      currentPlayerIndex: 2,
+      // 路人回合 → 张辽在回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 

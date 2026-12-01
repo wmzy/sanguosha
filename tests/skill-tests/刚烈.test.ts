@@ -9,21 +9,11 @@
 //   4. 发动 + 来源手牌不足两张 → 强制受到伤害
 //   5. 不发动 → 无事发生
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '夏侯惇' });
-}
+const makePlayer = playerMakerStrict({ character: '夏侯惇' });
 
 describe('刚烈', () => {
   let harness: SkillTestHarness;
@@ -38,17 +28,24 @@ describe('刚烈', () => {
     const judge = makeCard('j1', '杀', '♠', '5'); // 判定牌:黑桃(非红桃)
     const extra1 = makeCard('e1', '闪', '♦', '3');
     const extra2 = makeCard('e2', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 带 2 张额外手牌,出杀后仍有 2 张 → 刚烈提供二选一
         makePlayer({ index: 0, name: 'P0', hand: ['k1', 'e1', 'e2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1s'], skills: ['刚烈', '闪'] }),
       ],
-      cardMap: { k1: slash, j1: judge, e1: extra1, e2: extra2, p1s: makeCard('p1s', '闪', '♥', '2') },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
+      cardMap: {
+        k1: slash,
+        j1: judge,
+        e1: extra1,
+        e2: extra2,
+        p1s: makeCard('p1s', '闪', '♥', '2'),
+      },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -75,16 +72,23 @@ describe('刚烈', () => {
     const judge = makeCard('j1', '杀', '♣', '5'); // 判定牌:梅花(非红桃)
     const extra1 = makeCard('e1', '闪', '♦', '3');
     const extra2 = makeCard('e2', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1', 'e1', 'e2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1s'], skills: ['刚烈', '闪'] }),
       ],
-      cardMap: { k1: slash, j1: judge, e1: extra1, e2: extra2, p1s: makeCard('p1s', '闪', '♥', '2') },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
+      cardMap: {
+        k1: slash,
+        j1: judge,
+        e1: extra1,
+        e2: extra2,
+        p1s: makeCard('p1s', '闪', '♥', '2'),
+      },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -110,16 +114,17 @@ describe('刚烈', () => {
   it('红桃:刚烈判定后无事发生', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♥', '5'); // 判定牌:红桃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1s'], skills: ['刚烈', '闪'] }),
       ],
       cardMap: { k1: slash, j1: judge, p1s: makeCard('p1s', '闪', '♥', '2') },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -141,17 +146,18 @@ describe('刚烈', () => {
   it('来源手牌不足两张:强制受到伤害', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '杀', '♠', '5'); // 非红桃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 只有杀,出杀后手牌为空(< 2)→ 只能受伤
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1s'], skills: ['刚烈', '闪'] }),
       ],
       cardMap: { k1: slash, j1: judge, p1s: makeCard('p1s', '闪', '♥', '2') },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -174,16 +180,23 @@ describe('刚烈', () => {
     const judge = makeCard('j1', '杀', '♠', '5'); // 非红桃(若发动会有效果)
     const extra1 = makeCard('e1', '闪', '♦', '3');
     const extra2 = makeCard('e2', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1', 'e1', 'e2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1s'], skills: ['刚烈', '闪'] }),
       ],
-      cardMap: { k1: slash, j1: judge, e1: extra1, e2: extra2, p1s: makeCard('p1s', '闪', '♥', '2') },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
+      cardMap: {
+        k1: slash,
+        j1: judge,
+        e1: extra1,
+        e2: extra2,
+        p1s: makeCard('p1s', '闪', '♥', '2'),
+      },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -5,10 +5,15 @@
 // 通过直接 dispatch 阶段开始(准备) 触发英魂 before-hook
 //   (准备阶段是回合一首个阶段,无法由更早阶段推进进入,故直接派发)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -42,7 +47,7 @@ describe('英魂', () => {
   // ─── 选项1:摸X弃1(孙坚选方案) ─────────────────────────────
   it('发动英魂 → 孙坚选选项1(摸X弃1):P1 摸2弃1,净+1', async () => {
     // 孙坚 4血剩2血 → X=2
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -70,7 +75,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -104,7 +108,7 @@ describe('英魂', () => {
 
   // ─── 选项2:摸1弃X(孙坚选方案) ─────────────────────────────
   it('发动英魂 → 孙坚选选项2(摸1弃X):P1 摸1弃2,净-1', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -129,7 +133,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -157,7 +160,7 @@ describe('英魂', () => {
 
   // ─── 满血不触发 ──────────────────────────────────────────────
   it('孙坚满血(未受伤)→ 英魂不发动,无询问', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -172,7 +175,6 @@ describe('英魂', () => {
       cardMap: { p1a: makeCard('p1a', '杀') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -188,7 +190,7 @@ describe('英魂', () => {
 
   // ─── 孙坚选择不发动 ──────────────────────────────────────────
   it('孙坚已受伤但选择不发动 → 无效果', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -203,7 +205,6 @@ describe('英魂', () => {
       cardMap: { p1a: makeCard('p1a', '杀'), d1: makeCard('d1', '桃', '♥') },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -222,7 +223,7 @@ describe('英魂', () => {
 
   // ─── 孙坚选方案超时默认选项1 ───────────────────────────────
   it('孙坚超时不选 → 默认选项1(摸X弃1)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -249,7 +250,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     // X = 4-2 = 2:选项1 摸2弃1(净+1)≠ 选项2 摸1弃2(净-1),
     // 超时默认选项1 才可被区分验证(原 health=3 即 X=1 时两选项相同,断言无法证伪)。
@@ -285,7 +285,7 @@ describe('英魂', () => {
   // 且前端只支持单牌点击(发 cardId),无法选弃多张。修复:弃牌询问标 mandatory=true,
   // 前端走多牌选择 UI + 无"不回应"按钮;超时由技能自身 auto-discard 补齐。
   it('目标弃牌超时 → 自动从手牌补弃(mandatory,不跳过)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -296,7 +296,12 @@ describe('英魂', () => {
           skills: ['英魂', '回合管理'],
         }),
         makePlayer({
-          index: 1, name: 'P1', hand: ['p1a', 'p1b'], skills: ['回合管理'], faction: '魏' }),
+          index: 1,
+          name: 'P1',
+          hand: ['p1a', 'p1b'],
+          skills: ['回合管理'],
+          faction: '魏',
+        }),
       ],
       cardMap: {
         p1a: makeCard('p1a', '杀'),
@@ -306,7 +311,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     // X = 4-2 = 2:选项2 摸1弃2
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
@@ -341,7 +345,7 @@ describe('英魂', () => {
   //   关键断言:仅一次 阶段开始(准备) dispatch 后,英魂 confirm 询问即出现(同阶段生效)。
   it('标孙策准备阶段觉醒 → 英魂在同一个准备阶段立即发动(询问+效果)', async () => {
     // 孙策 4血剩1血 → 魂姿觉醒(减1上限 4→3)+获得英魂;此时仍 health=1 < 新上限3 → 英魂 X=2 发动
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -353,7 +357,11 @@ describe('英魂', () => {
           skills: ['魂姿'],
         }),
         makePlayer({
-          index: 1, name: 'P1', hand: ['p1a', 'p1b'], faction: '魏' }),
+          index: 1,
+          name: 'P1',
+          hand: ['p1a', 'p1b'],
+          faction: '魏',
+        }),
       ],
       cardMap: {
         p1a: makeCard('p1a', '杀'),
@@ -363,7 +371,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -399,7 +406,7 @@ describe('英魂', () => {
 
   it('界孙策准备阶段觉醒 → 英魂在同一个准备阶段立即发动(询问+效果)', async () => {
     // 界孙策 4血剩1血 → 界魂姿觉醒(减1上限 4→3)+获得英魂;此时仍 health=1 < 新上限3 → 英魂 X=2 发动
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -411,7 +418,11 @@ describe('英魂', () => {
           skills: ['界魂姿'],
         }),
         makePlayer({
-          index: 1, name: 'P1', hand: ['p1a', 'p1b'], faction: '魏' }),
+          index: 1,
+          name: 'P1',
+          hand: ['p1a', 'p1b'],
+          faction: '魏',
+        }),
       ],
       cardMap: {
         p1a: makeCard('p1a', '杀'),
@@ -421,7 +432,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -460,7 +470,7 @@ describe('英魂', () => {
   // 弃置 atom 把同 id push 进弃牌堆两次(复制牌)。修复:追加 Set 去重,
   // 重复提交不写 DISCARD_KEY → 走 mandatory 兜底(手牌首张起补弃),无复制。
   it('目标弃牌回应重复 id → 拦截并兜底补弃,弃牌堆无复制', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -485,7 +495,6 @@ describe('英魂', () => {
       },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     // X = 4-2 = 2:选项2 摸1弃2 → P1 摸1后 3 张,need=2
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };

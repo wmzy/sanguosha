@@ -14,23 +14,12 @@
 //   4. 青釭剑只对【杀】生效:对非杀目标牌(过河拆桥)不应卸载防具且不泄漏
 //   5. 无视八卦阵:杀指定目标后不弹八卦阵判定询问,直接询问闪
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { getBeforeHooks } from '../../src/engine/core/skill';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', skills: ['杀', '闪'], ...opts });
-}
+const makePlayer = playerMaker({ character: '', skills: ['杀', '闪'] });
 
 const QINGGANG = makeCard('qc', '青釭剑', '♠', '6', '装备牌');
 const RENWANG = makeCard('rw', '仁王盾', '♣', '2', '装备牌');
@@ -61,7 +50,7 @@ describe('青釭剑', () => {
   it('用例1:青釭剑黑杀无视仁王盾,杀命中扣血,结算后防具hook恢复', async () => {
     const kill = makeCard('k1', '杀', '♠', '7'); // 黑杀
     const dodge = makeCard('d1', '闪', '♦', '2'); // P2 持闪,使询问闪产生 pending
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -81,7 +70,6 @@ describe('青釭剑', () => {
       cardMap: { qc: QINGGANG, rw: RENWANG, k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -107,7 +95,7 @@ describe('青釭剑', () => {
 
   it('用例2(对照):无青釭剑时黑杀对仁王盾无效,不询问闪、不扣血', async () => {
     const kill = makeCard('k1', '杀', '♠', '7'); // 黑杀
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -126,7 +114,6 @@ describe('青釭剑', () => {
       cardMap: { rw: RENWANG, k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -143,7 +130,7 @@ describe('青釭剑', () => {
   it('用例3:黑杀被闪抵消后,仁王盾hook应恢复(原实现dodge路径漏恢复)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7'); // 黑杀
     const dodge = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -163,7 +150,6 @@ describe('青釭剑', () => {
       cardMap: { qc: QINGGANG, rw: RENWANG, k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -184,7 +170,7 @@ describe('青釭剑', () => {
   it('用例4:过河拆桥(非杀目标牌)不应触发青釭剑卸载防具,且防具hook不泄漏', async () => {
     const gq = makeCard('gq1', '过河拆桥', '♠', '3', '锦囊牌');
     const victim = makeCard('v1', '杀', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -204,7 +190,6 @@ describe('青釭剑', () => {
       cardMap: { qc: QINGGANG, rw: RENWANG, gq1: gq, v1: victim },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -227,7 +212,7 @@ describe('青釭剑', () => {
   it('用例5:青釭剑杀无视八卦阵,不弹八卦阵判定询问而直接询问闪', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♦', '2'); // P2 持闪,使询问闪产生 pending
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -247,7 +232,6 @@ describe('青釭剑', () => {
       cardMap: { qc: QINGGANG, bg: BAGUA, k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

@@ -6,24 +6,13 @@
 //   3. 负面对照:乐不思蜀对非谦逊目标 → 正常放入判定区
 //   4. 负面对照:谦逊不拦截反馈等非顺手牵羊发起的"获得牌"(仅限顺手牵羊)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { applyAtom } from '../../src/engine/core/apply'
+import { applyAtom } from '../../src/engine/core/apply';
 import { pushFrame, popFrame } from '../../src/engine/core/frame';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({ character: '陆逊', ...opts });
-}
+const makePlayer = playerMaker({ character: '陆逊' });
 
 describe('谦逊', () => {
   let harness: SkillTestHarness;
@@ -35,7 +24,7 @@ describe('谦逊', () => {
   // ─── 乐不思蜀:免疫 ─────────────────────────
   it('乐不思蜀对陆逊使用 → 判定区不放入乐不思蜀(免疫)', async () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -50,7 +39,6 @@ describe('谦逊', () => {
       cardMap: { l1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -70,7 +58,7 @@ describe('谦逊', () => {
   //   这里直接在「顺手牵羊」结算帧内触发 获得 atom,精确验证谦逊拦截点。
   it('顺手牵羊获得陆逊的牌 → 获得被 cancel → 不被取走(免疫)', async () => {
     const target = makeCard('t1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -84,7 +72,6 @@ describe('谦逊', () => {
       cardMap: { t1: target },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -103,7 +90,7 @@ describe('谦逊', () => {
   // ─── 负面对照:乐不思蜀对非谦逊目标正常生效 ───────────
   it('负面:乐不思蜀对非谦逊目标 → 正常放入判定区', async () => {
     const card = makeCard('l1', '乐不思蜀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -118,7 +105,6 @@ describe('谦逊', () => {
       cardMap: { l1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -135,7 +121,7 @@ describe('谦逊', () => {
   //   反馈在造成伤害 after-hook 内获得牌,顶帧是伤害来源(非顺手牵羊),谦逊不拦截。
   it('负面:反馈获得陆逊的牌 → 谦逊不拦截(仅限顺手牵羊)', async () => {
     const p2card = makeCard('t1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -149,7 +135,6 @@ describe('谦逊', () => {
       cardMap: { t1: p2card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

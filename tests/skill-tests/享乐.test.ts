@@ -3,21 +3,11 @@
 //   2. 来源无基本牌 → 杀对刘禅无效(不受伤)
 //   3. 来源有基本牌但选择不弃 → 杀对刘禅无效
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function build(opts?: {
   p0Hand?: string[];
@@ -25,7 +15,7 @@ function build(opts?: {
   extraCards?: Record<string, Card>;
 }): GameState {
   const cards: Record<string, Card> = { ...opts?.extraCards };
-  return createGameState({
+  return makeState({
     players: [
       {
         index: 0,
@@ -64,7 +54,6 @@ function build(opts?: {
     // P1 的回合,这样 P1 可以出杀
     currentPlayerIndex: 1,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -122,9 +111,7 @@ describe('享乐', () => {
   it('来源有基本牌但选择不弃 → 杀对刘禅无效', async () => {
     const kill = mkCard('k1', '杀', '♠', '7');
     const shan = mkCard('s1', '闪', '♥', '5');
-    await harness.setup(
-      build({ p1Hand: [kill.id, shan.id], extraCards: { k1: kill, s1: shan } }),
-    );
+    await harness.setup(build({ p1Hand: [kill.id, shan.id], extraCards: { k1: kill, s1: shan } }));
     const P1 = harness.player('P1');
 
     await P1.useCardAndTarget('杀', 'k1', [0]);

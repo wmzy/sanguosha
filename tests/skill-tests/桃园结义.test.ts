@@ -7,32 +7,20 @@
 //   2b. 满血不问询无懈:满血目标不产生无懈窗口,仅未满血目标询问
 //   3. validate 拒绝(negative):非出牌阶段 / pending 期间 / 牌不在手 / 牌名错
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import {
+  SkillTestHarness,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  health?: number;
-  maxHealth?: number;
-  skills?: string[];
-  alive?: boolean;
-}) {
-  return sharedMakePlayer({ ...opts, character: '主公', skills: opts.skills ?? ['桃园结义'] });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['桃园结义'], ...opts });
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -59,12 +47,11 @@ function buildState(opts?: {
   for (let i = 2; i < n; i++) {
     players.push(makePlayer({ index: i, name: `P${i + 1}`, health: opts?.p3Health ?? 3 }));
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: opts?.phase ?? '出牌',
-    turn: { round: 1, phase: opts?.phase ?? '出牌', vars: {} },
   });
 }
 

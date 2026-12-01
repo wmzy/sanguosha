@@ -13,20 +13,21 @@
 //   8. 不是自己回合 → 拒绝
 //   9. 不能与自己拼点
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { isTrickBlocked } from '../../src/engine/rules/trick-quota';
 import { slashTargetMax } from '../../src/engine/rules/slash-target';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makeTrick(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-): Card {
+function makeTrick(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦', rank = 'A'): Card {
   return {
     id,
     name,
@@ -38,16 +39,8 @@ function makeTrick(
   };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '界简雍', health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 });
-}
+const makePlayerBase = playerMakerStrict({ character: '界简雍' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ health: 3, maxHealth: 3, ...opts });
 
 describe('界巧说', () => {
   let harness: SkillTestHarness;
@@ -60,7 +53,7 @@ describe('界巧说', () => {
   it('拼点赢 → turn.vars[巧说/winNext] 置位,两张拼点牌进弃牌堆,限一次标记', async () => {
     const ownerHigh = makeCard('c1', '杀', '♠', 'K');
     const targetLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -78,7 +71,6 @@ describe('界巧说', () => {
       cardMap: { c1: ownerHigh, c2: targetLow },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -101,7 +93,7 @@ describe('界巧说', () => {
     const pdWin = makeCard('c1', '杀', '♠', 'K');
     const pdLow = makeCard('c2', '闪', '♥', '2');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -119,7 +111,6 @@ describe('界巧说', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -147,7 +138,7 @@ describe('界巧说', () => {
     const pdWin = makeCard('c1', '杀', '♠', 'K');
     const pdLow = makeCard('c2', '闪', '♥', '2');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -165,7 +156,6 @@ describe('界巧说', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -192,7 +182,7 @@ describe('界巧说', () => {
     const ownerLow = makeCard('c1', '杀', '♠', '2');
     const targetHigh = makeCard('c2', '闪', '♥', 'K');
     const trick = makeTrick('t1', '过河拆桥', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -210,7 +200,6 @@ describe('界巧说', () => {
       cardMap: { c1: ownerLow, c2: targetHigh, t1: trick },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -239,7 +228,7 @@ describe('界巧说', () => {
     const ownerK = makeCard('c1', '杀', '♠', 'K');
     const targetK = makeCard('c2', '闪', '♥', 'K');
     const trick = makeTrick('t1', '无中生有', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -257,7 +246,6 @@ describe('界巧说', () => {
       cardMap: { c1: ownerK, c2: targetK, t1: trick },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -285,7 +273,7 @@ describe('界巧说', () => {
     const ownerLow = makeCard('c1', '杀', '♠', '2');
     const targetHigh = makeCard('c2', '闪', '♥', 'K');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -303,7 +291,6 @@ describe('界巧说', () => {
       cardMap: { c1: ownerLow, c2: targetHigh, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -334,7 +321,7 @@ describe('界巧说', () => {
     // 使第二次拒绝唯一归因于"本回合已使用过巧说",而非"目标无手牌",
     // 避免依赖 validate 检查顺序导致限一次回归被掩盖。
     const pdD = makeCard('c4', '闪', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -352,7 +339,6 @@ describe('界巧说', () => {
       cardMap: { c1: pdA, c2: pdB, c3: pdC, c4: pdD },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -375,7 +361,7 @@ describe('界巧说', () => {
   // ─── 7. 目标无手牌 → 拒绝 ─────────────────────────────────
   it('目标无手牌 → use 被拒绝', async () => {
     const pd = makeCard('c1', '杀', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -393,7 +379,6 @@ describe('界巧说', () => {
       cardMap: { c1: pd },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -408,7 +393,7 @@ describe('界巧说', () => {
   // ─── 8. 不是自己回合 → 拒绝 ───────────────────────────────
   it('不是自己回合 → use 被拒绝', async () => {
     const pd = makeCard('c1', '杀', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -424,9 +409,9 @@ describe('界巧说', () => {
         }),
       ],
       cardMap: { c1: pd },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -441,7 +426,7 @@ describe('界巧说', () => {
   // ─── 9. 不能与自己拼点 ───────────────────────────────────
   it('不能与自己拼点:target=self 被拒', async () => {
     const pd = makeCard('c1', '杀', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -459,7 +444,6 @@ describe('界巧说', () => {
       cardMap: { c1: pd },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -477,7 +461,7 @@ describe('界巧说', () => {
     // AI/无头客户端枚举不出主动拼点动作。
     const pd = makeCard('pd', '杀', '♠', '7');
     const oc = makeCard('oc', '闪', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['pd', 'oc'], skills: ['界巧说'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: ['回合管理'] }),
@@ -485,7 +469,6 @@ describe('界巧说', () => {
       cardMap: { pd, oc, c2: makeCard('c2', '桃', '♥', '5') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -5,21 +5,11 @@
 //   4. 不屈存活后再次受伤 → 再次触发不屈(不屈状态循环)
 //   5. 牌堆为空 → 无法置创牌 → 不屈失败,求桃无人救 → 死亡(无创牌产生)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -60,7 +50,7 @@ describe('不屈', () => {
     const deck1 = mkCard('d1', '闪', '♥', '7'); // 牌堆顶,将作为创牌(点数7)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -79,10 +69,11 @@ describe('不屈', () => {
           }),
         ],
         cardMap: { s1: slash, d1: deck1 },
-        zones: { deck: ['d1'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -106,7 +97,7 @@ describe('不屈', () => {
     const deck1 = mkCard('d2', '闪', '♥', '8'); // 牌堆顶新创牌(点数8,不同于7)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -126,10 +117,11 @@ describe('不屈', () => {
           }),
         ],
         cardMap: { s2: slash, cA: exist, d2: deck1 },
-        zones: { deck: ['d2'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -152,7 +144,7 @@ describe('不屈', () => {
     const deck1 = mkCard('d3', '闪', '♥', '7'); // 牌堆顶新创牌(点数7,重复!)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -172,10 +164,11 @@ describe('不屈', () => {
           }),
         ],
         cardMap: { s3: slash, cB: exist, d3: deck1 },
-        zones: { deck: ['d3'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d3'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -210,7 +203,7 @@ describe('不屈', () => {
     const deck2 = mkCard('d5', '桃', '♦', '8'); // 第二次不屈创牌(点数8,不同于7)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -229,11 +222,11 @@ describe('不屈', () => {
           }),
         ],
         cardMap: { s4: slash1, s5: slash2, d4: deck1, d5: deck2 },
-        // 牌堆:底→顶 = [d5(8), d4(7)],顶部 d4 先翻
-        zones: { deck: ['d5', 'd4'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d5', 'd4'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -263,7 +256,7 @@ describe('不屈', () => {
     const filler = mkCard('d6', '闪', '♥', '9');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -282,10 +275,11 @@ describe('不屈', () => {
           }),
         ],
         cardMap: { s6: slash, d6: filler },
-        zones: { deck: ['d6'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d6'],
+        discardPile: [],
+        processing: [],
       }),
     );
     // 清空牌堆:模拟「牌堆耗尽且弃牌堆为空」的极端局面,验证不屈的空牌堆守卫

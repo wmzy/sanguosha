@@ -11,20 +11,11 @@
 //   3. 拼点后·放弃获杀 → 杀留在弃牌堆
 //   4. 两张拼点牌无杀 → 不询问获杀
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeCard, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type: '基本牌' };
-}
+const mkCard = makeCard;
 
 function mkPlayer(opts: {
   index: number;
@@ -72,7 +63,7 @@ describe('酣战', () => {
     const p1a = mkCard('c2', '闪', '♥', '2'); // 目标手牌(非杀,点2)
     const p1b = mkCard('c3', '闪', '♣', '2'); // 目标手牌(非杀,点2)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -85,7 +76,6 @@ describe('酣战', () => {
         cardMap: { pd0: tscPd, c2: p1a, c3: p1b },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const TSC = harness.player('界太史慈');
@@ -123,7 +113,7 @@ describe('酣战', () => {
     const tscPd = mkCard('pd0', '杀', '♠', 'K');
     const p1a = mkCard('c2', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界太史慈', hand: ['pd0'], skills: ['天义', '酣战'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
@@ -131,7 +121,6 @@ describe('酣战', () => {
         cardMap: { pd0: tscPd, c2: p1a },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const TSC = harness.player('界太史慈');
@@ -162,7 +151,7 @@ describe('酣战', () => {
     const p1a = mkCard('c2', '闪', '♥', '2');
     const p1b = mkCard('c3', '闪', '♣', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界太史慈', hand: ['pd0'], skills: ['天义', '酣战'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['c2', 'c3'], skills: ['回合管理'] }),
@@ -170,7 +159,6 @@ describe('酣战', () => {
         cardMap: { pd0: tscPd, c2: p1a, c3: p1b },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const TSC = harness.player('界太史慈');
@@ -196,7 +184,7 @@ describe('酣战', () => {
     const p1a = mkCard('c2', '闪', '♥', '2');
     const p1b = mkCard('c3', '桃', '♣', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界太史慈', hand: ['pd0'], skills: ['天义', '酣战'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['c2', 'c3'], skills: ['回合管理'] }),
@@ -204,7 +192,6 @@ describe('酣战', () => {
         cardMap: { pd0: tscPd, c2: p1a, c3: p1b },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const TSC = harness.player('界太史慈');
@@ -225,7 +212,7 @@ describe('酣战', () => {
     const tscPd = mkCard('pd0', '杀', '♠', '5'); // 太史慈拼点牌(杀5,点5)
     const p1Card = mkCard('c2', '杀', '♥', 'K'); // 目标拼点牌(杀K,点13)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界太史慈', hand: ['pd0'], skills: ['天义', '酣战'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
@@ -233,7 +220,6 @@ describe('酣战', () => {
         cardMap: { pd0: tscPd, c2: p1Card },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const TSC = harness.player('界太史慈');

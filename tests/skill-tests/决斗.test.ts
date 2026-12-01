@@ -11,34 +11,20 @@
 //   负面(expectRejected):
 //     - 非自己回合 / pending 期间 / 目标是自己 / 牌名错 / 牌不在手
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  alive?: boolean;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '主公',
-    skills: opts.skills ?? ['杀'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['杀'], ...opts });
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -49,7 +35,7 @@ function buildState(opts?: {
 }): GameState {
   const duel = makeCard('jd1', '决斗', '♠', 'A');
   const cards: Record<string, Card> = { jd1: duel, ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -67,7 +53,6 @@ function buildState(opts?: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

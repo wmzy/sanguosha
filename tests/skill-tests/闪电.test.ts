@@ -3,33 +3,24 @@
 //   判定黑桃2-9 → 自己受3点无来源伤害,闪电进弃牌堆。
 //   其他结果 → 闪电传递给下家(判定区)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, waitForStable, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  waitForStable,
+  cardMaker,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ type: '锦囊牌' });
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  pendingTricks?: Array<{ name: string; source: number; card: Card }>;
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, maxHealth: opts.maxHealth ?? opts.health ?? 4 });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('闪电', () => {
   let harness: SkillTestHarness;
@@ -43,7 +34,7 @@ describe('闪电', () => {
   // ─────────────────────────────────────────────────────────────
   it('use action:对自己放置 闪电 延时锦囊', async () => {
     const card = makeCard('sd1', '闪电', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['sd1'], skills: ['闪电', '回合管理'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['回合管理'] }),
@@ -51,7 +42,6 @@ describe('闪电', () => {
       cardMap: { sd1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -74,7 +64,7 @@ describe('闪电', () => {
   it('判定黑桃5(命中)→ P0 受3点伤害 + 闪电进弃牌堆', async () => {
     const card = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -88,7 +78,6 @@ describe('闪电', () => {
       cardMap: { sd1: card, j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -116,7 +105,7 @@ describe('闪电', () => {
   it('判定黑桃K(非命中)→ P0 不受伤 + 闪电传给 P1', async () => {
     const card = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -130,7 +119,6 @@ describe('闪电', () => {
       cardMap: { sd1: card, j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -162,7 +150,7 @@ describe('闪电', () => {
     for (const rank of ['2', '9']) {
       const card = makeCard('sd1', '闪电', '♠');
       const judgeCard = makeCard('j1', '判定牌', '♠', rank);
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({
             index: 0,
@@ -176,7 +164,6 @@ describe('闪电', () => {
         cardMap: { sd1: card, j1: judgeCard },
         currentPlayerIndex: 0,
         phase: '判定',
-        turn: { round: 1, phase: '判定', vars: {} },
       });
       state.zones = { deck: ['j1'], discardPile: [], processing: [] };
       await harness.setup(state);
@@ -197,7 +184,7 @@ describe('闪电', () => {
     for (const rank of ['A', '10']) {
       const card = makeCard('sd1', '闪电', '♠');
       const judgeCard = makeCard('j1', '判定牌', '♠', rank);
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({
             index: 0,
@@ -211,7 +198,6 @@ describe('闪电', () => {
         cardMap: { sd1: card, j1: judgeCard },
         currentPlayerIndex: 0,
         phase: '判定',
-        turn: { round: 1, phase: '判定', vars: {} },
       });
       state.zones = { deck: ['j1'], discardPile: [], processing: [] };
       await harness.setup(state);
@@ -231,7 +217,7 @@ describe('闪电', () => {
   it('判定红心(非命中)→ 不受伤 + 传给下家', async () => {
     const card = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -245,7 +231,6 @@ describe('闪电', () => {
       cardMap: { sd1: card, j1: judgeCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -269,7 +254,7 @@ describe('闪电', () => {
     const judgeCard = makeCard('j1', '判定牌', '♠', '5');
     // P1 持有一张无懈可击
     const nullifCard = makeCard('wx1', '无懈可击', '♠', 'J');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -289,7 +274,6 @@ describe('闪电', () => {
       cardMap: { sd1: card, j1: judgeCard, wx1: nullifCard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);

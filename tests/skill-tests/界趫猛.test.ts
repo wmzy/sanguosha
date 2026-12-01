@@ -11,9 +11,13 @@
 //   6. 目标无牌(空手+空装+空判定)→ 不触发
 //   7. 选目标判定区延时锦囊 → 弃置
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
@@ -27,12 +31,7 @@ function makeMount(
   return { id, name, suit, color: suitColor(suit), rank: 'A', type: '装备牌', subtype };
 }
 
-function makeWeapon(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  range = 2,
-): Card {
+function makeWeapon(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦' = '♠', range = 2): Card {
   return {
     id,
     name,
@@ -46,7 +45,12 @@ function makeWeapon(
 }
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
-  sharedMakePlayer({ ...o, character: '界公孙瓒', health: o.health ?? 4, maxHealth: o.health ?? 4 });
+  sharedMakePlayer({
+    ...o,
+    character: '界公孙瓒',
+    health: o.health ?? 4,
+    maxHealth: o.health ?? 4,
+  });
 
 describe('界趫猛', () => {
   let harness: SkillTestHarness;
@@ -62,7 +66,7 @@ describe('界趫猛', () => {
     const slash = makeCard('s1', '杀');
     const p1c1 = makeCard('p1c1', '闪');
     const p1c2 = makeCard('p1c2', '桃');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -81,7 +85,6 @@ describe('界趫猛', () => {
       cardMap: { s1: slash, p1c1, p1c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -111,7 +114,7 @@ describe('界趫猛', () => {
   it('用例2:杀P1(持武器)→ 发动 → 选装备 → 武器被弃,P0 未获得', async () => {
     const slash = makeCard('s1', '杀');
     const weapon = makeWeapon('w1', '诸葛连弩', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -130,7 +133,6 @@ describe('界趫猛', () => {
       cardMap: { s1: slash, w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -156,7 +158,7 @@ describe('界趫猛', () => {
   it('用例3:杀P1(持进攻马)→ 发动 → 选坐骑 → P0 获得该坐骑到手的牌', async () => {
     const slash = makeCard('s1', '杀');
     const mount = makeMount('m1', '赤兔', '进攻马');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -175,7 +177,6 @@ describe('界趫猛', () => {
       cardMap: { s1: slash, m1: mount },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -198,7 +199,7 @@ describe('界趫猛', () => {
   it('用例3b:杀P1(持防御马)→ 发动 → 选防御马 → P0 获得', async () => {
     const slash = makeCard('s1', '杀');
     const mount = makeMount('m2', '的卢', '防御马');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -217,7 +218,6 @@ describe('界趫猛', () => {
       cardMap: { s1: slash, m2: mount },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -240,7 +240,7 @@ describe('界趫猛', () => {
   it('用例4:杀P1 → 不发动趫猛 → 无弃牌,P1 装备保留', async () => {
     const slash = makeCard('s1', '杀');
     const mount = makeMount('m1', '赤兔', '进攻马');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -259,7 +259,6 @@ describe('界趫猛', () => {
       cardMap: { s1: slash, m1: mount },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -279,10 +278,8 @@ describe('界趫猛', () => {
   // 5. 非杀伤害(直接造成伤害 atom)→ 不触发趫猛
   // ─────────────────────────────────────────────────────────────
   it('用例5:非杀伤害(无 cardId)→ 不触发趫猛', async () => {
-    const { registerSkillsFromState } = await import(
-      '../../src/engine/index'
-    );
-    const state: GameState = createGameState({
+    const { registerSkillsFromState } = await import('../../src/engine/index');
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -299,7 +296,6 @@ describe('界趫猛', () => {
       cardMap: { p1c1: makeCard('p1c1', '闪') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -312,10 +308,8 @@ describe('界趫猛', () => {
   });
 
   it('用例5b:伤害 cardId 是万箭齐发(非杀)→ 不触发趫猛', async () => {
-    const { registerSkillsFromState } = await import(
-      '../../src/engine/index'
-    );
-    const state: GameState = createGameState({
+    const { registerSkillsFromState } = await import('../../src/engine/index');
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -335,7 +329,6 @@ describe('界趫猛', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await registerSkillsFromState(state);
 
@@ -350,7 +343,7 @@ describe('界趫猛', () => {
   // ─────────────────────────────────────────────────────────────
   it('用例6:杀P1(无牌)→ 不触发趫猛询问', async () => {
     const slash = makeCard('s1', '杀');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -368,7 +361,6 @@ describe('界趫猛', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -386,7 +378,7 @@ describe('界趫猛', () => {
   it('用例7:杀P1(持乐不思蜀)→ 发动 → 选判定区 → 乐不思蜀被弃', async () => {
     const slash = makeCard('s1', '杀');
     const trickCard = makeCard('lb1', '乐不思蜀', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -398,16 +390,13 @@ describe('界趫猛', () => {
         makePlayer({
           index: 1,
           name: 'P1',
-          pendingTricks: [
-            { name: '乐不思蜀', card: trickCard, source: 0 },
-          ],
+          pendingTricks: [{ name: '乐不思蜀', card: trickCard, source: 0 }],
           skills: ['闪'],
         }),
       ],
       cardMap: { s1: slash, lb1: trickCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -16,11 +16,15 @@
 //  10. 端到端:回合外累计获得 ≥ 体力上限张 ♣牌 且 背面朝上 → 触发翻回询问
 //  11. 端到端:正面朝上时即使外得≥上限 → 不触发翻回询问
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runJudgeFlow } from '../../src/engine/flows/judge';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -39,7 +43,7 @@ describe('界落英', () => {
   // ─── respond validate ─────────────────────────
 
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -47,7 +51,6 @@ describe('界落英', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -60,7 +63,7 @@ describe('界落英', () => {
   });
 
   it('respond:落英/choose 询问下 choice=true 写入 localVars', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -68,7 +71,6 @@ describe('界落英', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -108,7 +110,7 @@ describe('界落英', () => {
     // 注:落英在判定路径下抽取判定牌后,applyView 增量视图仍按判定牌入弃牌堆 +1 投影,
     //   与全量视图(实际未入弃)不一致。弃置路径下不存在此问题。
     const club1 = makeCard('c1', '杀', '♣', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c1'], skills: [] }),
@@ -116,7 +118,6 @@ describe('界落英', () => {
       cardMap: { c1: club1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -137,7 +138,7 @@ describe('界落英', () => {
 
   it('端到端:其他玩家弃置 ♣牌 → 取消 → 牌留弃牌堆', async () => {
     const club1 = makeCard('c1', '杀', '♣', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c1'], skills: [] }),
@@ -145,7 +146,6 @@ describe('界落英', () => {
       cardMap: { c1: club1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -162,7 +162,7 @@ describe('界落英', () => {
 
   it('端到端:其他玩家弃置 ♠牌 → 不触发落英', async () => {
     const spade1 = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['s1'], skills: [] }),
@@ -170,7 +170,6 @@ describe('界落英', () => {
       cardMap: { s1: spade1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -185,7 +184,7 @@ describe('界落英', () => {
 
   it('端到端:曹植自己弃置 ♣牌 → 不触发', async () => {
     const club1 = makeCard('c1', '杀', '♣', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -193,7 +192,6 @@ describe('界落英', () => {
       cardMap: { c1: club1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -214,7 +212,7 @@ describe('界落英', () => {
 
   it('端到端:其他玩家判定 ♣牌 → confirm → 曹植获得', async () => {
     const judge = makeCard('j1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -222,25 +220,24 @@ describe('界落英', () => {
       cardMap: { j1: judge },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
     const P0 = harness.player('P0');
-      void runJudgeFlow(harness.state, 1, '测试');
-      await harness.waitForStable();
+    void runJudgeFlow(harness.state, 1, '测试');
+    await harness.waitForStable();
 
-      P0.expectPending('请求回应');
-      await P0.respond('界落英', { choice: true });
-      await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界落英', { choice: true });
+    await harness.waitForStable();
 
-      expect(harness.state.players[0].hand).toContain('j1');
-      expect(harness.state.zones.discardPile).not.toContain('j1');
+    expect(harness.state.players[0].hand).toContain('j1');
+    expect(harness.state.zones.discardPile).not.toContain('j1');
   });
 
   it('端到端:其他玩家判定 ♥牌 → 不触发', async () => {
     const judge = makeCard('j1', '杀', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -248,7 +245,6 @@ describe('界落英', () => {
       cardMap: { j1: judge },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -266,7 +262,7 @@ describe('界落英', () => {
   it('端到端:曹植自己判定 ♣牌 → 不触发', async () => {
     // 与“自己弃置不触发”(弃置路径)对称:判定路径同样有 atom.player === ownerId 守卫
     const judge = makeCard('j1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -274,7 +270,6 @@ describe('界落英', () => {
       cardMap: { j1: judge },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -299,7 +294,7 @@ describe('界落英', () => {
       makeCard('c2', '杀', '♣', '3'),
       makeCard('c3', '杀', '♣', '4'),
     ];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -317,37 +312,37 @@ describe('界落英', () => {
         }),
       ],
       cardMap: { c1: clubs[0], c2: clubs[1], c3: clubs[2] },
-      currentPlayerIndex: 1, // P1 回合 → P0 回合外
+      currentPlayerIndex: 1,
+      // P1 回合 → P0 回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
-      // P1 一次弃 3 张 ♣
-      void applyAtom(harness.state, {
-        type: '弃置',
-        player: 1,
-        cardIds: ['c1', 'c2', 'c3'],
-      });
-      await harness.waitForStable();
+    // P1 一次弃 3 张 ♣
+    void applyAtom(harness.state, {
+      type: '弃置',
+      player: 1,
+      cardIds: ['c1', 'c2', 'c3'],
+    });
+    await harness.waitForStable();
 
-      // 询问 1:落英 是否获得 3 张
-      P0.expectPending('请求回应');
-      await P0.respond('界落英', { choice: true });
-      await harness.waitForStable();
+    // 询问 1:落英 是否获得 3 张
+    P0.expectPending('请求回应');
+    await P0.respond('界落英', { choice: true });
+    await harness.waitForStable();
 
-      // 询问 2:酒诗 是否翻回正面
-      P0.expectPending('请求回应');
-      const slot = [...harness.state.pendingSlots.values()][0];
-      const atom = slot.atom as { requestType?: string };
-      expect(atom.requestType).toBe('界酒诗/flipBack');
-      await P0.respond('界酒诗', { choice: true });
-      await harness.waitForStable();
+    // 询问 2:酒诗 是否翻回正面
+    P0.expectPending('请求回应');
+    const slot = [...harness.state.pendingSlots.values()][0];
+    const atom = slot.atom as { requestType?: string };
+    expect(atom.requestType).toBe('界酒诗/flipBack');
+    await P0.respond('界酒诗', { choice: true });
+    await harness.waitForStable();
 
-      // P0 获得了 3 张 ♣
-      expect(harness.state.players[0].hand).toEqual(expect.arrayContaining(['c1', 'c2', 'c3']));
-      // 翻回正面:无 '/翻面' 后缀标签
-      expect(harness.state.players[0].tags.some((t) => t.endsWith('/翻面'))).toBe(false);
+    // P0 获得了 3 张 ♣
+    expect(harness.state.players[0].hand).toEqual(expect.arrayContaining(['c1', 'c2', 'c3']));
+    // 翻回正面:无 '/翻面' 后缀标签
+    expect(harness.state.players[0].tags.some((t) => t.endsWith('/翻面'))).toBe(false);
   });
 
   it('端到端:正面朝上时不触发翻回询问(即使外得≥上限)', async () => {
@@ -356,7 +351,7 @@ describe('界落英', () => {
       makeCard('c2', '杀', '♣', '3'),
       makeCard('c3', '杀', '♣', '4'),
     ];
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -376,7 +371,6 @@ describe('界落英', () => {
       cardMap: { c1: clubs[0], c2: clubs[1], c3: clubs[2] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

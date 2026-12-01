@@ -9,24 +9,19 @@
 //   2. 正面:目标出闪 → 不受伤害,闪与万箭均入弃牌堆
 //   3. 负面:非自己回合 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: '',
-    skills: opts.skills ?? ['杀', '闪'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['杀', '闪'], ...opts });
 
 const WANJIAN: Card = {
   id: 'wj1',
@@ -55,7 +50,7 @@ describe('万箭齐发', () => {
   // ─── 正面:目标无闪 → 受 1 点伤害 ─────────────────────────
 
   it('正面:P2 无闪 → P2 扣 1 血,万箭入弃牌堆', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wj1'], skills: ['万箭齐发'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
@@ -63,7 +58,6 @@ describe('万箭齐发', () => {
       cardMap: { wj1: WANJIAN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -82,7 +76,7 @@ describe('万箭齐发', () => {
 
   it('正面:P2 出闪 → P2 不扣血,闪与万箭入弃牌堆', async () => {
     const dodge = makeCard('d1', '闪', '♦', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wj1'], skills: ['万箭齐发'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -90,7 +84,6 @@ describe('万箭齐发', () => {
       cardMap: { wj1: WANJIAN, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -109,7 +102,7 @@ describe('万箭齐发', () => {
   // ─── 负面:非自己回合 → 拒绝 ──────────────────────────────
 
   it('负面:非自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wj1'], skills: ['万箭齐发'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
@@ -117,7 +110,6 @@ describe('万箭齐发', () => {
       cardMap: { wj1: WANJIAN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -136,7 +128,7 @@ describe('万箭齐发', () => {
   it('负面:询问闪 pending 期间 P1 再用万箭 → 拒绝', async () => {
     const dodge = makeCard('d1', '闪', '♦', '2');
     const wj2 = makeCard('wj2', '万箭齐发', '♠', '4', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wj1', 'wj2'], skills: ['万箭齐发'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -144,7 +136,6 @@ describe('万箭齐发', () => {
       cardMap: { wj1: WANJIAN, wj2, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

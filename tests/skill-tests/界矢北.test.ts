@@ -14,9 +14,8 @@
 //   8. 跨回合重置:新回合首次受伤回血,而非失血
 //   9. 护甲全吸收(0 实伤)不计入"受到伤害"次数
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState, PlayerState } from '../../src/engine/types';
@@ -52,7 +51,7 @@ describe('界矢北', () => {
 
   // ─── 1. 游戏开始初始化:首次 回合开始 → +3 护甲 ────────────────────
   it('游戏开始初始化:首次 回合开始 → 获得 3 点护甲', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0' }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -60,7 +59,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -75,7 +73,7 @@ describe('界矢北', () => {
 
   // ─── 2. 游戏开始初始化仅触发一次 ────────────────────
   it('游戏开始初始化仅触发一次', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0' }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -83,7 +81,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -102,7 +99,7 @@ describe('界矢北', () => {
 
   // ─── 3. 护甲减伤:1 伤害 → 0 实伤,护甲 -1,不触发回血/失血 ────────────────────
   it('护甲减伤:1 伤害 → 0 实伤,护甲 -1,不触发首伤回血', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -115,7 +112,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -130,7 +126,7 @@ describe('界矢北', () => {
 
   // ─── 4. 护甲减伤:3 伤害(护甲满) → 0 实伤,护甲归零 ────────────────────
   it('护甲减伤:3 伤害(护甲满) → 0 实伤,护甲归零', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -143,7 +139,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -158,7 +153,7 @@ describe('界矢北', () => {
 
   // ─── 5. 护甲减伤:5 伤害(护甲 3) → 2 实伤,护甲归零,触发首伤回 1 血 ────
   it('护甲部分吸收:5 伤害(护甲 3) → 2 实伤,触发首伤回 1 血', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -171,7 +166,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -186,7 +180,7 @@ describe('界矢北', () => {
 
   // ─── 6. 首次受伤(无护甲):回 1 血(净效果 0) ────────────────────
   it('首次受伤(无护甲):扣 1 后回 1,净效果 0', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', health: 3 }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -194,7 +188,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -207,7 +200,7 @@ describe('界矢北', () => {
 
   // ─── 7. 再伤(同回合):失 1 血 ────────────────────
   it('再伤(同回合):扣伤害后再失 1 体力', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -220,7 +213,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -234,7 +226,7 @@ describe('界矢北', () => {
 
   // ─── 8. 跨回合重置:新回合首次受伤回血 ────────────────────
   it('跨回合重置:回合结束 → 新回合首次受伤回血', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -247,7 +239,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -266,7 +257,7 @@ describe('界矢北', () => {
 
   // ─── 9. 护甲全吸收(0 实伤)不计入"受到伤害"次数 ────────────────────
   it('护甲全吸收不计入受伤次数', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -279,7 +270,6 @@ describe('界矢北', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

@@ -18,7 +18,12 @@
 //   8. 发动时机:非自己回合 / 非出牌阶段 → 拒绝
 //   (诈降激活副作用由用例1的 turn.vars['诈降/active'] 断言覆盖,不单列)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { createGameState } from '../../src/engine/types';
 import type { Card, Faction } from '../../src/engine/types';
@@ -45,7 +50,7 @@ describe('界苦肉', () => {
 
   function setup(health = 4, hand: string[] = ['c1']) {
     const cardMap: Record<string, Card> = { c1: makeCard('c1', '杀', '♠') };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -57,11 +62,12 @@ describe('界苦肉', () => {
         }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: [] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     return harness.setup(state);
@@ -141,7 +147,7 @@ describe('界苦肉', () => {
     const cardMap: Record<string, Card> = {
       w1: makeCard('w1', '普通武器', '♠', 'A', '装备牌'),
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -154,11 +160,12 @@ describe('界苦肉', () => {
         }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: [] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -202,7 +209,7 @@ describe('界苦肉', () => {
       c1: makeCard('c1', '杀', '♠'),
       peach,
     };
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -215,11 +222,12 @@ describe('界苦肉', () => {
         }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: [] }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);

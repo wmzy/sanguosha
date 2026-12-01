@@ -3,13 +3,17 @@
 //   谦节:防连环 / 免疫延时锦囊 / 不能成为拼点目标 / 已废除槽不可装装备
 //   破势:觉醒(装备全废 或 体力为1)→ 减上限 + 摸至上限 + 失决堰 + 得怀柔
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 谦节Module from '../../src/engine/skills/谦节';
 import * as 决堰Module from '../../src/engine/skills/决堰';
 import * as 破势Module from '../../src/engine/skills/破势';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { slashMax } from '../../src/engine/rules/slash-quota';
 import { handLimit } from '../../src/engine/rules/hand-limit';
@@ -69,12 +73,11 @@ function makeLuKangState(opts?: {
   const cardMap: Record<string, Card> = {
     ...(opts?.extraCards ?? {}),
   };
-  return createGameState({
+  return makeState({
     players,
     cardMap,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -99,7 +102,7 @@ describe('决堰', () => {
     // 废除后:1 + 3 = 4
     expect(slashMax(harness.state, 0)).toBe(4);
     // 废除标记
-    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX  }武器`]).toBe(true);
+    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX}武器`]).toBe(true);
   });
 
   // ─── 防具栏:摸三张 + 手牌上限+3 ───────────────
@@ -115,7 +118,7 @@ describe('决堰', () => {
 
     expect(harness.state.players[0].hand.length).toBe(beforeHand + 3); // 摸了 3 张
     expect(handLimit(harness.state, 0)).toBe(7); // 4 + 3
-    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX  }防具`]).toBe(true);
+    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX}防具`]).toBe(true);
   });
 
   // ─── 坐骑栏:使用牌无距离限制 ─────────────────
@@ -134,8 +137,8 @@ describe('决堰', () => {
     expect(isDistanceExempted(harness.state, 0, 1)).toBe(true);
     expect(isDistanceExempted(harness.state, 0, 3)).toBe(true);
     // 进攻马 + 防御马 均废除
-    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX  }进攻马`]).toBe(true);
-    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX  }防御马`]).toBe(true);
+    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX}进攻马`]).toBe(true);
+    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX}防御马`]).toBe(true);
   });
 
   // ─── 宝物栏:获得集智(回合结束移除) ──────────
@@ -150,7 +153,7 @@ describe('决堰', () => {
 
     // 获得集智
     expect(harness.state.players[0].skills.includes('集智')).toBe(true);
-    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX  }宝物`]).toBe(true);
+    expect(harness.state.players[0].vars[`${ABOLISH_PREFIX}宝物`]).toBe(true);
 
     // 回合结束 → 集智移除
     await applyAtom(harness.state, { type: '回合结束', player: 0 });
@@ -270,7 +273,7 @@ describe('谦节', () => {
   it('已废除的装备栏不可装备(谦节拦截)', async () => {
     const state = makeLuKangState({
       p0Hand: ['w1'],
-      p0Vars: { [`${ABOLISH_PREFIX  }武器`]: true },
+      p0Vars: { [`${ABOLISH_PREFIX}武器`]: true },
       extraCards: { w1: makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌', '武器') },
     });
     await harness.setup(state);

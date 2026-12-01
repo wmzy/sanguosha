@@ -9,27 +9,11 @@
 //   4. 铁索连环(整卡一次无懈):奋威触发 → 逐目标无效(设横置 hook 拦截)
 //   5. 铁索连环单目标:不触发奋威(非多目标)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '界甘宁',
-    skills: opts.skills ?? ['奇袭', '奋威'],
-  });
-}
+const makePlayer = playerMaker({ character: '界甘宁', skills: ['奇袭', '奋威'] });
 
 describe('奋威', () => {
   let harness: SkillTestHarness;
@@ -42,9 +26,15 @@ describe('奋威', () => {
 
   it('南蛮入侵指定多目标 → 奋威令P3无效 → P3不受伤害,P1受伤害', async () => {
     const south = makeCard('south', '南蛮入侵', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', character: '界甘宁', hand: [], skills: ['奇袭', '奋威'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '界甘宁',
+          hand: [],
+          skills: ['奇袭', '奋威'],
+        }),
         makePlayer({
           index: 1,
           name: 'P2',
@@ -57,7 +47,6 @@ describe('奋威', () => {
       cardMap: { south },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -107,9 +96,15 @@ describe('奋威', () => {
   it('奋威已使用 → 第二次南蛮入侵不再触发', async () => {
     const south1 = makeCard('south1', '南蛮入侵', '♠', 'A', '锦囊牌');
     const south2 = makeCard('south2', '南蛮入侵', '♠', '2', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', character: '界甘宁', hand: [], skills: ['奇袭', '奋威'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '界甘宁',
+          hand: [],
+          skills: ['奇袭', '奋威'],
+        }),
         makePlayer({
           index: 1,
           name: 'P2',
@@ -122,7 +117,6 @@ describe('奋威', () => {
       cardMap: { south1, south2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 预设奋威已使用
     state.players[0].vars['奋威/used'] = true;
@@ -153,9 +147,15 @@ describe('奋威', () => {
 
   it('奋威确认选不发动 → 无效果,限定技未消耗', async () => {
     const south = makeCard('south', '南蛮入侵', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', character: '界甘宁', hand: [], skills: ['奇袭', '奋威'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '界甘宁',
+          hand: [],
+          skills: ['奇袭', '奋威'],
+        }),
         makePlayer({
           index: 1,
           name: 'P2',
@@ -168,7 +168,6 @@ describe('奋威', () => {
       cardMap: { south },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -197,9 +196,15 @@ describe('奋威', () => {
 
   it('铁索连环多目标 → 奋威令P3无效 → P3不横置,P4横置', async () => {
     const chain = makeCard('chain', '铁索连环', '♣', '3', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', character: '界甘宁', hand: [], skills: ['奇袭', '奋威'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '界甘宁',
+          hand: [],
+          skills: ['奇袭', '奋威'],
+        }),
         makePlayer({
           index: 1,
           name: 'P2',
@@ -213,7 +218,6 @@ describe('奋威', () => {
       cardMap: { chain },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -250,9 +254,15 @@ describe('奋威', () => {
 
   it('铁索连环多目标 → 奋威令全部目标无效 → 无人横置', async () => {
     const chain = makeCard('chain2', '铁索连环', '♣', '4', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', character: '界甘宁', hand: [], skills: ['奇袭', '奋威'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '界甘宁',
+          hand: [],
+          skills: ['奇袭', '奋威'],
+        }),
         makePlayer({
           index: 1,
           name: 'P2',
@@ -266,7 +276,6 @@ describe('奋威', () => {
       cardMap: { chain2: chain },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -296,9 +305,15 @@ describe('奋威', () => {
 
   it('铁索红单目标 → 奋威不触发(非多目标)', async () => {
     const chain = makeCard('chain3', '铁索连环', '♣', '5', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', character: '界甘宁', hand: [], skills: ['奇袭', '奋威'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '界甘宁',
+          hand: [],
+          skills: ['奇袭', '奋威'],
+        }),
         makePlayer({
           index: 1,
           name: 'P2',
@@ -311,7 +326,6 @@ describe('奋威', () => {
       cardMap: { chain3: chain },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

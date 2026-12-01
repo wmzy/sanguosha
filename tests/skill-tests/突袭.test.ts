@@ -4,10 +4,15 @@
 // 通过 回合管理 触发完整的阶段推进:applyAtom(阶段结束, 判定) → 回合管理 →
 //   阶段开始(摸牌) → 突袭 before hook。发动则偷牌+跳过摸牌;不发动/无目标则默认摸2张。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -33,7 +38,7 @@ describe('突袭', () => {
     const c2 = makeCard('a2', '闪', '♥', '5');
     const c3 = makeCard('a3', '桃', '♦', '3');
     const c4 = makeCard('a4', '酒', '♣', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1', 'a2'], skills: ['回合管理'] }),
@@ -42,7 +47,6 @@ describe('突袭', () => {
       cardMap: { a1: c1, a2: c2, a3: c3, a4: c4 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     // 牌堆保留原 P1/P2 牌不参与(突袭不摸牌)
     state.zones = { deck: [], discardPile: [], processing: [] };
@@ -77,7 +81,7 @@ describe('突袭', () => {
     const d1 = makeCard('d1', '杀');
     const d2 = makeCard('d2', '闪', '♥');
     const c1 = makeCard('a1', '桃', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1'], skills: ['回合管理'] }),
@@ -85,7 +89,6 @@ describe('突袭', () => {
       cardMap: { d1, d2, a1: c1 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -108,7 +111,7 @@ describe('突袭', () => {
   it('其他角色都无手牌 → 突袭不发动,默认摸牌', async () => {
     const d1 = makeCard('d1', '杀');
     const d2 = makeCard('d2', '闪', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
@@ -116,7 +119,6 @@ describe('突袭', () => {
       cardMap: { d1, d2 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -134,7 +136,7 @@ describe('突袭', () => {
     const c1 = makeCard('a1', '杀', '♠', '7');
     const c2 = makeCard('a2', '闪', '♥', '5');
     const c3 = makeCard('a3', '桃', '♦', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['突袭', '回合管理'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1', 'a2'], skills: ['回合管理'] }),
@@ -143,7 +145,6 @@ describe('突袭', () => {
       cardMap: { a1: c1, a2: c2, a3: c3 },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -166,7 +167,7 @@ describe('突袭', () => {
 
   // ─── respond validate:无 pending 拒绝 ─────────────────────────────
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['突袭'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -174,7 +175,6 @@ describe('突袭', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

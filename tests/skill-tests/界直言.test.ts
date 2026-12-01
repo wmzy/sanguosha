@@ -12,29 +12,15 @@
 //   E. 上家(P1)结束阶段 → P0(界虞翻)触发
 //   F. 非自己也非上家结束阶段 → 不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
-function mkArmor(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-): Card {
+function mkArmor(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦' = '♠', rank = 'A'): Card {
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '防具' };
 }
 
@@ -81,7 +67,7 @@ describe('界直言(界虞翻·主动技)', () => {
   it('自己结束阶段,选目标(体力2≠自己3)→ 摸到非装备 → 目标失去1点体力', async () => {
     // 牌堆顶放一张非装备牌
     const top = mkCard('top1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -94,10 +80,11 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 1, name: '目标', hand: [], health: 2, maxHealth: 4 }),
       ],
       cardMap: { top1: top },
-      zones: { deck: ['top1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['top1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -124,7 +111,7 @@ describe('界直言(界虞翻·主动技)', () => {
   // ─── B. 自己结束阶段 + 非装备 + 体力相等 → 只摸牌,无伤害 ─
   it('自己结束阶段,目标体力==自己 → 摸到非装备 → 无失去体力(只摸牌)', async () => {
     const top = mkCard('top1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -137,10 +124,11 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 1, name: '目标', hand: [], health: 3, maxHealth: 4 }),
       ],
       cardMap: { top1: top },
-      zones: { deck: ['top1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['top1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -159,7 +147,7 @@ describe('界直言(界虞翻·主动技)', () => {
   // ─── C. 自己结束阶段 + 装备牌 → 目标装备之 + 回复1点 ────
   it('自己结束阶段,选受伤目标 → 摸到装备(防具)→ 目标装备之 + 回复1点体力', async () => {
     const armor = mkArmor('ar1', '八卦阵', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -172,10 +160,11 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 1, name: '目标', hand: [], health: 2, maxHealth: 4 }),
       ],
       cardMap: { ar1: armor },
-      zones: { deck: ['ar1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['ar1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -196,7 +185,7 @@ describe('界直言(界虞翻·主动技)', () => {
   // ─── D. 自己结束阶段 + 不发动 → 无效果 ─────────────────
   it('自己结束阶段 → 不发动 → 无效果', async () => {
     const top = mkCard('top1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -209,10 +198,11 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 1, name: '目标', hand: [], health: 2, maxHealth: 4 }),
       ],
       cardMap: { top1: top },
-      zones: { deck: ['top1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['top1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -236,7 +226,7 @@ describe('界直言(界虞翻·主动技)', () => {
   it('上家(P1)结束阶段 → P0(界虞翻)触发询问', async () => {
     // 2人:P1 是 P0 的上家(findNextAlive(P1)=P0)
     const top = mkCard('top1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -249,10 +239,12 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 4 }),
       ],
       cardMap: { top1: top },
-      zones: { deck: ['top1'], processing: [], discardPile: [] },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['top1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -272,7 +264,7 @@ describe('界直言(界虞翻·主动技)', () => {
     // 4人:P0=界虞翻,P1=下家,P2=非上家也非自己,P3=上家(findNextAlive(P3)=P0)
     // P2 结束阶段 → 不触发 P0
     const top = mkCard('top1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -287,10 +279,12 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 3, name: 'P3', hand: [], health: 3, maxHealth: 4 }),
       ],
       cardMap: { top1: top },
-      zones: { deck: ['top1'], processing: [], discardPile: [] },
-      currentPlayerIndex: 2, // P2 的回合
+      currentPlayerIndex: 2,
+      // P2 的回合
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['top1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');
@@ -304,7 +298,7 @@ describe('界直言(界虞翻·主动技)', () => {
   // ─── G. 也可以对自己使用(目标=自己,体力相等则无伤害)─────
   it('自己结束阶段,选自己为目标 → 摸到非装备,体力相等 → 只摸牌', async () => {
     const top = mkCard('top1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -317,10 +311,11 @@ describe('界直言(界虞翻·主动技)', () => {
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 4 }),
       ],
       cardMap: { top1: top },
-      zones: { deck: ['top1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
+      deck: ['top1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P0 = harness.player('界虞翻');

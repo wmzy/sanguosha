@@ -8,19 +8,14 @@
 //   4. 不出闪(超时)后,两个 viewer 的 pending 都应清除
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
-
-function makePlayer(opts: { index: number; name: string; hand: string[]; skills: string[] }) {
-  return sharedMakePlayer(opts);
-}
 
 function buildState(opts?: { p2Hand?: string[]; extraCardMap?: Record<string, Card> }): GameState {
   const slash: Card = { id: 'c1', name: '杀', suit: '♠', color: '黑', rank: 'A', type: '基本牌' };
   const dodge: Card = { id: 'c3', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['杀'] }),
       makePlayer({ index: 1, name: 'P2', hand: opts?.p2Hand ?? [], skills: ['闪'] }),
@@ -28,7 +23,6 @@ function buildState(opts?: { p2Hand?: string[]; extraCardMap?: Record<string, Ca
     cardMap: { c1: slash, c3: dodge, ...opts?.extraCardMap },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -135,7 +129,9 @@ describe('询问闪事件流(applyView 增量路径)', () => {
     expect(prompt.cardFilter).toBeDefined();
     expect(prompt.cardFilter!.candidates).toEqual(['c3']);
     // P1 视角是非操作观察者:candidates 不得泄露对手手牌
-    const observerPrompt = P1.processedView.pending!.prompt as { cardFilter?: { candidates?: string[] } };
+    const observerPrompt = P1.processedView.pending!.prompt as {
+      cardFilter?: { candidates?: string[] };
+    };
     expect(JSON.stringify(observerPrompt)).not.toContain('c3');
   });
 });

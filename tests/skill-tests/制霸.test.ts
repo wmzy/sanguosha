@@ -8,17 +8,12 @@
 //   7. 拼点平局(点数相等)算没赢 → 孙策可获得(严格大于才算赢)
 //   8. 每回合限一次:本回合第二次拼点被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, Faction, GameState, Json } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  rank: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-): Card {
+function mkCard(id: string, rank: string, suit: '♠' | '♥' | '♣' | '♦' = '♠'): Card {
   return { id, name: '杀', suit, color: suitColor(suit), rank, type: '基本牌' };
 }
 
@@ -64,7 +59,7 @@ describe('制霸', () => {
     scVars?: Record<string, Json>;
     extraCards?: Record<string, Card>;
   }): GameState {
-    return createGameState({
+    return makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -83,9 +78,9 @@ describe('制霸', () => {
         }),
       ],
       cardMap: { ...(opts.extraCards ?? {}) },
-      currentPlayerIndex: 1, // 盟友的回合
+      currentPlayerIndex: 1,
+      // 盟友的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
   }
 
@@ -188,7 +183,7 @@ describe('制霸', () => {
   it('非吴势力角色不能用制霸', async () => {
     const ac = mkCard('ac', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -202,7 +197,6 @@ describe('制霸', () => {
         cardMap: { ac, lc: mkCard('lc', 'K') },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const wei = harness.player('魏将');
@@ -218,7 +212,7 @@ describe('制霸', () => {
   it('孙策非主公(非0号位)时制霸不可用', async () => {
     const ac = mkCard('ac', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '盟友', faction: '吴', skills: [], hand: ['ac'] }),
           mkPlayer({
@@ -232,7 +226,6 @@ describe('制霸', () => {
         cardMap: { ac, lc: mkCard('lc', 'K') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const ally = harness.player('盟友');

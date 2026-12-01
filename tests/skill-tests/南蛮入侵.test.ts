@@ -1,9 +1,8 @@
 // 南蛮入侵行为测试:验证逐个询问杀 + 伤害结算 + 无懈可击
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { registerAfterHook } from '../../src/engine/core/skill';
 import { frameCards } from '../../src/engine/core/frame';
 
@@ -74,12 +73,11 @@ function build(opts?: {
       judgeZone: [],
     });
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -174,8 +172,22 @@ describe('南蛮入侵', () => {
     // 改 currentPlayerIndex 为 2(P3 为发起者)
     state.currentPlayerIndex = 2;
     // 给两个目标各一张杀(使其走 normal 询问,顺序可通过 slot 顺序观察)
-    state.cardMap['sk0'] = { id: 'sk0', name: '杀', suit: '♠', color: '黑', rank: '3', type: '基本牌' };
-    state.cardMap['sk1'] = { id: 'sk1', name: '杀', suit: '♠', color: '黑', rank: '4', type: '基本牌' };
+    state.cardMap['sk0'] = {
+      id: 'sk0',
+      name: '杀',
+      suit: '♠',
+      color: '黑',
+      rank: '3',
+      type: '基本牌',
+    };
+    state.cardMap['sk1'] = {
+      id: 'sk1',
+      name: '杀',
+      suit: '♠',
+      color: '黑',
+      rank: '4',
+      type: '基本牌',
+    };
     state.players[0].hand = ['sk0'];
     state.players[1].hand = ['sk1'];
     // 让 P3 持有南蛮
@@ -283,15 +295,9 @@ describe('南蛮入侵', () => {
     // 捕获 frameCards(state)。此时 杀.respond 已把 c0 移入处理区帧,
     // 但南蛮入侵尚未将 c0 移入弃牌堆。
     const frameCardsAtResolve: string[][] = [];
-    const unregister = registerAfterHook(
-      harness.state,
-      '__test_bug4',
-      0,
-      '询问杀',
-      async (ctx) => {
-        frameCardsAtResolve.push([...frameCards(ctx.state)]);
-      },
-    );
+    const unregister = registerAfterHook(harness.state, '__test_bug4', 0, '询问杀', async (ctx) => {
+      frameCardsAtResolve.push([...frameCards(ctx.state)]);
+    });
 
     const P1 = harness.player('P1');
     const P2 = harness.player('P2');

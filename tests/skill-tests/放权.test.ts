@@ -6,22 +6,12 @@
 //   4. 2 人局:刘禅放权选对方 → 对方额外回合中使用限一次技(制衡)→ 标记清空 → 正常回合可再用
 //   5. 负面:刘禅拒绝支付放权代价(不弃牌)→ 不发动额外回合,正常切换下家
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -60,7 +50,7 @@ describe('放权', () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const c2 = mkCard('c2', '闪', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -76,7 +66,6 @@ describe('放权', () => {
         cardMap: { c1, c2 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('刘禅');
@@ -103,7 +92,7 @@ describe('放权', () => {
   it('不发动放权 → 出牌阶段正常进行(不设标记)', async () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -119,7 +108,6 @@ describe('放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('刘禅');
@@ -146,7 +134,7 @@ describe('放权', () => {
     // 座次 0=刘禅(放权), 1=P1, 2=P2
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -163,7 +151,6 @@ describe('放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     // 预设 P2 的限一次标记:验证 Case 1 的清理(额外回合应是全新回合)
@@ -224,7 +211,7 @@ describe('放权', () => {
     const c1 = mkCard('c1', '杀', '♠', '5');
     const p1 = mkCard('p1', '闪', '♥', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -248,7 +235,6 @@ describe('放权', () => {
         cardMap: { c1, p1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('刘禅');
@@ -306,7 +292,7 @@ describe('放权', () => {
     // 座次 0=刘禅(放权), 1=P1, 2=P2
     const c1 = mkCard('c1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -323,7 +309,6 @@ describe('放权', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LC = harness.player('刘禅');

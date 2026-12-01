@@ -8,23 +8,12 @@
 //   5. 负面:失去非最后的手牌(手牌>0) → 不触发
 //   6. 负面:弃置装备(手牌本就为 0) → 不误触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({ character: '陆逊', ...opts });
-}
+const makePlayer = playerMaker({ character: '陆逊' });
 
 describe('连营', () => {
   let harness: SkillTestHarness;
@@ -36,7 +25,7 @@ describe('连营', () => {
   // ─── 1. 弃置最后的手牌 → 触发 → 摸牌 ────────────────────
   it('弃置最后的手牌 → 确认发动 → 摸一张牌(手牌 0→1)', async () => {
     const last = makeCard('c1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 陆逊(连营),持有 1 张手牌
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['连营'] }),
@@ -45,7 +34,6 @@ describe('连营', () => {
       cardMap: { c1: last },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -68,7 +56,7 @@ describe('连营', () => {
   // ─── 2. 移动牌(打出)最后的手牌 → 触发 ────────────────────
   it('移动牌打出最后的手牌 → 确认发动 → 摸一张牌', async () => {
     const last = makeCard('c1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['连营'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -76,7 +64,6 @@ describe('连营', () => {
       cardMap: { c1: last },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -100,7 +87,7 @@ describe('连营', () => {
   // ─── 3. 被获得最后的手牌 → 触发 ────────────────────
   it('被获得最后的手牌 → 确认发动 → 摸一张牌', async () => {
     const last = makeCard('c1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['连营'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -108,7 +95,6 @@ describe('连营', () => {
       cardMap: { c1: last },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -129,7 +115,7 @@ describe('连营', () => {
   // ─── 4. 不发动:可选不摸牌 ────────────────────
   it('不发动连营 → 不摸牌(手牌保持 0)', async () => {
     const last = makeCard('c1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['连营'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -137,7 +123,6 @@ describe('连营', () => {
       cardMap: { c1: last },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -159,7 +144,7 @@ describe('连营', () => {
   it('负面:仍有手牌时失去一张 → 连营不触发(无询问)', async () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: ['连营'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -167,7 +152,6 @@ describe('连营', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -184,7 +168,7 @@ describe('连营', () => {
   it('负面:手牌为 0 时弃置装备 → 不误触发连营', async () => {
     const weapon = makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌');
     (weapon as Card & { subtype?: string }).subtype = '武器';
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 陆逊(连营),0 手牌,持有一件装备
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['连营'] }),
@@ -193,7 +177,6 @@ describe('连营', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 手工挂装备(不走 装备 atom,避免触发装备技能加载)
     state.players[0].equipment = { 武器: 'w1' };

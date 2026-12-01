@@ -5,21 +5,11 @@
 //   4. 目标无牌可弃 → 鞬出不触发,正常受伤
 //   5. 他人出杀 → 鞬出不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  health?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '庞德', ...opts });
-}
+const makePlayer = playerMaker({ character: '庞德' });
 
 describe('鞬出', () => {
   let harness: SkillTestHarness;
@@ -31,7 +21,7 @@ describe('鞬出', () => {
   it('目标弃手牌(非装备)→ 获得此杀,杀不生效,不扣血', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '庞德', hand: ['k1'], skills: ['杀', '鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -39,7 +29,6 @@ describe('鞬出', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('庞德');
@@ -70,7 +59,7 @@ describe('鞬出', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const horse = makeCard('h1', '紫骍', '♥', '5', '装备牌', '进攻马');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '庞德', hand: ['k1'], skills: ['杀', '鞬出'] }),
         makePlayer({
@@ -84,7 +73,6 @@ describe('鞬出', () => {
       cardMap: { k1: kill, d1: dodge, h1: horse },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('庞德');
@@ -113,7 +101,7 @@ describe('鞬出', () => {
   it('庞德不发动 → 正常询问闪,目标出闪抵消', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '庞德', hand: ['k1'], skills: ['杀', '鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -121,7 +109,6 @@ describe('鞬出', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('庞德');
@@ -141,7 +128,7 @@ describe('鞬出', () => {
   // ─── 目标无牌可弃 → 鞬出不触发,正常受伤 ─────────────────────────────
   it('目标无牌可弃 → 鞬出不触发,目标无手牌不出闪,直接受伤', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '庞德', hand: ['k1'], skills: ['杀', '鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
@@ -149,7 +136,6 @@ describe('鞬出', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('庞德');
@@ -165,7 +151,7 @@ describe('鞬出', () => {
   // ─── 他人出杀 → 鞬出(庞德)不触发 ─────────────────────────────
   it('他人出杀 → 鞬出不触发(直接询问闪)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '庞德', skills: ['鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k1'], skills: ['杀'] }),
@@ -173,7 +159,6 @@ describe('鞬出', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');

@@ -12,9 +12,13 @@
 //   5. 负面:非自己回合 transform 被拒
 //   6. rollback:transform 后 杀.use 失败(无目标)→ 原卡还原
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makePlayer as sharedMakePlayer,
+  makeCard as sharedMakeCard,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, DamageType, PlayerState } from '../../src/engine/types';
 
 function makeCard(
@@ -72,7 +76,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
   it('transformThenUse:普通杀当火杀 → 创建火杀影子 + 杀成功 + 火焰伤害', async () => {
     const fan = makeFan();
     const slash = makeCard('k1', '杀', '♠', '7'); // 普通杀(无 damageType)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -87,7 +91,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -112,7 +115,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
   it('transform 后 cardMap 有火杀影子(name=杀, damageType=火焰)', async () => {
     const fan = makeFan();
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -127,7 +130,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -149,7 +151,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
   it('transform:火杀 → 拒绝(已是火杀)', async () => {
     const fan = makeFan();
     const fireSlash = makeCard('k1', '杀', '♥', '4', '基本牌', '火焰'); // 火杀
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -164,7 +166,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [fireSlash.id]: fireSlash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -180,7 +181,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
   it('transform:雷杀 → 拒绝(非普通杀)', async () => {
     const fan = makeFan();
     const thunderSlash = makeCard('k1', '杀', '♣', '5', '基本牌', '雷电'); // 雷杀
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -195,7 +196,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [thunderSlash.id]: thunderSlash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -211,7 +211,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
   it('transform:非自己回合 → 拒绝', async () => {
     const fan = makeFan();
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -224,9 +224,9 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
         makePlayer({ index: 1, name: 'P1', skills: ['闪'] }),
       ],
       cardMap: { [fan.id]: fan, [slash.id]: slash },
-      currentPlayerIndex: 1, // P1 回合,不是 P0
+      currentPlayerIndex: 1,
+      // P1 回合,不是 P0
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -242,7 +242,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
   it('rollback:转化后杀.use 失败(无目标)→ 原卡还原,影子删除', async () => {
     const fan = makeFan();
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -257,7 +257,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -291,7 +290,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       type: '装备牌',
       subtype: '防具',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -312,7 +311,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [slash.id]: slash, [tengjia.id]: tengjia },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -363,7 +361,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       type: '装备牌',
       subtype: '防具',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -384,7 +382,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [slash.id]: slash, [tengjia.id]: tengjia },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -414,7 +411,7 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       type: '装备牌',
       subtype: '防具',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -435,7 +432,6 @@ describe('朱雀羽扇:普通杀可当火杀使用', () => {
       cardMap: { [fan.id]: fan, [fireSlash.id]: fireSlash, [tengjia.id]: tengjia },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

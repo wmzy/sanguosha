@@ -14,38 +14,24 @@
 //
 // 每步用 expectPending + respondInfo 验证 pending + cardFilter。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import type { ActionPrompt, Card, GameState, GameView } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { DEFAULT_SKILLS } from '../../src/engine/atoms/选将';
 import { findActionEntry } from '../../src/engine/core/skill';
 import { getCardEffect } from '../../src/engine/skills/cards';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  alive?: boolean;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '主公',
-    skills: opts.skills ?? ['借刀杀人', '杀'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ skills: ['借刀杀人', '杀'], ...opts });
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -81,12 +67,11 @@ function buildState(opts?: {
       makePlayer({ index: i, name: `P${i + 1}`, hand: opts?.p3Hand, skills: opts?.p3Skills }),
     );
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -130,10 +115,16 @@ describe('借刀杀人', () => {
     expect(info2?.skillId).toBe('借刀杀人');
     // 直接从 slot.atom 拿 prompt.cardFilter 验证“仅接受 杀”委托关系
     const slot2 = harness.state.pendingSlots.get(1)!;
-    const promptAtom = slot2.atom as unknown as { prompt: {
-      targetFilter: { required?: number[]; candidatesByCard?: Record<string, number[]>; maxByCard?: Record<string, number> };
-      cardFilter?: { filter?: (c: Card) => boolean };
-    } };
+    const promptAtom = slot2.atom as unknown as {
+      prompt: {
+        targetFilter: {
+          required?: number[];
+          candidatesByCard?: Record<string, number[]>;
+          maxByCard?: Record<string, number>;
+        };
+        cardFilter?: { filter?: (c: Card) => boolean };
+      };
+    };
     expect(promptAtom.prompt.targetFilter.required).toEqual([2]);
     expect(promptAtom.prompt.targetFilter.candidatesByCard).toBeDefined();
     expect(promptAtom.prompt.targetFilter.maxByCard?.p2s).toBe(1);
@@ -713,11 +704,11 @@ describe('借刀杀人', () => {
     const state = buildState({ p2Equipment: { 武器: 'wp1' }, extraCards: { wp1: weapon } });
     await harness.setup(state);
     await harness.player('P1').expectAccepted({
-      skillId: '借刀杀人', actionType: 'use',
+      skillId: '借刀杀人',
+      actionType: 'use',
       params: { cardId: 'jd1', targets: [1, 2] },
     });
   });
-
 
   //     (skills=DEFAULT_SKILLS,不手动注入 '借刀杀人') 不再实例化借刀杀人技能 →
   //     「借刀杀人/出杀」respond action 未注册 → 被借刀者无法回应。
@@ -762,13 +753,13 @@ describe('借刀杀人', () => {
     } as unknown as GameView;
 
     // A 槽位:须持有武器的其他角色
-    expect(slots![0].filter!(view, 1, { selected: [] })).toBe(true);  // P1 持武器
+    expect(slots![0].filter!(view, 1, { selected: [] })).toBe(true); // P1 持武器
     expect(slots![0].filter!(view, 2, { selected: [] })).toBe(false); // P2 徒手
     expect(slots![0].filter!(view, 0, { selected: [] })).toBe(false); // 自己
 
     // B 槽位:任意存活角色,排除自己与已选 A
-    expect(slots![1].filter!(view, 2, { selected: [1] })).toBe(true);  // P2 可(≠A=P1)
+    expect(slots![1].filter!(view, 2, { selected: [1] })).toBe(true); // P2 可(≠A=P1)
     expect(slots![1].filter!(view, 1, { selected: [1] })).toBe(false); // =A 不可
-    expect(slots![1].filter!(view, 0, { selected: [1] })).toBe(true);  // 发起者自己可(借刀杀自己)
+    expect(slots![1].filter!(view, 0, { selected: [1] })).toBe(true); // 发起者自己可(借刀杀自己)
   });
 });

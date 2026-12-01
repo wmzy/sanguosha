@@ -16,9 +16,14 @@
 //   6. 负面:装备不存在的牌 → 拒绝
 //   7. 负面:八卦阵判定黑色 + P1 出真闪 → 正常闪避
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { findActionEntry, getBeforeHooks } from '../../src/engine/core/skill';
 import type { Card, GameState } from '../../src/engine/types';
@@ -34,21 +39,8 @@ function makeEquip(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype, range };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '主公',
-    skills: opts.skills ?? ['装备通用'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['装备通用'], ...opts });
 
 describe('八卦阵', () => {
   let harness: SkillTestHarness;
@@ -61,7 +53,7 @@ describe('八卦阵', () => {
 
   it('use:装八卦阵 → equipment.防具 = id,玩家 skills 增加八卦阵', async () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['b1'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -69,7 +61,6 @@ describe('八卦阵', () => {
       cardMap: { b1: bagua },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -96,7 +87,7 @@ describe('八卦阵', () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
     // deck 顶放红色牌(让八卦阵判定翻到红桃)
     const judgeCard = makeCard('j1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -108,10 +99,12 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -143,7 +136,7 @@ describe('八卦阵', () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
     const slash = makeCard('s1', '杀', '♠', 'A');
     const judgeCard = makeCard('j1', '杀', '♦', '7'); // 方块红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -155,10 +148,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -179,7 +173,7 @@ describe('八卦阵', () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
     const slash = makeCard('s1', '杀', '♠', 'A');
     const judgeCard = makeCard('j1', '杀', '♠', '5'); // 黑桃黑色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -191,10 +185,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -216,7 +211,7 @@ describe('八卦阵', () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
     const slash = makeCard('s1', '杀', '♠', 'A');
     const judgeCard = makeCard('j1', '桃', '♣', '5'); // 梅花黑色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -228,10 +223,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -258,7 +254,7 @@ describe('八卦阵', () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const judgeCard = makeCard('j1', '桃', '♥', '5'); // 红色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -270,10 +266,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, d1: dodge, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -305,7 +302,7 @@ describe('八卦阵', () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const judgeCard = makeCard('j1', '杀', '♠', '5'); // 黑桃黑色 → 判定失败
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -317,10 +314,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, d1: dodge, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -348,15 +346,15 @@ describe('八卦阵', () => {
 
   it('负面:非自己回合装八卦阵 → 拒绝', async () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['b1'] }),
         makePlayer({ index: 1, name: 'P2' }),
       ],
       cardMap: { b1: bagua },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -371,7 +369,7 @@ describe('八卦阵', () => {
   // ─── 负面:装备不存在的牌 → 拒绝 ────────────
 
   it('负面:装备不存在的牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -379,7 +377,6 @@ describe('八卦阵', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -398,7 +395,7 @@ describe('八卦阵', () => {
     const slash = makeCard('s1', '杀', '♠', 'A');
     // deck 顶放红色牌——若发动应判定成功,但本用例验证「不发动」不判定
     const judgeCard = makeCard('j1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -410,10 +407,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -442,7 +440,7 @@ describe('八卦阵', () => {
   it('Bug:装备藤甲替换八卦阵 → 旧防具 八卦阵 的 hook/action 被卸载', async () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
     const tengjia = makeEquip('tj', '藤甲', '♠', '防具', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -454,15 +452,19 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2' }),
       ],
       cardMap: { b1: bagua, tj: tengjia },
-      currentPlayerIndex: 0, // P1 的回合
+      currentPlayerIndex: 0,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
 
     // 前置:初始装着八卦阵 → 其 询问闪 before-hook 与 respond action 已注册
-    expect(getBeforeHooks(harness.state, '询问闪').some((h) => h.skillId === '八卦阵' && h.ownerId === 0)).toBe(true);
+    expect(
+      getBeforeHooks(harness.state, '询问闪').some(
+        (h) => h.skillId === '八卦阵' && h.ownerId === 0,
+      ),
+    ).toBe(true);
     expect(findActionEntry(harness.state, '八卦阵', 0, 'respond')).toBeDefined();
 
     // P1 装藤甲替换八卦阵
@@ -487,7 +489,7 @@ describe('八卦阵', () => {
   it('候选B:卧龙诸葛(八阵)装备藤甲后被普通杀 → 无效,不询问八阵/闪', async () => {
     const tengjia = makeEquip('tj', '藤甲', '♠', '防具', '2');
     const slash = makeCard('s1', '杀', '♠', '7'); // 普通黑杀
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 = 卧龙诸葛:八阵锁定技 + 已装备藤甲
         makePlayer({
@@ -500,9 +502,9 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { tj: tengjia, s1: slash },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -527,7 +529,7 @@ describe('八卦阵', () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
     const slash = makeCard('s1', '杀', '♠', 'A');
     const judgeCard = makeCard('j1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -539,10 +541,11 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -566,7 +569,7 @@ describe('八卦阵', () => {
     const bagua = makeEquip('b1', '八卦阵', '♣', '防具', 'A');
     const slash = makeCard('s1', '杀', '♠', 'A');
     const judgeCard = makeCard('j1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -578,10 +581,12 @@ describe('八卦阵', () => {
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['杀'] }),
       ],
       cardMap: { b1: bagua, s1: slash, j1: judgeCard },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -599,8 +604,6 @@ describe('八卦阵', () => {
 
     // 牌数守恒:虚拟闪已销毁,不在弃牌堆、不在 cardMap(修复前两者都会残留)
     expect(Object.keys(harness.state.cardMap).length).toBe(countBefore);
-    expect(
-      harness.state.zones.discardPile.some((id) => id.startsWith('八卦阵:')),
-    ).toBe(false);
+    expect(harness.state.zones.discardPile.some((id) => id.startsWith('八卦阵:'))).toBe(false);
   });
 });

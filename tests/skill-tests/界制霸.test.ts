@@ -10,11 +10,10 @@
 //     7. 孙策主动发起限一次
 //     8. 非吴势力角色不能作为孙策主动拼点目标
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, Faction, GameState, Json } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 function mkCard(id: string, rank: string, suit: '♠' | '♥' | '♣' | '♦' = '♠'): Card {
   return { id, name: '杀', suit, color: suitColor(suit), rank, type: '基本牌' };
@@ -61,7 +60,7 @@ describe('界孙策·界制霸', () => {
     const ac = mkCard('ac', '2');
     const lc = mkCard('lc', 'K');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -79,9 +78,9 @@ describe('界孙策·界制霸', () => {
           }),
         ],
         cardMap: { ac, lc },
-        currentPlayerIndex: 1, // 盟友的回合
+        currentPlayerIndex: 1,
+        // 盟友的回合
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -106,7 +105,7 @@ describe('界孙策·界制霸', () => {
     const ac = mkCard('ac', 'K');
     const lc = mkCard('lc', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -120,7 +119,6 @@ describe('界孙策·界制霸', () => {
         cardMap: { ac, lc },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -141,7 +139,7 @@ describe('界孙策·界制霸', () => {
     const ac = mkCard('ac', '2');
     const lc = mkCard('lc', 'K');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -156,7 +154,6 @@ describe('界孙策·界制霸', () => {
         cardMap: { ac, lc },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -180,7 +177,7 @@ describe('界孙策·界制霸', () => {
     const lc = mkCard('lc', 'K');
     const lc2 = mkCard('lc2', 'Q');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -198,9 +195,9 @@ describe('界孙策·界制霸', () => {
           }),
         ],
         cardMap: { ac, ac2, lc, lc2 },
-        currentPlayerIndex: 1, // 盟友的回合
+        currentPlayerIndex: 1,
+        // 盟友的回合
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -229,7 +226,7 @@ describe('界孙策·界制霸', () => {
     const lc = mkCard('lc', '2');
     const tc = mkCard('tc', 'K');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -241,9 +238,9 @@ describe('界孙策·界制霸', () => {
           mkPlayer({ index: 1, name: '盟友', faction: '吴', skills: [], hand: ['tc'] }),
         ],
         cardMap: { lc, tc },
-        currentPlayerIndex: 0, // 孙策的回合
+        currentPlayerIndex: 0,
+        // 孙策的回合
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -270,7 +267,7 @@ describe('界孙策·界制霸', () => {
     const lc = mkCard('lc', 'K');
     const tc = mkCard('tc', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -284,7 +281,6 @@ describe('界孙策·界制霸', () => {
         cardMap: { lc, tc },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -307,7 +303,7 @@ describe('界孙策·界制霸', () => {
     const lc2 = mkCard('lc2', '3');
     const tc = mkCard('tc', 'K');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -321,7 +317,6 @@ describe('界孙策·界制霸', () => {
         cardMap: { lc, lc2, tc },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -347,7 +342,7 @@ describe('界孙策·界制霸', () => {
     const lc = mkCard('lc', '2');
     const tc = mkCard('tc', 'K');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -361,7 +356,6 @@ describe('界孙策·界制霸', () => {
         cardMap: { lc, tc },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -381,7 +375,7 @@ describe('界孙策·界制霸', () => {
     const lc = mkCard('lc', '2');
     const oc = mkCard('oc', '9');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -395,7 +389,6 @@ describe('界孙策·界制霸', () => {
         cardMap: { lc, oc, tc: mkCard('tc', 'K') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');

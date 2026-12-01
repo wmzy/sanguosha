@@ -6,23 +6,11 @@
 // 本文件为代码审查 TDD 新增(原引擎无此技能测试)。
 // 参考 tests/skill-tests/贯石斧.test.ts 的写法与辅助函数。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', skills: ['杀', '闪'], ...opts });
-}
+const makePlayer = playerMaker({ character: '', skills: ['杀', '闪'] });
 
 const CI = makeCard('ci', '雌雄双股剑', '♠', '2', '装备牌');
 
@@ -39,7 +27,7 @@ describe('雌雄双股剑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const xa = makeCard('xa', '桃', '♥', '3');
     const xb = makeCard('xb', '桃', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -60,7 +48,6 @@ describe('雌雄双股剑', () => {
       cardMap: { ci: CI, k1: kill, xa, xb },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -90,7 +77,7 @@ describe('雌雄双股剑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const xa = makeCard('xa', '桃', '♥', '3');
     const top = makeCard('top', '桃', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -109,10 +96,11 @@ describe('雌雄双股剑', () => {
         }),
       ],
       cardMap: { ci: CI, k1: kill, xa, top },
-      zones: { deck: ['top'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['top'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -138,7 +126,7 @@ describe('雌雄双股剑', () => {
   it('用例3:P1(男)杀 P2(男)同性 → 不触发雌雄双股剑(直接进询问闪)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const xa = makeCard('xa', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -159,7 +147,6 @@ describe('雌雄双股剑', () => {
       cardMap: { ci: CI, k1: kill, xa },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -178,7 +165,7 @@ describe('雌雄双股剑', () => {
   it('用例4:owner 放弃发动 → 无弃牌无摸牌', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const xa = makeCard('xa', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -199,7 +186,6 @@ describe('雌雄双股剑', () => {
       cardMap: { ci: CI, k1: kill, xa },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -221,7 +207,7 @@ describe('雌雄双股剑', () => {
   it('用例5:target 无手牌 → owner 直接摸1张(跳过选择)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const top = makeCard('top', '桃', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -240,10 +226,11 @@ describe('雌雄双股剑', () => {
         }),
       ],
       cardMap: { ci: CI, k1: kill, top },
-      zones: { deck: ['top'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['top'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -262,7 +249,7 @@ describe('雌雄双股剑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const xa = makeCard('xa', '桃', '♥', '3');
     const fake = makeCard('fk', '桃', '♦', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -283,7 +270,6 @@ describe('雌雄双股剑', () => {
       cardMap: { ci: CI, k1: kill, xa, fk: fake },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -309,7 +295,7 @@ describe('雌雄双股剑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const xa = makeCard('xa', '桃', '♥', '3');
     const top = makeCard('top', '桃', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 技能列表仍含 雌雄双股剑,但武器槽是另一把武器(模拟同帧换装/技能残留)
         makePlayer({
@@ -329,10 +315,11 @@ describe('雌雄双股剑', () => {
         }),
       ],
       cardMap: { ci: CI, ot: other, k1: kill, xa, top },
-      zones: { deck: ['top'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['top'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

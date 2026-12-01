@@ -8,22 +8,11 @@
 //   4. ♣ → 伤害来源弃置两张牌
 //   5. 蔡文姬选择不弃牌(pass)→ 悲歌不发动,无效果
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '蔡文姬', health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 });
-}
+const makePlayer = playerMaker({ character: '蔡文姬', health: 3, maxHealth: 3 });
 
 describe('悲歌', () => {
   let harness: SkillTestHarness;
@@ -39,16 +28,17 @@ describe('悲歌', () => {
     const cost = makeCard('d1', '闪', '♦', '3'); // 蔡文姬弃置代价
     const cardMap: Record<string, Card> = { k1: slash, d1: cost, [judgeCard.id]: judgeCard };
     for (const c of extraDeck) cardMap[c.id] = c;
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '蔡文姬', hand: ['d1'], skills: ['悲歌', '断肠'] }),
         makePlayer({ index: 1, name: 'P1', character: '张飞', hand: ['k1'], skills: ['杀'] }),
       ],
       cardMap,
-      zones: { deck: [...extraDeck.map((c) => c.id), judgeCard.id], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...extraDeck.map((c) => c.id), judgeCard.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('蔡文姬');
@@ -107,17 +97,24 @@ describe('悲歌', () => {
     const cost = makeCard('d1', '闪', '♦', '3');
     const extra1 = makeCard('c1', '闪', '♦', '8');
     const extra2 = makeCard('c2', '桃', '♥', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '蔡文姬', hand: ['d1'], skills: ['悲歌', '断肠'] }),
         // P1 出杀后仍持有 c1 c2 → ♣ 弃两张
-        makePlayer({ index: 1, name: 'P1', character: '张飞', hand: ['k1', 'c1', 'c2'], skills: ['杀'] }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          character: '张飞',
+          hand: ['k1', 'c1', 'c2'],
+          skills: ['杀'],
+        }),
       ],
       cardMap: { k1: slash, d1: cost, j1: judge, c1: extra1, c2: extra2 },
-      zones: { deck: ['j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('蔡文姬');
@@ -144,17 +141,18 @@ describe('悲歌', () => {
     const s1 = makeCard('s1', '闪', '♥', '6'); // P2 持有,使其有出闪选择(贴近真实对局)
     const m1 = makeCard('m1', '杀', '♣', '2');
     const m2 = makeCard('m2', '杀', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '蔡文姬', hand: ['d1'], skills: ['悲歌', '断肠'] }),
         makePlayer({ index: 1, name: 'P1', character: '张飞', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 2, name: 'P2', hand: ['s1'] }),
       ],
       cardMap: { k1: slash, d1: cost, s1, j1: judge, m1, m2 },
-      zones: { deck: ['m1', 'm2', 'j1'], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['m1', 'm2', 'j1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('蔡文姬');
@@ -181,16 +179,17 @@ describe('悲歌', () => {
   // 与「不弃牌(主动放弃)」走不同的早退分支。
   it('无手牌:蔡文姬无牌可弃,悲歌不询问、不发动', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '蔡文姬', hand: [], skills: ['悲歌', '断肠'] }),
         makePlayer({ index: 1, name: 'P1', character: '张飞', hand: ['k1'], skills: ['杀'] }),
       ],
       cardMap: { k1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const _P0 = harness.player('蔡文姬');

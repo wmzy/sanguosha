@@ -11,23 +11,12 @@
 //
 // 牌堆方向:deck[0]=牌堆底(最后摸),deck[len-1]=牌堆顶(最先摸)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}) {
-  return sharedMakePlayer({ character: '诸葛亮', health: 3, maxHealth: 3, skills: ['观星'], ...opts });
-}
+const makePlayer = playerMaker({ character: '诸葛亮', health: 3, maxHealth: 3, skills: ['观星'] });
 
 /** 触发准备阶段:applyAtom(阶段开始, 0, 准备) → 观星 after-hook 创建 pending 并阻塞。
  *  用 void fire-and-forget,再 waitForStable 等 pending 创建。 */
@@ -49,7 +38,7 @@ describe('观星', () => {
     const m1 = makeCard('m1', '桃', '♥');
     const o1 = makeCard('o1', '杀', '♠');
     const o2 = makeCard('o2', '闪', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['观星'] }),
         makePlayer({
@@ -63,10 +52,11 @@ describe('观星', () => {
         }),
       ],
       cardMap: { m1, o1, o2 },
-      zones: { deck: ['m1', 'o1', 'o2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['m1', 'o1', 'o2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -102,7 +92,7 @@ describe('观星', () => {
     const m2 = makeCard('m2', '酒', '♦');
     const o1 = makeCard('o1', '杀', '♠');
     const o2 = makeCard('o2', '闪', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['观星'] }),
         makePlayer({
@@ -116,10 +106,11 @@ describe('观星', () => {
         }),
       ],
       cardMap: { m1, m2, o1, o2 },
-      zones: { deck: ['m1', 'm2', 'o1', 'o2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['m1', 'm2', 'o1', 'o2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -151,7 +142,7 @@ describe('观星', () => {
     const o3 = makeCard('o3', '酒', '♦');
     const o4 = makeCard('o4', '桃', '♥');
     const o5 = makeCard('o5', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['观星'] }),
         makePlayer({
@@ -201,10 +192,11 @@ describe('观星', () => {
         }),
       ],
       cardMap: { m1, o1, o2, o3, o4, o5 },
-      zones: { deck: ['m1', 'o1', 'o2', 'o3', 'o4', 'o5'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['m1', 'o1', 'o2', 'o3', 'o4', 'o5'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -232,7 +224,7 @@ describe('观星', () => {
     const m1 = makeCard('m1', '桃', '♥');
     const o1 = makeCard('o1', '杀', '♠');
     const o2 = makeCard('o2', '闪', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['观星'] }),
         makePlayer({
@@ -246,10 +238,11 @@ describe('观星', () => {
         }),
       ],
       cardMap: { m1, o1, o2 },
-      zones: { deck: ['m1', 'o1', 'o2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['m1', 'o1', 'o2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -274,7 +267,7 @@ describe('观星', () => {
     const m1 = makeCard('m1', '桃', '♥');
     const o1 = makeCard('o1', '杀', '♠');
     const o2 = makeCard('o2', '闪', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['观星'] }),
         makePlayer({
@@ -288,10 +281,11 @@ describe('观星', () => {
         }),
       ],
       cardMap: { m1, o1, o2 },
-      zones: { deck: ['m1', 'o1', 'o2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['m1', 'o1', 'o2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -315,7 +309,7 @@ describe('观星', () => {
     const o1 = makeCard('o1', '杀', '♠');
     const o2 = makeCard('o2', '闪', '♣');
     const o3 = makeCard('o3', '酒', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['观星'] }),
         makePlayer({
@@ -338,10 +332,11 @@ describe('观星', () => {
         }),
       ],
       cardMap: { m1, o1, o2, o3 },
-      zones: { deck: ['m1', 'o1', 'o2', 'o3'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['m1', 'o1', 'o2', 'o3'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

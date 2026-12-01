@@ -24,10 +24,15 @@
 //   7. 目标手牌已 ≤ X:摸后超 X 才弃,不超不弃(maxHealth 正好=5)
 //   8. 非伤害致死:失去体力致死 → 死亡时触发 → 选目标摸弃
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -49,7 +54,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀', '闪'] }),
         makePlayer({
@@ -62,10 +67,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -99,7 +105,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5', 'dk6', 'dk7'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -118,10 +124,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -153,7 +160,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -171,10 +178,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = [...p0Cards, 'k1']; // P0 有杀+3张
     await harness.setup(state);
@@ -213,7 +221,7 @@ describe('界节命', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const cardMap: Record<string, Card> = { k1: slash };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀', '闪'] }),
         makePlayer({
@@ -227,7 +235,6 @@ describe('界节命', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -255,7 +262,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀'] }),
         makePlayer({
@@ -267,10 +274,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -300,7 +308,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0:4 血上限,0 手牌(X=4)
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀'] }),
@@ -314,10 +322,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -354,7 +363,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -373,10 +382,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -405,7 +415,7 @@ describe('界节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0:4 血上限,0 手牌(X=4),无桃 → 求桃失败
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀'] }),
@@ -419,10 +429,11 @@ describe('界节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

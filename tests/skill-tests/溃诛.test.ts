@@ -4,7 +4,7 @@
 // 掣政(锁定技):防止出牌阶段对攻击范围不含自己的角色造伤;用牌不足则弃他人牌。
 // 立军(主公技):其他吴角色用杀后可交给主公,主公可令其摸牌+杀次+1。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable } from '../engine-harness';
+import { SkillTestHarness, waitForStable, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 溃诛Module from '../../src/engine/skills/溃诛';
@@ -13,23 +13,14 @@ import * as 立军Module from '../../src/engine/skills/立军';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import { slashMax } from '../../src/engine/rules/slash-quota';
-import { createGameState, suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 
 // 本地注册技能模块(主 agent 统一在 skills/index.ts 注册;测试本地兜底)
 setSkillModuleOverride('溃诛', async () => 溃诛Module);
 setSkillModuleOverride('掣政', async () => 掣政Module);
 setSkillModuleOverride('立军', async () => 立军Module);
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -85,16 +76,22 @@ describe('溃诛', () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
     const c3 = mkCard('c3', '桃');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2', 'c3'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2', 'c3'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2, c3 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -115,16 +112,22 @@ describe('溃诛', () => {
   it('选项1(摸牌):选 1 名角色(X=2,至多 2 名)', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -141,16 +144,22 @@ describe('溃诛', () => {
   it('选项2(伤害):X=2,选体力值之和为 2 的角色造成 1 点伤害', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 2, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -170,16 +179,22 @@ describe('溃诛', () => {
     const c2 = mkCard('c2', '闪');
     const c3 = mkCard('c3', '桃');
     const c4 = mkCard('c4', '酒');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2', 'c3', 'c4'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2', 'c3', 'c4'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 2, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 2, maxHealth: 3 }),
       ],
       cardMap: { c1, c2, c3, c4 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -197,15 +212,21 @@ describe('溃诛', () => {
   it('不发动:选「不发动」→ 无效果', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -220,7 +241,7 @@ describe('溃诛', () => {
   });
 
   it('负面:本阶段未弃牌(X=0)→ 不触发(无 pending)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '孙亮', hand: [], skills: ['溃诛'], health: 1, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
@@ -228,7 +249,6 @@ describe('溃诛', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -241,16 +261,22 @@ describe('溃诛', () => {
   it('校验:伤害选项体力值之和≠X → 拒绝', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -268,15 +294,21 @@ describe('溃诛', () => {
   it('校验:选项非法 → 拒绝', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -300,7 +332,7 @@ describe('掣政', () => {
 
   it('防止伤害:出牌阶段对攻击范围不含自己的角色(P2,距离 2)造伤 → 防止', async () => {
     // 4 人环形:P0↔P1=1, P0↔P3=1, P0↔P2=2。P2 攻击范围 1 < 距离 2 → 不含 P0。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '孙亮', skills: ['掣政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', health: 3, maxHealth: 3 }),
@@ -310,7 +342,6 @@ describe('掣政', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -322,7 +353,7 @@ describe('掣政', () => {
   });
 
   it('不防止:出牌阶段对攻击范围含自己的角色(P1,距离 1)造伤 → 正常受伤', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '孙亮', skills: ['掣政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', health: 3, maxHealth: 3 }),
@@ -332,7 +363,6 @@ describe('掣政', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -344,7 +374,7 @@ describe('掣政', () => {
   });
 
   it('非出牌阶段伤害不防止:弃牌阶段对 P2 造伤 → 正常受伤', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '孙亮', skills: ['掣政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', health: 3, maxHealth: 3 }),
@@ -354,7 +384,6 @@ describe('掣政', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -367,7 +396,7 @@ describe('掣政', () => {
 
   it('用牌不足惩罚:出牌阶段用 0 张 < 1 名远处角色 → 自动弃其一张牌', async () => {
     const c1 = mkCard('c1', '杀');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: '孙亮', skills: ['掣政'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 1, name: 'P1', health: 3, maxHealth: 3 }),
@@ -377,7 +406,6 @@ describe('掣政', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -393,9 +421,16 @@ describe('掣政', () => {
   it('用牌足够:出牌阶段用 1 张 >= 1 名远处角色 → 无惩罚', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1'], skills: ['掣政'], health: 3, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1'],
+          skills: ['掣政'],
+          health: 3,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', health: 3, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: ['c2'], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 3, name: 'P3', health: 3, maxHealth: 3 }),
@@ -403,7 +438,6 @@ describe('掣政', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -428,7 +462,7 @@ describe('立军', () => {
   it('触发:吴盟友用杀后交给主公 → 主公令其摸牌+杀次+1', async () => {
     const slash = mkCard('c1', '杀', '♠');
     const d1 = mkCard('d1', '闪', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -451,10 +485,12 @@ describe('立军', () => {
         mkPlayer({ index: 2, name: 'P2', health: 3, maxHealth: 3, faction: '群' }),
       ],
       cardMap: { c1: slash, d1 },
-      zones: { deck: ['d1'], processing: [], discardPile: [] },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -485,7 +521,7 @@ describe('立军', () => {
 
   it('盟友拒绝交牌:无转移、无加成', async () => {
     const slash = mkCard('c1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -508,10 +544,11 @@ describe('立军', () => {
         mkPlayer({ index: 2, name: 'P2', health: 3, maxHealth: 3, faction: '群' }),
       ],
       cardMap: { c1: slash },
-      zones: { deck: [], processing: [], discardPile: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -533,7 +570,7 @@ describe('立军', () => {
 
   it('主公拒绝加成:卡已转移,但不摸牌不+杀次', async () => {
     const slash = mkCard('c1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -556,10 +593,11 @@ describe('立军', () => {
         mkPlayer({ index: 2, name: 'P2', health: 3, maxHealth: 3, faction: '群' }),
       ],
       cardMap: { c1: slash },
-      zones: { deck: [], processing: [], discardPile: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -584,7 +622,7 @@ describe('立军', () => {
     const slash1 = mkCard('c1', '杀', '♠');
     const slash2 = mkCard('c2', '杀', '♥');
     const d1 = mkCard('d1', '桃', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -607,10 +645,11 @@ describe('立军', () => {
         mkPlayer({ index: 2, name: 'P2', health: 3, maxHealth: 3, faction: '群' }),
       ],
       cardMap: { c1: slash1, c2: slash2, d1 },
-      zones: { deck: ['d1'], processing: [], discardPile: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -633,7 +672,7 @@ describe('立军', () => {
   it('负面:非主公座次 → 不触发(ownerId≠0)', async () => {
     // 孙亮在座次 1(非主公位):立军不应触发
     const slash = mkCard('c1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P0', health: 3, maxHealth: 3, faction: '吴' }),
         mkPlayer({
@@ -656,10 +695,12 @@ describe('立军', () => {
         mkPlayer({ index: 3, name: 'P3', health: 3, maxHealth: 3, faction: '群' }),
       ],
       cardMap: { c1: slash },
-      zones: { deck: [], processing: [], discardPile: [] },
-      currentPlayerIndex: 2, // P2 的回合
+      currentPlayerIndex: 2,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -673,16 +714,22 @@ describe('立军', () => {
   it('校验:摸牌选项 targets 含重复座次 → 拒绝', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 3, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');
@@ -706,16 +753,22 @@ describe('立军', () => {
   it('校验:伤害选项 targets 含重复座次 → 拒绝', async () => {
     const c1 = mkCard('c1', '杀');
     const c2 = mkCard('c2', '闪');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        mkPlayer({ index: 0, name: '孙亮', hand: ['c1', 'c2'], skills: ['溃诛'], health: 1, maxHealth: 3 }),
+        mkPlayer({
+          index: 0,
+          name: '孙亮',
+          hand: ['c1', 'c2'],
+          skills: ['溃诛'],
+          health: 1,
+          maxHealth: 3,
+        }),
         mkPlayer({ index: 1, name: 'P1', hand: [], health: 1, maxHealth: 3 }),
         mkPlayer({ index: 2, name: 'P2', hand: [], health: 3, maxHealth: 3 }),
       ],
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const SL = harness.player('孙亮');

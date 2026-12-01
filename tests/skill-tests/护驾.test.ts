@@ -7,9 +7,14 @@
 //   2. 拒绝出闪:魏势力角色拒绝 → 曹操承受伤害
 //   3. 无魏势力角色:护驾不可用(validate 拒绝)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Faction, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -45,7 +50,7 @@ describe('护驾', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 曹操(主公,有护驾)
         makePlayer({
@@ -69,7 +74,6 @@ describe('护驾', () => {
       cardMap: { k1: slash, s1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -109,7 +113,7 @@ describe('护驾', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -131,7 +135,6 @@ describe('护驾', () => {
       cardMap: { k1: slash, s1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -162,7 +165,7 @@ describe('护驾', () => {
   it('P0(曹操)被杀 → 无魏势力角色 → 护驾被拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -185,7 +188,6 @@ describe('护驾', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -216,7 +218,7 @@ describe('护驾', () => {
     const dodgeP1 = makeCard('s_p1', '闪', '♥', '2');
     const dodgeP3 = makeCard('s3', '闪', '♦', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 曹操(主公,有护驾)
         makePlayer({
@@ -258,7 +260,6 @@ describe('护驾', () => {
       cardMap: { k1: slash, s_p1: dodgeP1, s3: dodgeP3 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

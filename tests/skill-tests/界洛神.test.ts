@@ -13,9 +13,13 @@
 //   5. 手牌上限豁免:获得 N 张黑牌后 handLimit = 体力 + N(本回合不计入上限)
 //   6. 手牌上限豁免动态:获得后使用掉,豁免数随之减少
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { handLimit } from '../../src/engine/rules/hand-limit';
 import type { GameState } from '../../src/engine/types';
@@ -40,7 +44,7 @@ describe('界洛神', () => {
   it('正面:[♠, ♥] → 发动 → 获黑桃 → 继续 → 红桃停止且不获得(获 1 张)', async () => {
     const j1 = makeCard('j1', '杀', '♠', '5'); // 黑桃(黑)→ 获得
     const j2 = makeCard('j2', '桃', '♥', '3'); // 红桃(红)→ 停止不获得
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'] }),
         makePlayer({
@@ -54,10 +58,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1, j2 },
-      zones: { deck: ['j2', 'j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j2', 'j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -85,7 +90,7 @@ describe('界洛神', () => {
     const j1 = makeCard('j1', '杀', '♠', '5');
     const j2 = makeCard('j2', '杀', '♣', '7');
     const j3 = makeCard('j3', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'] }),
         makePlayer({
@@ -98,10 +103,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1, j2, j3 },
-      zones: { deck: ['j3', 'j2', 'j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j3', 'j2', 'j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -128,7 +134,7 @@ describe('界洛神', () => {
 
   it('负面:不发动(confirm=false) → 不判定,不获得牌', async () => {
     const j1 = makeCard('j1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'] }),
         makePlayer({
@@ -141,10 +147,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1 },
-      zones: { deck: ['j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -162,7 +169,7 @@ describe('界洛神', () => {
 
   it('边界:deck 顶为红色 → 发动后立即停止(获得 0 张)', async () => {
     const j1 = makeCard('j1', '桃', '♥', '3'); // 红桃(红)→ 停止不获得
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'] }),
         makePlayer({
@@ -175,10 +182,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1 },
-      zones: { deck: ['j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -197,7 +205,7 @@ describe('界洛神', () => {
     const j1 = makeCard('j1', '杀', '♠', '5'); // 黑桃(黑)→ 获得
     const j2 = makeCard('j2', '杀', '♣', '7'); // 玩家停止后不再判定
     const j3 = makeCard('j3', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'] }),
         makePlayer({
@@ -210,10 +218,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1, j2, j3 },
-      zones: { deck: ['j3', 'j2', 'j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j3', 'j2', 'j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -242,7 +251,7 @@ describe('界洛神', () => {
     const j1 = makeCard('j1', '杀', '♠', '5');
     const j2 = makeCard('j2', '杀', '♣', '7');
     const j3 = makeCard('j3', '桃', '♥', '3'); // 红桃 → 停止
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'], health: 3 }),
         makePlayer({
@@ -255,10 +264,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1, j2, j3 },
-      zones: { deck: ['j3', 'j2', 'j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j3', 'j2', 'j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -285,7 +295,7 @@ describe('界洛神', () => {
   it('手牌上限豁免:无洛神获得时 handLimit 回到默认(体力值)', async () => {
     // 不发动洛神 → 无豁免牌 → handLimit = 体力
     const j1 = makeCard('j1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -304,10 +314,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1 },
-      zones: { deck: ['j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -325,7 +336,7 @@ describe('界洛神', () => {
     const j1 = makeCard('j1', '杀', '♠', '5');
     const j2 = makeCard('j2', '杀', '♣', '7');
     const j3 = makeCard('j3', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界洛神'], health: 3 }),
         makePlayer({
@@ -338,10 +349,11 @@ describe('界洛神', () => {
         }),
       ],
       cardMap: { j1, j2, j3 },
-      zones: { deck: ['j3', 'j2', 'j1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['j3', 'j2', 'j1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

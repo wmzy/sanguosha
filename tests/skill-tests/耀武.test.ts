@@ -11,11 +11,10 @@
 //   6. 华雄为伤害目标(锁定技归属方)而非来源;收益归来源方
 //   7. respond 校验:option 非法 / 无 pending → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 耀武Module from '../../src/engine/skills/耀武';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 // 本地注册 耀武 技能模块(主 agent 统一在 skills/index.ts 注册;测试本地兜底)
@@ -30,20 +29,14 @@ function buildState(opts?: {
   deck?: string[];
 }): GameState {
   const suit = opts?.slashSuit ?? '♥'; // 默认红杀
-  const slash = makeCard(
-    'c1',
-    opts?.slashName ?? '杀',
-    suit,
-    'A',
-    opts?.slashType ?? '基本牌',
-  );
+  const slash = makeCard('c1', opts?.slashName ?? '杀', suit, 'A', opts?.slashType ?? '基本牌');
   const cardMap: Record<string, Card> = { c1: slash };
   const deck: string[] = [];
   for (const id of opts?.deck ?? ['d1']) {
     cardMap[id] = makeCard(id, '闪', '♠', '2');
     deck.push(id);
   }
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -64,10 +57,11 @@ function buildState(opts?: {
       makePlayer({ index: 2, name: 'P3', hand: [], skills: [] }),
     ],
     cardMap,
-    zones: { deck, processing: [], discardPile: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck,
+    processing: [],
+    discardPile: [],
   });
 }
 
@@ -131,7 +125,7 @@ describe('耀武', () => {
     // 用一张红色「决斗」锦囊牌冒充伤害来源牌(走直接伤害 flow,避免锦囊使用流程)
     const card = makeCard('c9', '决斗', '♥', 'A', '锦囊牌');
     const d1 = makeCard('d1', '闪', '♠', '2');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: [], health: 3, maxHealth: 4 }),
         makePlayer({
@@ -144,10 +138,11 @@ describe('耀武', () => {
         }),
       ],
       cardMap: { c9: card, d1 },
-      zones: { deck: ['d1'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
 
@@ -185,7 +180,7 @@ describe('耀武', () => {
     const slash = makeCard('c9', '杀', '♥', 'A');
     const d1 = makeCard('d1', '闪', '♠', '2');
     const d2 = makeCard('d2', '闪', '♣', '3');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: [], health: 4, maxHealth: 4 }),
         makePlayer({
@@ -198,10 +193,11 @@ describe('耀武', () => {
         }),
       ],
       cardMap: { c9: slash, d1, d2 },
-      zones: { deck: ['d1', 'd2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

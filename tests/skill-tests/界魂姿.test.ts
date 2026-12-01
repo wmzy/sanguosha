@@ -7,10 +7,9 @@
 //   5. 觉醒当回合结束阶段 → 摸2张 或 回复1体力(二选一)
 //   6. 非觉醒回合的结束阶段不触发收益(标记只在觉醒当回合置)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard } from '../engine-harness';
+import { SkillTestHarness, makeCard, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
 function mkPlayer(opts: {
@@ -48,7 +47,7 @@ describe('界孙策·界魂姿', () => {
 
   it('准备阶段触发:体力为1 → 减1上限 + 获得英姿英魂 + 觉醒标记(强制,无询问)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -64,7 +63,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -95,7 +93,7 @@ describe('界孙策·界魂姿', () => {
     const d3 = makeCard('d3', '桃', '♦', '4');
     const d4 = makeCard('d4', '酒', '♣', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -109,10 +107,11 @@ describe('界孙策·界魂姿', () => {
           mkPlayer({ index: 1, name: 'P1', skills: [] }),
         ],
         cardMap: { d1, d2, d3, d4 },
-        zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: ['d1', 'd2', 'd3', 'd4'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const SC = harness.player('界孙策');
@@ -141,7 +140,7 @@ describe('界孙策·界魂姿', () => {
 
   it('回合开始时不触发(界版差异:仅准备阶段触发)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -157,7 +156,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -174,7 +172,7 @@ describe('界孙策·界魂姿', () => {
 
   it('体力>1时准备阶段不触发界魂姿', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -190,7 +188,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -205,7 +202,7 @@ describe('界孙策·界魂姿', () => {
 
   it('觉醒后再次准备阶段不再触发(整局一次)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -221,7 +218,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -259,7 +255,7 @@ describe('界孙策·界魂姿', () => {
 
   it('觉醒当回合结束阶段 → 选摸2张 → 摸2张', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -275,7 +271,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -304,7 +299,7 @@ describe('界孙策·界魂姿', () => {
 
   it('觉醒当回合结束阶段 → 选回复1体力 → 体力+1', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -320,7 +315,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -347,7 +341,7 @@ describe('界孙策·界魂姿', () => {
 
   it('未觉醒时结束阶段不触发收益(无标记无询问)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -363,7 +357,6 @@ describe('界孙策·界魂姿', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 

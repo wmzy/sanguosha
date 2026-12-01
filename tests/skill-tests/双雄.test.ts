@@ -9,9 +9,13 @@
 //      6. 负面:未发动双雄(无颜色) → 拒绝
 //      7. availableActions:transform 声明
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { PlayerState } from '../../src/engine/types';
 
@@ -42,16 +46,17 @@ describe('双雄', () => {
     // 「判定」atom 从牌堆顶(deck 末尾)翻一张。
     const j1 = makeCard('j1', '杀', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: [], skills: ['双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
         ],
         cardMap: { j1 },
-        zones: { deck: ['j1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['j1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const Y = harness.player('颜良文丑');
@@ -89,16 +94,17 @@ describe('双雄', () => {
   it('摸牌阶段发动双雄 → 判定黑色(♠)→ 颜色记为 black', async () => {
     const j1 = makeCard('j1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: [], skills: ['双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
         ],
         cardMap: { j1 },
-        zones: { deck: ['j1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['j1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const Y = harness.player('颜良文丑');
@@ -120,16 +126,17 @@ describe('双雄', () => {
   it('不发动双雄 → 无颜色标记(默认摸牌由回合管理处理)', async () => {
     const j1 = makeCard('j1', '桃', '♥', 'A');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: [], skills: ['双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
         ],
         cardMap: { j1 },
-        zones: { deck: ['j1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
+        deck: ['j1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const Y = harness.player('颜良文丑');
@@ -156,7 +163,7 @@ describe('双雄', () => {
 
   it('牌堆为空 → 不触发双雄(不询问),无颜色标记', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: [], skills: ['双雄'] }),
           makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -164,7 +171,6 @@ describe('双雄', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '摸牌',
-        turn: { round: 1, phase: '摸牌', vars: {} },
       }),
     );
     // harness.setup 会自动给空牌堆填充 20 张测试牌,此处手动清空以测空牌堆守卫
@@ -189,7 +195,7 @@ describe('双雄', () => {
     const c1 = makeCard('c1', '闪', '♥', '2');
     const p2k = makeCard('p2k', '杀', '♠', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: ['c1'], skills: ['双雄', '决斗'] }),
           makePlayer({ index: 1, name: 'P2', hand: ['p2k'], skills: ['杀'] }),
@@ -197,7 +203,7 @@ describe('双雄', () => {
         cardMap: { c1, p2k },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '双雄/color': '黑' } },
+        vars: { '双雄/color': '黑' },
       }),
     );
     const P1 = harness.player('颜良文丑');
@@ -234,7 +240,7 @@ describe('双雄', () => {
   it('transform:颜色相同(判定黑色,出♠黑色牌)→ 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // ♠ 黑色
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: ['c1'], skills: ['双雄', '决斗'] }),
           makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -242,7 +248,7 @@ describe('双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '双雄/color': '黑' } },
+        vars: { '双雄/color': '黑' },
       }),
     );
     const P1 = harness.player('颜良文丑');
@@ -263,7 +269,7 @@ describe('双雄', () => {
   it('transform:未发动双雄(turn.vars 无颜色)→ 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: ['c1'], skills: ['双雄', '决斗'] }),
           makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -271,7 +277,7 @@ describe('双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} }, // 未发动双雄
+        // 未发动双雄
       }),
     );
     const P1 = harness.player('颜良文丑');
@@ -291,7 +297,7 @@ describe('双雄', () => {
   it('availableActions:双雄 transform + respond 声明', async () => {
     const c1 = makeCard('c1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: '颜良文丑', hand: ['c1'], skills: ['双雄', '决斗'] }),
           makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -299,7 +305,7 @@ describe('双雄', () => {
         cardMap: { c1 },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: { '双雄/color': '黑' } },
+        vars: { '双雄/color': '黑' },
       }),
     );
     const P1 = harness.player('颜良文丑');

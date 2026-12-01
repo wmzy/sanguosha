@@ -8,21 +8,9 @@
 //   4. 负面:董卓出杀 → 男性 target 一张闪即可(肉林不生效)
 //   5. 边界:董卓出万箭齐发 → 女性目标一张闪即抵消(肉林仅对杀生效,镜像无双)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
-
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-}) {
-  return sharedMakePlayer(opts);
-}
 
 describe('肉林', () => {
   let harness: SkillTestHarness;
@@ -37,21 +25,26 @@ describe('肉林', () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const d1 = makeCard('d1', '闪', '♥', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
-          index: 0, name: 'P0', character: '董卓',
-          hand: ['c1'], skills: ['杀', '肉林'],
+          index: 0,
+          name: 'P0',
+          character: '董卓',
+          hand: ['c1'],
+          skills: ['杀', '肉林'],
         }),
         makePlayer({
-          index: 1, name: 'P1', character: '孙尚香',
-          hand: ['d1', 'd2'], skills: ['闪'],
+          index: 1,
+          name: 'P1',
+          character: '孙尚香',
+          hand: ['d1', 'd2'],
+          skills: ['闪'],
         }),
       ],
       cardMap: { c1: slash, d1, d2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -76,21 +69,26 @@ describe('肉林', () => {
   it('董卓(男)出杀 → 孙尚香(女)只有一张闪 → 第二轮 pass → 受伤', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const d1 = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
-          index: 0, name: 'P0', character: '董卓',
-          hand: ['c1'], skills: ['杀', '肉林'],
+          index: 0,
+          name: 'P0',
+          character: '董卓',
+          hand: ['c1'],
+          skills: ['杀', '肉林'],
         }),
         makePlayer({
-          index: 1, name: 'P1', character: '孙尚香',
-          hand: ['d1'], skills: ['闪'],
+          index: 1,
+          name: 'P1',
+          character: '孙尚香',
+          hand: ['d1'],
+          skills: ['闪'],
         }),
       ],
       cardMap: { c1: slash, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -114,21 +112,26 @@ describe('肉林', () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const d1 = makeCard('d1', '闪', '♥', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
-          index: 0, name: 'P0', character: '孙尚香',
-          hand: ['c1'], skills: ['杀'],
+          index: 0,
+          name: 'P0',
+          character: '孙尚香',
+          hand: ['c1'],
+          skills: ['杀'],
         }),
         makePlayer({
-          index: 1, name: 'P1', character: '董卓',
-          hand: ['d1', 'd2'], skills: ['闪', '肉林'],
+          index: 1,
+          name: 'P1',
+          character: '董卓',
+          hand: ['d1', 'd2'],
+          skills: ['闪', '肉林'],
         }),
       ],
       cardMap: { c1: slash, d1, d2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -154,22 +157,27 @@ describe('肉林', () => {
   it('董卓(男)出杀 → 男性目标一张闪即抵消(肉林不生效)', async () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const d1 = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
-          index: 0, name: 'P0', character: '董卓',
-          hand: ['c1'], skills: ['杀', '肉林'],
+          index: 0,
+          name: 'P0',
+          character: '董卓',
+          hand: ['c1'],
+          skills: ['杀', '肉林'],
         }),
         // 曹操:男性
         makePlayer({
-          index: 1, name: 'P1', character: '曹操',
-          hand: ['d1'], skills: ['闪'],
+          index: 1,
+          name: 'P1',
+          character: '曹操',
+          hand: ['d1'],
+          skills: ['闪'],
         }),
       ],
       cardMap: { c1: slash, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -196,21 +204,26 @@ describe('肉林', () => {
     const wj1 = makeCard('wj1', '万箭齐发', '♥', 'A', '锦囊牌');
     const d1 = makeCard('d1', '闪', '♥', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
-          index: 0, name: 'P0', character: '董卓',
-          hand: ['wj1'], skills: ['万箭齐发', '杀', '肉林'],
+          index: 0,
+          name: 'P0',
+          character: '董卓',
+          hand: ['wj1'],
+          skills: ['万箭齐发', '杀', '肉林'],
         }),
         makePlayer({
-          index: 1, name: 'P1', character: '孙尚香',
-          hand: ['d1', 'd2'], skills: ['闪'],
+          index: 1,
+          name: 'P1',
+          character: '孙尚香',
+          hand: ['d1', 'd2'],
+          skills: ['闪'],
         }),
       ],
       cardMap: { wj1, d1, d2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

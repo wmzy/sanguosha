@@ -7,7 +7,7 @@
 //          P0(诸葛瞻)从出牌阶段点"结束回合"推进到回合结束阶段触发罪论。
 //   父荫——P1(他方)出牌阶段对 P0 出杀/决斗,验证 检测有效性 cancel 行为。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 // 临时注册罪论/父荫(主 agent 会统一注册到 index.ts)
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
@@ -16,18 +16,9 @@ import * as 父荫Module from '../../src/engine/skills/父荫';
 setSkillModuleOverride('罪论', async () => 罪论Module);
 setSkillModuleOverride('父荫', async () => 父荫Module);
 
-import { createGameState, suitColor } from '../../src/engine/types';
 import type { Card, GameState, Json } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +55,7 @@ function buildState(opts: {
   turnVars?: Record<string, Json>;
   p0Health?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       mkPlayer({
         index: 0,
@@ -86,10 +77,12 @@ function buildState(opts: {
       }),
     ],
     cardMap: opts.cards,
-    zones: { deck: opts.deck ?? [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: opts.turnVars ?? {} },
+    deck: opts.deck ?? [],
+    discardPile: [],
+    processing: [],
+    vars: opts.turnVars ?? {},
   });
 }
 
@@ -280,7 +273,7 @@ describe('父荫', () => {
     p1Hand: string[];
     cards: Record<string, Card>;
   }): GameState {
-    return createGameState({
+    return makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -305,7 +298,6 @@ describe('父荫', () => {
       // P1 的回合,这样 P1 可出牌
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
   }
 
@@ -421,7 +413,7 @@ describe('父荫', () => {
     const kill = mkCard('k1', '杀', '♠', '7');
     const p0shan = mkCard('s1', '闪', '♣', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -437,7 +429,6 @@ describe('父荫', () => {
         cardMap: { k1: kill, s1: p0shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('诸葛瞻');

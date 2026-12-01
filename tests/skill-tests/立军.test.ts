@@ -12,9 +12,14 @@
 //   2. 回归:武圣转化杀 → 同样触发,主公获得的是还原后的原卡
 //   3. 负面:非吴势力角色用杀 → 不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, Faction, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -40,7 +45,7 @@ describe('立军', () => {
     allyHand: string[],
     allyFaction: Faction = '吴',
   ) {
-    return createGameState({
+    return makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,8 +70,9 @@ describe('立军', () => {
       },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
-      zones: { deck: ['d0', 'd1'], discardPile: [], processing: [] },
+      deck: ['d0', 'd1'],
+      discardPile: [],
+      processing: [],
     });
   }
 

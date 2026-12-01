@@ -6,10 +6,9 @@
 //   5. 限一次:同回合再次蛊惑被拒
 //   6. 非法声明/非出牌阶段/无手牌 被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 function mkCard(
   id: string,
@@ -75,7 +74,7 @@ function baseState(opts: {
   cardMap: Record<string, Card>;
   phase?: TurnPhase;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       mkPlayer({
         index: 0,
@@ -90,10 +89,11 @@ function baseState(opts: {
       mkPlayer({ index: 2, name: 'P2', character: '反', hand: opts.p2Hand ?? [], skills: ['闪'] }),
     ],
     cardMap: opts.cardMap,
-    zones: { deck: [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: opts.phase ?? '出牌',
-    turn: { round: 1, phase: opts.phase ?? '出牌', vars: {} },
+    deck: [],
+    discardPile: [],
+    processing: [],
   });
 }
 
@@ -106,9 +106,7 @@ describe('蛊惑', () => {
   it('无人质疑 → 声明杀生效(目标受伤,扣牌入弃牌堆)', async () => {
     const s1 = mkCard('s1', '杀', '♠', '7');
     const d1 = mkCard('d1', '闪', '♥', '2');
-    await harness.setup(
-      baseState({ yujiHand: ['s1'], p1Hand: ['d1'], cardMap: { s1, d1 } }),
-    );
+    await harness.setup(baseState({ yujiHand: ['s1'], p1Hand: ['d1'], cardMap: { s1, d1 } }));
     const YJ = harness.player('于吉');
     const P1 = harness.player('P1');
     const P2 = harness.player('P2');
@@ -296,7 +294,7 @@ describe('蛊惑', () => {
   it('dodge:被杀时扣假牌(杀)声明为闪,无人质疑 → 抵消杀(于吉不掉血)', async () => {
     const atk = mkCard('atk', '杀', '♠', '7');
     const fake = mkCard('fake', '杀', '♠', '8'); // 真身是杀,蛊惑声明为闪(假牌)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -310,10 +308,12 @@ describe('蛊惑', () => {
         mkPlayer({ index: 1, name: 'P0', character: '反', hand: ['atk'], skills: ['杀'] }),
       ],
       cardMap: { atk, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P0 回合
+      currentPlayerIndex: 1,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('于吉');
@@ -340,7 +340,7 @@ describe('蛊惑', () => {
   it('dodge:被质疑且为假 → 作废,于吉受伤(未抵消杀)', async () => {
     const atk = mkCard('atk', '杀', '♠', '7');
     const fake = mkCard('fake', '杀', '♠', '8'); // 真身杀,声明闪(假)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -354,10 +354,11 @@ describe('蛊惑', () => {
         mkPlayer({ index: 1, name: 'P0', character: '反', hand: ['atk'], skills: ['杀'] }),
       ],
       cardMap: { atk, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('于吉');
@@ -377,7 +378,7 @@ describe('蛊惑', () => {
   it('rescue:濒死求桃时扣牌声明为桃,无人质疑 → 自救回血', async () => {
     const atk = mkCard('atk', '杀', '♠', '7');
     const fake = mkCard('fake', '杀', '♠', '8'); // 真身杀,声明桃(假)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -391,10 +392,12 @@ describe('蛊惑', () => {
         mkPlayer({ index: 1, name: 'P0', character: '反', hand: ['atk'], skills: ['杀'] }),
       ],
       cardMap: { atk, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P0 回合
+      currentPlayerIndex: 1,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('于吉');
@@ -431,8 +434,16 @@ describe('蛊惑', () => {
 
   it('蛊惑-杀(黑假牌)对仁王盾无效:不询问闪、不扣血', async () => {
     const fake = mkCard('fake', '闪', '♠', '8'); // 真身黑闪,蛊惑声明为杀(黑色假杀)
-    const rw: Card = { id: 'rw', name: '仁王盾', suit: '♣', color: '黑', rank: '2', type: '装备牌', subtype: '防具' };
-    const state: GameState = createGameState({
+    const rw: Card = {
+      id: 'rw',
+      name: '仁王盾',
+      suit: '♣',
+      color: '黑',
+      rank: '2',
+      type: '装备牌',
+      subtype: '防具',
+    };
+    const state: GameState = makeState({
       players: [
         mkPlayer({
           index: 0,
@@ -452,10 +463,11 @@ describe('蛊惑', () => {
         }),
       ],
       cardMap: { rw, fake },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const YJ = harness.player('于吉');

@@ -16,25 +16,19 @@
 //  11. 选展示牌不在目标手牌 → 拒绝
 //  12. 多次用同类别牌 → 每次都询问(本阶段不限次)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, Json, TurnPhase } from '../../src/engine/types';
+import type { Card, GameState, TurnPhase } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  health?: number;
-  maxHealth?: number;
-  alive?: boolean;
-  hand?: string[];
-  skills?: string[];
-  vars?: Record<string, Json>;
-}): GameState['players'][number] {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? opts.name });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ character: opts.name, ...opts });
 
 interface BuildOpts {
   p0Hand?: string[];
@@ -84,13 +78,15 @@ function buildState(opts: BuildOpts = {}): GameState {
       }),
     );
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: opts.extraCards ?? {},
-    zones: { deck: opts.deck ?? [], discardPile: [], processing: [] },
     currentPlayerIndex: opts.currentPlayer ?? 0,
     phase: opts.phase ?? '出牌',
-    turn: { round: opts.round ?? 1, phase: opts.phase ?? '出牌', vars: {} },
+    deck: opts.deck ?? [],
+    discardPile: [],
+    processing: [],
+    round: opts.round ?? 1,
   });
 }
 

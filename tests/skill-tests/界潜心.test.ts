@@ -10,7 +10,7 @@
 //   5. 伤害为 0 → 不触发
 //   6. 回合外触发:P1 回合内 P0 造成伤害(P0 用诛害杀)也能触发潜心
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 // 临时注册界潜心/界荐言(主 agent 会统一注册到 index.ts)
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
@@ -19,7 +19,6 @@ import * as 界荐言Module from '../../src/engine/skills/界荐言';
 setSkillModuleOverride('界潜心', async () => 界潜心Module);
 setSkillModuleOverride('界荐言', async () => 界荐言Module);
 
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState } from '../../src/engine/types';
 
@@ -47,7 +46,7 @@ describe('界潜心', () => {
 
   // ─── 1. happy path ─────────────────────────────────────
   it('happy path:P0 已受伤 + 造成伤害 → 体力上限 -1 + 获得界荐言', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 满血 4/4 但已受伤:3/4(已受伤状态)
         makePlayer({
@@ -69,7 +68,6 @@ describe('界潜心', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -83,7 +81,7 @@ describe('界潜心', () => {
 
   // ─── 2. 未受伤 → 不触发 ────────────────────────────────
   it('P0 满血造成伤害 → 不触发(未受伤)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -104,7 +102,6 @@ describe('界潜心', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -117,7 +114,7 @@ describe('界潜心', () => {
 
   // ─── 3. 不是 P0 造成伤害 → 不触发 ─────────────────────
   it('P1 造成伤害 → 不触发潜心(P0 不是来源)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -138,7 +135,6 @@ describe('界潜心', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -151,7 +147,7 @@ describe('界潜心', () => {
 
   // ─── 4. 已觉醒 → 不再触发 ─────────────────────────────
   it('已觉醒 → 不再触发(整局一次)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -175,7 +171,6 @@ describe('界潜心', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -192,7 +187,7 @@ describe('界潜心', () => {
 
   // ─── 5. 伤害为 0 → 不触发 ──────────────────────────────
   it('amount=0 伤害 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -213,7 +208,6 @@ describe('界潜心', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -229,7 +223,7 @@ describe('界潜心', () => {
 
   // ─── 6. 回合外触发 ───────────────────────────────────
   it('回合外触发:P1 回合内 P0 造成伤害 → 仍触发潜心', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 已受伤
         makePlayer({
@@ -249,9 +243,9 @@ describe('界潜心', () => {
         }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

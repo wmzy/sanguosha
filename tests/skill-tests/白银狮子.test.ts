@@ -17,24 +17,14 @@
 //   6. 回血(获得路径):顺手牵羊顺走 → 回 1 血
 //   7. 回血(替换路径):装备新防具替换 → 回 1 血
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', ...opts });
-}
+const makePlayer = playerMaker({ character: '' });
 
 // 白银狮子牌(防具)
 const BAIYIN: Card = {
@@ -57,7 +47,7 @@ describe('白银狮子', () => {
   // ─── 正面:2 点伤害减为 1 ─────────────────────────────────
 
   it('正面:受到 2 点伤害 → 减为 1 点(只扣 1 血)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['杀'] }),
         makePlayer({
@@ -70,7 +60,6 @@ describe('白银狮子', () => {
       cardMap: { by: BAIYIN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -86,7 +75,7 @@ describe('白银狮子', () => {
   // ─── 边界:1 点伤害不减(amount<=1 不触发)─────────────────
 
   it('边界:受到 1 点伤害 → 不变(扣 1 血,不超额减伤)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['杀'] }),
         makePlayer({
@@ -99,7 +88,6 @@ describe('白银狮子', () => {
       cardMap: { by: BAIYIN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -114,7 +102,7 @@ describe('白银狮子', () => {
   // ─── 回血:卸下白银狮子 ──────────────────────────────────
 
   it('回血:卸下白银狮子 → 回复 1 点体力', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: [] }),
         makePlayer({
@@ -128,7 +116,6 @@ describe('白银狮子', () => {
       cardMap: { by: BAIYIN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     expect(harness.state.players[1].health).toBe(2);
@@ -150,7 +137,7 @@ describe('白银狮子', () => {
 
   it('回血(负面):卸下其他防具(非白银狮子) → 不回复体力', async () => {
     const OTHER_ARMOR: Card = { ...BAIYIN, id: 'tj', name: '藤甲' };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: [] }),
         makePlayer({
@@ -164,7 +151,6 @@ describe('白银狮子', () => {
       cardMap: { tj: OTHER_ARMOR },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     expect(harness.state.players[1].health).toBe(2);
@@ -186,7 +172,7 @@ describe('白银狮子', () => {
   //   白银狮子应据此回血(标准规则:失去装备区里的白银狮子后回 1 血)。
 
   it('回血(弃置路径):过河拆桥弃置白银狮子 → 回复1点体力', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: [] }),
         makePlayer({
@@ -200,7 +186,6 @@ describe('白银狮子', () => {
       cardMap: { by: BAIYIN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     expect(harness.state.players[1].health).toBe(2);
@@ -221,7 +206,7 @@ describe('白银狮子', () => {
   //   白银狮子应据此回血。
 
   it('回血(获得路径):顺手牵羊顺走白银狮子 → 回复1点体力', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: [] }),
         makePlayer({
@@ -235,7 +220,6 @@ describe('白银狮子', () => {
       cardMap: { by: BAIYIN },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     expect(harness.state.players[1].health).toBe(2);
@@ -258,7 +242,7 @@ describe('白银狮子', () => {
 
   it('回血(替换路径):装备新防具替换白银狮子 → 回复1点体力', async () => {
     const TENGJIA: Card = { ...BAIYIN, id: 'tj', name: '藤甲' };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: [] }),
         makePlayer({
@@ -273,7 +257,6 @@ describe('白银狮子', () => {
       cardMap: { by: BAIYIN, tj: TENGJIA },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     expect(harness.state.players[1].health).toBe(2);

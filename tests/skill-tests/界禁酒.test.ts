@@ -11,10 +11,15 @@
 //   7. 其他角色在界高顺回合外可正常使用【酒】(酒.respond 放行)
 //   8. 桃救援不受影响(界高顺回合内他人仍可用桃自救)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -30,7 +35,7 @@ describe('界禁酒', () => {
   // ─── 1. 转化:【酒】手牌可当点数K的【杀】使用 ──────────────────
   it('转化:【酒】当 K 杀使用 → 命中目标', async () => {
     const wine = makeCard('w1', '酒', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -48,19 +53,16 @@ describe('界禁酒', () => {
       cardMap: { w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
     const P1 = harness.player('P1');
 
     // 用界禁酒把 w1(酒)转化为 K 杀,目标 P1
-    await P0.transformThenUse(
-      '界禁酒',
-      { cardId: 'w1' },
-      '杀',
-      { cardId: 'w1#界禁酒', targets: [1] },
-    );
+    await P0.transformThenUse('界禁酒', { cardId: 'w1' }, '杀', {
+      cardId: 'w1#界禁酒',
+      targets: [1],
+    });
     await waitForStable(harness.state);
     await P1.pass(); // 不出闪
     await waitForStable(harness.state);
@@ -74,7 +76,7 @@ describe('界禁酒', () => {
   // ─── 2. 转化出的杀点数为 K ──────────────────
   it('转化后影子卡 rank=K', async () => {
     const wine = makeCard('w1', '酒', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -92,7 +94,6 @@ describe('界禁酒', () => {
       cardMap: { w1: wine },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -111,7 +112,7 @@ describe('界禁酒', () => {
   // ─── 3. 不是自己回合 → transform 被拒 ──────────────────
   it('不是自己回合 → 界禁酒 transform 被拒', async () => {
     const wine = makeCard('w1', '酒', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -127,9 +128,9 @@ describe('界禁酒', () => {
         }),
       ],
       cardMap: { w1: wine },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -145,7 +146,7 @@ describe('界禁酒', () => {
   it('界高顺回合内,其他角色不能用酒.respond 自救', async () => {
     const wine = makeCard('w1', '酒', '♦', '5');
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -166,7 +167,6 @@ describe('界禁酒', () => {
       cardMap: { w1: wine, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -198,7 +198,7 @@ describe('界禁酒', () => {
   it('非界高顺回合,其他角色酒.respond 放行', async () => {
     const wine = makeCard('w1', '酒', '♦', '5');
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -223,9 +223,9 @@ describe('界禁酒', () => {
         }),
       ],
       cardMap: { w1: wine, s1: slash },
-      currentPlayerIndex: 1, // P1 回合(非界高顺)
+      currentPlayerIndex: 1,
+      // P1 回合(非界高顺)
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -256,7 +256,7 @@ describe('界禁酒', () => {
   it('界高顺回合内,其他角色仍可用桃自救(禁酒仅禁酒)', async () => {
     const peach = makeCard('p1', '桃', '♥', '3');
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -277,7 +277,6 @@ describe('界禁酒', () => {
       cardMap: { p1: peach, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

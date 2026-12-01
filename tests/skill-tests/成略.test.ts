@@ -9,10 +9,15 @@
 // dodge 被 preResolve 自动跳过,runUseFlow 直接到使用结算结束后,恃才询问成为唯一 pending,
 // 此时 target.pass() 会误超时恃才询问而非 dodge)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, assertNoEngineErrors, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  assertNoEngineErrors,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, Faction, PlayerState } from '../../src/engine/types';
 
@@ -55,19 +60,20 @@ describe('寸目', () => {
 
   it('摸牌从牌堆底摸(deck[0]=底)', async () => {
     // deck: ['db1','dt1'] —— db1 在 index0=牌堆底, dt1 在 index1=牌堆顶
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
       ],
-      zones: { deck: ['db1', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         db1: makeCard('db1', '杀', '♠'),
         dt1: makeCard('dt1', '桃', '♥'),
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -80,12 +86,11 @@ describe('寸目', () => {
   });
 
   it('摸两张均从牌堆底(顺序 deck[0]→deck[1])', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
       ],
-      zones: { deck: ['db1', 'db2', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         db1: makeCard('db1', '杀', '♠'),
         db2: makeCard('db2', '杀', '♣'),
@@ -93,7 +98,9 @@ describe('寸目', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'db2', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -105,19 +112,20 @@ describe('寸目', () => {
   });
 
   it('不影响其他玩家摸牌(只对 owner 生效)', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'], hand: [] }),
       ],
-      zones: { deck: ['db1', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         db1: makeCard('db1', '杀', '♠'),
         dt1: makeCard('dt1', '桃', '♥'),
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -136,7 +144,7 @@ describe('恃才', () => {
 
   it('首次使用基本牌(杀)后发动:杀置牌堆顶 + 摸一张(从底)', async () => {
     // deck: ['db1','dt1'] —— 恃才摸牌(寸目)从底摸 db1;杀 s1 置顶(deck 末尾)
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'] }),
         makePlayer({
@@ -148,7 +156,6 @@ describe('恃才', () => {
           hand: ['dodge'], // 持有闪 → 阻塞型询问闪
         }),
       ],
-      zones: { deck: ['db1', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         dodge: makeCard('dodge', '闪', '♥', '2'),
@@ -157,7 +164,9 @@ describe('恃才', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -177,7 +186,7 @@ describe('恃才', () => {
   });
 
   it('同类型第二次使用不触发恃才', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', health: 2, hand: ['s1', 't1'] }),
         makePlayer({
@@ -189,7 +198,6 @@ describe('恃才', () => {
           hand: ['dodge'],
         }),
       ],
-      zones: { deck: ['db1', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         t1: makeCard('t1', '桃', '♥', '3'),
@@ -199,7 +207,9 @@ describe('恃才', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -219,7 +229,7 @@ describe('恃才', () => {
 
   it('不同类型各触发一次(基本牌+锦囊牌)', async () => {
     // 用杀(基本)触发恃才;再用无中生有(锦囊,首次)也触发。验证类型追踪。
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1', 'wzsy'] }),
         makePlayer({
@@ -231,7 +241,6 @@ describe('恃才', () => {
           hand: ['dodge'],
         }),
       ],
-      zones: { deck: ['db1', 'dt1', 'db2', 'dt2'], discardPile: [], processing: [] },
       cardMap: {
         s1: makeCard('s1', '杀', '♠', '7'),
         wzsy: makeCard('wzsy', '无中生有', '♥', '5', '锦囊牌'),
@@ -243,7 +252,9 @@ describe('恃才', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1', 'db2', 'dt2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -276,12 +287,11 @@ describe('成略', () => {
   });
 
   it('阳: 摸1弃2 + 翻转为阴', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'h3'] }),
         makePlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: ['db1', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         h1: makeCard('h1', '杀', '♠', '7'),
         h2: makeCard('h2', '杀', '♣', '8'),
@@ -291,7 +301,9 @@ describe('成略', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -319,12 +331,11 @@ describe('成略', () => {
   });
 
   it('阴: 摸2弃1 + 翻转为阳(从阴态起始)', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1'], vars: { '成略/态': '阴' } }),
         makePlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: ['db1', 'db2', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         h1: makeCard('h1', '杀', '♠', '7'),
         db1: makeCard('db1', '杀', '♥'),
@@ -333,7 +344,9 @@ describe('成略', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'db2', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -362,7 +375,7 @@ describe('成略', () => {
       sk2: makeCard('sk2', '杀', '♠', '3'), // ♠杀(同花色)
     };
     for (const id of deckIds) cardMap[id] = makeCard(id, '闪', '♥');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'sk1', 'sk2'] }),
         makePlayer({
@@ -376,11 +389,12 @@ describe('成略', () => {
         makePlayer({ index: 2, name: 'P3', health: 4, maxHealth: 4, skills: ['闪'] }),
         makePlayer({ index: 3, name: 'P4', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       cardMap: { ...cardMap, dg1: makeCard('dg1', '闪', '♥'), dg2: makeCard('dg2', '闪', '♦') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -415,7 +429,7 @@ describe('成略', () => {
       sk1: makeCard('sk1', '杀', '♠', '2'), // ♠杀(同花色)
     };
     for (const id of deckIds) cardMap[id] = makeCard(id, '闪', '♥');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'sk1'] }),
         makePlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4, skills: ['闪'] }),
@@ -429,11 +443,12 @@ describe('成略', () => {
         }),
         makePlayer({ index: 3, name: 'P4', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       cardMap: { ...cardMap, dg3: makeCard('dg3', '闪', '♥') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -462,7 +477,7 @@ describe('成略', () => {
       skH: makeCard('skH', '杀', '♥', '3'), // ♥杀(非同花色,占次数)
     };
     for (const id of deckIds) cardMap[id] = makeCard(id, '闪', '♥');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'sk1', 'skH'] }),
         makePlayer({
@@ -474,11 +489,12 @@ describe('成略', () => {
           hand: ['dg1', 'dg2'],
         }),
       ],
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       cardMap: { ...cardMap, dg1: makeCard('dg1', '闪', '♥'), dg2: makeCard('dg2', '闪', '♦') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -511,16 +527,17 @@ describe('成略', () => {
       h4: makeCard('h4', '杀', '♦', '4'),
     };
     for (const id of deckIds) cardMap[id] = makeCard(id, '闪', '♥');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'h3', 'h4'] }),
         makePlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: [...deckIds], discardPile: [], processing: [] },
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...deckIds],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -541,12 +558,11 @@ describe('成略', () => {
   });
 
   it('校验:弃牌回应 cardIds 含重复 id → 拒绝', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'h3'] }),
         makePlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: ['db1'], discardPile: [], processing: [] },
       cardMap: {
         h1: makeCard('h1', '杀', '♠', '7'),
         h2: makeCard('h2', '杀', '♣', '8'),
@@ -555,7 +571,9 @@ describe('成略', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -578,12 +596,11 @@ describe('成略', () => {
   // 浏览器据 pending.mandatory+useCard 走多选弃牌 UI 提交 {cardIds};缺失标记时
   // 浏览器按两步式单选只发 {cardId} → validate 拒绝 → 玩家选择被忽略、超时盲弃。
   it('弃牌询问带 mandatory 标记(浏览器多选弃牌 UI 契约)', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['h1', 'h2', 'h3'] }),
         makePlayer({ index: 1, name: 'P2', health: 4, maxHealth: 4, skills: ['闪'] }),
       ],
-      zones: { deck: ['db1', 'dt1'], discardPile: [], processing: [] },
       cardMap: {
         h1: makeCard('h1', '杀', '♠', '7'),
         h2: makeCard('h2', '杀', '♣', '8'),
@@ -593,7 +610,9 @@ describe('成略', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['db1', 'dt1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

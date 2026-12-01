@@ -9,21 +9,19 @@
 //   把最后置入的延时锦囊（闪电）配上一张会让其「传递/命中」的判定牌，
 //   其余延时锦囊配上可区分花色的判定牌 —— 结算顺序错位时观测状态会不同。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, fireTimeoutAndWait, waitForStable, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  fireTimeoutAndWait,
+  waitForStable,
+  makePlayer as sharedMakePlayer,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ type: '锦囊牌' });
 
 function makePlayer(opts: {
   index: number;
@@ -69,7 +67,7 @@ describe('判定阶段多延时锦囊循环', () => {
     const sdCard = makeCard('sd1', '闪电', '♠');
     const j1 = makeCard('j1', '判定牌', '♥', '5'); // 闪电（非命中→传递）
     const j2 = makeCard('j2', '判定牌', '♠', '5'); // 乐不思蜀（非♥→跳过出牌）
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -86,7 +84,6 @@ describe('判定阶段多延时锦囊循环', () => {
       cardMap: { le1: leCard, sd1: sdCard, j1, j2 },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j2', 'j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -118,7 +115,7 @@ describe('判定阶段多延时锦囊循环', () => {
     const j1 = makeCard('j1', '判定牌', '♥', '5'); // 闪电（非命中→传递）
     const j2 = makeCard('j2', '判定牌', '♠', '5'); // 兵粮寸断（非♣→跳过摸牌）
     const j3 = makeCard('j3', '判定牌', '♠', '5'); // 乐不思蜀（非♥→跳过出牌）
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -136,7 +133,6 @@ describe('判定阶段多延时锦囊循环', () => {
       cardMap: { le1: leCard, bl1: blCard, sd1: sdCard, j1, j2, j3 },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: ['j3', 'j2', 'j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -160,7 +156,7 @@ describe('判定阶段多延时锦囊循环', () => {
   // ─────────────────────────────────────────────────────────────
   it('牌堆为空时判定区有延时锦囊 → 不结算不报错', async () => {
     const leCard = makeCard('le1', '乐不思蜀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -173,7 +169,6 @@ describe('判定阶段多延时锦囊循环', () => {
       cardMap: { le1: leCard },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);

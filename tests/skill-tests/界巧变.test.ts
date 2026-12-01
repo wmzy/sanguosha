@@ -19,9 +19,13 @@
 //   9. 结束阶段:手牌数与历史均不相等 → +1 变(含首次空历史真空真)
 //  10. 结束阶段:手牌数与历史相等 → 不加变
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState, Mark, PlayerState } from '../../src/engine/types';
 
@@ -77,7 +81,7 @@ describe('界巧变', () => {
 
   // ─── 1. 游戏开始初始化:首次 回合开始 → +2 变 ────────────────────
   it('游戏开始初始化:首次 回合开始 → 获得 2 枚"变"', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界巧变'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -85,7 +89,6 @@ describe('界巧变', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -99,7 +102,7 @@ describe('界巧变', () => {
   });
 
   it('游戏开始初始化仅触发一次', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界巧变'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
@@ -107,7 +110,6 @@ describe('界巧变', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -122,7 +124,7 @@ describe('界巧变', () => {
   // ─── 2. 弃牌方式跳过判定阶段(原有机制保留) ────────────────────
   it('弃一张手牌跳过判定阶段:变标记不变', async () => {
     const discard = makeCard('d1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -136,7 +138,6 @@ describe('界巧变', () => {
       cardMap: { d1: discard },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -162,7 +163,7 @@ describe('界巧变', () => {
   // ─── 3. 移除变方式跳过判定阶段(新机制) ────────────────────
   it('移除1枚"变"跳过判定阶段:不耗手牌,变-1', async () => {
     const keep = makeCard('k1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -176,7 +177,6 @@ describe('界巧变', () => {
       cardMap: { k1: keep },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -199,7 +199,7 @@ describe('界巧变', () => {
   // ─── 3b. 拒绝发动:选择不发动 → 不消耗资源(负面拒绝路径) ────────────────────
   it('拒绝发动:选择不发动,资源不消耗且不再追问', async () => {
     const keep = makeCard('k1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -213,7 +213,6 @@ describe('界巧变', () => {
       cardMap: { k1: keep },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -233,7 +232,7 @@ describe('界巧变', () => {
 
   // ─── 4. 无手牌但有变 → 直接走"移除变"路径 ────────────────────
   it('无手牌但有变:不询问方式,直接移除变', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -247,7 +246,6 @@ describe('界巧变', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -270,7 +268,7 @@ describe('界巧变', () => {
     const p1card = makeCard('p1c', '闪', '♥', '3');
     const cardMap: Record<string, Card> = { d1: discard, p1c: p1card };
     const deck = buildDeck(cardMap, 4);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -282,10 +280,11 @@ describe('界巧变', () => {
         makePlayer({ index: 1, name: 'P1', hand: ['p1c'], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -314,7 +313,7 @@ describe('界巧变', () => {
     const p1card = makeCard('p1c', '闪', '♥', '3');
     const cardMap: Record<string, Card> = { k1: keep, p1c: p1card };
     const deck = buildDeck(cardMap, 4);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -326,10 +325,11 @@ describe('界巧变', () => {
         makePlayer({ index: 1, name: 'P1', hand: ['p1c'], character: '曹操' }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -355,7 +355,7 @@ describe('界巧变', () => {
   it('跳过出牌阶段:把 P1 装备移到 P0 手牌', async () => {
     const discard = makeCard('d1', '杀', '♠', '5');
     const weapon = makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -374,7 +374,6 @@ describe('界巧变', () => {
       cardMap: { d1: discard, w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -404,7 +403,7 @@ describe('界巧变', () => {
     for (const id of deckCards) {
       cardMap[id] = makeCard(id, '杀', '♠', '2');
     }
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -416,10 +415,11 @@ describe('界巧变', () => {
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap,
-      zones: { deck: [...deckCards], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
+      deck: [...deckCards],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const deckLenBefore = harness.state.zones.deck.length;
@@ -442,7 +442,7 @@ describe('界巧变', () => {
 
   // ─── 8. 边界:无手牌且无变 → 不能发动 ────────────────────
   it('无手牌且无变:不触发(无询问)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -456,7 +456,6 @@ describe('界巧变', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
 
@@ -467,7 +466,7 @@ describe('界巧变', () => {
 
   // ─── 9. 结束阶段:手牌数与历史均不相等 → +1 变(空历史真空真) ────
   it('结束阶段:首次(空历史)→ 获得 1 枚变', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -481,7 +480,6 @@ describe('界巧变', () => {
       cardMap: { dk0: makeCard('dk0', '杀', '♠', '2') },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 
@@ -496,7 +494,7 @@ describe('界巧变', () => {
   });
 
   it('结束阶段:手牌数与历史均不相等 → +1 变', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -515,7 +513,6 @@ describe('界巧变', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 
@@ -528,7 +525,7 @@ describe('界巧变', () => {
 
   // ─── 10. 结束阶段:手牌数与历史相等 → 不加变 ────────────────────
   it('结束阶段:手牌数已在历史中 → 不加变', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -546,7 +543,6 @@ describe('界巧变', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 

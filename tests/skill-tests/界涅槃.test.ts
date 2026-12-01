@@ -7,21 +7,11 @@
 // OL 官方(hero):"限定技,当你处于濒死状态时,你可以:弃置所有牌,复原你的武将牌,摸三张牌,
 //   回复至3点体力,然后获得八阵/火计/看破中的一个。"
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +54,7 @@ describe('界涅槃', () => {
     const hand2 = mkCard('pt2', '杀', '♣', '3');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -87,7 +77,6 @@ describe('界涅槃', () => {
         cardMap: { s1: slash, pt1: hand1, pt2: hand2 },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -132,7 +121,7 @@ describe('界涅槃', () => {
     const lebu = mkCard('lebu1', '乐不思蜀', '♥', '6', '锦囊牌');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -155,7 +144,6 @@ describe('界涅槃', () => {
         cardMap: { s1: slash, lebu1: lebu },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -183,7 +171,7 @@ describe('界涅槃', () => {
     const lebu = mkCard('lebuD', '乐不思蜀', '♥', '6', '锦囊牌');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -204,10 +192,11 @@ describe('界涅槃', () => {
           }),
         ],
         cardMap: { s5: slash, lebuD: lebu },
-        zones: { deck: [], discardPile: [lebu.id], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [lebu.id],
+        processing: [],
       }),
     );
     const P1 = harness.player('P1');
@@ -235,7 +224,7 @@ describe('界涅槃', () => {
   it('三选一:选择火计 → 获得火计技能', async () => {
     const slash = mkCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -256,7 +245,6 @@ describe('界涅槃', () => {
         cardMap: { s1: slash },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -281,7 +269,7 @@ describe('界涅槃', () => {
   it('三选一:选择看破 → 获得看破技能', async () => {
     const slash = mkCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -302,7 +290,6 @@ describe('界涅槃', () => {
         cardMap: { s1: slash },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -326,7 +313,7 @@ describe('界涅槃', () => {
   it('三选一:全部拒绝 → 默认获得八阵', async () => {
     const slash = mkCard('s1', '杀', '♠', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -347,7 +334,6 @@ describe('界涅槃', () => {
         cardMap: { s1: slash },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -375,7 +361,7 @@ describe('界涅槃', () => {
     const slash = mkCard('s2', '杀', '♠', '8');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -397,7 +383,6 @@ describe('界涅槃', () => {
         cardMap: { s2: slash },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -429,7 +414,7 @@ describe('界涅槃', () => {
     const slash2 = mkCard('s4', '杀', '♠', '5');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -451,7 +436,6 @@ describe('界涅槃', () => {
         cardMap: { s3: slash1, s4: slash2 },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');

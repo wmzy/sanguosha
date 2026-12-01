@@ -19,9 +19,13 @@
 //   8. rollback:万箭齐发.use validate 失败 → 两张原卡还原、影子删除
 //   9. availableActions:界乱击 transform 声明,prompt 卡过滤 min/max=2
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -76,12 +80,11 @@ function buildState(opts?: {
       }),
     );
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: { ...(opts?.extraCards ?? {}) },
     currentPlayerIndex: opts?.current ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -123,8 +126,11 @@ describe('界乱击', () => {
     // 排除后:P2 询问无懈 → pass,询问闪 → pass → 扣血
     // (无懈广播窗口可能合并)
     const slot2 = [...harness.state.pendingSlots.values()][0];
-    if (slot2 && (slot2.atom as { type: string; requestType?: string }).type === '请求回应'
-        && (slot2.atom as { requestType?: string }).requestType !== '__弃牌') {
+    if (
+      slot2 &&
+      (slot2.atom as { type: string; requestType?: string }).type === '请求回应' &&
+      (slot2.atom as { requestType?: string }).requestType !== '__弃牌'
+    ) {
       // 无懈可击广播
       await P2.pass();
       await harness.waitForStable();
@@ -136,8 +142,11 @@ describe('界乱击', () => {
 
     // P3 无懈广播
     const slot3 = [...harness.state.pendingSlots.values()][0];
-    if (slot3 && (slot3.atom as { type: string; requestType?: string }).type === '请求回应'
-        && (slot3.atom as { requestType?: string }).requestType !== '__弃牌') {
+    if (
+      slot3 &&
+      (slot3.atom as { type: string; requestType?: string }).type === '请求回应' &&
+      (slot3.atom as { requestType?: string }).requestType !== '__弃牌'
+    ) {
       await P3.pass();
       await harness.waitForStable();
     }
@@ -180,8 +189,11 @@ describe('界乱击', () => {
     // P2 被排除,不应被询问闪(可能 P3 无懈广播先)
     // P3 无懈广播 → pass
     const slot3 = [...harness.state.pendingSlots.values()][0];
-    if (slot3 && (slot3.atom as { type: string; requestType?: string }).type === '请求回应'
-        && (slot3.atom as { requestType?: string }).requestType !== '__弃牌') {
+    if (
+      slot3 &&
+      (slot3.atom as { type: string; requestType?: string }).type === '请求回应' &&
+      (slot3.atom as { requestType?: string }).requestType !== '__弃牌'
+    ) {
       await P3.pass();
       await harness.waitForStable();
     }
@@ -311,7 +323,9 @@ describe('界乱击', () => {
       skillId: '万箭齐发',
       actionType: 'use',
       params: { cardId: 'wrong-id' },
-      preceding: [{ skillId: '界乱击', actionType: 'transform', params: { cardIds: ['c1', 'c2'] } }],
+      preceding: [
+        { skillId: '界乱击', actionType: 'transform', params: { cardIds: ['c1', 'c2'] } },
+      ],
     });
 
     expect(harness.state.cardMap['c1#c2#界乱击']).toBeUndefined();

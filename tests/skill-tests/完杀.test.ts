@@ -7,22 +7,12 @@
 //   4. 负面对照:非贾诩回合,完杀不生效,第三方可正常救援
 //   5. 嵌套濒死回归:两名濒死者并存时,问询第二个濒死者不被误 cancel
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare } from '../engine-harness';
+import { SkillTestHarness, disableAutoCompare, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import type { Card, PlayerState } from '../../src/engine/types';
+import type { PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -62,7 +52,7 @@ describe('完杀', () => {
     const slash = mkCard('s1', '杀', '♠', '7');
     const peach = mkCard('p1', '桃', '♥', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 贾诩(当前回合),有杀无桃
           mkPlayer({
@@ -75,14 +65,25 @@ describe('完杀', () => {
             maxHealth: 3,
           }),
           // P2:1 血,即将濒死(带一张闪使询问闪走 normal、求桃走 silent,可逐步 pass)
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2s'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2s'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           // P3:有桃,但完杀下不能救
           mkPlayer({ index: 2, name: 'P3', hand: [peach.id], skills: ['桃'], health: 4 }),
         ],
-        cardMap: { s1: slash, p1: peach, jxs: mkCard('jxs', '闪', '♥', '2'), p2s: mkCard('p2s', '闪', '♣', '3') },
+        cardMap: {
+          s1: slash,
+          p1: peach,
+          jxs: mkCard('jxs', '闪', '♥', '2'),
+          p2s: mkCard('p2s', '闪', '♣', '3'),
+        },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -119,7 +120,7 @@ describe('完杀', () => {
     const slash = mkCard('s2', '杀', '♠', '8');
     const peach = mkCard('p2', '桃', '♦', '4');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -129,13 +130,19 @@ describe('完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2s'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2s'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           mkPlayer({ index: 2, name: 'P3', hand: [], skills: [], health: 4 }),
         ],
         cardMap: { s2: slash, p2: peach, p2s: mkCard('p2s', '闪', '♣', '3') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -161,7 +168,7 @@ describe('完杀', () => {
     const slash = mkCard('s3', '杀', '♠', '9');
     const peach = mkCard('p3', '桃', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -185,7 +192,6 @@ describe('完杀', () => {
         cardMap: { s3: slash, p3: peach, jxs: mkCard('jxs', '闪', '♥', '2') },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const JX = harness.player('贾诩');
@@ -213,7 +219,7 @@ describe('完杀', () => {
     const slash = mkCard('s4', '杀', '♠', '6');
     const peach = mkCard('p4', '桃', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 贾诩作为第三方(非当前回合),持有桃
           mkPlayer({
@@ -224,7 +230,14 @@ describe('完杀', () => {
             health: 3,
             maxHealth: 3,
           }),
-          mkPlayer({ index: 1, name: 'P2', hand: ['p2s'], skills: ['闪'], health: 1, maxHealth: 4 }),
+          mkPlayer({
+            index: 1,
+            name: 'P2',
+            hand: ['p2s'],
+            skills: ['闪'],
+            health: 1,
+            maxHealth: 4,
+          }),
           // P3 当前回合,有杀
           mkPlayer({
             index: 2,
@@ -234,10 +247,15 @@ describe('完杀', () => {
             health: 4,
           }),
         ],
-        cardMap: { s4: slash, p4: peach, p2s: mkCard('p2s', '闪', '♣', '3'), p3s: mkCard('p3s', '闪', '♦', '6') },
-        currentPlayerIndex: 2, // P3 回合,完杀不生效
+        cardMap: {
+          s4: slash,
+          p4: peach,
+          p2s: mkCard('p2s', '闪', '♣', '3'),
+          p3s: mkCard('p3s', '闪', '♦', '6'),
+        },
+        currentPlayerIndex: 2,
+        // P3 回合,完杀不生效
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P2 = harness.player('P2');
@@ -274,7 +292,7 @@ describe('完杀', () => {
   // 问询第二个会被误 cancel。修复后:直接检查被问询者自身是否濒死(同界完杀)。
   it('嵌套濒死:两名濒死者并存时,问询第二个濒死者不被 cancel', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '贾诩', skills: ['完杀'], health: 3, maxHealth: 3 }),
           // 两名濒死者并存(嵌套濒死中间态:alive 且 health<=0)
@@ -290,7 +308,6 @@ describe('完杀', () => {
         },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 

@@ -13,26 +13,15 @@
 //   7. 选项②重铸:手牌为空时不进入 PICK 询问
 //   8. 选项①杀次数-1 与装备连弩(∞)叠加:仍阻断(blocker 优先)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import { slashMax, slashUsed, canSlash } from '../../src/engine/rules/slash-quota';
 import { handLimit } from '../../src/engine/rules/hand-limit';
 import { viewCanSlash, viewSlashMax } from '../../src/engine/rules/action-active';
 import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}): GameState['players'][number] {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '界曹彰' });
-}
+const makePlayer = playerMaker({ character: '界曹彰' });
 
 describe('界将驰', () => {
   let harness: SkillTestHarness;
@@ -45,16 +34,17 @@ describe('界将驰', () => {
   // 注:杀不计入手牌上限由后续用例(handLimit)单独覆盖。
   it('选项①:摸一张牌,本回合不能出杀(blocker 阻断)', async () => {
     const d1 = makeCard('d1', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { d1 },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -91,7 +81,7 @@ describe('界将驰', () => {
     // 选项①会摸一张牌;显式置顶一张非杀(闪),确保摸牌后手牌杀数仍为 3。
     // 否则 deck 为空时 harness 会自动填充 20 张测试牌(含杀),handLimit 不可控。
     const t1 = makeCard('t1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -104,10 +94,11 @@ describe('界将驰', () => {
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { s1, s2, s3, t1 },
-      zones: { deck: ['t1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['t1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -135,16 +126,17 @@ describe('界将驰', () => {
     // deck 末尾为顶,故 [s1(底), d1(顶)] → 摸牌取 d1
     const x1 = makeCard('x1', '闪', '♥', '3');
     const d1 = makeCard('d1', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['x1'], skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { x1, d1 },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -182,7 +174,7 @@ describe('界将驰', () => {
     //   注:3 人环形座次任意两座距离均为 1,无法构造超距目标,故需 4 人。
     // 预置 turn.vars['将驰/choice2']=0 模拟选项②已发动
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -195,10 +187,12 @@ describe('界将驰', () => {
         makePlayer({ index: 3, name: 'P3', character: '孙权' }),
       ],
       cardMap: { s1: slash },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '将驰/choice2': 0 } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '将驰/choice2': 0 },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -216,16 +210,17 @@ describe('界将驰', () => {
 
   // ─── 不发动(询问①取消) ────────────────────
   it('不发动:询问①取消 → 无效果', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['x1'], skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { x1: makeCard('x1', '闪', '♥', '3') },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -244,16 +239,17 @@ describe('界将驰', () => {
 
   // ─── 跳过摸牌阶段(兵粮寸断式)→ 不触发将驰 ────────────
   it('跳过摸牌阶段:normalDrawPhase 标记缺失 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: {},
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -272,16 +268,17 @@ describe('界将驰', () => {
   // ─── 选项②超时(PICK 阶段无 cardId)→ 不发动 ────────────
   it('选项② PICK 超时 → 不发动(无副作用)', async () => {
     const x1 = makeCard('x1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['x1'], skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { x1 },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -310,7 +307,7 @@ describe('界将驰', () => {
     // 准备:已发动选项②,进入出牌阶段,P0 有两张杀
     const s1 = makeCard('s1', '杀', '♠', '7');
     const s2 = makeCard('s2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -321,10 +318,12 @@ describe('界将驰', () => {
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { s1, s2 },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '将驰/choice2': 0 } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '将驰/choice2': 0 },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -353,7 +352,7 @@ describe('界将驰', () => {
   // ─── 选项①杀阻断:blocker 优先于其他无限源(连弩) ────────────
   it('选项①+诸葛连弩:blocker 阻断出杀(阻断优先)', async () => {
     const s1 = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -364,10 +363,12 @@ describe('界将驰', () => {
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { s1 },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '将驰/choice1': 0 } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '将驰/choice1': 0 },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -382,16 +383,18 @@ describe('界将驰', () => {
 
   // ─── turn.vars 在回合结束自动清空(由 回合结束 atom 处理) ────────────
   it('turn.vars 在回合结束自动清空', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: {},
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: { '将驰/choice1': 0, '将驰/choice2': 0 } },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      vars: { '将驰/choice1': 0, '将驰/choice2': 0 },
     });
     await harness.setup(state);
 
@@ -409,16 +412,17 @@ describe('界将驰', () => {
 
   it('选项①:view 同步 杀/blocked/界将驰(viewCanSlash=false)', async () => {
     const d1 = makeCard('d1', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { d1 },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -442,16 +446,17 @@ describe('界将驰', () => {
   it('选项②:view 同步 杀/extra/界将驰=1(viewSlashMax=2)', async () => {
     const x1 = makeCard('x1', '闪', '♥', '3');
     const d1 = makeCard('d1', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['x1'], skills: ['界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { x1, d1 },
-      zones: { deck: ['d1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -486,16 +491,17 @@ describe('界将驰', () => {
     const t1 = makeCard('t1', '闪', '♥', '5');
     const w1 = makeCard('w1', '桃', '♦', '6');
     const d1 = makeCard('d1', '桃', '♦', '7'); // 选项①的摸牌牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['回合管理', '界将驰'] }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
       cardMap: { t1, w1, d1 },
-      zones: { deck: ['t1', 'w1', 'd1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['t1', 'w1', 'd1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

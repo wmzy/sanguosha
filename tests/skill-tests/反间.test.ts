@@ -13,29 +13,21 @@
 //   8. 猜错造成的伤害来源是周瑜(用于反馈/狂骨等)
 //   9. 执行顺序:目标先选花色,后获得牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '周瑜',
-    health: opts.health ?? 3,
-    maxHealth: opts.maxHealth ?? 3,
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '周瑜' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ health: 3, maxHealth: 3, ...opts });
 
 function buildState(opts: { p1Hand: string[]; p2Hand?: string[]; cards: Record<string, Card> }) {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -48,7 +40,6 @@ function buildState(opts: { p1Hand: string[]; p2Hand?: string[]; cards: Record<s
     cardMap: opts.cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -219,9 +210,11 @@ describe('反间', () => {
       (e) => e.kind === 'atom' && (e.atom as { type: string }).type === '受到伤害时',
     );
     expect(damageEntries.length).toBe(1);
-    const damageAtom = (damageEntries[0] as {
-      atom: { type: string; target: number; source: number; amount: number };
-    }).atom;
+    const damageAtom = (
+      damageEntries[0] as {
+        atom: { type: string; target: number; source: number; amount: number };
+      }
+    ).atom;
     expect(damageAtom.source).toBe(0); // 周瑜(座次 0)是伤害来源
     expect(damageAtom.target).toBe(1);
     expect(damageAtom.amount).toBe(1);

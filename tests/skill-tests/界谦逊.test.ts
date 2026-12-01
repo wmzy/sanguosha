@@ -13,9 +13,13 @@
 //   9. 他人对陆逊使用过河拆桥 → 无懈超时 → 谦逊触发 → 确认 → 手牌移出
 //  10. 他人对陆逊使用火攻 → 无懈超时 → 谦逊触发 → 确认 → 手牌移出(火攻因无手牌可展示而失效)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -61,12 +65,11 @@ function buildState(opts: {
       }),
     );
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: opts.extraCards,
     currentPlayerIndex: opts.currentPlayer,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -82,7 +85,7 @@ describe('界谦逊', () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
     const trick = makeCard('ls1', '乐不思蜀', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -98,7 +101,6 @@ describe('界谦逊', () => {
       cardMap: { c1, c2, ls1: trick },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -137,7 +139,7 @@ describe('界谦逊', () => {
   it('延时锦囊生效 → 不发动谦逊 → 手牌不移出', async () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const trick = makeCard('ls1', '乐不思蜀', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -153,7 +155,6 @@ describe('界谦逊', () => {
       cardMap: { c1, ls1: trick },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -180,7 +181,7 @@ describe('界谦逊', () => {
   // ─── 3. 无手牌 → 不触发 ────────────────────
   it('无手牌时延时锦囊生效 → 谦逊不触发(无询问)', async () => {
     const trick = makeCard('ls1', '乐不思蜀', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -196,7 +197,6 @@ describe('界谦逊', () => {
       cardMap: { ls1: trick },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -348,7 +348,7 @@ describe('界谦逊', () => {
     const trick = makeCard('ls1', '乐不思蜀', '♠', 'A', '锦囊牌');
     const d1 = makeCard('d1', '闪', '♥', '3');
     const d2 = makeCard('d2', '桃', '♦', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -365,7 +365,6 @@ describe('界谦逊', () => {
       cardMap: { c1, c2, ls1: trick, d1, d2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);

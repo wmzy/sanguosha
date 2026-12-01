@@ -19,16 +19,21 @@
 //   12. 转化 rollback:杀.use validate 失败 → 两张原卡还原
 //   13. 转化负向:1 张牌/同张牌/敌方牌 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
   sharedMakePlayer({ character: '界关兴张苞', skills: ['界父魂', '杀'], ...o });
 
-function makeState(opts: {
+function makeScenario(opts: {
   p1Hand?: string[];
   p1Equip?: Record<string, string>;
   p1Skills?: string[];
@@ -37,7 +42,7 @@ function makeState(opts: {
   cardMap?: Record<string, Card>;
   currentPlayerIndex?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -58,7 +63,6 @@ function makeState(opts: {
     cardMap: opts.cardMap ?? {},
     currentPlayerIndex: opts.currentPlayerIndex ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -74,7 +78,7 @@ describe('界父魂', () => {
   it('2 张手牌当杀 → P2 不闪扣血', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // 黑
     const c2 = makeCard('c2', '桃', '♣', '3'); // 黑
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1', 'c2'],
       cardMap: { c1, c2 },
     });
@@ -102,7 +106,7 @@ describe('界父魂', () => {
   it('1 手牌 + 1 装备区牌 → 转化杀,装备卸下', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // 手牌
     const e1 = makeCard('e1', '闪', '♣', '3', '装备牌'); // 装备(占武器槽)
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1'],
       p1Equip: { 武器: 'e1' },
       cardMap: { c1, e1 },
@@ -129,7 +133,7 @@ describe('界父魂', () => {
   it('2 张装备区牌 → 转化杀(全装备转化)', async () => {
     const e1 = makeCard('e1', '闪', '♠', '2', '装备牌');
     const e2 = makeCard('e2', '闪', '♣', '3', '装备牌');
-    const state = makeState({
+    const state = makeScenario({
       p1Equip: { 武器: 'e1', 防具: 'e2' },
       cardMap: { e1, e2 },
     });
@@ -157,7 +161,7 @@ describe('界父魂', () => {
     const c2 = makeCard('c2', '桃', '♦', '3'); // 红
     const red = makeCard('r1', '闪', '♥', '4'); // 红闪
     const black = makeCard('b1', '闪', '♠', '5'); // 黑闪
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1', 'c2'],
       p2Hand: [red.id, black.id],
       cardMap: { c1, c2, r1: red, b1: black },
@@ -191,7 +195,7 @@ describe('界父魂', () => {
     const c2 = makeCard('c2', '桃', '♣', '3');
     const red = makeCard('r1', '闪', '♥', '4');
     const black = makeCard('b1', '闪', '♣', '5');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1', 'c2'],
       p2Hand: ['r1', 'b1'],
       cardMap: { c1, c2, r1: red, b1: black },
@@ -222,7 +226,7 @@ describe('界父魂', () => {
     const c1 = makeCard('c1', '桃', '♥', '2'); // 红
     const c2 = makeCard('c2', '闪', '♠', '3'); // 黑
     const red = makeCard('r1', '闪', '♥', '4');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1', 'c2'],
       p2Hand: ['r1'],
       cardMap: { c1, c2, r1: red },
@@ -247,7 +251,7 @@ describe('界父魂', () => {
     const c1 = makeCard('c1', '桃', '♥', '2'); // 红
     const c2 = makeCard('c2', '桃', '♦', '3'); // 红 → 转化红杀
     const redDodge = makeCard('r1', '闪', '♥', '5'); // 红闪
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1', 'c2'],
       p2Hand: ['r1'],
       cardMap: { c1, c2, r1: redDodge },
@@ -277,7 +281,7 @@ describe('界父魂', () => {
 
   it('杀造成伤害 → turn.vars granted 标记 + view turnUsage 同步', async () => {
     const slash = makeCard('s1', '杀', '♠', '4'); // 物理杀
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['s1'],
       cardMap: { s1: slash },
     });
@@ -302,7 +306,7 @@ describe('界父魂', () => {
   it('granted 后可用武圣转化:1 张红色手牌 → 杀', async () => {
     const slash = makeCard('s1', '杀', '♠', '4'); // 先造成伤害
     const red = makeCard('r1', '桃', '♥', '2'); // 红手牌
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['s1', 'r1'],
       cardMap: { s1: slash, r1: red },
     });
@@ -322,9 +326,7 @@ describe('界父魂', () => {
       skillId: '杀',
       actionType: 'use',
       params: { cardId: 'r1#界父魂', targets: [1] },
-      preceding: [
-        { skillId: '界父魂', actionType: '武圣transform', params: { cardId: 'r1' } },
-      ],
+      preceding: [{ skillId: '界父魂', actionType: '武圣transform', params: { cardId: 'r1' } }],
     });
     // 需手动推进事件迭代(processAllEvents 被 dispatch 包装,但 tryDispatch 不包)
     await harness.waitForStable();
@@ -339,7 +341,7 @@ describe('界父魂', () => {
   it('granted 后可连续出杀(咆哮无限次数)', async () => {
     const s1 = makeCard('s1', '杀', '♠', '4');
     const s2 = makeCard('s2', '杀', '♣', '5');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['s1', 's2'],
       cardMap: { s1, s2 },
     });
@@ -364,7 +366,7 @@ describe('界父魂', () => {
   it('杀被闪抵消 → 不触发 granted', async () => {
     const slash = makeCard('s1', '杀', '♠', '4');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['s1'],
       p2Hand: ['d1'],
       cardMap: { s1: slash, d1: dodge },
@@ -385,7 +387,7 @@ describe('界父魂', () => {
   it('rollback:杀.use validate 失败 → 两张原卡还原,影子卡删除', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '桃', '♣', '3');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1', 'c2'],
       cardMap: { c1, c2 },
     });
@@ -397,7 +399,9 @@ describe('界父魂', () => {
       skillId: '杀',
       actionType: 'use',
       params: { cardId: 'c1#c2#界父魂' },
-      preceding: [{ skillId: '界父魂', actionType: 'transform', params: { cardIds: ['c1', 'c2'] } }],
+      preceding: [
+        { skillId: '界父魂', actionType: 'transform', params: { cardIds: ['c1', 'c2'] } },
+      ],
     });
 
     expect(harness.state.cardMap['c1#c2#界父魂']).toBeUndefined();
@@ -409,7 +413,7 @@ describe('界父魂', () => {
 
   it('转化校验:1 张牌 → 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1'],
       cardMap: { c1 },
     });
@@ -425,7 +429,7 @@ describe('界父魂', () => {
 
   it('转化校验:同张牌 → 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1'],
       cardMap: { c1 },
     });
@@ -442,7 +446,7 @@ describe('界父魂', () => {
   it('转化校验:对方手牌 → 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2');
     const c2 = makeCard('c2', '闪', '♥', '3'); // 在 P2 手牌
-    const state = makeState({
+    const state = makeScenario({
       p1Hand: ['c1'],
       p2Hand: ['c2'],
       cardMap: { c1, c2 },
@@ -469,15 +473,15 @@ describe('界父魂', () => {
     try {
       const c1 = makeCard('c1', '闪', '♠', '2'); // 无字面杀
       const c2 = makeCard('c2', '桃', '♣', '3'); // 无字面杀
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2'], skills: ['界父魂'] }),
           makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
         ],
         cardMap: { c1, c2 },
-        currentPlayerIndex: 1, // P2 的回合(模拟南蛮/决斗询问 P1 出杀)
+        currentPlayerIndex: 1,
+        // P2 的回合(模拟南蛮/决斗询问 P1 出杀)
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P1 = harness.player('P1');
@@ -517,8 +521,16 @@ describe('界父魂', () => {
   // 时未还原该 var,导致武器归位但攻击范围退化为徒手(1)。镜像 界武圣 rollback。
   it('rollback(含武器):杀.use 失败 → 武器还原且攻击范围 vars 恢复', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // 手牌
-    const weapon: Card = { id: 'w1', name: '丈八蛇矛', suit: '♠', color: '黑', rank: 'A', type: '装备牌', range: 3 };
-    const state = makeState({
+    const weapon: Card = {
+      id: 'w1',
+      name: '丈八蛇矛',
+      suit: '♠',
+      color: '黑',
+      rank: 'A',
+      type: '装备牌',
+      range: 3,
+    };
+    const state = makeScenario({
       p1Hand: ['c1'],
       p1Equip: { 武器: 'w1' },
       cardMap: { c1, w1: weapon },

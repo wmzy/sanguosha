@@ -10,22 +10,12 @@
 //   8. 结束阶段觉醒后,后续回合准备/结束阶段均不再触发(整局一次)
 //   9. 跨时机防重入:准备阶段觉醒后,同回合结束阶段(无手牌)不再触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -62,7 +52,7 @@ describe('界姜维·志继', () => {
 
   it('准备阶段触发:选摸两张牌 → 摸2牌 + 减1上限 + 获得观星', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -78,7 +68,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');
@@ -101,7 +90,7 @@ describe('界姜维·志继', () => {
 
   it('准备阶段触发:选回复1点体力 → 回复1 + 减1上限 + 获得观星', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -117,7 +106,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');
@@ -139,7 +127,7 @@ describe('界姜维·志继', () => {
 
   it('回合开始时不触发(志继仅挂在「阶段开始」after-hook,非回合开始)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -155,7 +143,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -172,7 +159,7 @@ describe('界姜维·志继', () => {
   it('有手牌时准备阶段不触发志继', async () => {
     const c = mkCard('h1', '闪', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -188,7 +175,6 @@ describe('界姜维·志继', () => {
         cardMap: { h1: c },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -204,7 +190,7 @@ describe('界姜维·志继', () => {
 
   it('觉醒后再次准备阶段不再触发(整局一次)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -220,7 +206,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');
@@ -259,7 +244,7 @@ describe('界姜维·志继', () => {
 
   it('无手牌结束阶段触发:选摸两张牌 → 摸2牌 + 减1上限 + 获得观星', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -275,7 +260,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');
@@ -299,7 +283,7 @@ describe('界姜维·志继', () => {
   it('准备阶段有手牌不触发,结束阶段手牌打空 → 补触发觉醒', async () => {
     const c = mkCard('h1', '闪', '♥', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -315,7 +299,6 @@ describe('界姜维·志继', () => {
         cardMap: { h1: c },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');
@@ -344,7 +327,7 @@ describe('界姜维·志继', () => {
 
   it('结束阶段觉醒后,后续回合结束阶段不再触发(整局一次)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -360,7 +343,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '回合结束',
-        turn: { round: 1, phase: '回合结束', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');
@@ -395,7 +377,7 @@ describe('界姜维·志继', () => {
 
   it('准备阶段觉醒后,同回合结束阶段(无手牌)不再触发(跨时机防重入)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -411,7 +393,6 @@ describe('界姜维·志继', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
     const JW = harness.player('界姜维');

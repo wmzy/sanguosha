@@ -17,9 +17,13 @@
 //  10. 多目标:转化火杀选 2 目标 → 两个目标都扣血
 //  11. 原始火杀(非转化):造成伤害不触发代价(代价仅限疠火转化杀)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makeCard = (
@@ -34,7 +38,9 @@ const makeCard = (
     ? sharedMakeCard(id, name, suit, rank, type)
     : { ...sharedMakeCard(id, name, suit, rank, type), damageType };
 
-const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0] & { faction?: '魏' | '蜀' | '吴' | '群' }) => ({
+const makePlayer = (
+  o: Parameters<typeof sharedMakePlayer>[0] & { faction?: '魏' | '蜀' | '吴' | '群' },
+) => ({
   ...sharedMakePlayer({ character: '界程普', ...o }),
   faction: o.faction ?? '吴',
 });
@@ -51,7 +57,7 @@ describe('界疠火', () => {
   it('transformThenUse:普通杀当火杀 → 影子卡 damageType=火焰 + 扣血', async () => {
     const slash = makeCard('s1', '杀', '♠', '7'); // 普通杀
     const jink = makeCard('j1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -64,7 +70,6 @@ describe('界疠火', () => {
       cardMap: { s1: slash, c0: makeCard('c0', '闪', '♣', '2'), j1: jink },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -98,7 +103,7 @@ describe('界疠火', () => {
 
   it('transformThenUse:雷杀当火杀 → 成功(界版含雷杀)', async () => {
     const lightningSlash = makeCard('ls1', '杀', '♠', '8', '基本牌', '雷电');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -111,7 +116,6 @@ describe('界疠火', () => {
       cardMap: { ls1: lightningSlash, c0: makeCard('c0', '闪', '♣', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -133,7 +137,7 @@ describe('界疠火', () => {
 
   it('transform:火杀 → 拒绝(已经是火杀)', async () => {
     const fireSlash = makeCard('fs1', '杀', '♥', '7', '基本牌', '火焰');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -146,7 +150,6 @@ describe('界疠火', () => {
       cardMap: { fs1: fireSlash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -162,7 +165,7 @@ describe('界疠火', () => {
 
   it('transform:闪 → 拒绝(不是杀)', async () => {
     const dodge = makeCard('d1', '闪', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -175,7 +178,6 @@ describe('界疠火', () => {
       cardMap: { d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -191,7 +193,7 @@ describe('界疠火', () => {
 
   it('transform:非自己回合 → 拒绝', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -202,9 +204,9 @@ describe('界疠火', () => {
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['闪'] }),
       ],
       cardMap: { s1: slash },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -220,7 +222,7 @@ describe('界疠火', () => {
 
   it('代价:转化杀造成伤害 → 超时(放弃弃牌)→ 失去 1 体力', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -233,7 +235,6 @@ describe('界疠火', () => {
       cardMap: { s1: slash, c0: makeCard('c0', '闪', '♣', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -257,7 +258,7 @@ describe('界疠火', () => {
   it('代价:转化杀被闪避 → 不触发代价', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -270,7 +271,6 @@ describe('界疠火', () => {
       cardMap: { s1: slash, c0: makeCard('c0', '闪', '♣', '3'), d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -294,7 +294,7 @@ describe('界疠火', () => {
 
   it('代价:owner 无手牌(仅转化杀)→ 直接失去 1 体力', async () => {
     const slash = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -307,7 +307,6 @@ describe('界疠火', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -331,7 +330,7 @@ describe('界疠火', () => {
     const slash = makeCard('s1', '杀', '♠', '7');
     const jink1 = makeCard('j1', '闪', '♥', '3');
     const jink2 = makeCard('j2', '闪', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -345,7 +344,6 @@ describe('界疠火', () => {
       cardMap: { s1: slash, c0: makeCard('c0', '闪', '♣', '2'), j1: jink1, j2: jink2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -374,7 +372,7 @@ describe('界疠火', () => {
 
   it('原始火杀:造成伤害不触发疠火代价', async () => {
     const fireSlash = makeCard('fs1', '杀', '♥', '7', '基本牌', '火焰');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -387,7 +385,6 @@ describe('界疠火', () => {
       cardMap: { fs1: fireSlash, c0: makeCard('c0', '闪', '♣', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -408,7 +405,7 @@ describe('界疠火', () => {
   // 仍是裸 {min,max}。AI/headless 经 extractCardFilter 枚举可选牌,缺 filter 函数
   // 恒不匹配 → 永远枚举不出该弃牌动作(同 界义绝/界制霸 先例)。补 filter: () => true。
   it('respond 动作声明的 cardFilter 带 filter 函数(AI/headless 可枚举弃牌)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c0'], skills: ['界疠火'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
@@ -416,7 +413,6 @@ describe('界疠火', () => {
       cardMap: { c0: makeCard('c0', '闪', '♣', '2') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -424,9 +420,9 @@ describe('界疠火', () => {
     // 精确锁定 界疠火 自己的 respond 声明(排除 setup 注入的 使用牌/打出牌 通用动作):
     // extractCardFilter 只认 prompt.cardFilter.filter 函数,修复前该字段缺失 →
     // AI/headless 经 availableActions 枚举不出「疠火弃 1 张牌」动作。
-    const respondDef = P0
-      .availableActions()
-      .find((a) => a.actionType === 'respond' && a.skillId === '界疠火');
+    const respondDef = P0.availableActions().find(
+      (a) => a.actionType === 'respond' && a.skillId === '界疠火',
+    );
     expect(respondDef).toBeDefined();
     const filter = (respondDef!.prompt as { cardFilter?: { filter?: (c: Card) => boolean } })
       .cardFilter?.filter;

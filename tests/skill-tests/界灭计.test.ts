@@ -14,9 +14,13 @@
 //   9. 限一次:第二次发动 → 拒绝
 //  10. 非出牌阶段 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 const makeCard = (
@@ -55,7 +59,7 @@ describe('界灭计', () => {
   //    P1 同时持有锦囊且 ≥2 手牌 → 两项皆可选,弹 confirm;P1 选 cancelLabel=依次弃两张。
   //    (若 P1 无锦囊则强制选 2、不弹 confirm,见用例 4。)
   it('目标选 2(confirm):置顶锦囊 + 依次弃两张任意牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -77,10 +81,11 @@ describe('界灭计', () => {
         p1a: basic('p1a'),
         p1b: basic('p1b', '闪'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -104,16 +109,14 @@ describe('界灭计', () => {
     expect(harness.state.zones.deck[harness.state.zones.deck.length - 1]).toBe('t0');
     // P1 弃了 p1a, p1b,剩 [t1](选 2 可弃任意牌,不强制弃锦囊)
     expect(harness.state.players[1].hand).toEqual(['t1']);
-    expect(harness.state.zones.discardPile).toEqual(
-      expect.arrayContaining(['p1a', 'p1b']),
-    );
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['p1a', 'p1b']));
     // 限一次标记
     expect(harness.state.players[0].vars['界灭计/usedThisTurn']).toBe(true);
   });
 
   // ─── 2. 目标选 1:置顶锦囊 + 目标弃一张锦囊 ──────────────────
   it('目标选 1:置顶锦囊 + 目标弃一张锦囊', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -135,10 +138,11 @@ describe('界灭计', () => {
         p1a: basic('p1a'),
         p1b: basic('p1b', '闪'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -162,7 +166,7 @@ describe('界灭计', () => {
 
   // ─── 3. 目标只有 1 张锦囊(无法弃两张)→ 强制选 1 ──────────
   it('目标只有 1 张锦囊 → 强制选 1,跳过 confirm', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -182,10 +186,11 @@ describe('界灭计', () => {
         t0: trick('t0'),
         t1: trick('t1', '无中生有'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -204,7 +209,7 @@ describe('界灭计', () => {
 
   // ─── 4. 目标无锦囊(有 ≥2 手牌)→ 强制选 2 ──────────────────
   it('目标无锦囊 → 强制选 2(依次弃两张)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -225,10 +230,11 @@ describe('界灭计', () => {
         p1a: basic('p1a'),
         p1b: basic('p1b', '闪'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -248,7 +254,7 @@ describe('界灭计', () => {
 
   // ─── 5. 目标只有 1 张非锦囊手牌 → 无效果 ──────────────────
   it('目标只有 1 张非锦囊手牌 → 置顶后流程结束(无效果)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -268,10 +274,11 @@ describe('界灭计', () => {
         t0: trick('t0'),
         p1a: basic('p1a'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -291,7 +298,7 @@ describe('界灭计', () => {
 
   // ─── 6. 自己手牌无锦囊 → 拒绝 ──────────────────────────────
   it('自己手牌无锦囊 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -311,10 +318,11 @@ describe('界灭计', () => {
         p0a: basic('p0a'),
         p1a: basic('p1a'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -328,7 +336,7 @@ describe('界灭计', () => {
 
   // ─── 7. 目标 = 自己 → 拒绝 ────────────────────────────────
   it('目标 = 自己 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -349,10 +357,11 @@ describe('界灭计', () => {
         p0a: basic('p0a'),
         p1a: basic('p1a'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -366,7 +375,7 @@ describe('界灭计', () => {
 
   // ─── 8. 目标无手牌 → 拒绝 ────────────────────────────────
   it('目标无手牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -385,10 +394,11 @@ describe('界灭计', () => {
       cardMap: {
         t0: trick('t0'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -402,7 +412,7 @@ describe('界灭计', () => {
 
   // ─── 9. 限一次:第二次发动 → 拒绝 ──────────────────────────
   it('限一次:第二次发动 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -423,10 +433,11 @@ describe('界灭计', () => {
         t0b: trick('t0b', '无中生有'),
         p1a: basic('p1a'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -446,7 +457,7 @@ describe('界灭计', () => {
 
   // ─── 10. 非出牌阶段 → 拒绝 ────────────────────────────────
   it('非出牌阶段(摸牌阶段)→ 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -466,10 +477,11 @@ describe('界灭计', () => {
         t0: trick('t0'),
         p1a: basic('p1a'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -484,7 +496,7 @@ describe('界灭计', () => {
   // ─── 11. 强制弃牌:目标超时也不能逃避(PICK_ONE 自动弃首张) ──
   //    弃牌是义务,mandatory + 超时兜底:目标不回应 → 自动弃首张,仍弃满两张。
   it('强制弃牌:目标超时(不回应)→ 自动弃首张,仍弃满两张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -505,10 +517,11 @@ describe('界灭计', () => {
         p1a: basic('p1a'),
         p1b: basic('p1b', '闪'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -529,14 +542,12 @@ describe('界灭计', () => {
     expect(harness.state.zones.deck[harness.state.zones.deck.length - 1]).toBe('t0');
     // 两张牌都被自动弃置(目标无法逃避弃牌义务)
     expect(harness.state.players[1].hand).toEqual([]);
-    expect(harness.state.zones.discardPile).toEqual(
-      expect.arrayContaining(['p1a', 'p1b']),
-    );
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['p1a', 'p1b']));
   });
 
   // ─── 12. 强制弃牌:目标超时也不能逃避(PICK_TRICK 自动弃首张锦囊) ─
   it('强制弃牌:目标超时(不回应)→ 自动弃首张锦囊', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -556,10 +567,11 @@ describe('界灭计', () => {
         t0: trick('t0'),
         t1: trick('t1', '无中生有'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

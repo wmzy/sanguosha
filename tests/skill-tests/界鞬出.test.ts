@@ -6,22 +6,12 @@
 //   5. 他人出杀 → 鞬出不触发
 //   6. 出杀次数+1 累计:连续两次非基本(锦囊)→上限=1+2=3(本回合共可出 3 杀)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { slashMax } from '../../src/engine/rules/slash-quota';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  health?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '界庞德', ...opts });
-}
+const makePlayer = playerMaker({ character: '界庞德' });
 
 describe('界鞬出', () => {
   let harness: SkillTestHarness;
@@ -33,7 +23,7 @@ describe('界鞬出', () => {
   it('目标弃基本牌(手牌的闪)→ 获得此杀,杀不生效,不扣血', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2'); // 闪 = 基本牌
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界庞德', hand: ['k1'], skills: ['杀', '界鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -41,7 +31,6 @@ describe('界鞬出', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界庞德');
@@ -71,7 +60,7 @@ describe('界鞬出', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
     const horse = makeCard('h1', '紫骍', '♥', '5', '装备牌', '进攻马');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界庞德', hand: ['k1'], skills: ['杀', '界鞬出'] }),
         makePlayer({
@@ -85,7 +74,6 @@ describe('界鞬出', () => {
       cardMap: { k1: kill, d1: dodge, h1: horse },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界庞德');
@@ -126,7 +114,7 @@ describe('界鞬出', () => {
     const t1 = makeCard('t1', '无中生有', '♥', '7', '锦囊牌');
     const t2 = makeCard('t2', '无中生有', '♥', '8', '锦囊牌');
     const d1 = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -139,7 +127,6 @@ describe('界鞬出', () => {
       cardMap: { k1, k2, k3, t1, t2, d1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界庞德');
@@ -176,7 +163,7 @@ describe('界鞬出', () => {
   it('界庞德不发动 → 正常询问闪,目标出闪抵消', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界庞德', hand: ['k1'], skills: ['杀', '界鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -184,7 +171,6 @@ describe('界鞬出', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界庞德');
@@ -205,7 +191,7 @@ describe('界鞬出', () => {
   // ─── 目标无牌可弃 → 鞬出不触发 ─────────────────────────────
   it('目标无牌可弃 → 鞬出不触发,直接询问闪,无闪受伤', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界庞德', hand: ['k1'], skills: ['杀', '界鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
@@ -213,7 +199,6 @@ describe('界鞬出', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界庞德');
@@ -230,7 +215,7 @@ describe('界鞬出', () => {
   // ─── 他人出杀 → 鞬出不触发 ─────────────────────────────
   it('他人出杀 → 界鞬出不触发(直接询问闪)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界庞德', skills: ['界鞬出'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k1'], skills: ['杀'] }),
@@ -238,7 +223,6 @@ describe('界鞬出', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');

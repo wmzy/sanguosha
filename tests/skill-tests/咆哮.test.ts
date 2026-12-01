@@ -6,10 +6,9 @@
 //   3. 触发(实际 dispatch):P0 连续出 2 张杀均生效,P1 受 2 点伤害
 //   4. 负面:无咆哮时第二张杀被拒(出杀次数上限 1)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { slashMax } from '../../src/engine/rules/slash-quota';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { viewCanSlash } from '../../src/engine/rules/action-active';
 import type { GameState } from '../../src/engine/types';
@@ -22,7 +21,7 @@ describe('咆哮', () => {
   });
 
   it('单元:咆哮仅对其拥有者生效 → 拥有者 slashMax=∞,无咆哮者仍=1', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['咆哮', '杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -30,7 +29,6 @@ describe('咆哮', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -41,7 +39,7 @@ describe('咆哮', () => {
   });
 
   it('单元:无咆哮 → slashMax 默认 1', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -49,7 +47,6 @@ describe('咆哮', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -59,7 +56,7 @@ describe('咆哮', () => {
   it('触发:P0 连续出 2 张杀 → 均生效,P1 受 2 点伤害', async () => {
     const s1 = makeCard('s1', '杀', '♠', 'A');
     const s2 = makeCard('s2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1', 's2'], skills: ['咆哮', '杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -67,7 +64,6 @@ describe('咆哮', () => {
       cardMap: { s1, s2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -87,7 +83,7 @@ describe('咆哮', () => {
   it('负面:无咆哮 → 第二张杀被拒(出杀次数上限 1)', async () => {
     const s1 = makeCard('s1', '杀', '♠', 'A');
     const s2 = makeCard('s2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1', 's2'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -95,7 +91,6 @@ describe('咆哮', () => {
       cardMap: { s1, s2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -120,7 +115,7 @@ describe('咆哮', () => {
   it('view 同步:出牌阶段开始投影 杀/unlimited/咆哮 → 首次出杀后 viewCanSlash 仍 true', async () => {
     const s1 = makeCard('s1', '杀', '♠', 'A');
     const s2 = makeCard('s2', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1', 's2'], skills: ['咆哮', '杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -128,7 +123,6 @@ describe('咆哮', () => {
       cardMap: { s1, s2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

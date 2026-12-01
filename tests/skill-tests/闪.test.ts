@@ -10,21 +10,11 @@
 //   5. 负面:不在手牌的卡被拒绝
 //   6. 负面:被询问闪时走杀的 respond 入口被拒(询问闪只接受闪 respond)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', ...opts });
-}
+const makePlayer = playerMaker({ character: '' });
 
 describe('闪', () => {
   let harness: SkillTestHarness;
@@ -37,7 +27,7 @@ describe('闪', () => {
   it('正面:被杀时出闪 → 抵消伤害,杀和闪进弃牌堆', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['s1'], skills: ['闪'] }),
@@ -45,7 +35,6 @@ describe('闪', () => {
       cardMap: { k1: slash, s1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -69,7 +58,7 @@ describe('闪', () => {
 
   it('正面:被杀时不出闪 → 扣血(对照)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['闪'] }),
@@ -77,7 +66,6 @@ describe('闪', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -92,7 +80,7 @@ describe('闪', () => {
 
   it('负面:非出闪窗口(无 pending)respond 被拒绝', async () => {
     const dodge = makeCard('s1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['闪'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -100,7 +88,6 @@ describe('闪', () => {
       cardMap: { s1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -112,7 +99,7 @@ describe('闪', () => {
   it('负面:牌名不是闪(用杀当闪)被拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k2'], skills: ['闪'] }),
@@ -120,7 +107,6 @@ describe('闪', () => {
       cardMap: { k1: slash, k2: kill2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -137,7 +123,7 @@ describe('闪', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const dodgeInHand = makeCard('s1', '闪', '♥', '2');
     const dodgeElsewhere = makeCard('sX', '闪', '♥', '9');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         // P2 带一张闪:询问闪走 normal,验证用不在手牌的闪被拒
@@ -146,7 +132,6 @@ describe('闪', () => {
       cardMap: { k1: slash, s1: dodgeInHand, sX: dodgeElsewhere },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -163,7 +148,7 @@ describe('闪', () => {
   it('负面:被询问闪时走杀的 respond 入口被拒(询问闪只接受闪 respond)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const kill2 = makeCard('k2', '杀', '♣', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k2'], skills: ['闪', '杀'] }),
@@ -171,7 +156,6 @@ describe('闪', () => {
       cardMap: { k1: slash, k2: kill2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

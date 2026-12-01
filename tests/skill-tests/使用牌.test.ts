@@ -11,11 +11,16 @@
 // CardEffect 冲突（注册表为模块级全局 Map）。
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
-import { applyAtom } from '../../src/engine/core/apply'
+import { applyAtom } from '../../src/engine/core/apply';
 import { frameCards, pushFrame, popFrame } from '../../src/engine/core/frame';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { CardEffect } from '../../src/engine/types';
@@ -130,20 +135,8 @@ cardEffectMap['测试伤'] = 测试伤Effect;
 
 // ─── helpers ───────────────────────────────────────────────
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand: string[];
-  skills: string[];
-  health?: number;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '主公',
-    health: opts.health ?? 4,
-    maxHealth: 4,
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公', maxHealth: 4 });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ health: 4, ...opts });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -153,15 +146,20 @@ function buildState(opts?: {
 }): GameState {
   const c1 = makeCard('c1', '测试杀');
   const c3: Card = { id: 'c3', name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({ index: 0, name: 'P1', hand: opts?.p1Hand ?? ['c1'], skills: ['使用牌'] }),
-      makePlayer({ index: 1, name: 'P2', hand: opts?.p2Hand ?? [], skills: [], health: opts?.p2Health }),
+      makePlayer({
+        index: 1,
+        name: 'P2',
+        hand: opts?.p2Hand ?? [],
+        skills: [],
+        health: opts?.p2Health,
+      }),
     ],
     cardMap: { c1, c3, ...opts?.extraCardMap },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -363,7 +361,14 @@ describe('打出牌 runPlayFlow', () => {
   });
 
   it('打出牌触发 声明打出时 / 打出牌时 atom，牌从手牌移入处理区', async () => {
-    const d1: Card = { id: 'd1', name: '测试闪', suit: '♥', color: '红', rank: '3', type: '基本牌' };
+    const d1: Card = {
+      id: 'd1',
+      name: '测试闪',
+      suit: '♥',
+      color: '红',
+      rank: '3',
+      type: '基本牌',
+    };
     const state = buildState({ p1Hand: ['d1'], extraCardMap: { d1 } });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -382,7 +387,14 @@ describe('打出牌 runPlayFlow', () => {
   });
 
   it('打出牌不涉及目标选择与效果结算（仅三步原子）', async () => {
-    const d2: Card = { id: 'd2', name: '测试闪', suit: '♥', color: '红', rank: '4', type: '基本牌' };
+    const d2: Card = {
+      id: 'd2',
+      name: '测试闪',
+      suit: '♥',
+      color: '红',
+      rank: '4',
+      type: '基本牌',
+    };
     const state = buildState({ p1Hand: ['d2'], extraCardMap: { d2 } });
     await harness.setup(state);
 

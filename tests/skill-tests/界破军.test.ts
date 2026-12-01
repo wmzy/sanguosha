@@ -16,9 +16,13 @@
 //   9. 多目标杀 → 每个目标独立触发破军
 //  10. 归还时机:仅徐盛的回合结束触发(他人回合结束不归还)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState } from '../../src/engine/types';
@@ -33,12 +37,7 @@ function makeWeapon(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '武器', range };
 }
 
-function makeArmor(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-): Card {
+function makeArmor(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦', rank = 'A'): Card {
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '防具' };
 }
 
@@ -61,7 +60,7 @@ describe('界破军', () => {
     const t2 = makeCard('t2', '闪', '♦', '4');
     const t3 = makeCard('t3', '桃', '♥', '5');
     const t4 = makeCard('t4', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 出杀后剩 1 张手牌(p0e),装备 0
         makePlayer({
@@ -83,7 +82,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, p0e, t1, t2, t3, t4 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -126,7 +124,7 @@ describe('界破军', () => {
     const p0e = makeCard('p0e', '闪', '♥', '2');
     const p0w = makeWeapon('p0w', '诸葛连弩', '♣', 3);
     const t1 = makeCard('t1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 出杀后还剩 1 张手牌(p0extra)+ 1 装备(武器)
         makePlayer({
@@ -149,7 +147,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, p0e, p0w, t1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -175,7 +172,7 @@ describe('界破军', () => {
   it('不发动破军 → 牌不移出', async () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const t1 = makeCard('t1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({ index: 1, name: 'P1', hand: ['t1'], skills: [], character: '曹操' }),
@@ -183,7 +180,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, t1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -211,7 +207,7 @@ describe('界破军', () => {
   it('破军可选装备区牌移出(装备槽被清空)', async () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const p1w = makeWeapon('p1w', '青釭剑', '♠', 2);
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({
@@ -225,7 +221,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, p1w },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -259,7 +254,7 @@ describe('界破军', () => {
     const t1 = makeCard('t1', '闪', '♥', '3');
     const t2 = makeCard('t2', '杀', '♠', '4');
     const t3 = makeCard('t3', '桃', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({
@@ -275,7 +270,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, t1, t2, t3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -305,7 +299,7 @@ describe('界破军', () => {
   // ─── 5. 目标无牌 → 不触发破军询问 ────────────────────
   it('目标无牌(手牌+装备皆空)→ 破军不触发(增伤条件满足则伤害仍+1)', async () => {
     const slash = makeCard('s1', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [], character: '曹操' }),
@@ -313,7 +307,6 @@ describe('界破军', () => {
       cardMap: { s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -334,7 +327,7 @@ describe('界破军', () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const t1 = makeCard('t1', '闪', '♥', '3');
     const t2 = makeCard('t2', '闪', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 出杀后手牌=0
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
@@ -349,7 +342,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, t1, t2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -376,7 +368,7 @@ describe('界破军', () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const p1w = makeWeapon('p1w', '青釭剑', '♠', 2);
     const p1a = makeArmor('p1a', '仁王盾', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 无装备
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
@@ -393,7 +385,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, p1w, p1a },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -419,7 +410,7 @@ describe('界破军', () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const t1 = makeCard('t1', '闪', '♥', '3');
     const t2 = makeCard('t2', '闪', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({
@@ -433,7 +424,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, t1, t2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -475,7 +465,7 @@ describe('界破军', () => {
     // skills 含方天画戟以实例化装备技能(注册 slashTargetMax provider)放宽目标上限。
     const t1a = makeCard('t1a', '闪', '♥', '3');
     const t2a = makeCard('t2a', '闪', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -503,7 +493,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, p0w, t1a, t2a },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -539,7 +528,7 @@ describe('界破军', () => {
   it('他人回合结束不归还(仅徐盛回合结束触发)', async () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const t1 = makeCard('t1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({
@@ -553,7 +542,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, t1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -590,7 +578,7 @@ describe('界破军', () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const p1w = makeWeapon('p1w', '诸葛连弩', '♠', 3);
     const p1a = makeArmor('p1a', '仁王盾', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 无装备
         makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
@@ -607,7 +595,6 @@ describe('界破军', () => {
       cardMap: { s1: slash, p1w, p1a },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -637,7 +624,7 @@ describe('界破军', () => {
   it('破军在他人回合触发(逼杀)→ 按移出所在回合归还,非徐盛回合', async () => {
     const slash = makeCard('s1', '杀', '♠', '5');
     const t1 = makeCard('t1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['杀', '界破军'], health: 4 }),
         makePlayer({
@@ -652,7 +639,6 @@ describe('界破军', () => {
       // 模拟借刀杀人/乱武:当前是 P1 回合,逼徐盛(P0)出杀(source=P0)
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);

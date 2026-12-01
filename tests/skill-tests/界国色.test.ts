@@ -14,21 +14,17 @@
 //   7. 负面 respond:选项①选非方片牌 → respond 被拒(选牌阶段校验,pending 仍在)
 //   8. availableActions:声明 use action
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMakerStrict,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  pendingTricks?: PlayerState['pendingTricks'];
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: '界大乔', health: 3, maxHealth: 3 });
-}
+const makePlayer = playerMakerStrict({ character: '界大乔', health: 3, maxHealth: 3 });
 
 describe('界国色', () => {
   let harness: SkillTestHarness;
@@ -41,7 +37,7 @@ describe('界国色', () => {
   it('选项①:方片手牌当乐使用 → 放置乐不思蜀 + 摸1张', async () => {
     const diamond = makeCard('c1', '杀', '♦', '7');
     const drawCard = makeCard('d1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界大乔', hand: ['c1'], skills: ['界国色'] }),
         makePlayer({ index: 1, name: '目标', skills: ['回合管理'] }),
@@ -49,7 +45,6 @@ describe('界国色', () => {
       cardMap: { c1: diamond, d1: drawCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -92,7 +87,7 @@ describe('界国色', () => {
       range: 3,
     };
     const drawCard = makeCard('d1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -106,7 +101,6 @@ describe('界国色', () => {
       cardMap: { e1: weapon, d1: drawCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -135,7 +129,7 @@ describe('界国色', () => {
     const diamond = makeCard('c1', '杀', '♦', '7');
     const drawCard = makeCard('d1', '闪', '♥', '5');
     const leCard = makeCard('le1', '乐不思蜀', '♠', '6', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界大乔', hand: ['c1'], skills: ['界国色'] }),
         makePlayer({
@@ -148,7 +142,6 @@ describe('界国色', () => {
       cardMap: { c1: diamond, d1: drawCard, le1: leCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -185,7 +178,7 @@ describe('界国色', () => {
     const diamond = makeCard('c1', '杀', '♦', '7');
     const diamond2 = makeCard('c2', '杀', '♦', '8');
     const drawCard = makeCard('d1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -198,7 +191,6 @@ describe('界国色', () => {
       cardMap: { c1: diamond, c2: diamond2, d1: drawCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -224,15 +216,15 @@ describe('界国色', () => {
   // ─── 5. 负面:非自己回合 → 拒绝 ───────────────────────────────
   it('非自己回合 → use 被拒绝', async () => {
     const diamond = makeCard('c1', '杀', '♦', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界大乔', hand: ['c1'], skills: ['界国色'] }),
         makePlayer({ index: 1, name: '目标', hand: ['d1'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: diamond, d1: makeCard('d1', '闪', '♥', '5') },
-      currentPlayerIndex: 1, // 目标的回合
+      currentPlayerIndex: 1,
+      // 目标的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界大乔');
@@ -247,7 +239,7 @@ describe('界国色', () => {
   // ─── 6. 负面:无方片牌 → use 被拒绝 ───────────────────────────
   it('无方片牌 → use 被拒绝', async () => {
     const heart = makeCard('c1', '杀', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界大乔', hand: ['c1'], skills: ['界国色'] }),
         makePlayer({ index: 1, name: '目标', skills: ['回合管理'] }),
@@ -255,7 +247,6 @@ describe('界国色', () => {
       cardMap: { c1: heart },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界大乔');
@@ -274,7 +265,7 @@ describe('界国色', () => {
   it('选项① respond:选非方片牌 → respond 被拒,选牌 pending 仍在', async () => {
     const diamond = makeCard('c1', '杀', '♦', '7');
     const heart = makeCard('c2', '杀', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界大乔', hand: ['c1', 'c2'], skills: ['界国色'] }),
         makePlayer({ index: 1, name: '目标', skills: ['回合管理'] }),
@@ -282,7 +273,6 @@ describe('界国色', () => {
       cardMap: { c1: diamond, c2: heart },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界大乔');
@@ -308,7 +298,7 @@ describe('界国色', () => {
   it('availableActions:声明 use action', async () => {
     const diamond = makeCard('c1', '杀', '♦', '7');
     const heart = makeCard('c2', '杀', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界大乔', hand: ['c1', 'c2'], skills: ['界国色'] }),
         makePlayer({ index: 1, name: '目标', skills: ['回合管理'] }),
@@ -316,7 +306,6 @@ describe('界国色', () => {
       cardMap: { c1: diamond, c2: heart },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界大乔');

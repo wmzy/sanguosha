@@ -18,35 +18,22 @@
 // 测试技巧:hook 创建 pending 时不能用 await applyAtom(会阻塞),
 //   用 void + waitForStable 模式(同 遗计/救援/界诛害 测试)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 界恩怨Module from '../../src/engine/skills/界恩怨';
 setSkillModuleOverride('界恩怨', async () => 界恩怨Module);
 
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-  alive?: boolean;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: opts.character ?? '界法正',
-    health: opts.health ?? 3,
-    maxHealth: opts.maxHealth ?? 3,
-    skills: opts.skills ?? ['界恩怨'],
-  });
-}
+const makePlayer = playerMaker({
+  character: '界法正',
+  health: 3,
+  maxHealth: 3,
+  skills: ['界恩怨'],
+});
 
 /** 模拟"法正从 from 获得 2 张牌"的批次(同 depth=0,同批次计数)。
  *  第二张获得会触发 effect A hook(创建 pending),用 void + waitForStable 模式。 */
@@ -86,7 +73,7 @@ describe('界恩怨', () => {
   it('effect A:法正获 P1 两张牌 → confirm → P1 摸 1', async () => {
     const x1 = makeCard('x1', '杀', '♦');
     const x2 = makeCard('x2', '杀', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'] }),
         makePlayer({
@@ -102,7 +89,6 @@ describe('界恩怨', () => {
       cardMap: { x1, x2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -125,7 +111,7 @@ describe('界恩怨', () => {
   it('effect A:法正 confirm=false → P1 不摸', async () => {
     const x1 = makeCard('x1', '杀', '♦');
     const x2 = makeCard('x2', '杀', '♣');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'] }),
         makePlayer({
@@ -139,7 +125,6 @@ describe('界恩怨', () => {
       cardMap: { x1, x2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -160,7 +145,7 @@ describe('界恩怨', () => {
   // ─── effect A:仅获 1 张 → 不触发 ───────────────
   it('effect A:仅获 1 张 → 不触发(无询问)', async () => {
     const x1 = makeCard('x1', '杀', '♦');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'] }),
         makePlayer({
@@ -174,7 +159,6 @@ describe('界恩怨', () => {
       cardMap: { x1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -191,7 +175,7 @@ describe('界恩怨', () => {
   it('effect B:P1 伤法正 → confirm → P1 交红牌给法正', async () => {
     const redCard = makeCard('redCard', '杀', '♥'); // 红色
     const blackCard = makeCard('blackCard', '杀', '♠'); // 黑色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'], health: 3 }),
         makePlayer({
@@ -207,7 +191,6 @@ describe('界恩怨', () => {
       cardMap: { redCard, blackCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -246,7 +229,7 @@ describe('界恩怨', () => {
   // ─── effect B:选项 2(失体力)──────────────────
   it('effect B:P1 伤法正 → confirm → P1 选失体力 → P1 失 1 体力', async () => {
     const redCard = makeCard('redCard', '杀', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'], health: 3 }),
         makePlayer({
@@ -262,7 +245,6 @@ describe('界恩怨', () => {
       cardMap: { redCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -291,7 +273,7 @@ describe('界恩怨', () => {
   // ─── effect B:来源无红牌 → 强制失体力 ─────────
   it('effect B:来源无红色手牌 → 强制失去 1 点体力', async () => {
     const blackCard = makeCard('blackCard', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'], health: 3 }),
         makePlayer({
@@ -307,7 +289,6 @@ describe('界恩怨', () => {
       cardMap: { blackCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -330,7 +311,7 @@ describe('界恩怨', () => {
   // ─── effect B:法正不发动 ───────────────────────
   it('effect B:法正 confirm=false → 来源不受影响', async () => {
     const redCard = makeCard('redCard', '杀', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界恩怨'], health: 3 }),
         makePlayer({
@@ -346,7 +327,6 @@ describe('界恩怨', () => {
       cardMap: { redCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

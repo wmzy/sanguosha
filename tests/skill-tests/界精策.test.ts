@@ -19,9 +19,13 @@
 //     9. bonus 实际影响弃牌阶段(health=2, 用1花色 → 弃牌上限=3)
 //     10. 仅在自己回合累积(其他玩家回合不计入)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { handLimit } from '../../src/engine/rules/hand-limit';
 import type { Card, GameState } from '../../src/engine/types';
@@ -64,7 +68,7 @@ describe('界精策', () => {
   it('子句1:出杀(单花色)→ 本回合手牌上限 +1', async () => {
     // P0:HP=4,手牌:♠杀 → 用后 bonus=1, handLimit=5
     const sha = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -77,7 +81,6 @@ describe('界精策', () => {
       cardMap: { s1: sha },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -102,7 +105,7 @@ describe('界精策', () => {
     const trick = makeCard('wz', '无中生有', '♥', '3', '锦囊牌');
     const d1 = makeCard('d1', '杀', '♣', '2'); // 无中生有摸上来的牌
     const d2 = makeCard('d2', '杀', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -115,7 +118,6 @@ describe('界精策', () => {
       cardMap: { s1: sha, wz: trick, d1, d2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -140,7 +142,7 @@ describe('界精策', () => {
     const w1 = makeEquip('w1', '青釭剑', '♦', '武器', 'A'); // ♦
     const w2 = makeEquip('w2', '八卦阵', '♦', '防具', '2'); // ♦ 同花色
     const w3 = makeEquip('w3', '的卢', '♥', '防御马', '3'); // ♥ 新花色
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -153,7 +155,6 @@ describe('界精策', () => {
       cardMap: { s1: sha, w1, w2, w3 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -181,7 +182,7 @@ describe('界精策', () => {
   // ─── 4. 装备牌的花色也累计 ──────────────────────────────────
   it('子句1:装备牌(♦)→ bonus +1,类型集合含装备牌', async () => {
     const weapon = makeEquip('w1', '青釭剑', '♦', '武器', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -194,7 +195,6 @@ describe('界精策', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -221,7 +221,7 @@ describe('界精策', () => {
     const d2 = makeCard('d2', '杀', '♦', '4');
     const d3 = makeCard('d3', '桃', '♥', '5');
     const d4 = makeCard('d4', '桃', '♠', '6');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -234,7 +234,6 @@ describe('界精策', () => {
       cardMap: { s1: sha, wz, d1, d2, d3, d4 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -270,7 +269,7 @@ describe('界精策', () => {
     const d3 = makeCard('d3', '桃', '♥', '5');
     const d4 = makeCard('d4', '桃', '♠', '6');
     const d5 = makeCard('d5', '桃', '♣', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -283,7 +282,6 @@ describe('界精策', () => {
       cardMap: { s1: sha, wz, w1: weapon, d1, d2, d3, d4, d5 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3', 'd4', 'd5'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -312,7 +310,7 @@ describe('界精策', () => {
   // ─── 7. 未使用任何牌 → X=0 → 不询问 ────────────────────────
   it('子句2:未使用任何牌 → X=0 → 不询问摸牌', async () => {
     const sha = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -325,7 +323,6 @@ describe('界精策', () => {
       cardMap: { s1: sha },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -338,7 +335,7 @@ describe('界精策', () => {
   // ─── 8. confirm=false → 不摸牌 ─────────────────────────────
   it('子句2:选择不摸 → confirm=false → 不摸', async () => {
     const sha = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -351,7 +348,6 @@ describe('界精策', () => {
       cardMap: { s1: sha },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -379,7 +375,7 @@ describe('界精策', () => {
     const c2 = makeCard('c2', '桃', '♥', '2');
     const c3 = makeCard('c3', '桃', '♦', '3');
     const c4 = makeCard('c4', '桃', '♣', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -394,7 +390,6 @@ describe('界精策', () => {
       cardMap: { s1: sha, c2, c3, c4 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -421,7 +416,7 @@ describe('界精策', () => {
     // 不应计入 P1 的精策(P1 不是当前回合玩家)
     const sha = makeCard('s1', '杀', '♠', '7');
     const shan = makeCard('shan1', '闪', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -437,9 +432,9 @@ describe('界精策', () => {
         }),
       ],
       cardMap: { s1: sha, shan1: shan },
-      currentPlayerIndex: 0, // P0 回合
+      currentPlayerIndex: 0,
+      // P0 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

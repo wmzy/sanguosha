@@ -14,9 +14,13 @@
 //   8. 限一次/回合
 //   9. 牌堆 < 3 张时不发动(走默认摸牌)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
@@ -57,7 +61,7 @@ describe('界裸衣', () => {
 
   it('有裸衣增伤标签:杀造成 2 点伤害', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -71,7 +75,6 @@ describe('界裸衣', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -85,7 +88,7 @@ describe('界裸衣', () => {
 
   it('无裸衣标签:杀造成 1 点伤害(对照)', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀', '界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: ['闪'] }),
@@ -93,7 +96,6 @@ describe('界裸衣', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -107,7 +109,7 @@ describe('界裸衣', () => {
 
   it('有裸衣增伤标签:决斗伤害 +1(2 点)', async () => {
     const duel = makeTrick('duel1', '决斗', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -121,7 +123,6 @@ describe('界裸衣', () => {
       cardMap: { duel1: duel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -139,7 +140,7 @@ describe('界裸衣', () => {
   it('有裸衣标签但伤害来源牌非杀/决斗(火攻)→ 不增伤(1 点)', async () => {
     // 界裸衣仅对【杀】和【决斗】增伤;其他来源牌(如火攻)即便有标签也不 +1
     const fire = makeTrick('f1', '火攻', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -152,7 +153,6 @@ describe('界裸衣', () => {
       cardMap: { f1: fire },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -170,16 +170,17 @@ describe('界裸衣', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -208,16 +209,17 @@ describe('界裸衣', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -248,16 +250,17 @@ describe('界裸衣', () => {
     const slash = makeCard('s1', '杀', '♠', '2');
     const weapon = makeEquip('w1', '丈八蛇矛', '♥', '武器', 'A', 3);
     const trick = makeTrick('t1', '无中生有', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { s1: slash, w1: weapon, t1: trick },
-      zones: { deck: ['t1', 'w1', 's1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['t1', 'w1', 's1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -288,16 +291,17 @@ describe('界裸衣', () => {
     const slash = makeCard('s1', '杀', '♠', '2');
     const duel = makeTrick('duel1', '决斗', '♠', 'A');
     const trick = makeTrick('t1', '顺手牵羊', '♠', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { s1: slash, duel1: duel, t1: trick },
-      zones: { deck: ['t1', 'duel1', 's1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['t1', 'duel1', 's1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -320,16 +324,17 @@ describe('界裸衣', () => {
     const armor = makeEquip('a1', '八卦阵', '♣', '防具');
     const horse = makeEquip('h1', '赤兔', '♥', '进攻马', '5');
     const slash = makeCard('s1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { a1: armor, h1: horse, s1: slash },
-      zones: { deck: ['a1', 'h1', 's1'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['a1', 'h1', 's1'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -349,7 +354,7 @@ describe('界裸衣', () => {
   // ─── 增伤持续期:直到 owner 自己的下回合开始 ────────────────────
 
   it('增伤持续到 owner 自己的下回合开始:其他玩家回合开始不清标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -360,9 +365,9 @@ describe('界裸衣', () => {
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: {},
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -386,7 +391,7 @@ describe('界裸衣', () => {
     const c4 = makeCard('c4', '杀', '♠', '5');
     const c5 = makeCard('c5', '杀', '♠', '6');
     const c6 = makeCard('c6', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 已标记本回合用过裸衣 → 第二次摸牌阶段 hook 应早退
         makePlayer({
@@ -399,10 +404,11 @@ describe('界裸衣', () => {
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { c1, c2, c3, c4, c5, c6 },
-      zones: { deck: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -437,16 +443,17 @@ describe('界裸衣', () => {
   it('牌堆 < 3 张:不发动界裸衣(无询问)', async () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
       ],
       cardMap: { d1, d2 },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -464,7 +471,7 @@ describe('界裸衣', () => {
   // ─── defineAction 声明验证 ─────────────────────────
 
   it('availableActions:列出 respond action(confirm prompt)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界裸衣'] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -472,7 +479,6 @@ describe('界裸衣', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '摸牌',
-      turn: { round: 1, phase: '摸牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

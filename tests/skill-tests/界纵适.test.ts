@@ -13,9 +13,14 @@
 // 测试拼点的发起:用界巧说(同武将技能,owner 作为 initiator)与
 // 驱虎(荀彧发起,owner 作为 target)两种路径覆盖。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -32,7 +37,7 @@ describe('界纵适', () => {
   it('owner 发起拼点且赢 → confirm 后获得对方的牌(点数较小)', async () => {
     const ownerHigh = makeCard('c1', '杀', '♠', 'K');
     const targetLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -50,7 +55,6 @@ describe('界纵适', () => {
       cardMap: { c1: ownerHigh, c2: targetLow },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -82,7 +86,7 @@ describe('界纵适', () => {
   it('owner 发起拼点且输 → confirm 后获得自己的牌', async () => {
     const ownerLow = makeCard('c1', '杀', '♠', '2');
     const targetHigh = makeCard('c2', '闪', '♥', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -100,7 +104,6 @@ describe('界纵适', () => {
       cardMap: { c1: ownerLow, c2: targetHigh },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -125,7 +128,7 @@ describe('界纵适', () => {
   it('owner 发起拼点平局(点数相等)→ 算没赢,获得自己的牌', async () => {
     const ownerK = makeCard('c1', '杀', '♠', 'K');
     const targetK = makeCard('c2', '闪', '♥', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -143,7 +146,6 @@ describe('界纵适', () => {
       cardMap: { c1: ownerK, c2: targetK },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -168,7 +170,7 @@ describe('界纵适', () => {
   it('owner 选择放弃(confirm=false)→ 不获牌,弃牌堆不变', async () => {
     const ownerHigh = makeCard('c1', '杀', '♠', 'K');
     const targetLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -186,7 +188,6 @@ describe('界纵适', () => {
       cardMap: { c1: ownerHigh, c2: targetLow },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -216,7 +217,7 @@ describe('界纵适', () => {
     // 这里 P0 拼点赢(K>P1的2),所以 P1 没赢、P1 受伤;P0 赢,纵适获对方较小牌(=c2, P1的2)。
     const ownerHigh = makeCard('c0', '闪', '♠', 'K');
     const initiatorLow = makeCard('c1', '杀', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -232,9 +233,9 @@ describe('界纵适', () => {
         }),
       ],
       cardMap: { c0: ownerHigh, c1: initiatorLow },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -267,7 +268,7 @@ describe('界纵适', () => {
     // P1 赢时驱虎本应让 P0 攻击范围内另一角色受伤,但 2 人局无第三者,故驱虎空结算结束。
     const ownerLow = makeCard('c0', '闪', '♠', '2');
     const initiatorHigh = makeCard('c1', '杀', '♥', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -283,9 +284,9 @@ describe('界纵适', () => {
         }),
       ],
       cardMap: { c0: ownerLow, c1: initiatorHigh },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -11,10 +11,15 @@
 //   6. 龙胆转化后触发:P0 杀 P1 → P1 用龙胆杀当闪 → 涯角触发
 //   7. 不同类放弃弃牌:不同类 → 选目标时 pass → 不弃置任何牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
 describe('涯角', () => {
   let harness: SkillTestHarness;
@@ -29,7 +34,7 @@ describe('涯角', () => {
     const dodge = makeCard('s1', '闪', '♥', '5'); // P1 的闪(基本牌)
     const deckTop = makeCard('d1', '桃', '♦', '3'); // 牌堆顶(基本牌)→ 同类
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['杀'] }),
         makePlayer({
@@ -43,10 +48,11 @@ describe('涯角', () => {
         }),
       ],
       cardMap: { [slash.id]: slash, [dodge.id]: dodge, [deckTop.id]: deckTop },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -90,7 +96,7 @@ describe('涯角', () => {
     const dodge = makeCard('s1', '闪', '♥', '5'); // 基本牌
     const deckTop = makeCard('d1', '无中生有', '♥', '7', '锦囊牌'); // 牌堆顶 → 不同类
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id, extra.id], skills: ['杀'] }),
         makePlayer({
@@ -104,10 +110,11 @@ describe('涯角', () => {
         }),
       ],
       cardMap: { [slash.id]: slash, [extra.id]: extra, [dodge.id]: dodge, [deckTop.id]: deckTop },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -152,7 +159,7 @@ describe('涯角', () => {
     const dodge = makeCard('s1', '闪', '♥', '5'); // 基本牌
     const deckTop = makeCard('d1', '无中生有', '♥', '7', '锦囊牌'); // 牌堆顶 → 不同类
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id, extra.id], skills: ['杀'] }),
         makePlayer({
@@ -166,10 +173,11 @@ describe('涯角', () => {
         }),
       ],
       cardMap: { [slash.id]: slash, [extra.id]: extra, [dodge.id]: dodge, [deckTop.id]: deckTop },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -206,7 +214,7 @@ describe('涯角', () => {
     const dodge = makeCard('s1', '闪', '♥', '5');
     const deckTop = makeCard('d1', '桃', '♦', '3');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['杀'] }),
         makePlayer({
@@ -220,10 +228,11 @@ describe('涯角', () => {
         }),
       ],
       cardMap: { [slash.id]: slash, [dodge.id]: dodge, [deckTop.id]: deckTop },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -250,7 +259,7 @@ describe('涯角', () => {
     const dodge = makeCard('s1', '闪', '♥', '5');
     const deckTop = makeCard('d1', '桃', '♦', '3'); // 同类(基本牌)
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: ['杀'] }),
         makePlayer({
@@ -264,10 +273,11 @@ describe('涯角', () => {
         }),
       ],
       cardMap: { [slash.id]: slash, [dodge.id]: dodge, [deckTop.id]: deckTop },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -296,7 +306,7 @@ describe('涯角', () => {
     const deckTop = makeCard('d1', '桃', '♦', '3');
     const p1shan = makeCard('sh1', '闪', '♥', '2'); // P1 手牌含闪:走 normal 询问闪
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -310,10 +320,12 @@ describe('涯角', () => {
         makePlayer({ index: 1, name: 'P1', hand: [p1shan.id], skills: ['闪'] }),
       ],
       cardMap: { [slash.id]: slash, [deckTop.id]: deckTop, [p1shan.id]: p1shan },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
-      currentPlayerIndex: 0, // P0 自己的回合
+      currentPlayerIndex: 0,
+      // P0 自己的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -342,7 +354,7 @@ describe('涯角', () => {
     const mySlash = makeCard('s1', '杀', '♣', '4'); // P1 的杀(用龙胆当闪)
     const deckTop = makeCard('d1', '桃', '♦', '3'); // 牌堆顶(基本牌)
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [enemySlash.id], skills: ['杀'] }),
         makePlayer({
@@ -356,10 +368,11 @@ describe('涯角', () => {
         }),
       ],
       cardMap: { [enemySlash.id]: enemySlash, [mySlash.id]: mySlash, [deckTop.id]: deckTop },
-      zones: { deck: [deckTop.id], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [deckTop.id],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
 
@@ -370,12 +383,9 @@ describe('涯角', () => {
     await P0.useCardAndTarget('杀', enemySlash.id, [1]);
 
     // P1 用龙胆杀当闪:preceding=[龙胆.transform{to:'闪'}] + 主=闪.respond
-    await P1.transformThenRespond(
-      '龙胆',
-      { cardId: mySlash.id, to: '闪' },
-      '闪',
-      { cardId: `${mySlash.id}#龙胆` },
-    );
+    await P1.transformThenRespond('龙胆', { cardId: mySlash.id, to: '闪' }, '闪', {
+      cardId: `${mySlash.id}#龙胆`,
+    });
 
     // 涯角触发(影子卡 s1#龙胆 从手牌移到处理区 = 回合外打出手牌)
     P1.expectPending('请求回应');

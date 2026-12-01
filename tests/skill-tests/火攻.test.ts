@@ -11,33 +11,22 @@
 //   6. 正面:对自己使用火攻 → 自扣1血(火焰伤害)
 //   (无懈可击抵消为 runSettlementPhase 通用机制,非火攻特有,不在此单测)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer, makeCard as sharedMakeCard } from '../engine-harness';
+import {
+  SkillTestHarness,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  cardMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { buildView } from '../../src/engine/index';
 import { getAtomDef } from '../../src/engine/core/atom';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ type: '锦囊牌' });
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '主公', skills: opts.skills ?? ['火攻'] });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['火攻'], ...opts });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -45,7 +34,7 @@ function buildState(opts?: {
   extraCards?: Record<string, Card>;
 }): GameState {
   const cards: Record<string, Card> = { ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({ index: 0, name: 'P1', hand: opts?.p1Hand ?? [] }),
       makePlayer({ index: 1, name: 'P2', hand: opts?.p2Hand ?? [] }),
@@ -53,7 +42,6 @@ function buildState(opts?: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -368,7 +356,9 @@ describe('火攻', () => {
 
     // 1) 引擎广播了 展示 atom,事件全员可见(othersView 带 cardId + 牌面 + effect)
     const entry = harness.state.atomHistory.find(
-      (e): e is typeof e & {
+      (
+        e,
+      ): e is typeof e & {
         atom: Record<string, unknown>;
         viewEvents?: { othersView?: Record<string, unknown> };
       } => e.kind === 'atom' && (e.atom as Record<string, unknown>).type === '展示',

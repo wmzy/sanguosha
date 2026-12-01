@@ -9,10 +9,9 @@
 //   - 回复量:标版回复1点;界版回复至3点(若当前1点 → 回到3而非2)
 //   - 获得技能:标版仅激将;界版获得激将(思蜀尚未实现)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
 function mkPlayer(opts: {
@@ -50,7 +49,7 @@ describe('界若愚', () => {
 
   it('主公体力全场最少 → 增1上限 + 回复至3点体力 + 获得激将', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -65,7 +64,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -81,7 +79,7 @@ describe('界若愚', () => {
 
   it('体力为2时觉醒 → 回复至3点(仅回复1点)', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -96,7 +94,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -110,7 +107,7 @@ describe('界若愚', () => {
 
   it('体力已≥3(仍全场最少)→ 增上限但不回复', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -125,7 +122,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -140,7 +136,7 @@ describe('界若愚', () => {
 
   it('体力非最少时不触发界若愚', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -155,7 +151,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -170,7 +165,7 @@ describe('界若愚', () => {
 
   it('体力全场最少之一(并列)也触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -185,7 +180,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -201,7 +195,7 @@ describe('界若愚', () => {
 
   it('非主公(ownerId!==0)不触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '主公', health: 4, maxHealth: 4 }),
           mkPlayer({
@@ -216,7 +210,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -232,7 +225,7 @@ describe('界若愚', () => {
 
   it('觉醒后再次回合开始不再触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -247,7 +240,6 @@ describe('界若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 

@@ -8,9 +8,13 @@
 //   3. 被动未激活:鲁肃被杀指定时不触发给牌(负面路径)
 //   4. 被动清除:鲁肃下回合开始时被动失效
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -24,7 +28,12 @@ function makePlayer(opts: {
   maxHealth?: number;
 }): PlayerState {
   return {
-    ...sharedMakePlayer({ ...opts, character: opts.character ?? '界鲁肃', health: opts.health ?? 3, maxHealth: opts.maxHealth ?? 3 }),
+    ...sharedMakePlayer({
+      ...opts,
+      character: opts.character ?? '界鲁肃',
+      health: opts.health ?? 3,
+      maxHealth: opts.maxHealth ?? 3,
+    }),
     faction: '吴',
     identity: '主公',
   };
@@ -39,7 +48,7 @@ describe('界好施', () => {
   // ─── 1. 基本好施:摸4张+>5给3张 ─────────────────────────
 
   it('发动界好施 + 手牌=7(>5):给3张,被动激活', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -64,10 +73,11 @@ describe('界好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -92,7 +102,7 @@ describe('界好施', () => {
   // 回归(2026-08-26):给牌询问必须带 mandatory 标记(浏览器多选弃牌 UI 契约);
   // 缺失时浏览器只发 {cardId} → execute 静默忽略,一张不给且被动不激活。
   it('给牌询问带 mandatory 标记(浏览器多选弃牌 UI 契约)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -117,10 +127,11 @@ describe('界好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -142,7 +153,7 @@ describe('界好施', () => {
   // ─── 2. 被动触发:鲁肃被杀指定 → 受益者可交1张 ──────────────
 
   it('被动激活时鲁肃被杀指定 → 受益者P1交给鲁肃1张手牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -173,10 +184,13 @@ describe('界好施', () => {
         p1b: makeCard('p1b', '闪'),
         kill: makeCard('kill', '杀', '♠'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 2, // P2的回合
+      currentPlayerIndex: 2,
+      // P2的回合
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      round: 2,
     });
     // 预设被动已激活(模拟好施给牌后的状态)
     state.localVars['界好施/被动激活'] = true;
@@ -209,7 +223,7 @@ describe('界好施', () => {
   // ─── 3. 被动未激活 → 不触发 ───────────────────────
 
   it('被动未激活时鲁肃被杀指定 → 不触发给牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -240,10 +254,12 @@ describe('界好施', () => {
         p1b: makeCard('p1b', '闪'),
         kill: makeCard('kill', '杀', '♠'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
       currentPlayerIndex: 2,
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      round: 2,
     });
     // 被动未激活(不设 localVars)
 
@@ -266,7 +282,7 @@ describe('界好施', () => {
   // ─── 4. 被动清除:鲁肃下回合开始时被动失效 ──────────────
 
   it('鲁肃下回合开始时被动失效(被动 localVars 被清除)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -296,10 +312,13 @@ describe('界好施', () => {
         d1: makeCard('d1', '杀', '♠'),
         d2: makeCard('d2', '闪', '♥'),
       },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
-      currentPlayerIndex: 1, // P1 的回合(逆时针下一位是鲁肃 index0)
+      currentPlayerIndex: 1,
+      // P1 的回合(逆时针下一位是鲁肃 index0)
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
+      round: 2,
     });
     // 预设被动已激活(模拟好施给牌后的状态)
     state.localVars['界好施/被动激活'] = true;
@@ -321,7 +340,7 @@ describe('界好施', () => {
   // 回归(2026-08-26):mandatory 给牌此前缺超时兜底——超时不回应时 GIVE_KEY 未设,
   // 「分半给最少者」被静默跳过。修复:兜底从手牌首张起补足(与标版好施一致)。
   it('给牌超时(pass)→ 兜底自动从手牌首张起给 3 张,被动激活', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -346,10 +365,11 @@ describe('界好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -376,7 +396,7 @@ describe('界好施', () => {
   // 旧 execute 裸写 GIVE_KEY,异常 cardIds(他人牌/重复)会让 给予 atom validate 抛错,
   // 打断技能结算。修复:恰好 N 张 + 全在自己手牌 + 去重,非法不写 → 走兜底给牌。
   it('给牌回应含他人牌 → 守卫拦截,兜底从手牌首张给 3 张,被动照常激活', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -402,10 +422,11 @@ describe('界好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -428,7 +449,7 @@ describe('界好施', () => {
   });
 
   it('给牌回应重复 id → 守卫拦截,兜底给牌(不中断结算)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -453,10 +474,11 @@ describe('界好施', () => {
         d3: makeCard('d3', '桃', '♦'),
         d4: makeCard('d4', '酒', '♣'),
       },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('鲁肃');
@@ -478,7 +500,7 @@ describe('界好施', () => {
   // AwaitingPrompt 对 useCard 型 pending(min=max=1)两步式只发 respond{cardId}(单数);
   // 现有用例只发 {cardIds} 数组,锁不住 execute 的归一化逻辑。补单数形状用例。
   it('被动给牌:respond({cardId})(浏览器两步式 UI 形状)→ 受益者交 1 张生效', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -509,10 +531,13 @@ describe('界好施', () => {
         p1b: makeCard('p1b', '闪'),
         kill: makeCard('kill', '杀', '♠'),
       },
-      zones: { deck: [], discardPile: [], processing: [] },
-      currentPlayerIndex: 2, // P2 的回合
+      currentPlayerIndex: 2,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 2, phase: '出牌', vars: {} },
+      deck: [],
+      discardPile: [],
+      processing: [],
+      round: 2,
     });
     // 预设被动已激活(模拟好施给牌后的状态)
     state.localVars['界好施/被动激活'] = true;

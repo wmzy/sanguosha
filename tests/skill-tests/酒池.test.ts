@@ -8,28 +8,23 @@
 //   4. 负面:非自己回合 transform 被拒
 //   5. 负面:不在手牌的卡 transform 被拒
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '董卓', health: 5, maxHealth: 8, skills: ['酒池', '酒'], ...opts });
-}
+const makePlayer = playerMaker({
+  character: '董卓',
+  health: 5,
+  maxHealth: 8,
+  skills: ['酒池', '酒'],
+});
 
 function buildState(opts: {
   p0Hand?: string[];
   cards?: Record<string, Card>;
   currentPlayerIndex?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({ index: 0, name: 'P0', hand: opts.p0Hand ?? ['c1'] }),
       makePlayer({ index: 1, name: 'P1', hand: [] }),
@@ -37,7 +32,6 @@ function buildState(opts: {
     cardMap: opts.cards ?? {},
     currentPlayerIndex: opts.currentPlayerIndex ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -63,9 +57,9 @@ describe('酒池', () => {
     expect(harness.state.zones.discardPile).toContain('c1');
     expect(harness.state.players[0].hand).not.toContain('c1');
     // 酒生效:增伤标记已加到董卓(证明影子酒被当作真酒使用成功)
-    expect(
-      harness.state.players[0].marks.some((m) => m.id === '酒/nextKillDamageBonus'),
-    ).toBe(true);
+    expect(harness.state.players[0].marks.some((m) => m.id === '酒/nextKillDamageBonus')).toBe(
+      true,
+    );
   });
 
   // ─── 负面:非黑桃牌被拒 ─────────────────────────────────
@@ -139,16 +133,22 @@ describe('酒池', () => {
   it('濒死求桃窗口:非自己回合 transform 放行 → 影子酒当桃自救', async () => {
     const spade = makeCard('c1', '杀', '♠', '7');
     const attacker = makeCard('a1', '杀', '♣', '8');
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P0(酒池)1 血无闪:P1 出杀命中 → 濒死
-        makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['酒池'], health: 1, maxHealth: 4 }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['c1'],
+          skills: ['酒池'],
+          health: 1,
+          maxHealth: 4,
+        }),
         makePlayer({ index: 1, name: 'P1', hand: ['a1'], skills: ['杀'], health: 4, maxHealth: 4 }),
       ],
       cardMap: { c1: spade, a1: attacker },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -185,18 +185,25 @@ describe('酒池', () => {
   it('他人濒死:求桃轮到董卓,组合消息被拒 → 不可用黑桃牌救他人', async () => {
     const spade = makeCard('c1', '杀', '♠', '7'); // 董卓的黑桃手牌
     const attacker = makeCard('a1', '杀', '♣', '8');
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P0(酒池)血量健康:非自己濒死,不得用酒池救他人
-        makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['酒池'], health: 4, maxHealth: 4 }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['c1'],
+          skills: ['酒池'],
+          health: 4,
+          maxHealth: 4,
+        }),
         // P1 受击者:1 血无闪无桃 → 濒死
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [], health: 1, maxHealth: 4 }),
         makePlayer({ index: 2, name: 'P2', hand: ['a1'], skills: ['杀'], health: 4, maxHealth: 4 }),
       ],
       cardMap: { c1: spade, a1: attacker },
-      currentPlayerIndex: 2, // P2 的回合
+      currentPlayerIndex: 2,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

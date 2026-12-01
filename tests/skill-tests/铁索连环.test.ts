@@ -4,10 +4,9 @@
 //   2026-08-24 规则对齐官方 OL:横置/重置不再是目标的选择题——未横置→横置、
 //   已横置→重置(自动 toggle),无「铁索连环/choose」询问。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { DEFAULT_SKILLS } from '../../src/engine/atoms/选将';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 
@@ -64,16 +63,21 @@ describe('铁索连环', () => {
   it('use:横置两名角色', async () => {
     const chain = mkCard('chain1', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chain1'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chain1'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
           mkPlayer({ index: 2, name: 'P2', character: '反', skills: [] }),
         ],
         cardMap: { chain1: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -93,15 +97,27 @@ describe('铁索连环', () => {
   it('use:已横置目标自动重置(toggle)', async () => {
     const chain = mkCard('chain2', '铁索连环', '♠', '5', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chain2'], skills: ['铁索连环'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '反', health: 3, marks: [{ id: 'chained', scope: 1 }], skills: [] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chain2'],
+            skills: ['铁索连环'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '反',
+            health: 3,
+            marks: [{ id: 'chained', scope: 1 }],
+            skills: [],
+          }),
         ],
         cardMap: { chain2: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -123,15 +139,20 @@ describe('铁索连环', () => {
     // 「铁索连环/choose」pending。未横置目标在无懈 pass 后立即被横置。
     const chain = mkCard('chainAuto', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainAuto'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainAuto'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: { chainAuto: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -150,16 +171,21 @@ describe('铁索连环', () => {
   it('use:混合目标[未横置A, 已横置B] → A自动横置, B自动重置', async () => {
     const chain = mkCard('chainMix', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainMix'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainMix'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
           mkPlayer({ index: 2, name: 'P2', character: '反', marks: [{ id: 'chained', scope: 2 }] }),
         ],
         cardMap: { chainMix: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -181,24 +207,37 @@ describe('铁索连环', () => {
   it('use:目标数不合法拒绝', async () => {
     const chain = mkCard('chain3', '铁索连环', '♣', 'K', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chain3'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chain3'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
           mkPlayer({ index: 2, name: 'P2', character: '反', skills: [] }),
         ],
         cardMap: { chain3: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
 
     // 无目标
-    await P0.expectRejected({ skillId: '铁索连环', actionType: 'use', params: { cardId: 'chain3', targets: [] } });
+    await P0.expectRejected({
+      skillId: '铁索连环',
+      actionType: 'use',
+      params: { cardId: 'chain3', targets: [] },
+    });
     // 3 个目标(上限 2)
-    await P0.expectRejected({ skillId: '铁索连环', actionType: 'use', params: { cardId: 'chain3', targets: [1, 2, 0] } });
+    await P0.expectRejected({
+      skillId: '铁索连环',
+      actionType: 'use',
+      params: { cardId: 'chain3', targets: [1, 2, 0] },
+    });
   });
 
   // ─── use:可选自己为目标 ─────────────────────────
@@ -208,15 +247,20 @@ describe('铁索连环', () => {
   it('use:可以以自己为目标横置', async () => {
     const chain = mkCard('chainSelf', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainSelf'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainSelf'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: { chainSelf: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -233,15 +277,20 @@ describe('铁索连环', () => {
   it('use:可以同时横置自己与另一名角色', async () => {
     const chain = mkCard('chainSelf2', '铁索连环', '♠', 'Q', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainSelf2'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainSelf2'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: { chainSelf2: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -260,15 +309,20 @@ describe('铁索连环', () => {
   it('recast:弃此牌摸一张', async () => {
     const chain = mkCard('chainR', '铁索连环', '♦', '7', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainR'], skills: ['铁索连环'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainR'],
+            skills: ['铁索连环'],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: { chainR: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -291,15 +345,20 @@ describe('铁索连环', () => {
   it('recast:经 DEFAULT_SKILLS 实例化(真实选将路径)后仍可重铸', async () => {
     const chain = mkCard('chainD', '铁索连环', '♦', '7', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainD'], skills: [...DEFAULT_SKILLS] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainD'],
+            skills: [...DEFAULT_SKILLS],
+          }),
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [...DEFAULT_SKILLS] }),
         ],
         cardMap: { chainD: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -313,22 +372,31 @@ describe('铁索连环', () => {
   // ─── 连环传导 ─────────────────────────────
 
   /** 辅助:设 P1+P2 横置后,用指定杀攻击 P1,验证传导行为 */
-  async function useConductionTest(
-    slashCard: Card,
-    expectConduction: boolean,
-  ): Promise<void> {
+  async function useConductionTest(slashCard: Card, expectConduction: boolean): Promise<void> {
     const chain = mkCard('chainC', '铁索连环', '♠', '4', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainC', slashCard.id], skills: ['铁索连环', '杀'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '反', health: 3, maxHealth: 3, skills: ['闪'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainC', slashCard.id],
+            skills: ['铁索连环', '杀'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '反',
+            health: 3,
+            maxHealth: 3,
+            skills: ['闪'],
+          }),
           mkPlayer({ index: 2, name: 'P2', character: '反', health: 3, maxHealth: 3, skills: [] }),
         ],
         cardMap: { chainC: chain, [slashCard.id]: slashCard },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -388,16 +456,29 @@ describe('铁索连环', () => {
     // 预设 P1 横置, P2 不横置
     const fireSlash = mkCard('fireU', '杀', '♥', '2', '基本牌', '火焰');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: ['chainU', fireSlash.id], skills: ['铁索连环', '杀'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '反', health: 3, maxHealth: 3, marks: [{ id: 'chained', scope: 1 }], skills: ['闪'] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: ['chainU', fireSlash.id],
+            skills: ['铁索连环', '杀'],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '反',
+            health: 3,
+            maxHealth: 3,
+            marks: [{ id: 'chained', scope: 1 }],
+            skills: ['闪'],
+          }),
           mkPlayer({ index: 2, name: 'P2', character: '反', health: 3, maxHealth: 3, skills: [] }),
         ],
         cardMap: { chainU: chain, [fireSlash.id]: fireSlash },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -429,16 +510,37 @@ describe('铁索连环', () => {
     // 仅使用牌/打出牌(注册杀 use),不含「铁索连环」→ 传导只能来自基础设施注册的 hook
     const noChain = ['使用牌', '打出牌'];
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
-          mkPlayer({ index: 0, name: 'P0', character: '主公', hand: [fireSlash.id], skills: [...noChain] }),
-          mkPlayer({ index: 1, name: 'P1', character: '反', health: 3, maxHealth: 3, marks: [{ id: 'chained', scope: 1 }], skills: [...noChain] }),
-          mkPlayer({ index: 2, name: 'P2', character: '反', health: 3, maxHealth: 3, marks: [{ id: 'chained', scope: 2 }], skills: [...noChain] }),
+          mkPlayer({
+            index: 0,
+            name: 'P0',
+            character: '主公',
+            hand: [fireSlash.id],
+            skills: [...noChain],
+          }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '反',
+            health: 3,
+            maxHealth: 3,
+            marks: [{ id: 'chained', scope: 1 }],
+            skills: [...noChain],
+          }),
+          mkPlayer({
+            index: 2,
+            name: 'P2',
+            character: '反',
+            health: 3,
+            maxHealth: 3,
+            marks: [{ id: 'chained', scope: 2 }],
+            skills: [...noChain],
+          }),
         ],
         cardMap: { fireD: fireSlash },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');
@@ -463,16 +565,31 @@ describe('铁索连环', () => {
   //     仍传导并重置连环状态。修复:face-down.ts 增加 amount<=0 守卫。
   it('0 点属性伤害不传导、不重置连环状态', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: 'P0', character: '主公', skills: ['使用牌', '打出牌'] }),
-          mkPlayer({ index: 1, name: 'P1', character: '反', health: 3, maxHealth: 3, marks: [{ id: 'chained', scope: 1 }], skills: ['使用牌', '打出牌'] }),
-          mkPlayer({ index: 2, name: 'P2', character: '反', health: 3, maxHealth: 3, marks: [{ id: 'chained', scope: 2 }], skills: ['使用牌', '打出牌'] }),
+          mkPlayer({
+            index: 1,
+            name: 'P1',
+            character: '反',
+            health: 3,
+            maxHealth: 3,
+            marks: [{ id: 'chained', scope: 1 }],
+            skills: ['使用牌', '打出牌'],
+          }),
+          mkPlayer({
+            index: 2,
+            name: 'P2',
+            character: '反',
+            health: 3,
+            maxHealth: 3,
+            marks: [{ id: 'chained', scope: 2 }],
+            skills: ['使用牌', '打出牌'],
+          }),
         ],
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 

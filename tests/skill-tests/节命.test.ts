@@ -10,23 +10,12 @@
 //   6. 每点伤害触发一次:受到 N 点 → N 次独立询问
 //   7. 荀彧因伤害死亡(无人救)→ alive 守卫生效 → 节命不触发
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({ character: '荀彧', ...opts });
-}
+const makePlayer = playerMaker({ character: '荀彧' });
 
 describe('节命', () => {
   let harness: SkillTestHarness;
@@ -45,7 +34,7 @@ describe('节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0:4 血上限,0 手牌
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀', '闪'] }),
@@ -60,10 +49,11 @@ describe('节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     // P0 需要有杀:放到手牌
     state.players[0].hand = ['k1'];
@@ -97,7 +87,7 @@ describe('节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5', 'dk6', 'dk7'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0:6 血上限(超过 5 封顶),0 手牌
         makePlayer({
@@ -117,10 +107,11 @@ describe('节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -151,7 +142,7 @@ describe('节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -169,10 +160,11 @@ describe('节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = [...p0Cards, 'k1']; // P0 有杀+4张
     await harness.setup(state);
@@ -196,7 +188,7 @@ describe('节命', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const cardMap: Record<string, Card> = { k1: slash };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀', '闪'] }),
         makePlayer({
@@ -210,7 +202,6 @@ describe('节命', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -237,7 +228,7 @@ describe('节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀'] }),
         // P1:荀彧 3 血上限,受伤后 2 血,0 手牌
@@ -250,10 +241,11 @@ describe('节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);
@@ -280,7 +272,7 @@ describe('节命', () => {
     }
     const deck = ['dk0', 'dk1', 'dk2', 'dk3', 'dk4', 'dk5', 'dk6', 'dk7'];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0:4 血上限,0 手牌(第一次节命目标)
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀', '闪'] }),
@@ -295,10 +287,11 @@ describe('节命', () => {
         }),
       ],
       cardMap,
-      zones: { deck, discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck,
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -336,7 +329,7 @@ describe('节命', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const cardMap: Record<string, Card> = { k1: slash };
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '张飞', skills: ['杀', '闪'] }),
         // 荀彧 1 血:中杀即濒死
@@ -351,7 +344,6 @@ describe('节命', () => {
       cardMap,
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.players[0].hand = ['k1'];
     await harness.setup(state);

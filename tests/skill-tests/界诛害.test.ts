@@ -10,14 +10,18 @@
 //   5. P0 无杀 → 不触发(无法发动)
 //   6. P1 受伤后用闪抵消 → 不受伤
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 // 临时注册界诛害(主 agent 会统一注册到 index.ts)
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 界诛害Module from '../../src/engine/skills/界诛害';
 setSkillModuleOverride('界诛害', async () => 界诛害Module);
 
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState } from '../../src/engine/types';
@@ -42,7 +46,7 @@ describe('界诛害', () => {
   // ─── 1. happy path ─────────────────────────────────────
   it('happy path:P1 回合造成伤害 → 结束阶段触发 → P0 用杀 → P1 受伤', async () => {
     const kill = makeCard('kill1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['kill1'], skills: ['界诛害'] }),
         makePlayer({
@@ -58,7 +62,6 @@ describe('界诛害', () => {
       cardMap: { kill1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -94,7 +97,7 @@ describe('界诛害', () => {
   // ─── 2. 不发动 ────────────────────────────────────────
   it('P0 选不发动 → 无事发生,P1 不受伤,P0 杀仍在手', async () => {
     const kill = makeCard('kill1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['kill1'], skills: ['界诛害'] }),
         makePlayer({
@@ -110,7 +113,6 @@ describe('界诛害', () => {
       cardMap: { kill1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -132,7 +134,7 @@ describe('界诛害', () => {
   // ─── 3. P1 本回合未造成伤害 → 不触发 ─────────────────
   it('P1 本回合未造成伤害 → 不触发', async () => {
     const kill = makeCard('kill1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['kill1'], skills: ['界诛害'] }),
         makePlayer({
@@ -148,7 +150,6 @@ describe('界诛害', () => {
       cardMap: { kill1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -163,7 +164,7 @@ describe('界诛害', () => {
   // ─── 4. 自己回合结束 → 不触发 ─────────────────────────
   it('P0 自己回合结束 → 不触发(必须其他角色)', async () => {
     const kill = makeCard('kill1', '杀', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['kill1'], skills: ['界诛害'] }),
         makePlayer({
@@ -179,7 +180,6 @@ describe('界诛害', () => {
       cardMap: { kill1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -198,7 +198,7 @@ describe('界诛害', () => {
 
   // ─── 5. P0 手牌无杀 → 不触发 ──────────────────────────
   it('P0 手牌无杀 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [], skills: ['界诛害'] }),
         makePlayer({
@@ -214,7 +214,6 @@ describe('界诛害', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -232,7 +231,7 @@ describe('界诛害', () => {
   it('P1 出闪抵消 → 不受伤', async () => {
     const kill = makeCard('kill1', '杀', '♠');
     const dodge = makeCard('dodge1', '闪', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['kill1'], skills: ['界诛害'] }),
         makePlayer({
@@ -248,7 +247,6 @@ describe('界诛害', () => {
       cardMap: { kill1: kill, dodge1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

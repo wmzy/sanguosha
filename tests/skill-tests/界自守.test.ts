@@ -10,12 +10,19 @@
 //   3. 弃牌惩罚:发动 + 本回合造成过伤害 → 结束阶段弃 X 张
 //   4. 无伤害不弃:发动 + 未造成伤害 → 结束阶段不弃牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0] & { faction?: PlayerState['faction'] }) => ({
+const makePlayer = (
+  o: Parameters<typeof sharedMakePlayer>[0] & { faction?: PlayerState['faction'] },
+) => ({
   ...sharedMakePlayer({ ...o, character: o.name, health: 3, maxHealth: 3 }),
   faction: o.faction,
 });
@@ -77,7 +84,7 @@ describe('界自守', () => {
 
     // 2 势力:群(界刘表)/魏(P1)→ X = 2
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -94,10 +101,11 @@ describe('界自守', () => {
           }),
         ],
         cardMap,
-        zones: { deck: deck.map((c) => c.id), discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: deck.map((c) => c.id),
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('界刘表');
@@ -132,7 +140,7 @@ describe('界自守', () => {
     for (const c of deck) cardMap[c.id] = c;
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -149,10 +157,11 @@ describe('界自守', () => {
           }),
         ],
         cardMap,
-        zones: { deck: deck.map((c) => c.id), discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: deck.map((c) => c.id),
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('界刘表');
@@ -196,7 +205,7 @@ describe('界自守', () => {
     for (const c of [...hand, ...deck, p1Jink]) cardMap[c.id] = c;
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -218,10 +227,11 @@ describe('界自守', () => {
           }),
         ],
         cardMap,
-        zones: { deck: deck.map((c) => c.id), discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: deck.map((c) => c.id),
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('界刘表');
@@ -288,7 +298,7 @@ describe('界自守', () => {
     for (const c of [...hand, ...deck]) cardMap[c.id] = c;
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({
             index: 0,
@@ -309,10 +319,11 @@ describe('界自守', () => {
           }),
         ],
         cardMap,
-        zones: { deck: deck.map((c) => c.id), discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
+        deck: deck.map((c) => c.id),
+        discardPile: [],
+        processing: [],
       }),
     );
     const P0 = harness.player('界刘表');

@@ -13,27 +13,22 @@
 //   7. 目标无手牌 → 拒绝
 //   8. 不是自己回合 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { slashMax, canSlash, isSlashBlocked } from '../../src/engine/rules/slash-quota';
 import { inAttackRange } from '../../src/engine/rules/distance';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({
-    ...opts,
-    character: '主公',
-    maxHealth: opts.maxHealth ?? opts.health ?? 4,
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '主公' });
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('天义', () => {
   let harness: SkillTestHarness;
@@ -46,7 +41,7 @@ describe('天义', () => {
   it('太史慈拼点赢 → turn.vars[天义/win] 置位,两张拼点牌进弃牌堆,限一次标记', async () => {
     const win = makeCard('c1', '杀', '♠', 'K');
     const low = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1'], skills: ['天义'] }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
@@ -54,7 +49,6 @@ describe('天义', () => {
       cardMap: { c1: win, c2: low },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -78,7 +72,7 @@ describe('天义', () => {
     const pdLow = makeCard('c2', '杀', '♥', '2');
     const slash1 = makeCard('s1', '杀', '♠', '5');
     const slash2 = makeCard('s2', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1', 's1', 's2'], skills: ['天义', '杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['c2'], skills: ['回合管理'] }),
@@ -86,7 +80,6 @@ describe('天义', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1: slash1, s2: slash2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -123,7 +116,7 @@ describe('天义', () => {
     const pdLow = makeCard('c2', '杀', '♥', '2');
     const slash = makeCard('s1', '杀', '♠', '5');
     // 4 人环形:P0→P2 座位距离 2,徒手出杀范围 1 → 平时打不到 P2
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1', 's1'], skills: ['天义', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: ['回合管理'] }),
@@ -133,7 +126,6 @@ describe('天义', () => {
       cardMap: { c1: pdWin, c2: pdLow, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -167,7 +159,7 @@ describe('天义', () => {
     const pdLow = makeCard('c1', '闪', '♠', '2');
     const pdHigh = makeCard('c2', '杀', '♥', 'K');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1', 's1'], skills: ['天义', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: ['回合管理'] }),
@@ -175,7 +167,6 @@ describe('天义', () => {
       cardMap: { c1: pdLow, c2: pdHigh, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -192,7 +183,11 @@ describe('天义', () => {
     expect(canSlash(harness.state, 0)).toBe(false);
 
     // 出杀被拒
-    await P0.expectRejected({ skillId: '杀', actionType: 'use', params: { cardId: 's1', targets: [1] } });
+    await P0.expectRejected({
+      skillId: '杀',
+      actionType: 'use',
+      params: { cardId: 's1', targets: [1] },
+    });
   });
 
   // ─── 4b. 没赢 + 连弩 → 仍不能用杀(阻断器覆盖连弩的 ∞ 上限)──
@@ -201,15 +196,19 @@ describe('天义', () => {
     const pdLow = makeCard('c1', '闪', '♠', '2');
     const pdHigh = makeCard('c2', '杀', '♥', 'K');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '太史慈', hand: ['c1', 's1'], skills: ['天义', '杀', '诸葛连弩'] }),
+        makePlayer({
+          index: 0,
+          name: '太史慈',
+          hand: ['c1', 's1'],
+          skills: ['天义', '杀', '诸葛连弩'],
+        }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: pdLow, c2: pdHigh, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -226,7 +225,11 @@ describe('天义', () => {
     expect(canSlash(harness.state, 0)).toBe(false);
 
     // 出杀被拒(即使连弩在身)
-    await P0.expectRejected({ skillId: '杀', actionType: 'use', params: { cardId: 's1', targets: [1] } });
+    await P0.expectRejected({
+      skillId: '杀',
+      actionType: 'use',
+      params: { cardId: 's1', targets: [1] },
+    });
   });
 
   // ─── 5. 平局算没赢 → 禁杀 ────────────────────────────────
@@ -234,7 +237,7 @@ describe('天义', () => {
     const pdA = makeCard('c1', '闪', '♠', 'K');
     const pdB = makeCard('c2', '杀', '♥', 'K');
     const slash = makeCard('s1', '杀', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1', 's1'], skills: ['天义', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: ['回合管理'] }),
@@ -242,7 +245,6 @@ describe('天义', () => {
       cardMap: { c1: pdA, c2: pdB, s1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -264,7 +266,7 @@ describe('天义', () => {
     const pdA = makeCard('c1', '闪', '♠', 'K');
     const pdB = makeCard('c2', '杀', '♥', '2');
     const pdC = makeCard('c3', '闪', '♣', 'Q');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1', 'c3'], skills: ['天义'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['c2'], skills: ['回合管理'] }),
@@ -272,7 +274,6 @@ describe('天义', () => {
       cardMap: { c1: pdA, c2: pdB, c3: pdC },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
@@ -284,13 +285,17 @@ describe('天义', () => {
     await waitForStable(harness.state);
 
     // 第二次发动被拒(限一次)
-    await P0.expectRejected({ skillId: '天义', actionType: 'use', params: { cardId: 'c3', target: 1 } });
+    await P0.expectRejected({
+      skillId: '天义',
+      actionType: 'use',
+      params: { cardId: 'c3', target: 1 },
+    });
   });
 
   // ─── 7. 目标无手牌 → 拒绝 ───────────────────────────────
   it('目标无手牌 → use 被拒绝', async () => {
     const pd = makeCard('c1', '闪', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1'], skills: ['天义'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
@@ -298,35 +303,42 @@ describe('天义', () => {
       cardMap: { c1: pd },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
 
-    await P0.expectRejected({ skillId: '天义', actionType: 'use', params: { cardId: 'c1', target: 1 } });
+    await P0.expectRejected({
+      skillId: '天义',
+      actionType: 'use',
+      params: { cardId: 'c1', target: 1 },
+    });
   });
 
   // ─── 8. 不是自己回合 → 拒绝 ──────────────────────────────
   it('不是自己回合 → use 被拒绝', async () => {
     const pd = makeCard('c1', '闪', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1'], skills: ['天义'] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: ['回合管理'] }),
       ],
       cardMap: { c1: pd },
-      currentPlayerIndex: 1, // P1 的回合
+      currentPlayerIndex: 1,
+      // P1 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');
 
-    await P0.expectRejected({ skillId: '天义', actionType: 'use', params: { cardId: 'c1', target: 1 } });
+    await P0.expectRejected({
+      skillId: '天义',
+      actionType: 'use',
+      params: { cardId: 'c1', target: 1 },
+    });
   });
 
   it('use prompt 投影下发 cardFilter candidates(filter 缺失回归)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '太史慈', hand: ['c1'], skills: ['天义'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1'], skills: [] }),
@@ -337,7 +349,6 @@ describe('天义', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('太史慈');

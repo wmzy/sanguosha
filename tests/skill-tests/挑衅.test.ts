@@ -5,21 +5,11 @@
 //   4. 每回合限一次:第二次发动被拒绝
 //   5. validate:不能选自己
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function build(opts?: {
   p0Hand?: string[];
@@ -27,7 +17,7 @@ function build(opts?: {
   extraCards?: Record<string, Card>;
 }): GameState {
   const cards: Record<string, Card> = { ...opts?.extraCards };
-  return createGameState({
+  return makeState({
     players: [
       {
         index: 0,
@@ -65,7 +55,6 @@ function build(opts?: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

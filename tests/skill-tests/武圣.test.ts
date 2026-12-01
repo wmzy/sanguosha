@@ -11,22 +11,20 @@
 //   5. 负面:不在手牌的卡 transform 被拒
 //   6. 负面:transform 后 杀.use 失败(无目标)→ 触发 rollback,原卡还原
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: '关羽', skills: opts.skills ?? ['武圣'] });
-}
+const makePlayerBase = playerMakerStrict({ character: '关羽' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['武圣'], ...opts });
 
 describe('武圣', () => {
   let harness: SkillTestHarness;
@@ -39,7 +37,7 @@ describe('武圣', () => {
 
   it('transformThenUse:红桃牌当杀 → 创建影子杀 + 杀成功', async () => {
     const red = makeCard('c1', '桃', '♥', 'A'); // 红桃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -54,7 +52,6 @@ describe('武圣', () => {
       cardMap: { c1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -81,7 +78,7 @@ describe('武圣', () => {
 
   it('transform:黑桃(♠) → 拒绝(不是红色)', async () => {
     const black = makeCard('s1', '桃', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['s1'], skills: ['武圣'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -89,7 +86,6 @@ describe('武圣', () => {
       cardMap: { s1: black },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -100,7 +96,7 @@ describe('武圣', () => {
 
   it('transform:梅花(♣) → 拒绝(不是红色)', async () => {
     const club = makeCard('c2', '桃', '♣', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c2'], skills: ['武圣'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -108,7 +104,6 @@ describe('武圣', () => {
       cardMap: { c2: club },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -118,15 +113,15 @@ describe('武圣', () => {
 
   it('transform:非自己回合 → 拒绝', async () => {
     const red = makeCard('c1', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['武圣'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
       ],
       cardMap: { c1: red },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -136,7 +131,7 @@ describe('武圣', () => {
 
   it('transform:不在手牌的卡 → 拒绝', async () => {
     const red = makeCard('c1', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['武圣'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -144,7 +139,6 @@ describe('武圣', () => {
       cardMap: { c1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -156,7 +150,7 @@ describe('武圣', () => {
     // 验证 preceding rollback 机制:武圣 transform 创建影子卡,
     // 主 action 杀.use 失败时,武圣 的 rollback 删影子卡 + 手牌还原。
     const red = makeCard('c1', '桃', '♥', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -171,7 +165,6 @@ describe('武圣', () => {
       cardMap: { c1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -199,7 +192,7 @@ describe('武圣', () => {
     const redHeart = makeCard('c1', '桃', '♥', 'A');
     const redDiamond = makeCard('c2', '桃', '♦', '2');
     const blackSpade = makeCard('c3', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1', 'c2', 'c3'], skills: ['武圣', '杀'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -207,7 +200,6 @@ describe('武圣', () => {
       cardMap: { c1: redHeart, c2: redDiamond, c3: blackSpade },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -237,7 +229,7 @@ describe('武圣', () => {
 
   it('transformThenUse:方块(♦)红牌当杀 → 成功,影子卡保留 ♦ 花色与红颜色', async () => {
     const red = makeCard('d1', '桃', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -252,7 +244,6 @@ describe('武圣', () => {
       cardMap: { d1: red },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -283,15 +274,15 @@ describe('武圣', () => {
     const restoreAutoCompare = disableAutoCompare();
     try {
       const redDodge = makeCard('c1', '闪', '♥', 'A'); // 关羽红牌(无字面杀)
-      const state: GameState = createGameState({
+      const state: GameState = makeState({
         players: [
           makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['武圣'] }),
           makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
         ],
         cardMap: { c1: redDodge },
-        currentPlayerIndex: 1, // P2 的回合(模拟南蛮/决斗询问 P1 出杀)
+        currentPlayerIndex: 1,
+        // P2 的回合(模拟南蛮/决斗询问 P1 出杀)
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       });
       await harness.setup(state);
       const P1 = harness.player('P1');

@@ -13,7 +13,7 @@
 //   5. ②弃装备 + 虚拟杀 + 跳过出牌标签
 //   6. ③翻面:下一回合准备阶段被消费,整回合被跳过,cPI 推进到下家
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
 // 临时注册界神速(主 agent 会统一注册到 index.ts)
@@ -21,7 +21,6 @@ import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import * as 界神速Module from '../../src/engine/skills/界神速';
 setSkillModuleOverride('界神速', async () => 界神速Module);
 
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -54,7 +53,7 @@ describe('界神速', () => {
 
   // ─── 仅①:跳过判定+摸牌,虚拟杀 ────────────────────────
   it('仅①:发动后 P2 受伤 + 加跳过摸牌标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界神速'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [], character: '曹操' }),
@@ -62,7 +61,6 @@ describe('界神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -94,7 +92,7 @@ describe('界神速', () => {
 
   // ─── 仅③:翻面 + 跳过弃牌 + 虚拟杀(不失体力) ───────────
   it('仅③:P0 加翻面标签 + P2 受伤 + 加跳过弃牌标签(P0 不失体力)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界神速'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [], character: '曹操' }),
@@ -102,7 +100,6 @@ describe('界神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -138,7 +135,7 @@ describe('界神速', () => {
 
   // ─── ①+③:双虚拟杀 ──────────────────────────────────
   it('①+③:P2 受 2 点伤害(双虚拟杀),P0 加翻面标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界神速'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [], character: '曹操' }),
@@ -146,7 +143,6 @@ describe('界神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -181,7 +177,7 @@ describe('界神速', () => {
 
   // ─── 全否:不发动 ──────────────────────────────────────
   it('全否:判定阶段正常进行,无标签', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界神速'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [], character: '曹操' }),
@@ -189,7 +185,6 @@ describe('界神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -224,21 +219,20 @@ describe('界神速', () => {
       subtype: '武器',
       range: 1,
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
           name: 'P1',
           hand: [],
           skills: ['界神速'],
-          equipment: { '武器': 'w1' },
+          equipment: { 武器: 'w1' },
         }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [], character: '曹操' }),
       ],
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -279,7 +273,7 @@ describe('界神速', () => {
 
   // ─── ③翻面:下一回合准备阶段被消费,整回合被跳过 ─────────
   it('③翻面:下一回合准备阶段消费翻面标签 + skipAll + cPI 推进到下家', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // 预设翻面标签,模拟上一回合界神速③已发动
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界神速'] }),
@@ -288,7 +282,7 @@ describe('界神速', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 2, phase: '准备', vars: {} },
+      round: 2,
     });
     // 预设翻面标签
     state.players[0].tags = ['神速/翻面'];

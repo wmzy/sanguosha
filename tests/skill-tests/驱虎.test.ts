@@ -11,21 +11,20 @@
 //   6. 目标是自己 → use 被拒绝(不能与自己拼点)
 //   7. 不是自己回合 → use 被拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMaker,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, maxHealth: opts.maxHealth ?? opts.health ?? 4 });
-}
+const makePlayerBase = playerMaker({});
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, ...opts });
 
 describe('驱虎', () => {
   let harness: SkillTestHarness;
@@ -39,16 +38,22 @@ describe('驱虎', () => {
     // P0=荀彧 出 K(13);P1=拼点目标 出 2;P2=受害者(在 P1 攻击范围内,距离1)
     const win = makeCard('c1', '杀', '♠', 'K');
     const low = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
         makePlayer({ index: 2, name: '受害', hand: [], skills: ['回合管理'] }),
       ],
       cardMap: { c1: win, c2: low },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -81,15 +86,21 @@ describe('驱虎', () => {
   it('荀彧拼点没赢 → 荀彧受1点伤害(目标造成)', async () => {
     const low = makeCard('c1', '杀', '♠', '2');
     const high = makeCard('c2', '闪', '♥', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: low, c2: high },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -109,15 +120,21 @@ describe('驱虎', () => {
   it('拼点平局(相等)→ 算没赢,荀彧受伤', async () => {
     const a1 = makeCard('c1', '杀', '♠', '7');
     const a2 = makeCard('c2', '闪', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: a1, c2: a2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -137,15 +154,21 @@ describe('驱虎', () => {
     const low = makeCard('c1', '杀', '♠', '2');
     const high = makeCard('c2', '闪', '♥', 'K');
     const extra = makeCard('c3', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1', 'c3'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1', 'c3'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: low, c2: high, c3: extra },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -169,15 +192,21 @@ describe('驱虎', () => {
   // ─── 5. 目标无手牌 → 拒绝 ───────────────────────────────
   it('目标无手牌 → use 被拒绝', async () => {
     const card = makeCard('c1', '杀', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: [], skills: ['回合管理'] }),
       ],
       cardMap: { c1: card },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -193,15 +222,21 @@ describe('驱虎', () => {
   it('目标是自己 → use 被拒绝(不能与自己拼点)', async () => {
     const card = makeCard('c1', '杀', '♠', 'K');
     const targetCard = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: card, c2: targetCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -218,15 +253,22 @@ describe('驱虎', () => {
   it('不是自己回合 → use 被拒绝', async () => {
     const card = makeCard('c1', '杀', '♠', 'K');
     const targetCard = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: '荀彧', hand: ['c1'], skills: ['驱虎'], health: 3, maxHealth: 3 }),
+        makePlayer({
+          index: 0,
+          name: '荀彧',
+          hand: ['c1'],
+          skills: ['驱虎'],
+          health: 3,
+          maxHealth: 3,
+        }),
         makePlayer({ index: 1, name: '目标', hand: ['c2'], skills: ['回合管理'] }),
       ],
       cardMap: { c1: card, c2: targetCard },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('荀彧');
@@ -239,7 +281,7 @@ describe('驱虎', () => {
   });
 
   it('use prompt 投影下发 cardFilter candidates(filter 缺失回归)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: ['驱虎'] }),
         makePlayer({ index: 1, name: 'P1', hand: ['p1'], skills: [] }),
@@ -250,7 +292,6 @@ describe('驱虎', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

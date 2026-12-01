@@ -11,21 +11,11 @@
 //   5. 本阶段限两次:第二次发动可执行,第三次被拒绝
 //   6. validate:不能选自己
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function build(opts?: {
   p0Hand?: string[];
@@ -34,7 +24,7 @@ function build(opts?: {
   extraCards?: Record<string, Card>;
 }): GameState {
   const cards: Record<string, Card> = { ...opts?.extraCards };
-  return createGameState({
+  return makeState({
     players: [
       {
         index: 0,
@@ -72,7 +62,6 @@ function build(opts?: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -206,7 +195,10 @@ describe('界挑衅', () => {
     const kill2 = mkCard('k2', '杀', '♣', '8');
     const extra = mkCard('e1', '桃', '♥', '3');
     await harness.setup(
-      build({ p1Hand: [kill1.id, kill2.id, extra.id], extraCards: { k1: kill1, k2: kill2, e1: extra } }),
+      build({
+        p1Hand: [kill1.id, kill2.id, extra.id],
+        extraCards: { k1: kill1, k2: kill2, e1: extra },
+      }),
     );
     const P0 = harness.player('界姜维');
     const P1 = harness.player('P1');

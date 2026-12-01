@@ -6,21 +6,11 @@
 //   5. 黑色杀不触发(无询问)
 //   6. 不发动则不摸牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, Faction, GameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { Faction, GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank: string,
-  type: '基本牌' | '锦囊牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -61,7 +51,7 @@ describe('激昂', () => {
     const redKill = mkCard('rk', '杀', '♥', '7');
     const p2shan = mkCard('sh1', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['杀', '激昂'], hand: ['rk'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['sh1'] }),
@@ -69,7 +59,6 @@ describe('激昂', () => {
         cardMap: { rk: redKill, sh1: p2shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('孙策');
@@ -98,7 +87,7 @@ describe('激昂', () => {
   it('孙策被使用红色杀 → 发动激昂 → 摸1张', async () => {
     const redKill = mkCard('rk', '杀', '♦', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['激昂'], hand: [] }),
           mkPlayer({ index: 1, name: '敌', skills: ['杀'], hand: ['rk'] }),
@@ -106,7 +95,6 @@ describe('激昂', () => {
         cardMap: { rk: redKill },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('孙策');
@@ -131,7 +119,7 @@ describe('激昂', () => {
     const duel = mkCard('jd', '决斗', '♠', 'A', '锦囊牌');
     const p2kill = mkCard('p2k', '杀', '♠', '4'); // P2 含杀:走 normal 询问杀
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['决斗', '激昂'], hand: ['jd'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['p2k'] }),
@@ -139,7 +127,6 @@ describe('激昂', () => {
         cardMap: { jd: duel, p2k: p2kill },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('孙策');
@@ -167,7 +154,7 @@ describe('激昂', () => {
   it('孙策被使用决斗 → 发动激昂 → 摸1张', async () => {
     const duel = mkCard('jd', '决斗', '♠', 'A', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['激昂'], hand: [] }),
           mkPlayer({ index: 1, name: '敌', skills: ['决斗'], hand: ['jd'] }),
@@ -175,7 +162,6 @@ describe('激昂', () => {
         cardMap: { jd: duel },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('孙策');
@@ -204,7 +190,7 @@ describe('激昂', () => {
     const blackKill = mkCard('bk', '杀', '♠', '3');
     const p2shan = mkCard('sh2', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['杀', '激昂'], hand: ['bk'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['sh2'] }),
@@ -212,7 +198,6 @@ describe('激昂', () => {
         cardMap: { bk: blackKill, sh2: p2shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('孙策');
@@ -231,7 +216,7 @@ describe('激昂', () => {
     const redKill = mkCard('rk', '杀', '♥', '7');
     const p2shan = mkCard('sh3', '闪', '♥', '2'); // P2 含闪:走 normal 询问闪
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '孙策', skills: ['杀', '激昂'], hand: ['rk'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['sh3'] }),
@@ -239,7 +224,6 @@ describe('激昂', () => {
         cardMap: { rk: redKill, sh3: p2shan },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('孙策');

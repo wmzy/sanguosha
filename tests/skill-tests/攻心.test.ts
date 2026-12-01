@@ -8,21 +8,11 @@
 //   3. 目标无♥牌:观看后无可展示,技能结束(已计一次)
 //   4. 放弃展示(pass):技能结束,目标手牌不变
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import type { Card, PlayerState } from '../../src/engine/types';
+import type { PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -61,7 +51,7 @@ describe('攻心', () => {
     const heart = mkCard('h1', '杀', '♥', '7');
     const spade = mkCard('s1', '闪', '♠', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['h1', 's1'] }),
@@ -69,7 +59,6 @@ describe('攻心', () => {
         cardMap: { h1: heart, s1: spade },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -98,7 +87,7 @@ describe('攻心', () => {
   it('观看并选♥牌 → 选置牌堆顶 → 该牌成为牌堆顶(deck 末尾)、离开目标手牌', async () => {
     const heart = mkCard('h1', '桃', '♥', 'Q');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['h1'] }),
@@ -106,7 +95,6 @@ describe('攻心', () => {
         cardMap: { h1: heart },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -131,7 +119,7 @@ describe('攻心', () => {
     const spade = mkCard('s1', '闪', '♠', '3');
     const club = mkCard('c1', '杀', '♣', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['s1', 'c1'] }),
@@ -139,7 +127,6 @@ describe('攻心', () => {
         cardMap: { s1: spade, c1: club },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -157,7 +144,7 @@ describe('攻心', () => {
   it('观看后放弃展示(pass)→ 技能结束,目标手牌不变', async () => {
     const heart = mkCard('h1', '杀', '♥', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['h1'] }),
@@ -165,7 +152,6 @@ describe('攻心', () => {
         cardMap: { h1: heart },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -189,7 +175,7 @@ describe('攻心', () => {
     const heart = mkCard('h1', '杀', '♥', '7');
     const spade = mkCard('s1', '闪', '♠', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['h1', 's1'] }),
@@ -197,7 +183,6 @@ describe('攻心', () => {
         cardMap: { h1: heart, s1: spade },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -223,7 +208,7 @@ describe('攻心', () => {
   it('负面:对自己使用攻心 → 拒绝', async () => {
     const heart = mkCard('h1', '杀', '♥', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: ['h1'] }),
@@ -231,7 +216,6 @@ describe('攻心', () => {
         cardMap: { h1: heart },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');
@@ -245,7 +229,7 @@ describe('攻心', () => {
 
   it('负面:目标无手牌 → 拒绝', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界吕蒙', hand: [], skills: ['攻心'] }),
           mkPlayer({ index: 1, name: '目标', hand: [] }),
@@ -253,7 +237,6 @@ describe('攻心', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const LM = harness.player('界吕蒙');

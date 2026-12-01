@@ -8,9 +8,14 @@
 //   4. 正面:装备防具后八阵失效(由装备防具技接管,八阵 before-hook 不触发)
 //   5. 正面:玩家选不发动八阵 → 正常询问闪
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -24,21 +29,8 @@ function makeEquip(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-  equipment?: Record<string, string>;
-}) {
-  return sharedMakePlayer({
-    ...opts,
-    character: '卧龙诸葛',
-    skills: opts.skills ?? ['八阵'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '卧龙诸葛' });
+const makePlayer = (opts: MakePlayerOpts) => makePlayerBase({ skills: ['八阵'], ...opts });
 
 function buildState(opts: {
   p1Equipment?: Record<string, string>;
@@ -47,7 +39,7 @@ function buildState(opts: {
   p2Hand?: string[];
   extraCards?: Record<string, Card>;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -59,10 +51,12 @@ function buildState(opts: {
       makePlayer({ index: 1, name: 'P2', hand: opts.p2Hand ?? ['s1'], skills: ['杀'] }),
     ],
     cardMap: { s1: makeCard('s1', '杀', '♠', 'A'), ...(opts.extraCards ?? {}) },
-    zones: { deck: opts.deck ?? [], discardPile: [], processing: [] },
-    currentPlayerIndex: 1, // P2 的回合
+    currentPlayerIndex: 1,
+    // P2 的回合
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck: opts.deck ?? [],
+    discardPile: [],
+    processing: [],
   });
 }
 

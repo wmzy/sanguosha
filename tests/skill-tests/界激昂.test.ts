@@ -10,22 +10,12 @@
 //     7. 其他玩家弃置决斗也触发(不限定弃置者)
 //     8. 同时弃置多张决斗/红杀 → 全部获得之(非仅首张)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank: string,
-  type: '基本牌' | '锦囊牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -66,7 +56,7 @@ describe('界孙策·界激昂', () => {
     const redKill = mkCard('rk', '杀', '♥', '7');
     const jink = mkCard('j1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界孙策', skills: ['杀', '界激昂'], hand: ['rk'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['j1'] }),
@@ -74,7 +64,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { rk: redKill, j1: jink },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -100,7 +89,7 @@ describe('界孙策·界激昂', () => {
     const duel = mkCard('jd', '决斗', '♠', 'A', '锦囊牌');
     const kill = mkCard('k1', '杀', '♠', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界孙策', skills: ['决斗', '界激昂'], hand: ['jd'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['k1'] }),
@@ -108,7 +97,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { jd: duel, k1: kill },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -134,7 +122,7 @@ describe('界孙策·界激昂', () => {
     const blackKill = mkCard('bk', '杀', '♠', '3');
     const jink = mkCard('j1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界孙策', skills: ['杀', '界激昂'], hand: ['bk'] }),
           mkPlayer({ index: 1, name: 'P2', skills: ['杀'], hand: ['j1'] }),
@@ -142,7 +130,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { bk: blackKill, j1: jink },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -159,7 +146,7 @@ describe('界孙策·界激昂', () => {
   it('第二段:弃置决斗 → 发动 → 失1体力 + 获得该牌', async () => {
     const duel = mkCard('jd', '决斗', '♠', 'A', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -173,7 +160,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { jd: duel },
         currentPlayerIndex: 0,
         phase: '弃牌',
-        turn: { round: 1, phase: '弃牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -199,7 +185,7 @@ describe('界孙策·界激昂', () => {
     const redKill = mkCard('rk', '杀', '♥', '7');
     const blackKill = mkCard('bk', '杀', '♠', '3'); // 非触发牌,不获得
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -213,7 +199,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { jd: duel, rk: redKill, bk: blackKill },
         currentPlayerIndex: 0,
         phase: '弃牌',
-        turn: { round: 1, phase: '弃牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -245,7 +230,7 @@ describe('界孙策·界激昂', () => {
   it('第二段:弃置黑色杀不触发(无询问)', async () => {
     const blackKill = mkCard('bk', '杀', '♠', '3');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界孙策', skills: ['界激昂'], hand: ['bk'], health: 4 }),
           mkPlayer({ index: 1, name: 'P2', skills: [], hand: [] }),
@@ -253,7 +238,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { bk: blackKill },
         currentPlayerIndex: 0,
         phase: '弃牌',
-        turn: { round: 1, phase: '弃牌', vars: {} },
       }),
     );
 
@@ -270,7 +254,7 @@ describe('界孙策·界激昂', () => {
     const duel = mkCard('jd', '决斗', '♠', 'A', '锦囊牌');
     const redKill = mkCard('rk', '杀', '♥', '7');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -284,7 +268,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { jd: duel, rk: redKill },
         currentPlayerIndex: 0,
         phase: '弃牌',
-        turn: { round: 1, phase: '弃牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');
@@ -310,7 +293,7 @@ describe('界孙策·界激昂', () => {
   it('第二段:其他玩家弃置决斗也触发(不限定弃置者)', async () => {
     const duel = mkCard('jd', '决斗', '♠', 'A', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '界孙策', skills: ['界激昂'], hand: [], health: 4 }),
           mkPlayer({ index: 1, name: 'P2', skills: [], hand: ['jd'] }),
@@ -318,7 +301,6 @@ describe('界孙策·界激昂', () => {
         cardMap: { jd: duel },
         currentPlayerIndex: 1,
         phase: '弃牌',
-        turn: { round: 1, phase: '弃牌', vars: {} },
       }),
     );
     const SC = harness.player('界孙策');

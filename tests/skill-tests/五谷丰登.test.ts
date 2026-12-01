@@ -3,38 +3,21 @@
 //   翻 N 张到处理区亮出,从使用者开始按座次依次选1张到手牌,剩余进弃牌堆。
 // 无懈可击时机:每名角色选牌前(生效前)各广播问一次(被抵消 → 该角色不参与选牌)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  cardMaker,
+  playerMakerStrict,
+  type MakePlayerOpts,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  health?: number;
-  maxHealth?: number;
-  skills?: string[];
-}): PlayerState {
-  // 五谷丰登是通用锦囊技能(任何玩家拿到这张牌都能用、且任何玩家都可能成为目标需要 respond)
-  // 所以每个玩家都必须 instantiate
-  return sharedMakePlayer({
-    ...opts,
-    character: '',
-    maxHealth: opts.maxHealth ?? opts.health ?? 4,
-    skills: opts.skills ?? ['五谷丰登', '无懈可击'],
-  });
-}
+const makePlayerBase = playerMakerStrict({ character: '' });
+const makePlayer = (opts: MakePlayerOpts) =>
+  makePlayerBase({ maxHealth: opts.health ?? 4, skills: ['五谷丰登', '无懈可击'], ...opts });
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♥',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♥', type: '锦囊牌' });
 
 describe('五谷丰登', () => {
   let harness: SkillTestHarness;
@@ -51,7 +34,7 @@ describe('五谷丰登', () => {
     const cardA: Card = makeCard('pa', '杀', '♠', '7', '基本牌');
     const cardB: Card = makeCard('pb', '桃', '♥', '2', '基本牌');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wg1'], skills: ['五谷丰登'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -59,7 +42,6 @@ describe('五谷丰登', () => {
       cardMap: { wg1: wugu, pa: cardA, pb: cardB },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['pa', 'pb'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -105,7 +87,7 @@ describe('五谷丰登', () => {
       makeCard('pc', '闪', '♦', '3', '基本牌'),
     ];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wg1'], skills: ['五谷丰登'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -114,7 +96,6 @@ describe('五谷丰登', () => {
       cardMap: { wg1: wugu, pa: cards[0], pb: cards[1], pc: cards[2] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['pc', 'pb', 'pa'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -154,7 +135,7 @@ describe('五谷丰登', () => {
   // ─────────────────────────────────────────────────────────────
   it('validate 拒绝:非出牌阶段使用', async () => {
     const wugu: Card = makeCard('wg1', '五谷丰登', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wg1'], skills: ['五谷丰登'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -162,7 +143,6 @@ describe('五谷丰登', () => {
       cardMap: { wg1: wugu },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -185,16 +165,16 @@ describe('五谷丰登', () => {
       makeCard('pc', '闪', '♦', '3', '基本牌'),
     ];
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['五谷丰登', '无懈可击'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['五谷丰登', '无懈可击'] }),
         makePlayer({ index: 2, name: 'P3', hand: ['wg1'], skills: ['五谷丰登', '无懈可击'] }),
       ],
       cardMap: { wg1: wugu, pa: cards[0], pb: cards[1], pc: cards[2] },
-      currentPlayerIndex: 2, // P3 的回合
+      currentPlayerIndex: 2,
+      // P3 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['pa', 'pb', 'pc'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -238,7 +218,7 @@ describe('五谷丰登', () => {
     ];
     const nullif: Card = makeCard('wx1', '无懈可击', '♣', 'K');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wg1'], skills: ['五谷丰登', '无懈可击'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['wx1'], skills: ['五谷丰登', '无懈可击'] }),
@@ -247,7 +227,6 @@ describe('五谷丰登', () => {
       cardMap: { wg1: wugu, pa: cards[0], pb: cards[1], pc: cards[2], wx1: nullif },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['pa', 'pb', 'pc'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -290,7 +269,7 @@ describe('五谷丰登', () => {
     const cardA: Card = makeCard('pa', '杀', '♠', '7', '基本牌');
     const cardB: Card = makeCard('pb', '桃', '♥', '2', '基本牌');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wg1'], skills: ['五谷丰登'] }),
         makePlayer({ index: 1, name: 'P2' }),
@@ -298,7 +277,6 @@ describe('五谷丰登', () => {
       cardMap: { wg1: wugu, pa: cardA, pb: cardB },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['pb', 'pa'], discardPile: [], processing: [] };
     await harness.setup(state);

@@ -11,9 +11,13 @@
 //   7. 移出游戏(界谦逊联动):一次移出 3 张整手牌 → X=3
 //   8. 负面:牌堆+弃牌堆皆空 → 无法摸牌 → 不询问(直接跳过)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { GameState } from '../../src/engine/types';
 
@@ -33,7 +37,7 @@ describe('界连营', () => {
     const c2 = makeCard('c2', '闪', '♥', '3');
     const d1 = makeCard('d1', '闪', '♥', '3');
     const d2 = makeCard('d2', '桃', '♦', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界陆逊(界连营),持 2 张手牌 → 一次弃置后 X=2
         makePlayer({
@@ -51,7 +55,6 @@ describe('界连营', () => {
       cardMap: { c1, c2, d1, d2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -91,7 +94,7 @@ describe('界连营', () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const d1 = makeCard('d1', '闪', '♥', '3');
     const d2 = makeCard('d2', '桃', '♦', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -108,7 +111,6 @@ describe('界连营', () => {
       cardMap: { c1, d1, d2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -137,7 +139,7 @@ describe('界连营', () => {
     const c2 = makeCard('c2', '闪', '♥', '3');
     const c3 = makeCard('c3', '桃', '♦', '7');
     const d1 = makeCard('d1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -155,7 +157,6 @@ describe('界连营', () => {
       cardMap: { c1, c2, c3, d1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -183,7 +184,7 @@ describe('界连营', () => {
   it('可令自己摸牌:弃置 1 张 → X=1 → 选自己 → 手牌 0→1', async () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const d1 = makeCard('d1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -199,7 +200,6 @@ describe('界连营', () => {
       cardMap: { c1, d1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -226,7 +226,7 @@ describe('界连营', () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
     const d1 = makeCard('d1', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -242,7 +242,6 @@ describe('界连营', () => {
       cardMap: { c1, c2, d1 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -267,7 +266,7 @@ describe('界连营', () => {
   it('负面:仍有手牌时失去一张 → 界连营不触发(无询问)', async () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -283,7 +282,6 @@ describe('界连营', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: [], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -305,7 +303,7 @@ describe('界连营', () => {
     const d1 = makeCard('d1', '闪', '♥', '3');
     const d2 = makeCard('d2', '桃', '♦', '7');
     const d3 = makeCard('d3', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -323,7 +321,6 @@ describe('界连营', () => {
       cardMap: { c1, c2, c3, d1, d2, d3 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -364,7 +361,7 @@ describe('界连营', () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
     const c3 = makeCard('c3', '桃', '♦', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -380,7 +377,6 @@ describe('界连营', () => {
       cardMap: { c1, c2, c3 },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     // 关键:牌堆与弃牌堆皆为空(初始给空,harness.setup 会自动填充测试牌堆)
     state.zones = { deck: [], discardPile: [], processing: [] };

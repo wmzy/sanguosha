@@ -14,9 +14,13 @@
 //   8. X > 已损失体力但手牌不足 → 流程中止,不交换
 //   9. respond:targets 长度≠2 或选同名 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -34,7 +38,7 @@ describe('界甘露', () => {
   // ─── 1. 装备数差=0,满血 → 直接交换,不弃牌 ───────────────────
 
   it('P1(武器) vs P2(防具),X=0:直接交换,A 得防具 B 得武器', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -67,7 +71,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -92,7 +95,7 @@ describe('界甘露', () => {
   // ─── 2. X > lostHp → 弃 X 张后交换 ───────────────────────────
 
   it('P1(2装备) vs P2(0装备),X=2 > lostHp=0 → 弃2张后交换', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -125,7 +128,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -148,15 +150,13 @@ describe('界甘露', () => {
     expect(harness.state.players[2].equipment['防具']).toBe('a1');
     // 吴国太弃了 c1,c2
     expect(harness.state.players[0].hand).toEqual(['c3']);
-    expect(harness.state.zones.discardPile).toEqual(
-      expect.arrayContaining(['c1', 'c2']),
-    );
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['c1', 'c2']));
   });
 
   // ─── 3. X <= lostHp → 直接交换,不弃牌 ──────────────────────
 
   it('X=2, lostHp=2 → 直接交换,不弃牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -188,7 +188,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -207,7 +206,7 @@ describe('界甘露', () => {
   // ─── 4. 同 slot 交换:双方都武器 ───────────────────────────
 
   it('双方武器互换', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -238,7 +237,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -255,7 +253,7 @@ describe('界甘露', () => {
   // ─── 5. 限一次:本回合已用过 → 拒绝 ─────────────────────────
 
   it('本回合已用过 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -286,7 +284,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -308,7 +305,7 @@ describe('界甘露', () => {
   // ─── 6. 非自己回合 → 拒绝 ─────────────────────────────────
 
   it('非自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -335,9 +332,9 @@ describe('界甘露', () => {
         w1: makeCard('w1', '诸葛连弩', '♥', 'A', '装备牌', '武器'),
         a1: makeCard('a1', '仁王盾', '♠', '2', '装备牌', '防具'),
       },
-      currentPlayerIndex: 1, // P1 的回合,不是吴国太
+      currentPlayerIndex: 1,
+      // P1 的回合,不是吴国太
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -352,7 +349,7 @@ describe('界甘露', () => {
   // ─── 7. 非出牌阶段(判定阶段)→ 拒绝 ─────────────────────────
 
   it('非出牌阶段 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -379,9 +376,9 @@ describe('界甘露', () => {
         w1: makeCard('w1', '诸葛连弩', '♥', 'A', '装备牌', '武器'),
         a1: makeCard('a1', '仁王盾', '♠', '2', '装备牌', '防具'),
       },
-      currentPlayerIndex: 0, // 吴国太的回合
-      phase: '判定', // 但处于判定阶段,非出牌阶段
-      turn: { round: 1, phase: '判定', vars: {} },
+      currentPlayerIndex: 0,
+      // 吴国太的回合
+      phase: '判定',
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -397,7 +394,7 @@ describe('界甘露', () => {
   // ─── 8. X > lostHp 但手牌不足 → 流程中止 ───────────────────
 
   it('X=2 但吴国太仅 1 手牌 → 中止,不交换不弃牌', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -428,7 +425,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');
@@ -448,7 +444,7 @@ describe('界甘露', () => {
   // ─── 9. respond 校验 ────────────────────────────────────
 
   it('respond:targets 长度 != 2 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -477,7 +473,6 @@ describe('界甘露', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('吴国太');

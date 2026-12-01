@@ -7,35 +7,15 @@
 //   2. 距离 <= 1 校验:距离 > 1 时被 validate 拒绝
 //   3. validate 拒绝(negative):非自己回合 / pending 期间 / 目标无手牌 / 牌不在手 / 目标是自己
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, playerMaker, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  alive?: boolean;
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ skills: ['顺手牵羊', '杀'], ...opts });
-}
+const makePlayer = playerMaker({ skills: ['顺手牵羊', '杀'] });
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 function makeBasicCard(
   id: string,
@@ -75,12 +55,11 @@ function buildState(opts?: {
   for (let i = 2; i < n; i++) {
     players.push(makePlayer({ index: i, name: `P${i + 1}`, skills: [] }));
   }
-  return createGameState({
+  return makeState({
     players,
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 
@@ -298,7 +277,7 @@ describe('顺手牵羊', () => {
     const sq: Card = makeCard('sq1', '顺手牵羊', '♠', '4', '锦囊牌');
     const stolen: Card = makeBasicCard('st1', '桃', '♥', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [sq.id], skills: ['顺手牵羊', '杀'] }),
         makePlayer({ index: 1, name: 'P1', hand: [stolen.id], skills: [] }),
@@ -306,7 +285,6 @@ describe('顺手牵羊', () => {
       cardMap: { [sq.id]: sq, [stolen.id]: stolen },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -349,7 +327,7 @@ describe('获得 atom 单元', () => {
     const slash: Card = makeBasicCard('k1', '杀', '♠', '7');
     const dodge: Card = makeBasicCard('d1', '闪', '♥', '5');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id, dodge.id], skills: [] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
@@ -357,7 +335,6 @@ describe('获得 atom 单元', () => {
       cardMap: { [slash.id]: slash, [dodge.id]: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -374,7 +351,7 @@ describe('获得 atom 单元', () => {
   it('单元:从 P0 装备区拿一张 → P0.equipment 该槽清空,P1.hand 增加', async () => {
     const weapon: Card = makeBasicCard('w1', '诸葛连弩', '♣', '1', '装备牌');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', equipment: { 武器: weapon.id }, skills: [] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
@@ -382,7 +359,6 @@ describe('获得 atom 单元', () => {
       cardMap: { [weapon.id]: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -396,7 +372,7 @@ describe('获得 atom 单元', () => {
   it('单元:from 缺省 → 目标 +1,无来源变化(摸牌/给予类场景)', async () => {
     const slash: Card = makeBasicCard('k1', '杀', '♠', '7');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [slash.id], skills: [] }),
         makePlayer({ index: 1, name: 'P1', hand: [], skills: [] }),
@@ -404,7 +380,6 @@ describe('获得 atom 单元', () => {
       cardMap: { [slash.id]: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

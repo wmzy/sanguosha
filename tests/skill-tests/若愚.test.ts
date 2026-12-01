@@ -4,10 +4,9 @@
 //   3. 非主公(ownerId!==0)→ 不触发
 //   4. 觉醒后再次回合开始不再触发(整局一次)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 
 function mkPlayer(opts: {
@@ -45,7 +44,7 @@ describe('若愚', () => {
 
   it('主公体力全场最少 → 增1上限 + 回复1体力 + 获得激将', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -60,7 +59,6 @@ describe('若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -76,7 +74,7 @@ describe('若愚', () => {
 
   it('体力非最少时不触发若愚', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -91,7 +89,6 @@ describe('若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -106,7 +103,7 @@ describe('若愚', () => {
 
   it('体力全场最少之一(并列)也触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -121,7 +118,6 @@ describe('若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -137,7 +133,7 @@ describe('若愚', () => {
 
   it('非主公(ownerId!==0)不触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({ index: 0, name: '主公', health: 4, maxHealth: 4 }),
           mkPlayer({
@@ -152,7 +148,6 @@ describe('若愚', () => {
         cardMap: {},
         currentPlayerIndex: 1,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 
@@ -168,7 +163,7 @@ describe('若愚', () => {
 
   it('觉醒后再次回合开始不再触发', async () => {
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -183,7 +178,6 @@ describe('若愚', () => {
         cardMap: {},
         currentPlayerIndex: 0,
         phase: '准备',
-        turn: { round: 1, phase: '准备', vars: {} },
       }),
     );
 

@@ -16,7 +16,12 @@
 //   6. 负面:已死亡→不可发动(validate 拒绝:player is dead)
 //   7. 负面:体力为0(濒死)→不可发动(validate 拒绝:体力不足)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { createGameState } from '../../src/engine/types';
 import type { Faction, Json } from '../../src/engine/types';
@@ -53,16 +58,17 @@ describe('苦肉', () => {
   });
 
   function setup(health = 4) {
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', character: '黄盖', health, skills: ['苦肉'] }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4 }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     return harness.setup(state);
@@ -103,18 +109,26 @@ describe('苦肉', () => {
 
   it('边界: 体力为1时发动→体力归0,进入濒死(求桃),此时未摸牌', async () => {
     const peach = makeCard('peach', '桃', '♥', '5');
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1(黄盖)体力 1、无手牌
         makePlayer({ index: 0, name: 'P1', character: '黄盖', health: 1, skills: ['苦肉'] }),
         // P2 持一张桃:濒死求桃问到 P2 时创建 slot(P1 无手牌被 skip)
-        makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, hand: ['peach'], skills: ['桃'] }),
+        makePlayer({
+          index: 1,
+          name: 'P2',
+          character: '曹操',
+          health: 4,
+          hand: ['peach'],
+          skills: ['桃'],
+        }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -141,7 +155,7 @@ describe('苦肉', () => {
 
   it('边界: 体力为1发动→濒死→自持桃救回→体力回升至1,继续摸2牌', async () => {
     const peach = makeCard('peach', '桃', '♥', '5');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -154,11 +168,12 @@ describe('苦肉', () => {
         }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4 }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: { peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -179,18 +194,19 @@ describe('苦肉', () => {
   });
 
   it('边界: 体力为1发动→无人救援→阵亡,后续不再摸牌', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1(黄盖)体力 1、无手牌
         makePlayer({ index: 0, name: 'P1', character: '黄盖', health: 1, skills: ['苦肉'] }),
         // P2 无手牌:濒死求桃时无牌可出(响应可用性 skip),无人救援
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4 }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);
@@ -207,18 +223,26 @@ describe('苦肉', () => {
   });
 
   it('负面: 已死亡→不可发动(validate 拒绝:player is dead)', async () => {
-    const state = createGameState({
+    const state = makeState({
       players: [
         // P1 直接以阵亡态开局(alive=false);若 setup 后再直接改 state,
         // 会造成 buildView/processedView 不同步,故在此处直接构造
-        makePlayer({ index: 0, name: 'P1', character: '黄盖', health: 4, alive: false, skills: ['苦肉'] }),
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '黄盖',
+          health: 4,
+          alive: false,
+          skills: ['苦肉'],
+        }),
         makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4 }),
       ],
-      zones: { deck: [...DECK_IDS], discardPile: [], processing: [] },
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
     });
     seedDeckCards(state);
     await harness.setup(state);

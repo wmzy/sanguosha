@@ -19,9 +19,8 @@
 //   6. validate:allocation 超 2 张 / 含牌堆外牌 / 重复 / 未全覆盖 → 拒绝
 //   7. 每点伤害触发一次:受到 2 点伤害 → 触发 2 次遗计
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -52,7 +51,7 @@ function buildState(opts?: { p2Hand?: string[]; p2Health?: number }): GameState 
   const slash = makeCard('c1', '杀', '♠', 'A');
   const d1 = makeCard('d1', '桃', '♥', '3');
   const d2 = makeCard('d2', '桃', '♦', '4');
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['杀'] }),
       makePlayer({
@@ -66,10 +65,11 @@ function buildState(opts?: { p2Hand?: string[]; p2Health?: number }): GameState 
       makePlayer({ index: 2, name: 'P3', hand: [], skills: [] }),
     ],
     cardMap: { c1: slash, d1, d2 },
-    zones: { deck: ['d1', 'd2'], processing: [], discardPile: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
+    deck: ['d1', 'd2'],
+    processing: [],
+    discardPile: [],
   });
 }
 
@@ -92,7 +92,11 @@ describe('遗计', () => {
 
     // 进入遗计分配 pending;此时牌堆顶两张仍未动(未入手)
     const slot = [...harness.state.pendingSlots.values()][0];
-    const atom = slot?.atom as { type?: string; requestType?: string; prompt?: { cardIds?: string[] } };
+    const atom = slot?.atom as {
+      type?: string;
+      requestType?: string;
+      prompt?: { cardIds?: string[] };
+    };
     expect(atom.type).toBe('请求回应');
     expect(atom.requestType).toBe('遗计/distribute');
     expect(atom.prompt?.cardIds).toEqual(['d2', 'd1']); // [top, secondFromTop]
@@ -190,17 +194,18 @@ describe('遗计', () => {
     const d2 = makeCard('d2', '桃', '♦', '4');
     const d3 = makeCard('d3', '酒', '♣', '5');
     const d4 = makeCard('d4', '酒', '♠', '6');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['遗计'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 2, name: 'P3', hand: [], skills: [] }),
       ],
       cardMap: { c1: slash, d1, d2, d3, d4 },
-      zones: { deck: ['d1', 'd2', 'd3', 'd4'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2', 'd3', 'd4'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -288,17 +293,18 @@ describe('遗计', () => {
     const slash = makeCard('c1', '杀', '♠', 'A');
     const d1 = makeCard('d1', '桃', '♥', '3');
     const d2 = makeCard('d2', '桃', '♦', '4');
-    const state = createGameState({
+    const state = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['遗计'] }),
         makePlayer({ index: 2, name: 'P3', hand: [], skills: [], health: 0 }),
       ],
       cardMap: { c1: slash, d1, d2 },
-      zones: { deck: ['d1', 'd2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      processing: [],
+      discardPile: [],
     });
     // 显式标记 P3 阵亡(makePlayer 默认 alive=true)
     state.players[2].alive = false;
@@ -327,10 +333,12 @@ describe('遗计', () => {
       },
     });
     await harness.waitForStable();
-    const stored = harness.state.localVars['遗计/allocation'] as Array<{
-      target: number;
-      cardIds: string[];
-    }> | undefined;
+    const stored = harness.state.localVars['遗计/allocation'] as
+      | Array<{
+          target: number;
+          cardIds: string[];
+        }>
+      | undefined;
     expect(stored).toBeDefined();
     expect(stored).toHaveLength(2);
   });
@@ -346,7 +354,7 @@ describe('confirm / distribute API', () => {
     const slash: Card = makeCard('c1', '杀', '♠', 'A');
     const dodge: Card = makeCard('d1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           makePlayer({ index: 0, name: 'P1', hand: ['c1'], skills: ['杀'] }),
           // P2 带一张闪:询问闪走 normal,验证 confirm(false) 等同不出闪
@@ -355,7 +363,6 @@ describe('confirm / distribute API', () => {
         cardMap: { c1: slash, d1: dodge },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
 

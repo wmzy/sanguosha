@@ -11,22 +11,11 @@
 //   6. 手牌不足(无牌可弃)被拒
 //   7. 不能被无懈可击抵消(官方规则)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ skills: ['杀'], ...opts });
-}
+const makePlayer = playerMaker({ skills: ['杀'] });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -35,7 +24,7 @@ function buildState(opts?: {
   extraCards?: Record<string, Card>;
 }): GameState {
   const cards: Record<string, Card> = { ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -64,7 +53,6 @@ function buildState(opts?: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

@@ -14,13 +14,23 @@
 //   8. availableActions:界火计 transform 声明,prompt 卡过滤是红牌(手牌+装备)
 //   9. 展示结束:随机展示结算后广播收尾信号(带 player+cardId,晚于展示)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
-  sharedMakePlayer({ character: '界卧龙诸葛', health: 3, maxHealth: 3, skills: ['火攻', '界火计'], ...o });
+  sharedMakePlayer({
+    character: '界卧龙诸葛',
+    health: 3,
+    maxHealth: 3,
+    skills: ['火攻', '界火计'],
+    ...o,
+  });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -29,7 +39,7 @@ function buildState(opts?: {
   extraCards?: Record<string, Card>;
   current?: number;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -47,7 +57,6 @@ function buildState(opts?: {
     cardMap: { ...(opts?.extraCards ?? {}) },
     currentPlayerIndex: opts?.current ?? 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

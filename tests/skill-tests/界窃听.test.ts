@@ -20,9 +20,8 @@
 //   8. 夺装备替换 owner 同槽位装备(旧装备入弃牌堆)
 //   9. 2 项但目标无装备可夺 → 仅摸 1 张(选项1 缺位,不摸两张)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makePlayer as sharedMakePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import { runDamageFlow } from '../../src/engine/flows/damage';
@@ -48,16 +47,18 @@ function _makeWeapon(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype: '武器', range };
 }
 
-function makeArmor(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-): Card {
+function makeArmor(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦'): Card {
   return { id, name, suit, color: suitColor(suit), rank: 'A', type: '装备牌', subtype: '防具' };
 }
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
-  sharedMakePlayer({ character: '界蔡夫人', health: 3, maxHealth: 3, skills: ['界献州', '界窃听'], ...o });
+  sharedMakePlayer({
+    character: '界蔡夫人',
+    health: 3,
+    maxHealth: 3,
+    skills: ['界献州', '界窃听'],
+    ...o,
+  });
 
 /** 触发 player 的 回合结束 atom(窃听 before-hook 在此时触发)。 */
 async function triggerTurnEnd(harness: SkillTestHarness, player: number): Promise<void> {
@@ -76,7 +77,7 @@ describe('界窃听', () => {
   // ─── 1. happy path 2 项(无伤害无使用):夺装备 + 摸牌 ────
   it('2 项(未造伤未用牌):发动 → 夺装备 + 摸牌', async () => {
     const armor = makeArmor('a1', '八卦阵', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -91,7 +92,6 @@ describe('界窃听', () => {
       cardMap: { a1: armor },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -121,7 +121,7 @@ describe('界窃听', () => {
 
   // ─── 2. happy path 1 项(无伤害有用牌):选摸牌 ────
   it('1 项(未造伤有用牌):选摸牌 → 摸 1 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -136,7 +136,6 @@ describe('界窃听', () => {
       cardMap: { a1: makeArmor('a1', '八卦阵', '♥') },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -168,7 +167,7 @@ describe('界窃听', () => {
   // ─── 3. happy path 1 项:选夺装备 ────
   it('1 项:选夺装备 → 装备置入 owner 装备区', async () => {
     const armor = makeArmor('a1', '八卦阵', '♥');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -183,7 +182,6 @@ describe('界窃听', () => {
       cardMap: { a1: armor },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -220,7 +218,7 @@ describe('界窃听', () => {
 
   // ─── 4. P1 造伤 → 不触发 ───────────────────────────────
   it('P1 本回合对其他角色造伤 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -234,7 +232,6 @@ describe('界窃听', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -252,7 +249,7 @@ describe('界窃听', () => {
 
   // ─── 5. owner 自己回合结束 → 不触发 ────────────────────
   it('owner 自己回合结束 → 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -266,7 +263,6 @@ describe('界窃听', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -279,7 +275,7 @@ describe('界窃听', () => {
 
   // ─── 6. owner 选不发动 ────────────────────────────────
   it('owner 选不发动 → 无事发生', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -293,7 +289,6 @@ describe('界窃听', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -311,7 +306,7 @@ describe('界窃听', () => {
 
   // ─── 7. 1 项时无装备可夺 → 强制摸牌 ────────────────────
   it('1 项时 P1 无装备 → 直接摸牌(跳过选)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -325,7 +320,6 @@ describe('界窃听', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -350,7 +344,7 @@ describe('界窃听', () => {
   it('夺装备替换 owner 同槽位旧装备(旧装备入弃牌堆)', async () => {
     const p1Armor = makeArmor('a1', '八卦阵', '♥');
     const p0OldArmor = makeArmor('a0', '仁王盾', '♠');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 已有防具
         makePlayer({ index: 0, name: 'P0', hand: [], equipment: { 防具: 'a0' } }),
@@ -366,7 +360,6 @@ describe('界窃听', () => {
       cardMap: { a0: p0OldArmor, a1: p1Armor },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -392,7 +385,7 @@ describe('界窃听', () => {
 
   // ─── 9. 2 项但目标无装备可夺 → 仅摸 1 张(不摸两张) ────
   it('2 项但 P1 无装备可夺 → 仅摸 1 张(选项1 缺位)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: [] }),
         makePlayer({
@@ -406,7 +399,6 @@ describe('界窃听', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

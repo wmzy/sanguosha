@@ -13,10 +13,15 @@
 //   8. 目标无手牌 → 不触发
 //   9. owner 赢 → owner 不受限制(可对目标指定)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -49,7 +54,7 @@ describe('界惴恐', () => {
     // P0=界伏皇后(已受伤,手牌 K);P1=目标(手牌 2);P2=另一存活玩家
     const pindianWin = makeCard('c1', '杀', '♠', 'K');
     const pindianLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -79,7 +84,6 @@ describe('界惴恐', () => {
       cardMap: { c1: pindianWin, c2: pindianLow },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界伏皇后');
@@ -142,7 +146,7 @@ describe('界惴恐', () => {
     // 目标的拼点牌是桃(非闪),owner 获得后不能当闪用 → 被虚拟杀命中
     const low = makeCard('c1', '杀', '♠', '2');
     const high = makeCard('c2', '桃', '♥', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -164,7 +168,6 @@ describe('界惴恐', () => {
       cardMap: { c1: low, c2: high },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界伏皇后');
@@ -195,7 +198,7 @@ describe('界惴恐', () => {
   it('拼点平局(相等)→ 算没赢,owner 获得对方牌 + 被虚拟杀命中', async () => {
     const a1 = makeCard('c1', '杀', '♠', '7');
     const a2 = makeCard('c2', '桃', '♥', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -217,7 +220,6 @@ describe('界惴恐', () => {
       cardMap: { c1: a1, c2: a2 },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界伏皇后');
@@ -245,7 +247,7 @@ describe('界惴恐', () => {
   it('owner 满血 → 不触发惴恐(无 pending)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -265,7 +267,6 @@ describe('界惴恐', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -280,7 +281,7 @@ describe('界惴恐', () => {
   it('owner 自己回合开始 → 不触发', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -300,7 +301,6 @@ describe('界惴恐', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -314,7 +314,7 @@ describe('界惴恐', () => {
   it('owner 拒绝发动 → 不进入拼点', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -334,7 +334,6 @@ describe('界惴恐', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界伏皇后');
@@ -355,7 +354,7 @@ describe('界惴恐', () => {
   // ─── 7. owner 无手牌 → 不触发 ─────────────────────────
   it('owner 无手牌 → 不触发(无法拼点)', async () => {
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -375,7 +374,6 @@ describe('界惴恐', () => {
       cardMap: { c2 },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -388,7 +386,7 @@ describe('界惴恐', () => {
   // ─── 8. 目标无手牌 → 不触发(无法拼点) ─────────────────
   it('目标无手牌 → 不触发(无法拼点)', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'K');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -408,7 +406,6 @@ describe('界惴恐', () => {
       cardMap: { c1 },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
 
@@ -423,7 +420,7 @@ describe('界惴恐', () => {
     // P0=界伏皇后(手牌 K);P1=目标(手牌 2)
     const pindianWin = makeCard('c1', '杀', '♠', 'K');
     const pindianLow = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -445,7 +442,6 @@ describe('界惴恐', () => {
       cardMap: { c1: pindianWin, c2: pindianLow },
       currentPlayerIndex: 1,
       phase: '准备',
-      turn: { round: 1, phase: '准备', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('界伏皇后');

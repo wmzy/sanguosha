@@ -6,9 +6,13 @@
 //   5. 本回合非锁定技失效:目标 反馈 不触发(锁定技仍生效)
 //   6. 回合结束清标签:下回合目标非锁定技恢复正常
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -27,7 +31,7 @@ describe('界铁骑', () => {
     const judge = makeCard('j1', '桃', '♥', '5'); // 判定为红桃
     // P2 手里需要一张红桃牌(同花色);用一张红桃杀当弃牌代价
     const sameSuit = makeCard('s1', '杀', '♥', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界铁骑', '杀'] }),
         makePlayer({
@@ -40,7 +44,6 @@ describe('界铁骑', () => {
       cardMap: { k1: kill, d1: dodge, j1: judge, s1: sameSuit },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -72,7 +75,7 @@ describe('界铁骑', () => {
     const dodge = makeCard('d1', '闪', '♥', '2');
     const judge = makeCard('j1', '桃', '♥', '5'); // 红桃
     const sameSuit = makeCard('s1', '杀', '♥', '8'); // P2 有但选择不弃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界铁骑', '杀'] }),
         makePlayer({
@@ -85,7 +88,6 @@ describe('界铁骑', () => {
       cardMap: { k1: kill, d1: dodge, j1: judge, s1: sameSuit },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -112,7 +114,7 @@ describe('界铁骑', () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♣', '2'); // 梅花闪
     const judge = makeCard('j1', '桃', '♥', '5'); // 判定红桃,P2 无红桃
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界铁骑', '杀'] }),
         makePlayer({
@@ -125,7 +127,6 @@ describe('界铁骑', () => {
       cardMap: { k1: kill, d1: dodge, j1: judge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -144,7 +145,7 @@ describe('界铁骑', () => {
   it('不发动界铁骑 → P2 正常出闪抵消,无非锁定技失效', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const dodge = makeCard('d1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['界铁骑', '杀'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['d1'], skills: ['闪'] }),
@@ -152,7 +153,6 @@ describe('界铁骑', () => {
       cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -176,7 +176,7 @@ describe('界铁骑', () => {
     const judge = makeCard('j1', '桃', '♣', '5'); // 判定梅花
     // P2(司马懿)无同花色手牌(无梅花)→ 强制命中,受伤
     // 反馈(非锁定技)被界铁骑压制,不会触发
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P1 多一张装备可被反馈的牌,以验证反馈确实未触发
         makePlayer({
@@ -200,7 +200,6 @@ describe('界铁骑', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -226,7 +225,7 @@ describe('界铁骑', () => {
     const kill = makeCard('k1', '杀', '♠', '7'); // 黑杀
     const judge = makeCard('j1', '桃', '♣', '5'); // 判定梅花
     // P1(界马超)HP4 ≥ P2(界于禁)HP3 → 界毅重①条件满足;P2 无手牌→铁骑强制命中路径
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -246,7 +245,6 @@ describe('界铁骑', () => {
       cardMap: { k1: kill, j1: judge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);
@@ -266,7 +264,7 @@ describe('界铁骑', () => {
   it('回合结束后 SUPPRESSION_TAG 被清除', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
     const judge = makeCard('j1', '桃', '♣', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -279,7 +277,6 @@ describe('界铁骑', () => {
       cardMap: { k1: kill, j1: judge },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     state.zones = { deck: ['j1'], discardPile: [], processing: [] };
     await harness.setup(state);

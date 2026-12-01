@@ -8,9 +8,13 @@
 //   4. 自己的判定:不触发
 //   5. 不发动:拒绝摸牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runJudgeFlow } from '../../src/engine/flows/judge';
 import type { Card, Faction, GameState, PlayerState } from '../../src/engine/types';
 
@@ -49,7 +53,7 @@ function build颂威State(opts: {
   const cardMap: Record<string, Card> = { j1: opts.judgeCard };
   const deck = [...buildDeck(cardMap, 5), 'j1'];
   const judgePlayer = opts.judgePlayer ?? 1;
-  return createGameState({
+  return makeState({
     players: [
       // P0 = 曹丕(颂威 owner)
       makePlayer({ index: 0, name: 'P0', skills: ['颂威'], health: 3, maxHealth: 3 }),
@@ -62,10 +66,11 @@ function build颂威State(opts: {
       }),
     ],
     cardMap,
-    zones: { deck, discardPile: [], processing: [] },
     currentPlayerIndex: judgePlayer,
     phase: '判定',
-    turn: { round: 1, phase: '判定', vars: {} },
+    deck,
+    discardPile: [],
+    processing: [],
   });
 }
 

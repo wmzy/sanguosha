@@ -13,22 +13,12 @@
 //
 // 旧实现的"回合结束弃创(流程②)"是凭空捏造,已删除——本测试不再覆盖该场景。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
 import { handLimit } from '../../src/engine/rules/hand-limit';
-import type { Card, GameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -69,7 +59,7 @@ describe('界不屈', () => {
     const deck1 = mkCard('d1', '闪', '♥', '7'); // 牌堆顶,将作为创牌(点数7)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -88,10 +78,11 @@ describe('界不屈', () => {
           }),
         ],
         cardMap: { s1: slash, d1: deck1 },
-        zones: { deck: ['d1'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -114,7 +105,7 @@ describe('界不屈', () => {
     const deck1 = mkCard('d2', '闪', '♥', '8'); // 牌堆顶新创牌(点数8,不同于7)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -134,10 +125,11 @@ describe('界不屈', () => {
           }),
         ],
         cardMap: { s2: slash, cA: exist, d2: deck1 },
-        zones: { deck: ['d2'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d2'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -160,7 +152,7 @@ describe('界不屈', () => {
     const deck1 = mkCard('d3', '闪', '♥', '7'); // 牌堆顶新创牌(点数7,重复!)
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -180,10 +172,11 @@ describe('界不屈', () => {
           }),
         ],
         cardMap: { s3: slash, cB: exist, d3: deck1 },
-        zones: { deck: ['d3'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d3'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const P2 = harness.player('P2');
@@ -216,7 +209,7 @@ describe('界不屈', () => {
     const filler = mkCard('d4', '闪', '♥', '9');
 
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -235,10 +228,11 @@ describe('界不屈', () => {
           }),
         ],
         cardMap: { s4: slash, d4: filler },
-        zones: { deck: ['d4'], discardPile: [], processing: [] },
         currentPlayerIndex: 1,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d4'],
+        discardPile: [],
+        processing: [],
       }),
     );
     // 清空牌堆:模拟「牌堆耗尽且弃牌堆为空」的极端局面,验证界不屈的空牌堆守卫
@@ -271,7 +265,7 @@ describe('界不屈', () => {
   it('有"创"时手牌上限=创牌数量(覆盖默认公式)', async () => {
     // 界周泰已有 3 张创牌,体力1。默认手牌上限=体力=1,但创牌数量=3 应覆盖为 3。
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -291,10 +285,11 @@ describe('界不屈', () => {
           }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 
@@ -305,7 +300,7 @@ describe('界不屈', () => {
   it('无"创"时不覆盖手牌上限(走默认公式)', async () => {
     // 界周泰体力2,无创牌 → 走默认公式 health+bonus = 2
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -324,10 +319,11 @@ describe('界不屈', () => {
           }),
         ],
         cardMap: {},
-        zones: { deck: [], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: [],
+        discardPile: [],
+        processing: [],
       }),
     );
 

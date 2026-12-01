@@ -14,11 +14,10 @@
 //   5. 负面:非自己回合 → 拒绝
 //   6. 负面:目标已死亡 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
 /** 装备牌工厂 */
 function makeEquip(
@@ -31,18 +30,7 @@ function makeEquip(
   return { id, name, suit, color: suitColor(suit), rank, type: '装备牌', subtype };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  equipment?: Record<string, string>;
-  health?: number;
-  maxHealth?: number;
-  alive?: boolean;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', ...opts });
-}
+const makePlayer = playerMaker({ character: '' });
 
 describe('直谏', () => {
   let harness: SkillTestHarness;
@@ -54,7 +42,7 @@ describe('直谏', () => {
 
   it('正面:将装备牌置于他人空装备区 → 装备成功 + 摸1张', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -62,7 +50,6 @@ describe('直谏', () => {
       cardMap: { rw: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -82,7 +69,7 @@ describe('直谏', () => {
 
   it('正面:将武器牌置于他人空武器区 → 装备成功 + 摸1张', async () => {
     const weapon = makeEquip('w1', '诸葛连弩', '武器', '♦', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['w1'], skills: ['直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -90,7 +77,6 @@ describe('直谏', () => {
       cardMap: { w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -106,7 +92,7 @@ describe('直谏', () => {
   it('负面:目标已有防具 → 拒绝(不得替换)', async () => {
     const armor1 = makeEquip('rw1', '仁王盾', '防具', '♣', '2');
     const armor2 = makeEquip('rw2', '白银狮子', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw2'], skills: ['直谏'] }),
         makePlayer({
@@ -119,7 +105,6 @@ describe('直谏', () => {
       cardMap: { rw1: armor1, rw2: armor2 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -138,7 +123,7 @@ describe('直谏', () => {
 
   it('负面:对自己使用 → 拒绝', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -146,7 +131,6 @@ describe('直谏', () => {
       cardMap: { rw: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -162,7 +146,7 @@ describe('直谏', () => {
 
   it('负面:非装备牌(基本牌)→ 拒绝', async () => {
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -170,7 +154,6 @@ describe('直谏', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -186,15 +169,15 @@ describe('直谏', () => {
 
   it('负面:非自己回合 → 拒绝', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [] }),
       ],
       cardMap: { rw: armor },
-      currentPlayerIndex: 1, // P2 的回合
+      currentPlayerIndex: 1,
+      // P2 的回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -210,7 +193,7 @@ describe('直谏', () => {
 
   it('负面:目标已死亡 → 拒绝', async () => {
     const armor = makeEquip('rw', '仁王盾', '防具', '♣', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['rw'], skills: ['直谏'] }),
         makePlayer({ index: 1, name: 'P2', skills: [], alive: false }),
@@ -218,7 +201,6 @@ describe('直谏', () => {
       cardMap: { rw: armor },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

@@ -15,22 +15,11 @@
 //   6. 非自己回合/非出牌阶段 → 拒绝
 //   7. 跳过无懈可击:持无懈也不能抵消(与离间/翦灭一致的"视为使用"惯例)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-  skills?: string[];
-  health?: number;
-  maxHealth?: number;
-}) {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '界华雄', health: opts.health ?? 6, maxHealth: opts.maxHealth ?? 6 });
-}
+const makePlayer = playerMaker({ character: '界华雄', health: 6, maxHealth: 6 });
 
 function buildState(opts?: {
   p0Hand?: string[];
@@ -39,7 +28,7 @@ function buildState(opts?: {
   p0Health?: number;
 }): GameState {
   const cards: Record<string, Card> = { ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -64,7 +53,6 @@ function buildState(opts?: {
     cardMap: cards,
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

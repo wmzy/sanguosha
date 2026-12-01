@@ -11,22 +11,18 @@
 //   - 标签型 skipPhase(state, atom, tag):兵粮寸断/乐不思蜀/神速标签跳过
 //   - 直接型 skipPhase(state, atom):神速①当场跳过判定
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  playerMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
-import type { GameState, PlayerState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  tags?: string[];
-  character?: string;
-}): PlayerState {
-  return sharedMakePlayer({ character: '默认', ...opts });
-}
+const makePlayer = playerMaker({ character: '默认' });
 
 describe('阶段跳过 skipPhase 集成', () => {
   let harness: SkillTestHarness;
@@ -42,7 +38,7 @@ describe('阶段跳过 skipPhase 集成', () => {
   // ─────────────────────────────────────────────────────────────
   it('兵粮寸断:跳过摸牌阶段,出牌阶段正常可出杀', async () => {
     const sha = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['闪', '回合管理'] }),
         makePlayer({
@@ -56,7 +52,6 @@ describe('阶段跳过 skipPhase 集成', () => {
       cardMap: { s1: sha },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -101,7 +96,7 @@ describe('阶段跳过 skipPhase 集成', () => {
   // ─────────────────────────────────────────────────────────────
   it('神速①:跳过判定+摸牌,出牌阶段再出杀被拒(虚拟杀占出杀次数)', async () => {
     const sha = makeCard('s1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -115,7 +110,6 @@ describe('阶段跳过 skipPhase 集成', () => {
       cardMap: { s1: sha },
       currentPlayerIndex: 0,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -180,7 +174,7 @@ describe('阶段跳过 skipPhase 集成', () => {
     const d3 = makeCard('d3', '杀', '♠', '2', '基本牌');
     const d4 = makeCard('d4', '杀', '♣', '3', '基本牌');
     const d5 = makeCard('d5', '杀', '♣', '4', '基本牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['回合管理'] }),
         makePlayer({
@@ -194,7 +188,6 @@ describe('阶段跳过 skipPhase 集成', () => {
       cardMap: { d1, d2, d3, d4, d5 },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
 
@@ -227,7 +220,7 @@ describe('阶段跳过 skipPhase 集成', () => {
   //    对照组:确认 skipPhase 仅在标签存在时介入,正常回合不受影响。
   // ─────────────────────────────────────────────────────────────
   it('回归:无跳过标签 → 摸牌阶段正常摸 2 张', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['兵粮寸断', '回合管理'] }),
         makePlayer({
@@ -240,7 +233,6 @@ describe('阶段跳过 skipPhase 集成', () => {
       cardMap: {},
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     await harness.setup(state);
 

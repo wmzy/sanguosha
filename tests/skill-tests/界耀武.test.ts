@@ -13,9 +13,13 @@
 //   5. amount=0 → 不触发(0 伤害不算受伤)
 //   6. 红色非杀伤害牌(♦决斗)→ 来源摸 1 张(任何红色牌均触发,不限杀)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { GameState } from '../../src/engine/types';
 
@@ -38,7 +42,7 @@ describe('界耀武', () => {
   it('红色伤害牌(♥杀)→ 来源摸 1 张,华雄不摸', async () => {
     const redSlash = makeCard('rs1', '杀', '♥', '7');
     const topCard = makeCard('top1', '闪', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '界华雄', skills: ['界耀武'] }),
         makePlayer({
@@ -53,7 +57,6 @@ describe('界耀武', () => {
       cardMap: { rs1: redSlash, top1: topCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['top1']);
     await harness.setup(state);
@@ -76,7 +79,7 @@ describe('界耀武', () => {
   it('黑色伤害牌(♠杀)→ 华雄摸 1 张,来源不摸', async () => {
     const blackSlash = makeCard('bs1', '杀', '♠', '5');
     const topCard = makeCard('top1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '界华雄', skills: ['界耀武'] }),
         makePlayer({
@@ -91,7 +94,6 @@ describe('界耀武', () => {
       cardMap: { bs1: blackSlash, top1: topCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['top1']);
     await harness.setup(state);
@@ -112,7 +114,7 @@ describe('界耀武', () => {
   // ─── 3. 无 cardId 的伤害 → 华雄摸一张牌(非红色分支)─────────
   it('无 cardId 伤害(如闪电抽象)→ 华雄摸 1 张', async () => {
     const topCard = makeCard('top1', '闪', '♣', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '界华雄', skills: ['界耀武'] }),
         makePlayer({
@@ -127,7 +129,6 @@ describe('界耀武', () => {
       cardMap: { top1: topCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['top1']);
     await harness.setup(state);
@@ -148,7 +149,7 @@ describe('界耀武', () => {
   it('他人受伤(P1)→ 不触发界耀武(无人摸牌)', async () => {
     const redSlash = makeCard('rs1', '杀', '♥', '7');
     const topCard = makeCard('top1', '闪', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '界华雄', skills: ['界耀武'] }),
         makePlayer({
@@ -163,7 +164,6 @@ describe('界耀武', () => {
       cardMap: { rs1: redSlash, top1: topCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['top1']);
     await harness.setup(state);
@@ -185,7 +185,7 @@ describe('界耀武', () => {
   it('amount=0 不触发界耀武', async () => {
     const redSlash = makeCard('rs1', '杀', '♥', '7');
     const topCard = makeCard('top1', '闪', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '界华雄', skills: ['界耀武'] }),
         makePlayer({
@@ -200,7 +200,6 @@ describe('界耀武', () => {
       cardMap: { rs1: redSlash, top1: topCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['top1']);
     await harness.setup(state);
@@ -221,7 +220,7 @@ describe('界耀武', () => {
   it('红色非杀伤害牌(♦决斗)→ 来源摸 1 张', async () => {
     const redDuel = makeCard('rd1', '决斗', '♦', 'Q', '锦囊牌');
     const topCard = makeCard('top1', '杀', '♠', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', character: '界华雄', skills: ['界耀武'] }),
         makePlayer({
@@ -236,7 +235,6 @@ describe('界耀武', () => {
       cardMap: { rd1: redDuel, top1: topCard },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     preloadDeck(state, ['top1']);
     await harness.setup(state);

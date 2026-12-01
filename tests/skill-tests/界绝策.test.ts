@@ -13,9 +13,13 @@
 //
 // 触发方式:applyAtom({ type: '阶段开始', player: 0, phase: '回合结束' })
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
@@ -41,7 +45,7 @@ describe('界绝策', () => {
 
   // ─── 1. happy path:P0 手牌 2,P1 手牌 1 → 发动 → P1 受 1 点伤害 ───
   it('happy path:对一名手牌数≤自己的其他角色造成1点伤害', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -68,7 +72,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -89,7 +92,7 @@ describe('界绝策', () => {
 
   // ─── 2. 不发动 → 无效果 ────────────────────────────────────
   it('选择不发动 → 无伤害', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -112,7 +115,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -128,7 +130,7 @@ describe('界绝策', () => {
 
   // ─── 3. 目标手牌数等于自己 → 合法 ────────────────────────
   it('目标手牌数等于自己 → 合法', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -150,7 +152,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -167,7 +168,7 @@ describe('界绝策', () => {
 
   // ─── 4. 无合法目标(所有其他角色手牌都 > P0)→ 不触发 ────
   it('无合法目标(P1 手牌更多)→ 不触发', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -191,7 +192,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 
@@ -203,7 +203,7 @@ describe('界绝策', () => {
 
   // ─── 5. P0 手牌 0,P1 手牌 0 → 合法(等于也算)──────────────
   it('P0=0 手牌,P1=0 手牌 → 合法', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -222,7 +222,6 @@ describe('界绝策', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -239,7 +238,7 @@ describe('界绝策', () => {
 
   // ─── 6. 选一名手牌 > 自己的目标 → 拒绝 ────────────────────
   it('选手牌数 > 自己的目标 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -270,7 +269,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -290,7 +288,7 @@ describe('界绝策', () => {
 
   // ─── 7. 选自己 → 拒绝 ────────────────────────────────────
   it('选自己 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -313,7 +311,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 0,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -332,7 +329,7 @@ describe('界绝策', () => {
 
   // ─── 8. 其他玩家的结束阶段 → P0 的绝策不触发 ────────────
   it('其他玩家的结束阶段 → 不触发(仅在本人结束阶段)', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -353,7 +350,6 @@ describe('界绝策', () => {
       },
       currentPlayerIndex: 1,
       phase: '回合结束',
-      turn: { round: 1, phase: '回合结束', vars: {} },
     });
     await harness.setup(state);
 

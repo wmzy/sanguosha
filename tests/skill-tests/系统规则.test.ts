@@ -11,11 +11,16 @@
 //   4. 负面:非弃牌窗口 respond 被拒绝
 //   5. 负面:空 cardIds 被拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, disableAutoCompare, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  disableAutoCompare,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import { findActionEntry } from '../../src/engine/core/skill';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -29,7 +34,11 @@ function makePlayer(opts: {
   identity?: PlayerState['identity'];
   faction?: PlayerState['faction'];
 }): PlayerState {
-  return { ...sharedMakePlayer({ character: '', ...opts }), identity: opts.identity, faction: opts.faction };
+  return {
+    ...sharedMakePlayer({ character: '', ...opts }),
+    identity: opts.identity,
+    faction: opts.faction,
+  };
 }
 
 describe('系统规则', () => {
@@ -44,7 +53,7 @@ describe('系统规则', () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '闪', '♥', '2');
     const c3 = makeCard('c3', '桃', '♥', '3');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2', 'c3'], skills: [] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -52,7 +61,6 @@ describe('系统规则', () => {
       cardMap: { c1, c2, c3 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -63,7 +71,11 @@ describe('系统规则', () => {
         type: '请求回应',
         requestType: '__弃牌',
         target: 0,
-        prompt: { type: 'useCard', title: '弃牌阶段', cardFilter: { filter: () => true, min: 2, max: 2 } },
+        prompt: {
+          type: 'useCard',
+          title: '弃牌阶段',
+          cardFilter: { filter: () => true, min: 2, max: 2 },
+        },
         timeout: 30,
       },
       definition: {} as never,
@@ -94,7 +106,7 @@ describe('系统规则', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const peach = makeCard('p1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -116,7 +128,6 @@ describe('系统规则', () => {
       cardMap: { k1: slash, p1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -156,7 +167,7 @@ describe('系统规则', () => {
   it('正面:濒死无人救 → 击杀(死亡)', async () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -177,7 +188,6 @@ describe('系统规则', () => {
       cardMap: { k1: slash },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -196,7 +206,7 @@ describe('系统规则', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const peach = makeCard('p1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -217,7 +227,6 @@ describe('系统规则', () => {
       cardMap: { k1: slash, p1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -246,7 +255,7 @@ describe('系统规则', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const peach = makeCard('p1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -269,7 +278,6 @@ describe('系统规则', () => {
       cardMap: { k1: slash, p1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -280,7 +288,9 @@ describe('系统规则', () => {
     expect(harness.state.players[1].health).toBe(0);
 
     const slot = [...harness.state.pendingSlots.values()][0];
-    const prompt = (slot.atom as { prompt: { type: string; cardFilter?: { filter?: (c: Card) => boolean } } }).prompt;
+    const prompt = (
+      slot.atom as { prompt: { type: string; cardFilter?: { filter?: (c: Card) => boolean } } }
+    ).prompt;
     // prompt 应为 useCard(原为 confirm)
     expect(prompt.type).toBe('useCard');
     // cardFilter 匹配桃、酒;不匹配杀/闪
@@ -298,7 +308,7 @@ describe('系统规则', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const peach = makeCard('p1', '桃', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -319,7 +329,6 @@ describe('系统规则', () => {
       cardMap: { k1: slash, p1: peach },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -340,7 +349,7 @@ describe('系统规则', () => {
 
   it('负面:无 pending 时弃牌 respond 被拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1'], skills: [] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -348,7 +357,6 @@ describe('系统规则', () => {
       cardMap: { c1 },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -366,7 +374,7 @@ describe('系统规则', () => {
   it('负面:弃牌阶段提交空 cardIds → validate 拒绝', async () => {
     const c1 = makeCard('c1', '杀', '♠', 'A');
     const c2 = makeCard('c2', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['c1', 'c2'], skills: [] }),
         makePlayer({ index: 1, name: 'P1', skills: [] }),
@@ -374,7 +382,6 @@ describe('系统规则', () => {
       cardMap: { c1, c2 },
       currentPlayerIndex: 0,
       phase: '弃牌',
-      turn: { round: 1, phase: '弃牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -384,7 +391,11 @@ describe('系统规则', () => {
         type: '请求回应',
         requestType: '__弃牌',
         target: 0,
-        prompt: { type: 'useCard', title: '弃牌阶段', cardFilter: { filter: () => true, min: 1, max: 1 } },
+        prompt: {
+          type: 'useCard',
+          title: '弃牌阶段',
+          cardFilter: { filter: () => true, min: 1, max: 1 },
+        },
         timeout: 30,
       },
       definition: {} as never,
@@ -418,16 +429,31 @@ describe('系统规则', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'], identity: '主公', faction: '蜀' }),
-        makePlayer({ index: 1, name: 'P1', skills: [], health: 1, identity: '反贼', faction: '群' }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['k1'],
+          skills: ['杀'],
+          identity: '主公',
+          faction: '蜀',
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          skills: [],
+          health: 1,
+          identity: '反贼',
+          faction: '群',
+        }),
       ],
       cardMap: { k1: slash, d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -448,16 +474,31 @@ describe('系统规则', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'], identity: '反贼', faction: '群' }),
-        makePlayer({ index: 1, name: 'P1', skills: [], health: 1, identity: '反贼', faction: '群' }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['k1'],
+          skills: ['杀'],
+          identity: '反贼',
+          faction: '群',
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          skills: [],
+          health: 1,
+          identity: '反贼',
+          faction: '群',
+        }),
       ],
       cardMap: { k1: slash, d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -477,7 +518,7 @@ describe('系统规则', () => {
     const slash = makeCard('k1', '杀', '♠', '7');
     const keep = makeCard('h1', '闪', '♥', '5');
     const weapon = makeCard('w1', '普通武器', '♣', 'A', '装备牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -488,12 +529,18 @@ describe('系统规则', () => {
           identity: '主公',
           faction: '蜀',
         }),
-        makePlayer({ index: 1, name: 'P1', skills: [], health: 1, identity: '忠臣', faction: '蜀' }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          skills: [],
+          health: 1,
+          identity: '忠臣',
+          faction: '蜀',
+        }),
       ],
       cardMap: { k1: slash, h1: keep, w1: weapon },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -519,15 +566,28 @@ describe('系统规则', () => {
     const restoreAutoCompare = disableAutoCompare();
     const slash = makeCard('k1', '杀', '♠', '7');
     const keep = makeCard('h1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['k1', 'h1'], skills: ['杀'], identity: '反贼', faction: '群' }),
-        makePlayer({ index: 1, name: 'P1', skills: [], health: 1, identity: '忠臣', faction: '蜀' }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['k1', 'h1'],
+          skills: ['杀'],
+          identity: '反贼',
+          faction: '群',
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          skills: [],
+          health: 1,
+          identity: '忠臣',
+          faction: '蜀',
+        }),
       ],
       cardMap: { k1: slash, h1: keep },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -551,16 +611,31 @@ describe('系统规则', () => {
     const hand = makeCard('h1', '杀', '♠', '2');
     const d1 = makeCard('d1', '闪', '♥', '3');
     const d2 = makeCard('d2', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['h1'], skills: [], identity: '主公', faction: '蜀' }),
-        makePlayer({ index: 1, name: 'P1', skills: [], health: 1, identity: '反贼', faction: '群' }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['h1'],
+          skills: [],
+          identity: '主公',
+          faction: '蜀',
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          skills: [],
+          health: 1,
+          identity: '反贼',
+          faction: '群',
+        }),
       ],
       cardMap: { h1: hand, d1, d2 },
-      zones: { deck: ['d1', 'd2'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');
@@ -590,16 +665,31 @@ describe('系统规则', () => {
     const d1 = makeCard('d1', '杀', '♠', '2');
     const d2 = makeCard('d2', '闪', '♥', '3');
     const d3 = makeCard('d3', '桃', '♦', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P0', hand: ['k1', 'h1'], skills: ['杀'], identity: '主公', faction: '蜀' }),
-        makePlayer({ index: 1, name: 'P1', skills: [], health: 1, identity: '内奸', faction: '群' }),
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['k1', 'h1'],
+          skills: ['杀'],
+          identity: '主公',
+          faction: '蜀',
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          skills: [],
+          health: 1,
+          identity: '内奸',
+          faction: '群',
+        }),
       ],
       cardMap: { k1: slash, h1: keep, d1, d2, d3 },
-      zones: { deck: ['d1', 'd2', 'd3'], discardPile: [], processing: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['d1', 'd2', 'd3'],
+      discardPile: [],
+      processing: [],
     });
     await harness.setup(state);
     const P0 = harness.player('P0');

@@ -6,15 +6,14 @@
 //   3. 触发(实际 dispatch):P0 徒手(范围 1)对距离 2 的 P3 出杀 → 命中(马术把距离缩到 1)
 //   4. 负面:无马术时同场景出杀被拒(距离 2 > 范围 1)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { effectiveDistance } from '../../src/engine/rules/distance';
-import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 
 /** 4 人存活局:P0/P1/P2/P3 */
 function build4PlayerState(p0Skills: string[], p0Hand: string[] = []): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({ index: 0, name: 'P1', hand: p0Hand, skills: p0Skills }),
       makePlayer({ index: 1, name: 'P2', skills: [] }),
@@ -24,7 +23,6 @@ function build4PlayerState(p0Skills: string[], p0Hand: string[] = []): GameState
     cardMap: {},
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
   });
 }
 

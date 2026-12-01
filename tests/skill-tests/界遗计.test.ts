@@ -22,9 +22,9 @@
 //  10. 端到端:无其他存活角色 → 摸2张后跳过交牌(不发 confirm 询问)
 //  11. 端到端:GIVE_RT prompt 为 distribute/allocate(至多 2 张 / 2 人 / 不含自己)
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer } from '../engine-harness';
+import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState, TARGET_SYSTEM } from '../../src/engine/types';
+import { TARGET_SYSTEM } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -44,7 +44,7 @@ function injectPending(state: GameState, idx: number, requestType: string, promp
     isBlocking: true,
     resolve: () => {},
     isTimeout: false,
-      isPaused: false,
+    isPaused: false,
     pause() {},
     _fireTimeoutNow: undefined,
   });
@@ -60,7 +60,7 @@ describe('界遗计', () => {
   // ─── respond validate ─────────────────────────
 
   it('respond:无 pending → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界遗计'] }),
         makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
@@ -68,7 +68,6 @@ describe('界遗计', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -81,7 +80,7 @@ describe('界遗计', () => {
   });
 
   it('respond:GIVE_RT allocation 超 2 张牌 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['a', 'b', 'c'], skills: ['界遗计'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['杀'] }),
@@ -94,7 +93,6 @@ describe('界遗计', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -115,7 +113,7 @@ describe('界遗计', () => {
   });
 
   it('respond:GIVE_RT allocation 超 2 名目标 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['a', 'b'], skills: ['界遗计'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['杀'] }),
@@ -128,7 +126,6 @@ describe('界遗计', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -150,7 +147,7 @@ describe('界遗计', () => {
   });
 
   it('respond:GIVE_RT allocation 含自己目标 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['a', 'b'], skills: ['界遗计'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['杀'] }),
@@ -161,7 +158,6 @@ describe('界遗计', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -181,7 +177,7 @@ describe('界遗计', () => {
   // ─── respond execute ─────────────────────────
 
   it('respond:GIVE_RT 合法 allocation 写入 localVars', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['a', 'b'], skills: ['界遗计'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['杀'] }),
@@ -193,7 +189,6 @@ describe('界遗计', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -212,10 +207,12 @@ describe('界遗计', () => {
       },
     });
     await harness.waitForStable();
-    const stored = state.localVars['遗计/allocation'] as Array<{
-      target: number;
-      cardIds: string[];
-    }> | undefined;
+    const stored = state.localVars['遗计/allocation'] as
+      | Array<{
+          target: number;
+          cardIds: string[];
+        }>
+      | undefined;
     expect(stored).toBeDefined();
     expect(stored).toHaveLength(2);
     expect(stored![0]).toEqual({ target: 1, cardIds: ['a'] });
@@ -223,7 +220,7 @@ describe('界遗计', () => {
   });
 
   it('respond:CONFIRM_RT choice=true 写入 localVars', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界遗计'] }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: ['杀'] }),
@@ -231,7 +228,6 @@ describe('界遗计', () => {
       cardMap: {},
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -254,7 +250,7 @@ describe('界遗计', () => {
     const drawn1: Card = makeCard('g1', '桃', '♥', '3');
     const drawn2: Card = makeCard('g2', '桃', '♦', '4');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -273,10 +269,11 @@ describe('界遗计', () => {
         g1: drawn1,
         g2: drawn2,
       },
-      zones: { deck: ['g1', 'g2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['g1', 'g2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
 
@@ -328,7 +325,7 @@ describe('界遗计', () => {
     const drawn1: Card = makeCard('g1', '桃', '♥', '3');
     const drawn2: Card = makeCard('g2', '桃', '♦', '4');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -346,10 +343,11 @@ describe('界遗计', () => {
         g1: drawn1,
         g2: drawn2,
       },
-      zones: { deck: ['g1', 'g2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['g1', 'g2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
 
@@ -376,7 +374,7 @@ describe('界遗计', () => {
     const drawn1: Card = makeCard('g1', '桃', '♥', '3');
     const drawn2: Card = makeCard('g2', '桃', '♦', '4');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -394,10 +392,11 @@ describe('界遗计', () => {
         g1: drawn1,
         g2: drawn2,
       },
-      zones: { deck: ['g1', 'g2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['g1', 'g2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
 
@@ -427,16 +426,17 @@ describe('界遗计', () => {
     const drawn1: Card = makeCard('g1', '桃', '♥', '3');
     const drawn2: Card = makeCard('g2', '桃', '♦', '4');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界遗计'], health: 4, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', hand: [], skills: [] }),
       ],
       cardMap: { g1: drawn1, g2: drawn2 },
-      zones: { deck: ['g1', 'g2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['g1', 'g2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
     // 模拟其余角色均已阵亡(只剩郭嘉存活)
@@ -462,7 +462,7 @@ describe('界遗计', () => {
     const drawn1: Card = makeCard('g1', '桃', '♥', '3');
     const drawn2: Card = makeCard('g2', '桃', '♦', '4');
 
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -476,10 +476,11 @@ describe('界遗计', () => {
         makePlayer({ index: 2, name: 'P2', hand: [], skills: ['杀'] }),
       ],
       cardMap: { k1: slash, g1: drawn1, g2: drawn2 },
-      zones: { deck: ['g1', 'g2'], processing: [], discardPile: [] },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
+      deck: ['g1', 'g2'],
+      processing: [],
+      discardPile: [],
     });
     await harness.setup(state);
 

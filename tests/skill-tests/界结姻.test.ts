@@ -23,9 +23,13 @@
 //   12. 牌不在手牌或装备区 → use 拒绝
 //   13. allocation 格式(distribute/allocate UI 提交)同样生效
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
 
@@ -57,7 +61,7 @@ function buildState(opts: {
   currentPlayer?: number;
   phase?: TurnPhase;
 }): GameState {
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -93,7 +97,6 @@ function buildState(opts: {
     },
     currentPlayerIndex: opts.currentPlayer ?? 0,
     phase: opts.phase ?? '出牌',
-    turn: { round: 1, phase: opts.phase ?? '出牌', vars: {} },
   });
 }
 
@@ -230,7 +233,11 @@ describe('界结姻(OL 界限突破版)', () => {
     await P0.triggerAction('界结姻', 'use', { cardIds: ['h1'], target: 1 });
     expect(harness.state.players[0].health).toBe(3);
 
-    await P0.expectRejected({ skillId: '界结姻', actionType: 'use', params: { cardIds: ['h2'], target: 1 } });
+    await P0.expectRejected({
+      skillId: '界结姻',
+      actionType: 'use',
+      params: { cardIds: ['h2'], target: 1 },
+    });
   });
 
   // ─── 8. 非自己回合 → use 拒绝 ────────────────────────────
@@ -239,7 +246,11 @@ describe('界结姻(OL 界限突破版)', () => {
     await harness.setup(state);
     const P0 = harness.player('界孙尚香');
 
-    await P0.expectRejected({ skillId: '界结姻', actionType: 'use', params: { cardIds: ['h1'], target: 1 } });
+    await P0.expectRejected({
+      skillId: '界结姻',
+      actionType: 'use',
+      params: { cardIds: ['h1'], target: 1 },
+    });
     expect(harness.state.players[0].hand.length).toBe(3);
   });
 
@@ -249,7 +260,11 @@ describe('界结姻(OL 界限突破版)', () => {
     await harness.setup(state);
     const P0 = harness.player('界孙尚香');
 
-    await P0.expectRejected({ skillId: '界结姻', actionType: 'use', params: { cardIds: ['h1'], target: 1 } });
+    await P0.expectRejected({
+      skillId: '界结姻',
+      actionType: 'use',
+      params: { cardIds: ['h1'], target: 1 },
+    });
   });
 
   // ─── 10. 无男性角色可选 → use 拒绝 ──────────────────────
@@ -259,7 +274,11 @@ describe('界结姻(OL 界限突破版)', () => {
     await harness.setup(state);
     const P0 = harness.player('界孙尚香');
 
-    await P0.expectRejected({ skillId: '界结姻', actionType: 'use', params: { cardIds: ['h1'], target: 1 } });
+    await P0.expectRejected({
+      skillId: '界结姻',
+      actionType: 'use',
+      params: { cardIds: ['h1'], target: 1 },
+    });
   });
 
   // ─── 11. 目标为女性 → use 拒绝(非法目标)──────────────────
@@ -268,7 +287,11 @@ describe('界结姻(OL 界限突破版)', () => {
     await harness.setup(state);
     const P0 = harness.player('界孙尚香');
 
-    await P0.expectRejected({ skillId: '界结姻', actionType: 'use', params: { cardIds: ['h1'], target: 2 } });
+    await P0.expectRejected({
+      skillId: '界结姻',
+      actionType: 'use',
+      params: { cardIds: ['h1'], target: 2 },
+    });
     // 状态不变
     expect(harness.state.players[0].hand.length).toBe(3);
     expect(harness.state.players[0].vars['界结姻/usedThisTurn']).toBeUndefined();
@@ -281,7 +304,11 @@ describe('界结姻(OL 界限突破版)', () => {
     const P0 = harness.player('界孙尚香');
 
     // h4 不存在/不在手牌或装备区
-    await P0.expectRejected({ skillId: '界结姻', actionType: 'use', params: { cardIds: ['h4'], target: 1 } });
+    await P0.expectRejected({
+      skillId: '界结姻',
+      actionType: 'use',
+      params: { cardIds: ['h4'], target: 1 },
+    });
     expect(harness.state.players[0].hand.length).toBe(3);
   });
 

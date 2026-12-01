@@ -9,21 +9,11 @@
 //
 // OL 官方(hero):"你可以将一张梅花牌当【铁索连环】使用或重铸。你使用【铁索连环】可以多指定一个目标。"
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
+import type { GameState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  const color = suit === '♥' || suit === '♦' ? '红' : '黑';
-  return { id, name, suit, color, rank, type };
-}
+const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -64,7 +54,7 @@ describe('界连环', () => {
     const club = mkCard('c1', '杀', '♣', '5');
     const d1 = mkCard('d1', '闪', '♥', '2');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -76,10 +66,11 @@ describe('界连环', () => {
           mkPlayer({ index: 1, name: 'P1', character: '反', skills: [] }),
         ],
         cardMap: { c1: club, d1 },
-        zones: { deck: ['d1'], discardPile: [], processing: [] },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
+        deck: ['d1'],
+        discardPile: [],
+        processing: [],
       }),
     );
     const PT = harness.player('界庞统');
@@ -96,7 +87,7 @@ describe('界连环', () => {
   it('recycle 边界:非梅花手牌 → 拒绝', async () => {
     const heart = mkCard('h1', '杀', '♥', '5'); // 红桃(非梅花)
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -110,7 +101,6 @@ describe('界连环', () => {
         cardMap: { h1: heart },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('界庞统');
@@ -128,7 +118,7 @@ describe('界连环', () => {
   it('transform+use:梅花牌当铁索连环,横置3名目标(界版+1)', async () => {
     const club = mkCard('c1', '杀', '♣', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -144,18 +134,15 @@ describe('界连环', () => {
         cardMap: { c1: club },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('界庞统');
 
     // preceding=[界连环.transform] + 主 action=铁索连环.use,目标 3 名(超过标版上限 2)
-    await PT.transformThenUse(
-      '界连环',
-      { cardId: 'c1' },
-      '铁索连环',
-      { cardId: 'c1#界连环', targets: [1, 2, 3] },
-    );
+    await PT.transformThenUse('界连环', { cardId: 'c1' }, '铁索连环', {
+      cardId: 'c1#界连环',
+      targets: [1, 2, 3],
+    });
     // 无懈可击:pass
     await PT.pass();
     await harness.waitForStable();
@@ -173,7 +160,7 @@ describe('界连环', () => {
   it('use:真实铁索连环牌,界庞统可指定 3 名目标(覆盖铁索连环.use)', async () => {
     const chain = mkCard('chain1', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -189,7 +176,6 @@ describe('界连环', () => {
         cardMap: { chain1: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('界庞统');
@@ -209,7 +195,7 @@ describe('界连环', () => {
   it('边界:指定 4 名目标 → 拒绝', async () => {
     const chain = mkCard('chain1', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -226,7 +212,6 @@ describe('界连环', () => {
         cardMap: { chain1: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('界庞统');
@@ -248,7 +233,7 @@ describe('界连环', () => {
   it('transform 回滚:主 use 失败(4名目标)→ 原卡还原,无影子', async () => {
     const club = mkCard('c1', '杀', '♣', '5');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -265,19 +250,16 @@ describe('界连环', () => {
         cardMap: { c1: club },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const PT = harness.player('界庞统');
 
     // transform 建影子后,主 use 指定 4 名目标(超过界版上限 3)→ validate 拒绝
     // 引擎逆序回滚 preceding transform:删影子、原卡 c1 还原回手牌
-    await PT.transformThenUse(
-      '界连环',
-      { cardId: 'c1' },
-      '铁索连环',
-      { cardId: 'c1#界连环', targets: [1, 2, 3, 4] },
-    );
+    await PT.transformThenUse('界连环', { cardId: 'c1' }, '铁索连环', {
+      cardId: 'c1#界连环',
+      targets: [1, 2, 3, 4],
+    });
     await harness.waitForStable();
 
     // 原卡还原回手牌,影子已删除
@@ -294,7 +276,7 @@ describe('界连环', () => {
   it('其他座次:铁索连环.use 上限仍为 2(标版未受影响)', async () => {
     const chain = mkCard('chain1', '铁索连环', '♣', '3', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           // 座次 0 是普通角色(无界连环),只有默认 铁索连环 card skill
           mkPlayer({
@@ -311,7 +293,6 @@ describe('界连环', () => {
         cardMap: { chain1: chain },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P0 = harness.player('P0');

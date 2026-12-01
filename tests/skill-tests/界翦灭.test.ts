@@ -12,9 +12,14 @@
 //   7. 目标无手牌 → 拒绝
 //   8. 春华无手牌 → 拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -45,7 +50,7 @@ describe('界翦灭', () => {
   it('春华弃得多 → 春华决斗目标(目标受1伤害,春华满血)', async () => {
     // 春华 3 红;目标 1 红。春华选红、目标选红 → 春华弃3张 > 目标弃1张 → 春华决斗目标
     // 春华手牌全是杀,决斗中目标无杀→输→受1点伤害(春华来源→绝情→失去体力)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -71,7 +76,6 @@ describe('界翦灭', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -106,7 +110,7 @@ describe('界翦灭', () => {
   // ─── 2. 目标弃得多 → 目标 视为对 春华 使用决斗 ────────────
   it('目标弃得多 → 目标决斗春华(春华受1伤害)', async () => {
     // 春华 1 黑;目标 3 黑。春华选黑、目标选黑 → 目标弃3 > 春华弃1 → 目标决斗春华
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -132,7 +136,6 @@ describe('界翦灭', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -161,7 +164,7 @@ describe('界翦灭', () => {
   it('弃置数相等(双方均0)→ 不决斗,无事发生', async () => {
     // 春华 2 红;目标 2 黑。春华选黑(choice=false,0张)、目标选红(choice=true,0张)
     // 双方各弃0张 → 相等 → 无决斗
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -187,7 +190,6 @@ describe('界翦灭', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -215,7 +217,7 @@ describe('界翦灭', () => {
 
   // ─── 4. 限一次/回合 ────────────────────────────────────
   it('每回合限一次:第二次发动被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -240,7 +242,6 @@ describe('界翦灭', () => {
       },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -268,7 +269,7 @@ describe('界翦灭', () => {
 
   // ─── 5. 不能以自己为目标 ────────────────────────────────
   it('validate:不能以自己为目标', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '春华', hand: ['r1'], skills: ['界翦灭'] }),
         makePlayer({ index: 1, name: '敌', character: '曹操', hand: ['t1'], skills: [] }),
@@ -276,7 +277,6 @@ describe('界翦灭', () => {
       cardMap: { r1: redCard('r1'), t1: blackCard('t1') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -290,15 +290,15 @@ describe('界翦灭', () => {
 
   // ─── 6. 不是自己回合 → 拒绝 ────────────────────────────
   it('不是自己回合 → 拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '春华', hand: ['r1'], skills: ['界翦灭'] }),
         makePlayer({ index: 1, name: '敌', character: '曹操', hand: ['t1'], skills: [] }),
       ],
       cardMap: { r1: redCard('r1'), t1: blackCard('t1') },
-      currentPlayerIndex: 1, // P1 回合
+      currentPlayerIndex: 1,
+      // P1 回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -312,7 +312,7 @@ describe('界翦灭', () => {
 
   // ─── 7. 目标无手牌 → 拒绝 ────────────────────────────────
   it('目标无手牌 → use 被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '春华', hand: ['r1'], skills: ['界翦灭'] }),
         makePlayer({ index: 1, name: '敌', character: '曹操', hand: [], skills: [] }),
@@ -320,7 +320,6 @@ describe('界翦灭', () => {
       cardMap: { r1: redCard('r1') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');
@@ -334,7 +333,7 @@ describe('界翦灭', () => {
 
   // ─── 8. 春华无手牌 → 拒绝 ────────────────────────────────
   it('春华无手牌 → use 被拒绝', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '春华', hand: [], skills: ['界翦灭'] }),
         makePlayer({ index: 1, name: '敌', character: '曹操', hand: ['t1'], skills: [] }),
@@ -342,7 +341,6 @@ describe('界翦灭', () => {
       cardMap: { t1: blackCard('t1') },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P0 = harness.player('春华');

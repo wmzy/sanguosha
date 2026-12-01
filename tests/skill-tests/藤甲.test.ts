@@ -12,12 +12,16 @@
 //   5. 正面:雷杀(雷电)→ 穿透藤甲,正常 1 点伤害(属性杀不被无效)
 //   6. 边界:藤甲不保护其他玩家
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  playerMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { runDamageFlow } from '../../src/engine/flows/damage';
-import { createGameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
 function makeCard(
   id: string,
@@ -31,15 +35,7 @@ function makeCard(
     : { ...sharedMakeCard(id, name, suit, rank), damageType };
 }
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  equipment?: Record<string, string>;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', skills: ['杀', '闪'], ...opts });
-}
+const makePlayer = playerMaker({ character: '', skills: ['杀', '闪'] });
 
 const TENGJIA: Card = {
   id: 'tj',
@@ -62,7 +58,7 @@ describe('藤甲', () => {
 
   it('正面:普通杀对你无效 → 不询问闪,不扣血', async () => {
     const kill = makeCard('k1', '杀', '♠', '7'); // 普通杀(无 damageType)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k1'], skills: ['杀'] }),
         makePlayer({
@@ -76,7 +72,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, k1: kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -92,7 +87,7 @@ describe('藤甲', () => {
 
   it('正面:真实火杀(damageType=火焰)→ 藤甲火焰 +1,1 点变 2 点', async () => {
     const fireKill = makeCard('fk1', '杀', '♥', '7', '火焰');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['fk1'], skills: ['杀'] }),
         makePlayer({
@@ -105,7 +100,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, fk1: fireKill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -120,7 +114,7 @@ describe('藤甲', () => {
   // ─── 分支:直接造成火焰伤害 → +1(独立验证 hook)──────────────
 
   it('分支:直接造成 1 点火焰伤害 → +1 为 2 点', async () => {
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: [] }),
         makePlayer({
@@ -133,7 +127,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -152,7 +145,7 @@ describe('藤甲', () => {
   it('边界:藤甲不保护其他玩家——普通杀 P3,P3 正常扣血、P2 不受影响', async () => {
     const kill = makeCard('k2', '杀', '♠', '7');
     const shan = makeCard('s1', '闪', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k2'], skills: ['杀'] }),
         // P2 持藤甲但不是本杀的目标
@@ -167,7 +160,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, k2: kill, s1: shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P3 = harness.player('P3');
@@ -194,7 +186,7 @@ describe('藤甲', () => {
       type: '锦囊牌',
     };
     const p2kill = makeCard('p2k', '杀', '♠', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['nm1'], skills: ['南蛮入侵'] }),
         makePlayer({
@@ -208,7 +200,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, nm1: nm, p2k: p2kill },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -232,7 +223,7 @@ describe('藤甲', () => {
       type: '锦囊牌',
     };
     const p2shan = makeCard('p2s', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['wj1'], skills: ['万箭齐发'] }),
         makePlayer({
@@ -246,7 +237,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, wj1: wj, p2s: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -264,7 +254,7 @@ describe('藤甲', () => {
   it('正面:雷杀(雷电)穿透藤甲 → 正常 1 点伤害', async () => {
     const thunderKill = makeCard('tk1', '杀', '♠', '7', '雷电'); // 雷杀
     const shan = makeCard('s1', '闪', '♥', '2'); // P2 带闪使询问闪可观察
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['tk1'], skills: ['杀'] }),
         makePlayer({
@@ -278,7 +268,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, tk1: thunderKill, s1: shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P2 = harness.player('P2');
@@ -309,7 +298,7 @@ describe('藤甲', () => {
       type: '锦囊牌',
     };
     const p2shan = makeCard('s2', '闪', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['k3', 'sq1'], skills: ['杀', '顺手牵羊'] }),
         makePlayer({
@@ -323,7 +312,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, k3: kill, sq1: sq, s2: p2shan },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');
@@ -355,7 +343,7 @@ describe('藤甲', () => {
       rank: '4',
       type: '锦囊牌',
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['sq2'], skills: ['顺手牵羊'] }),
         makePlayer({
@@ -368,7 +356,6 @@ describe('藤甲', () => {
       cardMap: { tj: TENGJIA, sq2: sq },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
     const P1 = harness.player('P1');

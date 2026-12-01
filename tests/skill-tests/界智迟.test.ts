@@ -10,9 +10,13 @@
 //   ⑤ 智迟未激活时:杀正常生效(对照组,确认第一张杀能造成伤害并激活智迟)
 //   ⑥ 自己回合内受伤 → 智迟不激活(描述"回合外")
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  makeCard as sharedMakeCard,
+  makePlayer as sharedMakePlayer,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
 import { runDamageFlow } from '../../src/engine/flows/damage';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -40,7 +44,7 @@ describe('界智迟', () => {
   it('①:回合外受伤后,本回合【杀】对 owner 无效', async () => {
     const firstKill = makeCard('k1', '杀', '♠', '7');
     const secondKill = makeCard('k2', '杀', '♠', '8');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界陈宫(智迟 owner)
         makePlayer({
@@ -61,9 +65,9 @@ describe('界智迟', () => {
         }),
       ],
       cardMap: { k1: firstKill, k2: secondKill },
-      currentPlayerIndex: 1, // P1 回合,P0 回合外
+      currentPlayerIndex: 1,
+      // P1 回合,P0 回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -95,7 +99,7 @@ describe('界智迟', () => {
     const triggerKill = makeCard('k1', '杀', '♠', '7');
     const trick = makeCard('t1', '顺手牵羊', '♠', '3', '锦囊牌', '普通锦囊');
     const ownerCard = makeCard('p0c1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -117,7 +121,6 @@ describe('界智迟', () => {
       cardMap: { k1: triggerKill, t1: trick, p0c1: ownerCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -154,7 +157,7 @@ describe('界智迟', () => {
     const triggerKill = makeCard('k1', '杀', '♠', '7');
     const trick = makeCard('t2', '过河拆桥', '♠', 'J', '锦囊牌', '普通锦囊');
     const ownerCard = makeCard('p0c2', '桃', '♥', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -176,7 +179,6 @@ describe('界智迟', () => {
       cardMap: { k1: triggerKill, t2: trick, p0c2: ownerCard },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -211,7 +213,7 @@ describe('界智迟', () => {
   it('④:回合外受伤后,本回合南蛮入侵对 owner 无效(不询问出杀、不受伤害)', async () => {
     const triggerKill = makeCard('k1', '杀', '♠', '7');
     const aoe = makeCard('nm1', '南蛮入侵', '♠', 'A', '锦囊牌', '普通锦囊');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -233,7 +235,6 @@ describe('界智迟', () => {
       cardMap: { k1: triggerKill, nm1: aoe },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -262,7 +263,7 @@ describe('界智迟', () => {
 
   it('⑤:智迟未激活时,杀正常生效(对照组)', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -283,7 +284,6 @@ describe('界智迟', () => {
       cardMap: { k1: kill },
       currentPlayerIndex: 1,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -305,7 +305,7 @@ describe('界智迟', () => {
     // 即便受伤也不激活。通过手动注入一次伤害 atom 验证 hook 判断。
     // 采用更简单的 setup:P0 自己回合,无伤害源(避免复杂链),
     // 直接断言 turn.vars['智迟/active'] 未被设置。
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -324,9 +324,9 @@ describe('界智迟', () => {
         }),
       ],
       cardMap: {},
-      currentPlayerIndex: 0, // P0 自己回合
+      currentPlayerIndex: 0,
+      // P0 自己回合
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -347,7 +347,7 @@ describe('界智迟', () => {
     const trick = makeCard('t1', '顺手牵羊', '♠', '3', '锦囊牌', '普通锦囊');
     const wuxie = makeCard('w1', '无懈可击', '♣', 'K', '锦囊牌', '响应锦囊');
     const p2Card = makeCard('p2c1', '闪', '♥', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         // P0 = 界陈宫(智迟 owner),持无懈可击
         makePlayer({
@@ -378,9 +378,9 @@ describe('界智迟', () => {
         }),
       ],
       cardMap: { k1: triggerKill, t1: trick, w1: wuxie, p2c1: p2Card },
-      currentPlayerIndex: 1, // P1 回合,P0 回合外
+      currentPlayerIndex: 1,
+      // P1 回合,P0 回合外
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

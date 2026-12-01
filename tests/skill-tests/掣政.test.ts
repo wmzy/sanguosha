@@ -11,20 +11,18 @@
 //   P0-P1 距离 1(范围内)、P0-P2 距离 2(范围外)、P0-P3 距离 2(范围外)、P0-P4 距离 1(范围内)
 //   → 范围外角色 = {P2, P3},基数 = 2。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, waitForStable, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import {
+  SkillTestHarness,
+  waitForStable,
+  makeCard,
+  playerMaker,
+  makeState,
+} from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  character?: string;
-  hand?: string[];
-}): PlayerState {
-  return sharedMakePlayer({ ...opts, character: opts.character ?? '吴将' });
-}
+const makePlayer = playerMaker({ character: '吴将' });
 
 /** 5 人局:P0=孙亮(掣政);范围外={P2,P3};cards 指定各玩家手牌 */
 function buildState(hands: Record<number, string[]>, rngSeed = 0): GameState {
@@ -32,7 +30,7 @@ function buildState(hands: Record<number, string[]>, rngSeed = 0): GameState {
   for (const ids of Object.values(hands)) {
     for (const id of ids) cardMap[id] = makeCard(id, '杀', '♠', '7');
   }
-  const state = createGameState({
+  const state = makeState({
     players: [
       makePlayer({ index: 0, name: '孙亮', character: '孙亮', hand: hands[0] }),
       makePlayer({ index: 1, name: 'P1', hand: hands[1] }),
@@ -41,11 +39,12 @@ function buildState(hands: Record<number, string[]>, rngSeed = 0): GameState {
       makePlayer({ index: 4, name: 'P4', hand: hands[4] }),
     ],
     cardMap,
-    zones: { deck: [], discardPile: [], processing: [] },
     currentPlayerIndex: 0,
     phase: '出牌',
-    turn: { round: 1, phase: '出牌', vars: {} },
     rngSeed,
+    deck: [],
+    discardPile: [],
+    processing: [],
   });
   // 孙亮挂掣政(setup 前注入 skills 数组即可,harness.setup 会加载实例)
   state.players[0].skills = ['掣政'];

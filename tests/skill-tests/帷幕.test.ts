@@ -8,23 +8,13 @@
 //   5. 黑色南蛮入侵 → 贾诩不受伤害(造成伤害被 cancel)
 //   6. 负面对照:红色锦囊 → 贾诩正常受影响
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import { suitColor } from '../../src/engine/types';
-import { applyAtom } from '../../src/engine/core/apply'
+import { applyAtom } from '../../src/engine/core/apply';
 import { pushFrame, popFrame } from '../../src/engine/core/frame';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { GameState, PlayerState } from '../../src/engine/types';
 
-function mkCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '基本牌',
-): Card {
-  return { id, name, suit, color: suitColor(suit), rank, type };
-}
+const mkCard = cardMaker({ type: '基本牌' });
 
 function mkPlayer(opts: {
   index: number;
@@ -62,7 +52,7 @@ describe('帷幕', () => {
   // ─── 1. 黑色决斗 → 成为目标被 cancel ─────────────────
   it('黑色决斗以贾诩为目标 → 成为目标被 cancel(免疫)', async () => {
     const blackDuel = mkCard('d1', '决斗', '♠', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', hand: [], skills: [] }),
         mkPlayer({ index: 1, name: '贾诩', character: '贾诩', skills: ['帷幕'], health: 3 }),
@@ -70,7 +60,6 @@ describe('帷幕', () => {
       cardMap: { d1: blackDuel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -92,15 +81,20 @@ describe('帷幕', () => {
   it('黑色顺手牵羊获得贾诩的牌 → 获得被 cancel(免疫)', async () => {
     const blackSS = mkCard('ss1', '顺手牵羊', '♠', '3', '锦囊牌');
     const target = mkCard('t1', '闪', '♥', '2');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
-        mkPlayer({ index: 1, name: '贾诩', character: '贾诩', hand: [target.id], skills: ['帷幕'] }),
+        mkPlayer({
+          index: 1,
+          name: '贾诩',
+          character: '贾诩',
+          hand: [target.id],
+          skills: ['帷幕'],
+        }),
       ],
       cardMap: { ss1: blackSS, t1: target },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -124,15 +118,20 @@ describe('帷幕', () => {
   it('黑色过河拆桥弃置贾诩的牌 → 弃置被 cancel(免疫)', async () => {
     const blackGH = mkCard('gh1', '过河拆桥', '♠', 'Q', '锦囊牌');
     const target = mkCard('t2', '闪', '♣', '4');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
-        mkPlayer({ index: 1, name: '贾诩', character: '贾诩', hand: [target.id], skills: ['帷幕'] }),
+        mkPlayer({
+          index: 1,
+          name: '贾诩',
+          character: '贾诩',
+          hand: [target.id],
+          skills: ['帷幕'],
+        }),
       ],
       cardMap: { gh1: blackGH, t2: target },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -152,7 +151,7 @@ describe('帷幕', () => {
   // ─── 4. 黑色铁索连环 → 设横置被 cancel ─────────────────
   it('黑色铁索连环对贾诩设横置 → 设横置被 cancel(免疫)', async () => {
     const blackTS = mkCard('ts1', '铁索连环', '♠', 'J', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
         mkPlayer({ index: 1, name: '贾诩', character: '贾诩', skills: ['帷幕'], health: 3 }),
@@ -160,7 +159,6 @@ describe('帷幕', () => {
       cardMap: { ts1: blackTS },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -175,16 +173,14 @@ describe('帷幕', () => {
     await popFrame(harness.state);
 
     expect(chained).toBe(false); // 帷幕 cancel
-    expect(
-      harness.state.players[1].marks.find((m) => m.id === 'chained'),
-    ).toBeUndefined(); // 贾诩未被横置
+    expect(harness.state.players[1].marks.find((m) => m.id === 'chained')).toBeUndefined(); // 贾诩未被横置
   });
 
   // ─── 5. 黑色南蛮入侵 → 贾诩不受伤害 ─────────────────
   it('黑色南蛮入侵 → 贾诩免疫,不受伤', async () => {
     const blackNM = mkCard('nm1', '南蛮入侵', '♠', 'A', '锦囊牌');
     await harness.setup(
-      createGameState({
+      makeState({
         players: [
           mkPlayer({
             index: 0,
@@ -206,7 +202,6 @@ describe('帷幕', () => {
         cardMap: { nm1: blackNM },
         currentPlayerIndex: 0,
         phase: '出牌',
-        turn: { round: 1, phase: '出牌', vars: {} },
       }),
     );
     const P1 = harness.player('P1');
@@ -227,7 +222,7 @@ describe('帷幕', () => {
   // ─── 6. 负面对照:红色锦囊 → 贾诩正常受影响 ─────────────────
   it('负面:红色决斗以贾诩为目标 → 成为目标不被 cancel', async () => {
     const redDuel = mkCard('d2', '决斗', '♥', 'A', '锦囊牌');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
         mkPlayer({ index: 1, name: '贾诩', character: '贾诩', skills: ['帷幕'], health: 3 }),
@@ -235,7 +230,6 @@ describe('帷幕', () => {
       cardMap: { d2: redDuel },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 
@@ -255,15 +249,20 @@ describe('帷幕', () => {
   it('负面:红色顺手牵羊获得贾诩的牌 → 正常获得', async () => {
     const redSS = mkCard('ss2', '顺手牵羊', '♥', '4', '锦囊牌');
     const target = mkCard('t3', '闪', '♦', '5');
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         mkPlayer({ index: 0, name: 'P1', skills: [] }),
-        mkPlayer({ index: 1, name: '贾诩', character: '贾诩', hand: [target.id], skills: ['帷幕'] }),
+        mkPlayer({
+          index: 1,
+          name: '贾诩',
+          character: '贾诩',
+          hand: [target.id],
+          skills: ['帷幕'],
+        }),
       ],
       cardMap: { ss2: redSS, t3: target },
       currentPlayerIndex: 0,
       phase: '出牌',
-      turn: { round: 1, phase: '出牌', vars: {} },
     });
     await harness.setup(state);
 

@@ -15,23 +15,14 @@ import {
   waitForStable,
   fireTimeoutAndWait,
   makeCard,
-  makePlayer as sharedMakePlayer,
+  playerMaker,
+  makeState,
 } from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
-import { createGameState } from '../../src/engine/types';
-import type { Card, GameState, PlayerState } from '../../src/engine/types';
+import type { Card, GameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  skills?: string[];
-  pendingTricks?: Array<{ name: string; source: number; card: Card }>;
-  health?: number;
-}): PlayerState {
-  return sharedMakePlayer({ character: '', ...opts });
-}
+const makePlayer = playerMaker({ character: '' });
 
 describe('界鬼才', () => {
   let harness: SkillTestHarness;
@@ -43,7 +34,7 @@ describe('界鬼才', () => {
   function lightningScene(hand: string[]) {
     const lightningCard = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // ♠5 → 命中(2-9)
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
@@ -65,61 +56,60 @@ describe('界鬼才', () => {
       },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
     return { state, judgeCard };
   }
 
   it('手牌替换({choice:true, cardId}) → ♣5 替换后闪电不命中', async () => {
     const { state } = lightningScene(['r1']);
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界司马懿');
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界司马懿');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state); // 无懈窗口
-      await fireTimeoutAndWait(harness.state); // 跳过无懈
-      await waitForStable(harness.state); // 界鬼才询问
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state); // 无懈窗口
+    await fireTimeoutAndWait(harness.state); // 跳过无懈
+    await waitForStable(harness.state); // 界鬼才询问
 
-      await P0.respond('界鬼才', { choice: true, cardId: 'r1' });
-      await waitForStable(harness.state);
+    await P0.respond('界鬼才', { choice: true, cardId: 'r1' });
+    await waitForStable(harness.state);
 
-      expect(harness.state.players[0].hand).not.toContain('r1');
-      expect(harness.state.zones.discardPile).toContain('r1');
-      expect(harness.state.players[1].health).toBe(4); // ♣5 非黑桃 → 不命中
+    expect(harness.state.players[0].hand).not.toContain('r1');
+    expect(harness.state.zones.discardPile).toContain('r1');
+    expect(harness.state.players[1].health).toBe(4); // ♣5 非黑桃 → 不命中
   });
 
   it('回归:respond 仅带 {cardId} 无 choice → 同样替换判定牌', async () => {
     const { state } = lightningScene(['r1']);
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界司马懿');
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界司马懿');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state);
-      await fireTimeoutAndWait(harness.state);
-      await waitForStable(harness.state);
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state);
+    await fireTimeoutAndWait(harness.state);
+    await waitForStable(harness.state);
 
-      // 浏览器/HeadlessGameClient 的真实发送形状:只有 cardId,无 choice
-      await P0.respond('界鬼才', { cardId: 'r1' });
-      await waitForStable(harness.state);
+    // 浏览器/HeadlessGameClient 的真实发送形状:只有 cardId,无 choice
+    await P0.respond('界鬼才', { cardId: 'r1' });
+    await waitForStable(harness.state);
 
-      expect(harness.state.players[0].hand).not.toContain('r1');
-      expect(harness.state.zones.discardPile).toContain('r1');
-      expect(harness.state.players[1].health).toBe(4);
+    expect(harness.state.players[0].hand).not.toContain('r1');
+    expect(harness.state.zones.discardPile).toContain('r1');
+    expect(harness.state.players[1].health).toBe(4);
   });
 
   it('不发动 → ♠5 命中,闪电主受 3 点伤害', async () => {
     const { state } = lightningScene([]);
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state);
-      await fireTimeoutAndWait(harness.state); // 界鬼才询问超时 = 不发动
-      await waitForStable(harness.state);
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state);
+    await fireTimeoutAndWait(harness.state); // 界鬼才询问超时 = 不发动
+    await waitForStable(harness.state);
 
-      expect(harness.state.players[1].health).toBe(1); // 4 - 3
+    expect(harness.state.players[1].health).toBe(1); // 4 - 3
   });
 
   // ─── 回归(2026-08-27):装备牌改判在客户端不可达 ──────────────
@@ -131,10 +121,16 @@ describe('界鬼才', () => {
     const lightningCard = makeCard('sd1', '闪电', '♠');
     const judgeCard = makeCard('j1', '判定牌', '♠', '5'); // ♠5 → 命中(2-9)
     const weapon: Card = {
-      id: 'w1', name: '诸葛连弩', suit: '♣', color: '黑', rank: '5',
-      type: '装备牌', subtype: '武器', range: 1,
+      id: 'w1',
+      name: '诸葛连弩',
+      suit: '♣',
+      color: '黑',
+      rank: '5',
+      type: '装备牌',
+      subtype: '武器',
+      range: 1,
     };
-    const state: GameState = createGameState({
+    const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: '界司马懿', hand: ['r1'], skills: ['界鬼才', '回合管理'] }),
         makePlayer({
@@ -152,54 +148,53 @@ describe('界鬼才', () => {
       },
       currentPlayerIndex: 1,
       phase: '判定',
-      turn: { round: 1, phase: '判定', vars: {} },
     });
-      state.players[0].equipment = { 武器: 'w1' };
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界司马懿');
+    state.players[0].equipment = { 武器: 'w1' };
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界司马懿');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state); // 无懈窗口
-      await fireTimeoutAndWait(harness.state); // 跳过无懈
-      await waitForStable(harness.state); // 界鬼才询问
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state); // 无懈窗口
+    await fireTimeoutAndWait(harness.state); // 跳过无懈
+    await waitForStable(harness.state); // 界鬼才询问
 
-      // 权威候选列表含装备区牌(修复前:resolveCardFilterCandidates 只遍历手牌
-      // → candidates=['r1'],浏览器/HGC 把它当权威 → 装备牌永远选不到)
-      const pendingPrompt = P0.view.pending?.prompt as
-        | { cardFilter?: { candidates?: string[] } }
-        | undefined;
-      expect(pendingPrompt?.cardFilter?.candidates).toEqual(expect.arrayContaining(['r1', 'w1']));
+    // 权威候选列表含装备区牌(修复前:resolveCardFilterCandidates 只遍历手牌
+    // → candidates=['r1'],浏览器/HGC 把它当权威 → 装备牌永远选不到)
+    const pendingPrompt = P0.view.pending?.prompt as
+      | { cardFilter?: { candidates?: string[] } }
+      | undefined;
+    expect(pendingPrompt?.cardFilter?.candidates).toEqual(expect.arrayContaining(['r1', 'w1']));
 
-      // 打出装备牌替换判定牌:走 卸下 分支(装备区→手牌→顶入判定帧)
-      await P0.respond('界鬼才', { cardId: 'w1' });
-      await waitForStable(harness.state);
+    // 打出装备牌替换判定牌:走 卸下 分支(装备区→手牌→顶入判定帧)
+    await P0.respond('界鬼才', { cardId: 'w1' });
+    await waitForStable(harness.state);
 
-      // 装备区已清空,牌不在手牌(顶入判定帧,结算后进弃牌堆);手牌 r1 保留
-      expect(harness.state.players[0].equipment['武器']).toBeUndefined();
-      expect(harness.state.players[0].hand).toEqual(['r1']);
-      expect(harness.state.zones.discardPile).toContain('w1');
-      // ♣5 非黑桃 2-9 → 闪电不命中
-      expect(harness.state.players[1].health).toBe(4);
+    // 装备区已清空,牌不在手牌(顶入判定帧,结算后进弃牌堆);手牌 r1 保留
+    expect(harness.state.players[0].equipment['武器']).toBeUndefined();
+    expect(harness.state.players[0].hand).toEqual(['r1']);
+    expect(harness.state.zones.discardPile).toContain('w1');
+    // ♣5 非黑桃 2-9 → 闪电不命中
+    expect(harness.state.players[1].health).toBe(4);
   });
 
   it('回归:respond({})(浏览器「不回应」形状)→ 不替换,判定按原牌结算', async () => {
     const { state } = lightningScene(['r1']);
-      state.zones = { deck: ['j1'], discardPile: [], processing: [] };
-      await harness.setup(state);
-      const P0 = harness.player('界司马懿');
+    state.zones = { deck: ['j1'], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('界司马懿');
 
-      void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
-      await waitForStable(harness.state);
-      await fireTimeoutAndWait(harness.state); // 跳过无懈
-      await waitForStable(harness.state); // 界鬼才询问
+    void applyAtom(harness.state, { type: '阶段开始', player: 1, phase: '判定' });
+    await waitForStable(harness.state);
+    await fireTimeoutAndWait(harness.state); // 跳过无懈
+    await waitForStable(harness.state); // 界鬼才询问
 
-      // 浏览器「不回应」按钮发送的空参数形状:不发动替换
-      await P0.respond('界鬼才', {});
-      await waitForStable(harness.state);
+    // 浏览器「不回应」按钮发送的空参数形状:不发动替换
+    await P0.respond('界鬼才', {});
+    await waitForStable(harness.state);
 
-      // 手牌未动,♠5 原判定生效 → 闪电命中,3 点伤害
-      expect(harness.state.players[0].hand).toContain('r1');
-      expect(harness.state.players[1].health).toBe(1);
+    // 手牌未动,♠5 原判定生效 → 闪电命中,3 点伤害
+    expect(harness.state.players[0].hand).toContain('r1');
+    expect(harness.state.players[1].health).toBe(1);
   });
 });

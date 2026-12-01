@@ -8,31 +8,13 @@
 //   3. 距离无限制:与目标距离很大时仍可使用
 //   4. validate 拒绝(negative):非自己回合 / pending 期间 / 牌不在手 / 目标是自己 / 目标无牌
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, makeCard as sharedMakeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
+import { SkillTestHarness, playerMaker, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
-import { createGameState } from '../../src/engine/types';
 
-function makePlayer(opts: {
-  index: number;
-  name: string;
-  hand?: string[];
-  equipment?: Record<string, string>;
-  skills?: string[];
-  alive?: boolean;
-}) {
-  return sharedMakePlayer({ skills: ['过河拆桥', '杀'], ...opts });
-}
+const makePlayer = playerMaker({ skills: ['过河拆桥', '杀'] });
 
-function makeCard(
-  id: string,
-  name: string,
-  suit: '♠' | '♥' | '♣' | '♦' = '♠',
-  rank = 'A',
-  type: '基本牌' | '锦囊牌' | '装备牌' = '锦囊牌',
-): Card {
-  return sharedMakeCard(id, name, suit, rank, type);
-}
+const makeCard = cardMaker({ suit: '♠', type: '锦囊牌' });
 
 function buildState(opts?: {
   p1Hand?: string[];
@@ -46,7 +28,7 @@ function buildState(opts?: {
 }): GameState {
   const gq = makeCard('gq1', '过河拆桥', '♠', '3');
   const cards: Record<string, Card> = { gq1: gq, ...(opts?.extraCards ?? {}) };
-  return createGameState({
+  return makeState({
     players: [
       makePlayer({
         index: 0,
@@ -65,7 +47,6 @@ function buildState(opts?: {
     cardMap: cards,
     currentPlayerIndex: opts?.currentPlayer ?? 0,
     phase: opts?.phase ?? '出牌',
-    turn: { round: 1, phase: opts?.phase ?? '出牌', vars: {} },
   });
 }
 
