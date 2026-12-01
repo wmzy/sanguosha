@@ -297,6 +297,27 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 - **调试房 playerId 是游客模型，不得触及真实房间**：`bindPlayerRoom`/`unbindPlayerRoom` 带守卫
   （真实房间映射不被调试房覆盖/误删），调试房 join/autoJoin 对「已属于真实房间」的 playerId 直接 409；
   公开房间列表对非成员抹掉 `playerIds/playerNames/hostId`（只留 `hostName` 昵称）。
+- **读 `GameViewCtx` 的组件一律「context 消费壳 + 内部 memo impl」**：`useGameView()` 只允许出现在
+  导出的壳组件里（`src/client` 内共 15 处真实调用点，全部在壳内，`*Impl` 内 0 处）；壳按**当前 view**
+  算好派生值后投影给 memo impl，**impl 内禁止 useContext**——context value 每条 WS 消息都换引用，
+  会穿透 memo 强制重渲染 → 拦截全部失效。comparator 按「渲染实际读取的字段」比：
+  - 派生值集合投影成**内容可比的数组**（如 `seatTargetable`/`seatTargetInfos`），**不能**改成比回调
+    引用——把 `isTargetable`/`seatTargetInfo` 包成稳定引用再比引用，会漏掉「某座次变得不可选」这类
+    真实变化（座位高亮/距离角标陈旧）；
+  - 内联 JSX/数组不进 comparator（`SeatArcLayout` 的 `bottomSlot` 交给壳渲染，`selectedTargetNames`
+    比内容）；
+  - 回调引用稳定用 `src/client/hooks/useEventCallback.ts`（内层 `useCallback` 保
+    `react-hooks/exhaustive-deps` 校验，外层 `useRef`+`useCallback` 换恒定引用；**禁用** React
+    `useEffectEvent`——渲染期调用会抛错）；
+  - 投影不得改语义：`view.players[i]` 的数组下标访问不得改写成 `find(p => p.index === …)`；
+    `view.pending` 只被整体替换、从不原地改 → 同引用即同内容，可按引用比较。
+  - 值对象比较键统一放 `src/client/utils/memo.ts`，避免多组件各写一份口径漂移。
+  - 验收指标 = **impl 内计数器**的 render 次数（`<DevProfiler>` 计的是壳，不可用），测完必须删掉
+    计数器与探针文件；行为保持型重构用 DOM 行为级守门测试兜底（改造前后均绿，收益靠计数器度量）。
+  已按此改造 9 个组件（`ZoneCornerCounts`/`EventBanner`/`CharSelectWaitingOverlay`/`ActionOverlay`/
+  `OverlaysLayer`/`CenterActionBar`/`HandArea`/`AwaitingPrompt`/`SeatArcLayout`）：无关事件拦截
+  90/90、impl render 合计 118 → 24。详见 `docs/superpowers/plans/2026-11-29-gameview-context-memo.md`
+  与 `docs/superpowers/reviews/2026-11-30-gameview-context-memo-review.md`。
 
 ## 测试
 
