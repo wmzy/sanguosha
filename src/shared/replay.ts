@@ -12,7 +12,7 @@
 // 录制器(ReplayRecorder)内部仍逐座次收集完整 initialView,在 finalize 时
 // 提取公共 baseline + 计算每座次 delta,录制逻辑零改动。
 
-import type { Card, GameView, PendingView, ViewEvent } from '../../engine/types';
+import type { Card, GameView, PendingView, ViewEvent } from '../engine/types';
 
 export const REPLAY_FORMAT = 'sanguosha-replay' as const;
 export const REPLAY_VERSION = 2;

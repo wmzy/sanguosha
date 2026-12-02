@@ -10,7 +10,7 @@ import { colors, btnStyle } from '../theme';
 import { IDENTITY_COLORS } from './gameViewConstants';
 import type { RoomHistory } from '../hooks/useRoomHistory';
 import type { GameHistoryEntry } from '../../server/gameHistory';
-import type { ReplayFile } from '../replay/types';
+import type { ReplayFile } from '../../shared/replay';
 
 const panel = css`
   margin-top: 18px;

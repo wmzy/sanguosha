@@ -10,6 +10,7 @@ import { register as registerLifecycle } from './resourceRegistry';
 import { createRoomSerialChain } from './serialChain';
 import { isSafeRoomId } from './safeId';
 import { createLogger, normalizeError } from './logger';
+import { BUILD_ID } from './version';
 // 函数级循环依赖(persistence→eventJournal→snapshot→persistence):所有交叉引用均在
 // 函数体内调用,模块求值期无访问,ESM 下安全。详见 eventJournal.ts 头部注释。
 import { removeEventJournal } from './eventJournal';
@@ -57,6 +58,10 @@ interface PersistedWrapper {
   actionLog: ActionLogEntry[];
   state: GameState;
   savedAt: number;
+  /** 写入该快照的引擎构建标识(见 version.ts BUILD_ID)。旧数据无此字段。 */
+  engineBuildId?: string;
+  /** botFill 补位的游戏座次(重启恢复后继续由服务端 AI 接管)。旧数据无此字段。 */
+  botSeats?: number[];
 }
 
 async function ensureDir(): Promise<void> {
@@ -137,6 +142,15 @@ function isPersistedWrapper(value: unknown): value is PersistedWrapper {
   if (!Array.isArray(v['actionLog'])) return false;
   if (typeof v['state'] !== 'object' || v['state'] === null) return false;
   if (typeof v['savedAt'] !== 'number') return false;
+  // engineBuildId 是后加字段:旧数据缺失合法;存在时必须是字符串
+  if (v['engineBuildId'] !== undefined && typeof v['engineBuildId'] !== 'string') return false;
+  // botSeats 同为新加可选字段:存在时必须是 number[]
+  if (
+    v['botSeats'] !== undefined &&
+    !(Array.isArray(v['botSeats']) && v['botSeats'].every((s) => typeof s === 'number'))
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -154,6 +168,24 @@ export interface PersistedRoom {
   state: GameState;
   savedAt: number;
   lastActivityAt: number;
+  /** 保存该快照的引擎构建标识;旧数据缺失。 */
+  engineBuildId?: string;
+  /** botFill 补位座次;旧数据缺失。 */
+  botSeats?: number[];
+}
+
+/**
+ * 持久化房间是否可用当前构建恢复。
+ *
+ * 恢复会以当前代码重放 actionLog,引擎语义必须与保存时一致。旧数据(无标识)保持
+ * 兼容继续恢复;有标识则必须完全相同。返回 false 时调用方应删除快照并放弃恢复
+ * (普通房间由 DB 元数据降级回等待大厅,quick 房直接丢弃)。
+ */
+export function isPersistedBuildCompatible(
+  savedBuildId: string | undefined,
+  currentBuildId: string,
+): boolean {
+  return savedBuildId === undefined || savedBuildId === currentBuildId;
 }
 
 /** 清理 GameState 中的循环引用(函数、定时器等,不可 JSON 序列化) */
@@ -190,6 +222,8 @@ export async function saveRoom(
     debug: boolean;
     /** 座次→playerId 映射,用于重启后恢复玩家重连 */
     seats?: (string | null)[];
+    /** botFill 补位座次(重启后继续由 AI 接管) */
+    botSeats?: number[];
   },
   state: GameState,
   actionLog: ActionLogEntry[],
@@ -203,6 +237,7 @@ export async function saveRoom(
     hostId: meta.hostId,
     debug: meta.debug,
     seats: meta.seats,
+    botSeats: meta.botSeats,
     players: state.players.map((p) => ({
       name: p.name,
       characterId: p.character,
@@ -212,6 +247,7 @@ export async function saveRoom(
     actionLog: [...actionLog],
     state: sanitizeState(state),
     savedAt: Date.now(),
+    engineBuildId: BUILD_ID,
   };
 
   if (immediate) {
@@ -265,6 +301,8 @@ export async function loadRoom(roomId: string): Promise<PersistedRoom | null> {
     state: wrapper.state,
     savedAt: wrapper.savedAt,
     lastActivityAt,
+    engineBuildId: wrapper.engineBuildId,
+    botSeats: wrapper.botSeats,
   };
 }
 

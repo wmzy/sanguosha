@@ -128,6 +128,15 @@ export async function createSession(userId: string): Promise<{ token: string; ex
 }
 
 /** 按 token 解析会话用户;过期/不存在返回 null。 */
+/** 按用户 id 查对外信息(流票据兑换用)。 */
+export async function getUserById(id: string | undefined | null): Promise<PublicUser | null> {
+  if (!id) return null;
+  return withSharedDb(async (db) => {
+    const rows = await db.db.select().from(users).where(eq(users.id, id)).limit(1);
+    return rows[0] ? toPublic(rows[0]) : null;
+  }, null);
+}
+
 export async function getUserByToken(token: string | undefined | null): Promise<PublicUser | null> {
   if (!token) return null;
   return withSharedDb(async (db) => {

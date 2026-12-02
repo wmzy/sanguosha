@@ -4,7 +4,8 @@
 // 供 routes/*/sse.ts 对非调试房间强制登录使用;调试房间保持开放(开发工具)。
 import type { Context } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { getUserByToken, type PublicUser } from './store';
+import { getUserById, getUserByToken, type PublicUser } from './store';
+import { redeemStreamTicket } from './streamTickets';
 import { getRoom, isRoomMember } from '../room';
 import type { Room } from '../room';
 
@@ -43,6 +44,19 @@ export async function resolveSessionIdentity(c: Context): Promise<SessionIdentit
   if (!extractSessionToken(c)) return { reason: 'no_token' };
   const user = await getSessionUser(c);
   return user ? { user } : { reason: 'invalid_token' };
+}
+
+/** SSE 专用身份解析:优先一次性 sgs_ticket(可用后即焚),再回退 Cookie/Bearer/?sgs_token。
+ *  票据无效直接判 invalid_token,不回退到旧 token 通道(避免票据错误时静默降级)。 */
+export async function resolveStreamIdentity(c: Context): Promise<SessionIdentity> {
+  const ticket = c.req.query('sgs_ticket');
+  if (ticket) {
+    const userId = redeemStreamTicket(ticket);
+    if (!userId) return { reason: 'invalid_token' };
+    const user = await getUserById(userId);
+    return user ? { user } : { reason: 'invalid_token' };
+  }
+  return resolveSessionIdentity(c);
 }
 
 /** 非调试房间会话身份守卫:解析登录用户,未登录(无凭据或会话无效)返回 null(调用方回 401)。

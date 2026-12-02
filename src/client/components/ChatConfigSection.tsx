@@ -5,8 +5,8 @@
 
 import { useState, useCallback } from 'react';
 import { css, cx } from '@linaria/core';
-import type { ChatConfig } from '../../server/protocol';
-import { DEFAULT_CHAT_WHITELIST } from '../../server/protocol';
+import type { ChatConfig } from '../../shared/chatConfig';
+import { DEFAULT_CHAT_WHITELIST } from '../../shared/chatConfig';
 import { colors } from '../theme';
 
 interface ChatConfigSectionProps {

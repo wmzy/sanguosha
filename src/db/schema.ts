@@ -1,7 +1,7 @@
 // src/db/schema.ts — Drizzle 表定义。
 // 房间元数据:仅普通房间(normal)写入 DB;快速房间(quick)纯内存,不持久化。
 // 用户认证:users(账号)+ sessions(登录会话)。
-import { boolean, integer, jsonb, pgTable, text, bigint } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, jsonb, pgTable, text, bigint } from 'drizzle-orm/pg-core';
 import type { RoomConfig } from '../server/protocol';
 
 /** 房间元数据表。roomType='normal' 才写入;quick 仅内存。 */
@@ -56,3 +56,27 @@ export type RoomInsert = typeof rooms.$inferInsert;
 export type UserRow = typeof users.$inferSelect;
 export type UserInsert = typeof users.$inferInsert;
 export type SessionRow = typeof sessions.$inferSelect;
+
+
+/** 玩家级对局战绩:每局每个真人玩家一行(仅普通房间、正常终局;bot 不记)。
+ *  id = `${roomId}:${gameStartedAt}:${seat}`,重复写入用 onConflictDoNothing 幂等。 */
+export const gameResults = pgTable(
+  'game_results',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    roomId: text('room_id').notNull(),
+    roomName: text('room_name').notNull(),
+    seat: integer('seat').notNull(),
+    identity: text('identity'),
+    character: text('character').notNull(),
+    winner: boolean('winner').notNull(),
+    playedAt: bigint('played_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [index('game_results_user_played_idx').on(t.userId, t.playedAt)],
+);
+
+export type GameResultRow = typeof gameResults.$inferSelect;
+export type GameResultInsert = typeof gameResults.$inferInsert;

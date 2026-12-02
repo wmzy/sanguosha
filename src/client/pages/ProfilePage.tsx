@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { css } from '@linaria/core';
 import { btnStyle, colors, inputStyle, pageStyle } from '../theme';
 import { useAuth } from '../hooks/useAuth';
+import { apiFetch } from '../api/client';
 
 const page = css`
   /* 原此处插值 ${pageStyle}:wyw-in-js 不内联跨模块类属性,改为使用处 className 组合 */
@@ -87,6 +88,44 @@ const metaRow = css`
   color: ${colors.text.secondary};
 `;
 
+const statsGrid = css`
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  text-align: center;
+`;
+
+const statValue = css`
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+  color: ${colors.accent.gold};
+`;
+
+const historyList = css`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+`;
+
+const historyRow = css`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: ${colors.text.secondary};
+`;
+
+const winText = css`
+  color: ${colors.accent.green};
+  font-weight: 600;
+`;
+
+const loseText = css`
+  color: ${colors.accent.red};
+  font-weight: 600;
+`;
+
 const section = css`
   display: flex;
   flex-direction: column;
@@ -132,10 +171,48 @@ export function ProfilePage() {
   const [oldPw, setOldPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [pwOk, setPwOk] = useState(false);
+  const [stats, setStats] = useState<{
+    games: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+  } | null>(null);
+  const [history, setHistory] = useState<
+    Array<{
+      roomId: string;
+      roomName: string;
+      seat: number;
+      identity: string | null;
+      character: string;
+      winner: boolean;
+      playedAt: number;
+    }>
+  >([]);
 
   // 用户数据到达后回填昵称输入框
   useEffect(() => {
     if (auth.user) setNameInput(auth.user.displayName);
+  }, [auth.user]);
+
+  // 战绩(登录后拉取;失败静默,不阻塞账号管理)
+  useEffect(() => {
+    if (!auth.user) return;
+    void apiFetch<{ games: number; wins: number; losses: number; winRate: number }>(
+      '/api/me/stats',
+    )
+      .then(setStats)
+      .catch(() => {});
+    void apiFetch<Array<{
+      roomId: string;
+      roomName: string;
+      seat: number;
+      identity: string | null;
+      character: string;
+      winner: boolean;
+      playedAt: number;
+    }>>('/api/me/history?limit=10')
+      .then(setHistory)
+      .catch(() => {});
   }, [auth.user]);
 
   // 未登录(会话过期/直达 URL)回首页
@@ -181,6 +258,44 @@ export function ProfilePage() {
               {u.githubLinked ? ' · 已绑定 GitHub' : ''}
             </span>
           </div>
+        </div>
+
+        <div className={section}>
+          <span className={sectionTitle}>战绩</span>
+          {stats ? (
+            <div className={statsGrid}>
+              <div>
+                <span className={statValue}>{stats.games}</span>
+                <span className={hint}>对局</span>
+              </div>
+              <div>
+                <span className={statValue}>{stats.wins}</span>
+                <span className={hint}>胜</span>
+              </div>
+              <div>
+                <span className={statValue}>{stats.losses}</span>
+                <span className={hint}>负</span>
+              </div>
+              <div>
+                <span className={statValue}>{stats.winRate}%</span>
+                <span className={hint}>胜率</span>
+              </div>
+            </div>
+          ) : (
+            <span className={hint}>加载中…</span>
+          )}
+          {history.length > 0 && (
+            <div className={historyList}>
+              {history.map((h) => (
+                <div key={`${h.roomId}:${h.seat}:${h.playedAt}`} className={historyRow}>
+                  <span className={h.winner ? winText : loseText}>{h.winner ? '胜' : '负'}</span>
+                  <span>{h.character || '—'}{h.identity ? ` · ${h.identity}` : ''}</span>
+                  <span className={hint}>{h.roomName}</span>
+                  <span className={hint}>{new Date(h.playedAt).toLocaleDateString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className={section}>

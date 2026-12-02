@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { ReplayRecorder } from '../../src/client/replay/recorder';
+import { ReplayRecorder } from '../../src/server/replayRecorder';
 import type { GameView, ViewEvent } from '../../src/engine/types';
-import type { ReplayMeta } from '../../src/client/replay/types';
+import type { ReplayMeta } from '../../src/shared/replay';
 
 /** 造最小 GameView(只含回放引擎需要的字段)。
  *  character 默认 = playerName(选将完成后的真实状态);传 '' 模拟选将未完成。 */

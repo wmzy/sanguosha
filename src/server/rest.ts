@@ -10,6 +10,7 @@ import { applyGameRoutes } from './routes/game-routes';
 import { applySpectatorRoutes } from './routes/spectator-routes';
 import { applySeatRoutes } from './routes/seat-routes';
 import { applyHistoryRoutes } from './routes/history-routes';
+import { applyProfileRoutes } from './routes/profile-routes';
 
 /** 将所有 REST 路由注册到指定 app 实例。 */
 export function applyRestRoutes(app: Hono): void {
@@ -18,4 +19,5 @@ export function applyRestRoutes(app: Hono): void {
   applySpectatorRoutes(app);
   applySeatRoutes(app);
   applyHistoryRoutes(app);
+  applyProfileRoutes(app);
 }

@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type { GameView } from '../../engine/types';
-import type { ReplayFile } from '../replay/types';
+import type { ReplayFile } from '../../shared/replay';
 import { getViewAt, totalSteps, availableSeats } from '../replay/replayEngine';
 import { computeEventDuration, MIN_VISIBLE_MS, FALLBACK_DURATION_MS } from '../utils/eventDuration';
 import type { QueuedEvent } from './useEventPlayback';

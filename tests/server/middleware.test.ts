@@ -44,6 +44,34 @@ describe('CORS middleware', () => {
     const res = await app.fetch(new Request('http://localhost/test'));
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
+
+  it('accepts allowlisted origins only when SGS_ALLOWED_ORIGINS is set', async () => {
+    const prev = process.env.SGS_ALLOWED_ORIGINS;
+    process.env.SGS_ALLOWED_ORIGINS = 'https://ok.example, https://also.example';
+    try {
+      const app = new Hono();
+      app.use('*', cors);
+      app.get('/test', (c) => c.json({ ok: true }));
+      const ok = await app.fetch(
+        new Request('http://localhost/test', { headers: { Origin: 'https://ok.example' } }),
+      );
+      expect(ok.headers.get('Access-Control-Allow-Origin')).toBe('https://ok.example');
+      const evil = await app.fetch(
+        new Request('http://localhost/test', { headers: { Origin: 'https://evil.example' } }),
+      );
+      expect(evil.headers.get('Access-Control-Allow-Origin')).toBeNull();
+      const preflight = await app.fetch(
+        new Request('http://localhost/test', {
+          method: 'OPTIONS',
+          headers: { Origin: 'https://evil.example' },
+        }),
+      );
+      expect(preflight.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env.SGS_ALLOWED_ORIGINS;
+      else process.env.SGS_ALLOWED_ORIGINS = prev;
+    }
+  });
 });
 
 describe('requestLogger middleware', () => {

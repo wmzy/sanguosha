@@ -12,6 +12,9 @@ import type {
   ViewEvent,
 } from '../engine/types';
 import type { GameMode } from '../engine/rules/types';
+import type { ChatConfig } from '../shared/chatConfig';
+import { DEFAULT_CHAT_CONFIG, DEFAULT_CHAT_WHITELIST } from '../shared/chatConfig';
+export type { ChatConfig } from '../shared/chatConfig';
 export type { GameEventEnvelope } from '../engine/types';
 
 export type EventSeq = number;
@@ -21,46 +24,6 @@ export type CharPoolPreset = 'standard' | 'extended' | 'all';
 
 /** 合法游戏模式集合(normalize 校验用)。新模式在引擎 rules/ 注册后在此扩。 */
 const GAME_MODES: readonly GameMode[] = ['身份局', '1v1'];
-
-/** 聊天配置。房主在等待大厅设置，增加游戏趣味性(暗示/欺骗等)。 */
-export interface ChatConfig {
-  /** 是否开启聊天 */
-  enabled: boolean;
-  /** 是否只能发送白名单内的消息(限制直白沟通，增加暗示/欺骗策略) */
-  whitelistOnly: boolean;
-  /** 白名单消息列表 */
-  whitelist: string[];
-  /** 每人每局最多消息数 (0=无限) */
-  maxPerGame: number;
-  /** 每人每分钟最多消息数 (0=无限) */
-  maxPerMinute: number;
-  /** 每条消息最大字数 (0=无限) */
-  maxChars: number;
-}
-
-/** 默认白名单短语(暗示/欺骗类，增加策略深度) */
-export const DEFAULT_CHAT_WHITELIST: string[] = [
-  '我有杀', '我没有杀',
-  '我有闪', '我没有闪',
-  '我有桃', '我没有桃',
-  '我手牌很多', '我手牌不多',
-  '集火他', '保护我',
-  '别打我', '小心',
-  '信任我', '别信他',
-  '快出牌', '再等等',
-  '注意他', '我帮不了',
-  '我来帮忙', '先杀他',
-];
-
-/** 默认聊天配置 */
-export const DEFAULT_CHAT_CONFIG: ChatConfig = {
-  enabled: true,
-  whitelistOnly: false,
-  whitelist: [...DEFAULT_CHAT_WHITELIST],
-  maxPerGame: 0,
-  maxPerMinute: 5,
-  maxChars: 30,
-};
 
 /** 房间级游戏配置(调试/普通房间通用)。在 startGame 时传给引擎。 */
 export interface RoomConfig {
@@ -76,6 +39,9 @@ export interface RoomConfig {
   chat: ChatConfig;
   /** 游戏模式(规则包):身份局 / 1v1。默认身份局。 */
   gameMode: GameMode;
+  /** 空位由服务端 AI 补足到房间人数上限(单人/少人也能开局)。
+   *  可选:旧房间配置/旧客户端缺省为 false。 */
+  botFill?: boolean;
 }
 
 /** 默认房间配置 */
@@ -86,6 +52,7 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   handSize: 4,
   chat: { ...DEFAULT_CHAT_CONFIG },
   gameMode: '身份局',
+  botFill: false,
 };
 
 /** 校验并规范化 ChatConfig:修正非法字段为默认值。 */
@@ -146,7 +113,9 @@ export function normalizeRoomConfig(raw: unknown): RoomConfig {
     typeof rawMode === 'string' && (GAME_MODES as readonly string[]).includes(rawMode)
       ? (rawMode as GameMode)
       : DEFAULT_ROOM_CONFIG.gameMode;
-  return { name, timeoutSec, charPool, handSize, chat, gameMode };
+  // botFill:仅显式 true 开启(旧配置缺省关闭)。
+  const botFill = r['botFill'] === true;
+  return { name, timeoutSec, charPool, handSize, chat, gameMode, botFill };
 }
 
 /** 倒计时信息(pending 优先,否则出牌/弃牌阶段的 idleDeadline)。

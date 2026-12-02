@@ -1,7 +1,7 @@
 // src/client/headless/viewMaintainer.ts
 // 把 useDebugMultiConnection.handleMessage 中 view/lastSeq/pending/deadline/phase 的
 // 纯逻辑剥离。输入当前快照 + ServerMessage，输出更新后快照。无 WS/React。
-import { viewReducer } from '../view/reducer';
+import { viewReducer } from '../../engine/view/reducer';
 import type { GameView, ViewEvent } from '../../engine/types';
 import type { ServerMessage, RoomConfig } from '../../server/protocol';
 import type { ClientPhase, RoomState } from './types';

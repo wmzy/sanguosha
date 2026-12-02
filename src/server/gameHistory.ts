@@ -26,9 +26,9 @@ import { createRoomSerialChain } from './serialChain';
 import { isSafeRoomId, isSafeId } from './safeId';
 import { HISTORY_DIR } from './paths';
 import { randomSuffix } from './utils';
-import { ReplayRecorder } from '../client/replay/recorder';
+import { ReplayRecorder } from './replayRecorder';
 import { eventsForViewer } from '../engine/view/events-for-viewer';
-import type { ReplayFile, ReplayMeta, SeatDelta } from '../client/replay/types';
+import type { ReplayFile, ReplayMeta, SeatDelta } from '../shared/replay';
 import type { GameState, GameView } from '../engine/types';
 import { identityCamp } from '../engine/rules/camp';
 

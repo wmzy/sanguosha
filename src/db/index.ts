@@ -3,6 +3,6 @@
 export type { DB } from './client';
 export { createDB } from './client';
 export { migrateDB } from './migrate';
-export { rooms } from './schema';
-export type { RoomInsert, RoomRow } from './schema';
+export { rooms, gameResults } from './schema';
+export type { GameResultInsert, GameResultRow, RoomInsert, RoomRow } from './schema';
 export type { DBConfig, DBDriver } from './types';

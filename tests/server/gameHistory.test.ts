@@ -33,7 +33,7 @@ import { availableSeats, getViewAt, totalSteps } from '../../src/client/replay/r
 import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 import type { ConnectionSink } from '../../src/server/connection';
-import type { ReplayFile } from '../../src/client/replay/types';
+import type { ReplayFile } from '../../src/shared/replay';
 
 const ROOM_PREFIX = 'hist-test-';
 

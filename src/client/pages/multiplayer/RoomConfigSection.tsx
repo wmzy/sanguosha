@@ -116,6 +116,21 @@ export function RoomConfigSection({ editConfig, onFieldChange, onCommit }: RoomC
               ))}
             </select>
           </div>
+          <div className={formRow} style={{ marginBottom: '14px' }}>
+            <label className={label}>空位 AI 补位</label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: '#ccc', fontSize: '13px' }}>
+              <input
+                type="checkbox"
+                checked={editConfig.botFill === true}
+                onChange={(e) => {
+                  const v = e.target.checked;
+                  onFieldChange('botFill', v);
+                  onCommit({ ...editConfig, botFill: v });
+                }}
+              />
+              人数不足时由服务端 AI 补满（单人也能开局，掉线自动托管）
+            </label>
+          </div>
         </>
       ) : mp.roomState?.config && (
         <div className={configGrid}>
@@ -142,6 +157,10 @@ export function RoomConfigSection({ editConfig, onFieldChange, onCommit }: RoomC
           <div className={configItem}>
             <span className={configKey}>聊天</span>
             <span className={configVal}>{mp.roomState.config.chat?.enabled ? '开启' : '关闭'}</span>
+          </div>
+          <div className={configItem}>
+            <span className={configKey}>空位补位</span>
+            <span className={configVal}>{mp.roomState.config.botFill ? 'AI 补位' : '关闭'}</span>
           </div>
         </div>
       )}

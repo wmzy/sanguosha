@@ -1,4 +1,4 @@
-// src/client/replay/recorder.ts
+// src/server/replayRecorder.ts
 // 录制器:收集各座次的 ViewEvent,结束时组装为 v2 ReplayFile(baseline + delta)。
 //
 // 本类现为服务端对局历史组装专用(src/server/gameHistory.ts 复用它把
@@ -10,14 +10,14 @@
 //   2. 为每座次计算私有 delta(viewer 手牌 + 身份可见性 + 事件流[去冗余 seq])
 // 这样录制逻辑零改动,去重归并集中在 finalize 一步。
 
-import type { GameView, PendingView, ViewEvent } from '../../engine/types';
+import type { GameView, PendingView, ViewEvent } from '../engine/types';
 import type {
   ReplayBaseline,
   ReplayEvent,
   ReplayFile,
   ReplayMeta,
   SeatDelta,
-} from './types';
+} from '../shared/replay';
 
 /** 深拷贝 GameView(剥离函数引用,保证 JSON 可序列化) */
 function cloneView(view: GameView): GameView {

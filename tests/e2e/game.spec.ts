@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'path';
 import fs from 'fs';
-import type { ReplayFile, ReplayBaseline, PublicPlayerView } from '../../src/client/replay/types';
+import type { ReplayFile, ReplayBaseline, PublicPlayerView } from '../../src/shared/replay';
 
 const LOG_DIR = path.join(process.cwd(), 'test-results', 'logs');
 

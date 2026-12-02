@@ -31,6 +31,10 @@ export interface RulesetModule {
   onInit(state: GameState): () => void;
   /** 胜负判定。纯函数,基于 state 计算;session 在每次 onStateChange 后同步调用。 */
   checkGameOver(state: GameState): GameOverResult;
+  /** 击杀奖惩(可选)。死亡流程在「系统处理牌」后调用;killer 为致死来源座次
+   *  (体力致死/无来源/自杀时为 undefined)。身份局在此实现反贼/忠臣奖惩;
+   *  新模式可覆写或省略(省略 = 无奖惩)。 */
+  onDeath?(state: GameState, deadIndex: number, killer?: number): Promise<void>;
   /** 开局流程配置。 */
   opening: OpeningConfig;
 }

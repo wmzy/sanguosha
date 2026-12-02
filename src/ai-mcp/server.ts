@@ -25,7 +25,7 @@ import {
 } from './mcpServer';
 import { joinAndReady, createLobbyAdvancer } from './lobby';
 import type { RoomConfig } from '../server/protocol';
-import { DEFAULT_CHAT_CONFIG } from '../server/protocol';
+import { DEFAULT_CHAT_CONFIG } from '../shared/chatConfig';
 
 // 构建期注入的默认服务器 URL。
 // tsx 直跑源码时该符号未定义 → typeof 守卫避免 ReferenceError，兜底 localhost（本仓库开发用）。

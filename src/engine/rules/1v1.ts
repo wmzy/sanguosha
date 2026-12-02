@@ -13,6 +13,7 @@ const ruleset: RulesetModule = {
     return 身份局.onInit(state);
   },
   checkGameOver: checkIdentityGameOver,
+  onDeath: 身份局.onDeath,
   opening: {
     candidatesPerIdentity: { 主公: 5, 反贼: 5, 忠臣: 5, 内奸: 5 },
     lordPickEnabled: false,

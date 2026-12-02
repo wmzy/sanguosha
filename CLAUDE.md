@@ -84,42 +84,32 @@ vars['unlimitedKills']    // 应为 '诸葛连弩/active'
 // 通用约定：所有业务 vars 走 "技能名/属性" 命名空间
 ```
 
-### 4. 类型接口中"游戏相关字段" → 中文
+### 4. 类型接口字段名 → 英文结构 key；字段值/业务字面量 → 中文
 
-针对的是**字段名**（不是字段值）。类型本身的名字保留英文（避免破坏面过大），但承载游戏语义的字段名用中文。
+字段名是结构 key（与 wire/JSON 形状一致），保留英文；承载游戏语义的**字段值**与**业务字面量**用中文。
 
-**正例**：
+**正例（与现有代码一致）**：
 ```ts
-export interface EquipmentSlots {     // 类型名保留英文
-  武器: string | null;
-  防具: string | null;
-  防御马: string | null;
-  进攻马: string | null;
-}
-
 export interface PlayerState {
-  体力: number;
-  最大体力: number;
-  手牌: string[];
-  装备: EquipmentSlots;     // 字段名中文
-  技能: SkillDef[];
+  health: number;           // 字段名英文（结构 key）
+  maxHealth: number;
+  hand: string[];
+  equipment: Partial<Record<EquipSlot, string>>;
+  skills: string[];
 }
 
 interface ZoneRef {
-  zone: '手牌' | '牌堆' | '弃牌堆' | '装备' | '延时锦囊';  // 字段名 zone 保留（结构 key），
-                                                           // 字段值全部中文
+  zone: '手牌' | '牌堆' | '弃牌堆' | '装备' | '延时锦囊';  // 字段值是业务概念 → 中文
   player?: string;
 }
+
+const at: Atom = { type: '摸牌', player: 0, count: 2 };   // 业务字面量 → 中文
 ```
 
 **反例**：
 ```ts
-interface EquipmentSlots {     // 字段名英文
-  weapon: string | null;
-  armor: string | null;
-  horsePlus: string | null;
-  horseMinus: string | null;
-}
+interface ZoneRef { zone: 'hand' | 'deck'; }   // 业务值被翻译成英文
+const at: Atom = { type: 'draw' };             // 业务字面量被翻译成英文
 ```
 
 ### 5. 真正的实现层协议字段 → 保留英文
@@ -136,12 +126,11 @@ interface EquipmentSlots {     // 字段名英文
 
 **业务操作字面量 → 中文**（与 §3 业务概念联动）：
 
-- **原子操作 opcode**：`Atom.type = '摸牌' | '弃置' | '重铸' | '造成伤害' | '回复体力' | '失去体力' | '失去牌' | '获得牌' | '交给' | '获得' | '移动牌' | '使用牌' | '指定目标' | '成为目标' | '判定' | '解决' | '拼点' | '整理牌堆' | '加标记' | '去标记' | '加技能' | '去技能' | '设状态' | '增加状态' | '清除状态' | '设横置' | '设上限' | '设阶段' | '设置变量' | '增量变量' | '清空变量' | '推入待定' | '弹出待定' | '添加延时锦囊' | '移除延时锦囊' | '加标签' | '去标签' | '装备' | '卸下' | '击杀' | '下一玩家' | '回合开始' | '回合结束' | '阶段开始' | '阶段结束' | '洗牌' | '重洗'`
-- **玩家动作类型**：`GameAction.type = '打出一张牌' | '打出' | '结束回合' | '弃置' | '使用技能' | '技能选择' | '开始' | '切换自动跳过无懈可击'`
-- **服务端事件 type**（与原子操作同步）：`'造成伤害' | '回复体力' | '摸牌' | '弃置' | '出牌' | '击杀' | '判定' | ...`
-- **pending 状态 type**：`PendingAction.type = 'playPhase' | 'responseWindow' | 'skillPrompt' | 'discardPhase' | 'dyingWindow' | 'selectCard' | 'harvestSelection'`
-- **trigger 来源**：`TriggerRule.source = '角色' | '装备'`
-- **目标过滤 type**：`TargetFilter.type = '射程内' | '自己' | '其他角色' | '无目标'`
+- **原子操作 opcode**：`Atom.type` 为中文业务动词（`'摸牌' | '弃置' | '造成伤害' | ...`）；完整清单以 `src/engine/types/atom.ts` 的 `Atom` 联合为准。
+- **玩家动作**：引擎统一为 `ClientMessage { skillId, actionType, ownerId, params, baseSeq }`。`skillId` 为技能/卡名中文；`actionType` 是实现层路由 key（`'use'` / `'respond'` / `'start'` / `'end'` / `'skip'` / `'discard'` / `'selectChar'`），保留英文。`GameAction` / `PendingAction` 类型已删除（见 `docs/architecture/引擎架构.md` §10）。
+- **prompt 种类**：`PromptType = 'useCard' | 'selectTarget' | 'useCardAndTarget' | 'confirm' | 'distribute' | 'choosePlayer' | 'chooseCharacter' | 'pickProcessingCard' | 'chooseSuit' | 'chooseOption' | 'pickTargetCard'`（`src/engine/types/prompt.ts` 的 `PROMPT_TYPES` 是唯一运行时清单；值是协议/UI 派发 key，保留英文）。
+- **服务端 notify 事件**：事件名与 atom 同步（中文）；`eventType` 为 notify 派发 key（如 `'pendingResolved'`），保留英文。
+- **目标过滤 type**：`TargetFilter` 的 `type` 为中文（`'射程内' | '自己' | '其他角色' | '无目标'`）。
 
 > **正反例**：
 > ```ts
@@ -198,10 +187,12 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 | 文件名（聚合/工具/协议）| 英文 | `src/engine/skill.ts`、`src/server/room.ts`、`_armorDamageBlock.ts` |
 | 函数名 / 变量名 / 常量名 | 英文 | `drawCards`、`initialHandSize`、`count` |
 | 业务标识符（角色/技能/卡牌/装备/装备效果）| **中文** | `'奸雄'`、`'诸葛连弩'`、`'八卦阵'` |
-| 业务操作字面量（Atom.type / GameAction.type / ServerEvent.type / TriggerRule.source / TargetFilter.type / PendingAction.type）| **中文** | `'摸牌'`、`'重铸'`、`'造成伤害'`、`'角色'`、`'射程内'`、`'responseWindow'` |
+| 业务操作字面量（Atom.type / TargetFilter.type / 技能与卡名）| **中文** | `'摸牌'`、`'重铸'`、`'造成伤害'`、`'射程内'`、`'杀'` |
+| 动作路由 key（ClientMessage.actionType / PromptType）| 英文 | `'use'`、`'respond'`、`'choosePlayer'` |
+| 类型接口字段名 | 英文（结构 key）| `health`、`hand`、`equipment`、`PlayerState.health` |
+| 类型接口字段值 / 业务字面量 | **中文** | `zone: '手牌'`、`{ type: '摸牌' }` |
 | 业务 vars key | `技能名/属性` 命名空间 | `'裸衣/active'`、`'马术/距离修正'` |
-| 类型接口的"游戏相关字段"（字段名）| **中文** | `装备.武器`、`玩家.体力`、`PlayerState.手牌` |
-| 类型接口的"游戏相关字段"（字段值）| **中文** | `zone: '手牌' \| '弃牌堆'` |
+
 | 类型名（承载业务字段的容器）| 英文 | `EquipmentSlots`、`PlayerState` |
 | wire 协议 message type | 英文 | `ServerMessage.type: 'join_room'`、`ClientMessage.type: 'action'` |
 | 前端 UI 动画 type（CSS 钩子）| 英文 | `Animation.type: 'damagePopup'` |

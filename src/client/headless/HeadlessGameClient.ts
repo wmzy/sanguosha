@@ -408,15 +408,40 @@ export class HeadlessGameClient {
   private openStream() {
     if (this.intentionalDisconnect) return;
     const generation = ++this.openStreamGeneration;
-    void this.ensureEventSource().then((EventSourceImpl) => {
+    void this.ensureEventSource().then(async (EventSourceImpl) => {
       // 挂起/断开后迟到的 open 回调:不再创建流(否则挂起的座次"复活"出孤儿连接)
       if (generation !== this.openStreamGeneration) return;
       if (this.intentionalDisconnect || !this._roomId || !this._playerId) return;
       let url = `${this.baseUrl}/api/rooms/${this._roomId}/stream?playerId=${encodeURIComponent(this._playerId)}`;
-      if (this.authToken) url += `&sgs_token=${encodeURIComponent(this.authToken)}`;
+      if (this.authToken) {
+        // 优先用一次性短时效票据(60s)替代把 30 天会话 token 放进 URL;
+        // 换取失败时回退旧 ?sgs_token= 通道(兼容旧服务端)。
+        const ticket = await this.requestStreamTicket();
+        if (generation !== this.openStreamGeneration) return;
+        if (this.intentionalDisconnect) return;
+        url += ticket
+          ? `&sgs_ticket=${encodeURIComponent(ticket)}`
+          : `&sgs_token=${encodeURIComponent(this.authToken)}`;
+      }
       this.eventSource = new EventSourceImpl(url);
       this.attachEventSourceHandlers();
     });
+  }
+
+  /** 用会话 token 换一次性 SSE 票据(60s)。失败返回 null → 回退旧 ?sgs_token= 通道。 */
+  private async requestStreamTicket(): Promise<string | null> {
+    if (!this.authToken) return null;
+    try {
+      const res = await fetch(`${this.baseUrl}/api/auth/stream-ticket`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.authToken}` },
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { ticket?: string };
+      return body.ticket ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** 开流代数:每次 open/suspend/disconnect 递增,作废在途的异步创建。 */

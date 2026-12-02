@@ -10,7 +10,7 @@ import type {
   SeatDelta,
   ReplayBaseline,
   ReplayEvent,
-} from '../../src/client/replay/types';
+} from '../../src/shared/replay';
 import type { GameView, Card } from '../../src/engine/types';
 
 function makeView(): GameView {

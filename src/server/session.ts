@@ -18,6 +18,8 @@ import {
 } from '../engine/index';
 import { eventsForViewer } from '../engine/view/events-for-viewer';
 import { getPendingDeadline } from '../engine/view/buildView';
+import { viewReducer } from '../engine/view/reducer';
+import { assertViewConsistency } from '../engine/view/consistency';
 import {
   allCharacters,
   weiCharacters,
@@ -32,8 +34,10 @@ import { createLogger } from './logger';
 import { setRoomStatus, occupiedSeatEntries, broadcastMessage } from './room';
 import { sendSafe } from './connection';
 import { saveRoom, deletePersistedRoom } from './persistence';
+import { botSkillActions, chooseBotAction } from './bot';
 import { appendEventJournal, resetEventJournal } from './eventJournal';
 import { appendGameHistory, buildHistoryEntry, buildReplayFile } from './gameHistory';
+import { buildGameResultRows, recordGameResults } from './gameResults';
 import { createRng } from '../engine/util/rng';
 import { VirtualClock, RealClock } from '../engine/core/clock';
 import { randomInt } from 'node:crypto';
@@ -94,6 +98,9 @@ function resolveCharPool(preset: string): Array<{ name: string; skills: string[]
 /** 玩家断线后的保活宽限期(ms)。在此期间重连可恢复座位,超时后正常清理。
  *  所有玩家离线超过此时长则自动终止游戏。30s 足以覆盖常见网络抖动(路由切换/WiFi 重连/页面刷新)。 */
 export const RECONNECT_GRACE_MS = 30_000;
+/** bot 每步决策的节流延迟(ms):让伤害链/判定等连续 atom 先跑完一拍,
+ *  同时让观战者能看清 AI 的动作节奏。 */
+const BOT_TICK_DELAY_MS = 120;
 
 /** 差量重连阈值:客户端 lastSeq 距当前 state.seq 的缺口不超过该值时,
  *  重连走 event 差量补发而非全量 initialView 快照(节省带宽/重建开销)。 */
@@ -122,6 +129,15 @@ export class GameSession {
    *  避免 gameOver 广播后,杀.execute finally 的 移动牌/popFrame、父帧恢复产生的
    *  出牌窗口 等事件仍被下发,导致前端无法进入结算界面。 */
   private gameOverHandled = false;
+  /** 服务端 AI 接管的游戏座次:botFill 补位 + 掉线托管(重连即移除)。 */
+  private botSeats = new Set<number>();
+  private botTimer: ReturnType<typeof setTimeout> | null = null;
+  private botTickBusy = false;
+  /** 调试会话的视图一致性影子:按 viewer 用事件流增量维护,与 buildView 对账。
+   *  仅在 debug 房或 SGS_VIEW_CHECK=1 时启用,生产普通房不承担这份开销。 */
+  private readonly viewCheckEnabled: boolean;
+  private shadowViews = new Map<number, GameView>();
+  private shadowSeq = new Map<number, number>();
   private sessionSeed: number;
   private logger = createLogger('session');
   private lastBroadcastSeq = 0;
@@ -144,6 +160,7 @@ export class GameSession {
     this.maxPlayers = room.maxPlayers;
     this.debug = debug;
     this.sessionSeed = sessionSeed ?? randomSessionSeed();
+    this.viewCheckEnabled = debug || process.env.SGS_VIEW_CHECK === '1';
   }
 
   /** 局标识:每局唯一(startGame/restoreState 各自设置的 gameStartedAt)。
@@ -209,8 +226,16 @@ export class GameSession {
 
   /** 用持久化数据恢复:create(config) → bootstrap → 重放 actionLog,确定性重建完整 state。
    *  config 从 state(rngSeed/playerCount)+ 全局 CHARACTERS 重构。 */
-  async restoreState(state: GameState, actionLog: ActionLogEntry[] = []): Promise<void> {
+  async restoreState(
+    state: GameState,
+    actionLog: ActionLogEntry[] = [],
+    botSeats?: number[],
+  ): Promise<void> {
     this.lastActivityAt = Date.now();
+    // 恢复 botFill 补位座次(旧快照无此字段时为空)。
+    this.botSeats = new Set(botSeats ?? []);
+    this.shadowViews.clear();
+    this.shadowSeq.clear();
     // config 重构:seed 来自 state,playerCount 从 state.players,characters 用全局表,
     // mode 用房间配置(与开局一致;state.config.mode 由 create 写入快照,二者一致)
     const playerCount = state.players.length;
@@ -228,6 +253,9 @@ export class GameSession {
     fresh.startedAt = fresh.clock.now();
     await bootstrap(fresh, config);
     await restore(fresh, config, actionLog);
+    // 重放完成后再开不变量检查:旧快照若已带历史漂移,不应在恢复阶段把房间变成
+    // 「永远恢复失败」;恢复成功后的实时对局仍受护栏保护。
+    fresh.assertInvariants = true;
     // 重放完成:切回真实时钟,继续正常对局(超时由真实 setTimeout 驱动)。
     fresh.clock = new RealClock();
     this.state = fresh;
@@ -235,6 +263,9 @@ export class GameSession {
     this.state.seatRotation = offset;
     this.actionLog = fresh.actionLog;
     this.attachStateListener();
+
+    // 恢复局:若本局含服务端补位 bot,立即让 AI 继续接手。
+    this.scheduleBotTick();
 
     // 从 room.seats 恢复 playerId → 座次下标映射,使重启后玩家可重连(遍历语义见 syncSeatMappings)
     this.syncSeatMappings(this.state.players.length, offset);
@@ -277,8 +308,17 @@ export class GameSession {
 
   async startGame(playerCount?: number): Promise<boolean> {
     if (this.destroyed) return false;
-    const count = this.debug ? (playerCount ?? this.room.players.size) : this.room.players.size;
+    const humanCount = this.room.players.size;
+    // botFill:按房间人数上限补足座位(单人/少人也能开一局);否则只按在线人数开局。
+    const count = this.debug
+      ? (playerCount ?? humanCount)
+      : (this.room.config.botFill ? Math.max(humanCount, this.maxPlayers) : humanCount);
     if (count < 2) return false;
+    if (!this.debug && this.room.config.botFill && humanCount < 1) return false;
+    this.clearBotTimer();
+    this.botSeats.clear();
+    this.shadowViews.clear();
+    this.shadowSeq.clear();
 
     // 从房间配置派生 GameConfig:将池预设 + 手牌数 + 操作倒时秒数 + 游戏模式(规则包)。
     // 座次轮转偏移由 seed 派生(见 buildGameConfig),与下方 state.seatRotation 同源
@@ -286,9 +326,18 @@ export class GameSession {
     // 的昵称(与 playerId↔座次映射一致)。
     const config = this.buildGameConfig(count, this.sessionSeed);
     this.state = create(config);
+    // 牌唯一归属不变量:服务端对局默认开启(护栏「同一张牌同时出现在多个区」)。
+    // 开销 O(牌区引用数)(一局约百张),远小于一次 atom 执行的其余成本。
+    this.state.assertInvariants = true;
     // 座次轮转偏移:决定主公(游戏座次 0)对应哪个物理座位。在 bootstrap 之前同步设置,
     // 供下方 playerId↔座次映射读取——房主不再恒为主公。随 seed 确定,可复现。
     this.state.seatRotation = computeSeatRotation(config.seed, config.playerCount);
+    // botFill:补位座位必须在 bootstrap 前确定——名字/座次随首帧广播可见。
+    this.setupBotSeats();
+    for (const seat of this.botSeats) {
+      const p = this.state.players[seat];
+      if (p && !p.name) p.name = `AI·${seat + 1}`;
+    }
     // 挂载 state 变更回调:必须在 bootstrap 之前挂载!
     // 因为交互式选将(选将询问)会在 bootstrap 中创建 pending,
     // 需要 onStateChange 回调广播给客户端才能让玩家选将。
@@ -337,6 +386,7 @@ export class GameSession {
 
     // sendInitialViewToAll 已移除——bootstrap 的 onStateChange 会触发 broadcastNewState,
     // 此时 state 已推进(至少完成抽身份),发给前端的是有意义的状态。
+    this.scheduleBotTick();
     return true;
   }
 
@@ -429,6 +479,23 @@ export class GameSession {
     this.gameOverHandled = true;
     setRoomStatus(this.room.id, '已结束');
     if (!skipHistoryIfHandled || !alreadyHandled) this.recordGameHistory(winner, reason);
+    // 玩家级战绩:仅普通房间 + 正常终局 + 有胜者。bot 无 playerId,天然不入库。
+    if (reason === '正常' && winner !== undefined && this.state && !this.debug && this.room.roomType === 'normal') {
+      const rows = buildGameResultRows({
+        state: this.state,
+        winnerSeat: winner,
+        roomId: this.room.id,
+        roomName: this.roomName,
+        gameStartedAt: this.gameStartedAt,
+        playerSeatIndex: this.playerSeatIndex,
+        now: Date.now(),
+      });
+      if (rows.length > 0) {
+        void recordGameResults(rows).catch((err) => {
+          this.logger.err('记录玩家战绩失败', err);
+        });
+      }
+    }
     broadcastMessage(this.room, { type: 'gameOver', winner: winner !== undefined ? String(winner) : '无人' });
   }
 
@@ -506,6 +573,10 @@ export class GameSession {
    *  app 层随后调用 broadcastRoomState 同步准备状态。 */
   resetToLobby(): void {
     this.gameOverHandled = false;
+    this.clearBotTimer();
+    this.botSeats.clear();
+    this.shadowViews.clear();
+    this.shadowSeq.clear();
     // 断开旧 state 回调并丢弃,防止残留 execute resume 后触发已重置 session 的广播
     if (this.state) this.state.onStateChange = undefined;
     this.state = null;
@@ -551,6 +622,7 @@ export class GameSession {
       this.maybeCaptureReplayBaseline();
       this.broadcastNewState();
       this.persistAsync();
+      this.scheduleBotTick();
       void checkGameOver(this.state).then(({ gameOver, winner }) => {
         if (this.destroyed || this.gameOverHandled) return;
         if (gameOver) {
@@ -563,6 +635,122 @@ export class GameSession {
     this.state.onError = (error: Error) => {
       this.logger.error('引擎 execute 抛错', { error: error.stack ?? String(error) });
     };
+  }
+
+  /** 计算 botFill 补位座次(人类占座之外的座位)。bootstrap 前调用,
+   *  依赖 state.seatRotation 与 room.seats;debug 房不启用。 */
+  private setupBotSeats(): void {
+    this.botSeats.clear();
+    if (this.debug || !this.state) return;
+    const humanSeats = new Set<number>();
+    const players = this.state.players.length;
+    const offset = this.state.seatRotation ?? 0;
+    for (const { playerId, seat } of occupiedSeatEntries(this.room, players, offset)) {
+      humanSeats.add(seat);
+      // 已入座但当前不在线(开局前掉线/未重连):botFill 局由 AI 托管该座次,
+      // 否则他的每个窗口都只能等超时。
+      if (this.room.config.botFill && !this.room.players.has(playerId)) {
+        this.botSeats.add(seat);
+      }
+    }
+    if (this.room.config.botFill) {
+      for (let i = 0; i < players; i++) {
+        if (!humanSeats.has(i)) this.botSeats.add(i);
+      }
+    }
+  }
+
+  private clearBotTimer(): void {
+    if (this.botTimer !== null) {
+      clearTimeout(this.botTimer);
+      this.botTimer = null;
+    }
+  }
+
+  /** 安排一次 bot 推进。每次 onStateChange 都会调用;定时器存在时合并,避免
+   *  每个 atom 都排队一次。延迟让多个连续 atom(伤害链/判定)在同一拍内先跑完。 */
+  private scheduleBotTick(): void {
+    if (this.botSeats.size === 0 || this.botTimer !== null || this.destroyed || this.gameOverHandled) {
+      return;
+    }
+    this.botTimer = setTimeout(() => {
+      this.botTimer = null;
+      void this.runBotTick();
+    }, BOT_TICK_DELAY_MS);
+  }
+
+  /** 为下一个可行动的 bot 座次决策并提交一个动作;一次 tick 只推进一步。
+   *  后续推进由该动作触发的 onStateChange 重新调度。 */
+  private async runBotTick(): Promise<void> {
+    if (this.destroyed || !this.state || this.gameOverHandled || this.botTickBusy) return;
+    this.botTickBusy = true;
+    try {
+      const state = this.state;
+      for (const seat of this.botSeats) {
+        if (!state.players[seat]) continue;
+        const view = buildView(state, seat);
+        const pending = view.pending;
+        const ownPending = pending != null && (pending.target === seat || pending.target < 0);
+        const ownPlayTurn =
+          view.currentPlayerIndex === seat &&
+          view.phase === '出牌' &&
+          !(pending?.isBlocking);
+        if (!ownPending && !ownPlayTurn) continue;
+        const actions = await botSkillActions(state, seat);
+        if (this.destroyed || this.state !== state) return;
+        const msg = chooseBotAction(view, seat, actions);
+        if (!msg) {
+          this.logger.warn('bot: 无可执行动作', {
+            seat,
+            phase: view.phase,
+            pending: pending?.target,
+          });
+          continue;
+        }
+        const result = await dispatch(state, { ...msg, ownerId: seat, baseSeq: state.seq });
+        if (!result.accepted) {
+          this.logger.warn('bot action rejected', {
+            seat,
+            skillId: msg.skillId,
+            actionType: msg.actionType,
+          });
+        }
+        return;
+      }
+    } catch (err) {
+      this.logger.err('bot tick failed', err);
+    } finally {
+      this.botTickBusy = false;
+    }
+  }
+
+  /** 调试会话:把本 viewer 自上次检查以来的事件应用到影子视图,再与权威
+   *  buildView 对账。漂移只记录不抛错——调试房继续可玩,日志里带完整 diff。
+   *  首个事件只建基线;此后每次状态变更检查,能定位到具体 atom。 */
+  private checkViewShadow(viewer: number, state: GameState): void {
+    if (!this.viewCheckEnabled) return;
+    const prevSeq = this.shadowSeq.get(viewer);
+    const shadow = this.shadowViews.get(viewer);
+    if (!shadow) {
+      this.shadowViews.set(viewer, buildView(state, viewer));
+      this.shadowSeq.set(viewer, state.seq);
+      return;
+    }
+    const envelopes = eventsForViewer(state, viewer, prevSeq ?? state.seq);
+    for (const env of envelopes) {
+      if (env.view) viewReducer(shadow, env.view, env.timestamp);
+      if (env.pending !== undefined) {
+        shadow.pending = env.pending;
+        shadow.deadline = env.pending?.deadline ?? null;
+        shadow.deadlineTotalMs = env.pending?.totalMs ?? 0;
+      }
+    }
+    this.shadowSeq.set(viewer, state.seq);
+    try {
+      assertViewConsistency(shadow, state, viewer);
+    } catch (err) {
+      this.logger.err(`视图一致性漂移 [viewer=${viewer}]`, err);
+    }
   }
 
   /** 计算某 viewer 的有效 deadline(来自 pending slot 的超时)。
@@ -590,13 +778,19 @@ export class GameSession {
     for (const [playerId, viewer] of this.playerSeatIndex) {
       if (!isValidViewer(viewer, state.players.length, /* strict */ true)) continue;
       this.sendViewToConn(playerId, viewer, state);
+      this.checkViewShadow(viewer, state);
     }
 
     // 旁观者：viewer 来自 viewGrants（授权座次），无授权则为 -1（公开视图）
+    const checkedSpectatorViewers = new Set<number>();
     for (const [spectatorId] of this.room.spectators) {
       const viewer = this.room.viewGrants.get(spectatorId) ?? -1;
       if (!isValidViewer(viewer, state.players.length)) continue;
       this.sendViewToConn(spectatorId, viewer, state);
+      if (!checkedSpectatorViewers.has(viewer)) {
+        checkedSpectatorViewers.add(viewer);
+        this.checkViewShadow(viewer, state);
+      }
     }
 
     this.lastBroadcastSeq = state.seq;
@@ -754,6 +948,12 @@ export class GameSession {
     }
     // seatIndex = 游戏 view 的 player 下标(playerSeatIndex 语义),供前端定位离线座位
     const seatIndex = this.playerSeatIndex.get(playerId) ?? -1;
+    // 掉线即托管:该座次交给服务端 AI,避免其余玩家逐个窗口等超时;
+    // 玩家重连时在 reconnectPlayer 里移除接管。
+    if (seatIndex >= 0) {
+      this.botSeats.add(seatIndex);
+      this.scheduleBotTick();
+    }
     broadcastMessage(this.room, {
       type: 'player_disconnected',
       playerId,
@@ -850,6 +1050,9 @@ export class GameSession {
     // (sse.ts playerRole.registerSink 在该阶段让渡,避免双写);大厅阶段的
     // 连接注册仍归 registerSink。直连调用方(测试/REST)也由此获得 sink 绑定。
     this.room.players.set(playerId, sink);
+    // 玩家回来:结束该座次的 AI 托管,后续窗口交回真人。
+    const reconSeat = this.playerSeatIndex.get(playerId);
+    if (reconSeat !== undefined) this.botSeats.delete(reconSeat);
     // 座次有效 + 差量窗口内 → 差量补发;否则全量 initialView(共用 resumeConnection)
     this.resumeConnection(playerId, this.playerSeatIndex.get(playerId), lastSeq, /* strictSeat */ true);
     // initialView/diff 已覆盖到当前 seq,不需要补推差量。
@@ -864,6 +1067,7 @@ export class GameSession {
     if (this.destroyed) return;
     this.destroyed = true;
     this.clearGraceTimer();
+    this.clearBotTimer();
     // 先断开 state 变更回调:防止挂起的 execute resume 后触发已销毁 session 的广播
     if (this.state) this.state.onStateChange = undefined;
     this.state = null;
@@ -912,6 +1116,7 @@ export class GameSession {
         hostId: this.room.hostId,
         debug: this.debug,
         seats: this.room.seats,
+        botSeats: [...this.botSeats],
       },
       state,
       this.actionLog,

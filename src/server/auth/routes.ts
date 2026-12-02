@@ -19,7 +19,8 @@ import {
   type PublicUser,
 } from './store';
 import { getGithubConfig, generateState, exchangeCodeForProfile, isGithubEnabled } from './github';
-import { extractSessionToken, SESSION_COOKIE } from './guard';
+import { extractSessionToken, requireUser, SESSION_COOKIE } from './guard';
+import { issueStreamTicket } from './streamTickets';
 import { readJsonBody, optString } from '../http';
 import { applyDisplayName } from '../room';
 
@@ -43,6 +44,14 @@ function sessionCookieSecure(c: Parameters<typeof setCookie>[0]): boolean {
 }
 
 export function applyAuthRoutes(app: Hono): void {
+  // SSE 短时效票据:EventSource 无法带 Authorization 头;客户端用 Cookie/Bearer 换取
+  // 一次性 ?sgs_ticket=(60s),避免把 30 天会话 token 放进 URL。
+  app.post('/api/auth/stream-ticket', async (c) => {
+    const user = await requireUser(c);
+    if (!user) return c.json({ error: '请先登录', code: 'AUTH_REQUIRED' }, 401);
+    return c.json(issueStreamTicket(user.id));
+  });
+
   const auth = new Hono();
   // 分级限流(同为 IP 维度,窗口 60s):
   //   - login/register/logout/password:暴力破解入口,30 req/min。

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useRef, useState } from 'react';
 import { colors, pageBgStyle, glassPanelStyle, goldColors, shadows } from '../theme';
 import { loadReplay } from '../replay/replayFile';
-import type { ReplayFile } from '../replay/types';
+import type { ReplayFile } from '../../shared/replay';
 import { AuthPanel } from '../components/AuthPanel';
 import { useAuth } from '../hooks/useAuth';
 import { apiFetch } from '../api/client';

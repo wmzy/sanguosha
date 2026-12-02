@@ -3,10 +3,10 @@
 // 重建任意时刻 GameView。与 viewReducer 对称:实时游戏用 applyView 增量更新,
 // 回放也用 applyView 逐条重放。
 
-import { viewReducer } from '../view/reducer';
+import { viewReducer } from '../../engine/view/reducer';
 import { shouldClearPending, syncDeadline, cloneViewForMutation } from '../utils/viewMaintenance';
 import type { Card, GameView } from '../../engine/types';
-import type { ReplayBaseline, ReplayFile, SeatDelta } from './types';
+import type { ReplayBaseline, ReplayFile, SeatDelta } from '../../shared/replay';
 
 /** 取某座次录像的总步数(events 长度) */
 export function totalSteps(delta: SeatDelta | undefined): number {

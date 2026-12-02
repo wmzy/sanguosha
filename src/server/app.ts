@@ -11,7 +11,8 @@ import { applyAuthRoutes } from './auth/routes';
 import { pruneExpiredSessions } from './auth/store';
 import { GameSession } from './session';
 import { createLogger } from './logger';
-import { listPersistedRooms, loadRoom, deletePersistedRoom, restoreFromLog, type PersistedRoom } from './persistence';
+import { listPersistedRooms, loadRoom, deletePersistedRoom, restoreFromLog, isPersistedBuildCompatible, type PersistedRoom } from './persistence';
+import { BUILD_ID } from './version';
 import { normalizeRoomConfig } from './protocol';
 import { getRoom, getAllRooms, createRoomShell, type Room } from './room';
 import { cleanupIdleRooms, cleanupDisconnectedRooms } from './cleanup';
@@ -167,6 +168,15 @@ async function restoreOnePersistedRoom(
   persisted: PersistedRoom,
   now: number,
 ): Promise<void> {
+  // 恢复 = 用当前代码重放 actionLog。构建标识不一致时引擎语义可能已变,
+  // 重放会发散或抛错 → 放弃恢复并删除快照(普通房间由 DB 元数据降级回大厅)。
+  if (!isPersistedBuildCompatible(persisted.engineBuildId, BUILD_ID)) {
+    log.info(
+      `跳过引擎构建不匹配的房间 ${roomId}（保存于 ${persisted.engineBuildId}，当前 ${BUILD_ID}）`,
+    );
+    await deletePersistedRoom(roomId);
+    return;
+  }
   const ONE_HOUR = 60 * 60 * 1000;
   // 用 startedAt(游戏开始时间)判定过期,不用文件 mtime:
   // restoreState 后 pending slot 定时器会反复触发 saveRoom 刷新 mtime,
@@ -235,7 +245,7 @@ async function restoreOnePersistedRoom(
   }
   // 新建分支已由 createRoomShell 注册进 roomList(等价于原 addRoom)。
   const session = new GameSession(room, persisted.debug);
-  await session.restoreState(state, persisted.actionLog);
+  await session.restoreState(state, persisted.actionLog, persisted.botSeats);
   gameSessions.set(roomId, session);
   log.info(
     `恢复房间 ${roomId}（${state.players.length} 名玩家，${persisted.actionLog.length} 步操作）`,

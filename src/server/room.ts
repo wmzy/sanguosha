@@ -616,7 +616,9 @@ export function allReady(roomId: string): boolean {
   // (每个占座玩家都已准备,且无多余条目)。此前按 players.size 比较,
   // 幽灵连接(有连接无座次/断线残留)会卡死开局。
   const occupied = room.seats.filter((s): s is string => s !== null);
-  if (occupied.length < 2) return false;
+  // botFill 房允许 1 名真人开局:剩余座位由服务端 AI 补满(见 session.setupBotSeats)。
+  const minPlayers = room.config.botFill === true ? 1 : 2;
+  if (occupied.length < minPlayers) return false;
   return (
     room.readyPlayers.size === occupied.length &&
     occupied.every((pid) => room.readyPlayers.has(pid))

@@ -1,8 +1,8 @@
 // src/client/replay/replayFile.ts
 // 录像文件 I/O:委托 utils/jsonFile 完成下载/读取,校验逻辑留在本文件。
 
-import type { ReplayFile } from './types';
-import { REPLAY_FORMAT, REPLAY_VERSION } from './types';
+import type { ReplayFile } from '../../shared/replay';
+import { REPLAY_FORMAT, REPLAY_VERSION } from '../../shared/replay';
 import { downloadJson, readJsonFile, JsonValidationError } from '../utils/jsonFile';
 
 /** 下载录像为 JSON 文件 */

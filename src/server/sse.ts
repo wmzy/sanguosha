@@ -12,7 +12,7 @@ import { getRoom, removeSpectator, leaveRoom, broadcastMessage, buildRoomState, 
 import type { GameSession } from './session';
 import { bindPlayerRoom, unbindPlayerRoom } from './playerIndex';
 import { getChatHistory } from './chat';
-import { resolveSessionIdentity } from './auth/guard';
+import { resolveStreamIdentity } from './auth/guard';
 import { gameSessions } from './registry';
 import { generatePlayerId } from './utils';
 import { createLogger } from './logger';
@@ -285,7 +285,7 @@ export async function sseStreamHandler(c: Context): Promise<Response> {
   let playerId: string;
   let displayName: string | null = null;
   if (!room.isDebug) {
-    const identity = await resolveSessionIdentity(c);
+    const identity = await resolveStreamIdentity(c);
     if ('reason' in identity) {
       return c.json(
         {

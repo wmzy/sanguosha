@@ -4,7 +4,7 @@
 // 这些 bug 之前测不出来，因为绝大多数测试断言 harness.state（绝对真实）而非 processedView。
 import { describe, it, expect } from 'vitest';
 import '../../src/engine/atoms';
-import { viewReducer } from '../../src/client/view/reducer';
+import { viewReducer } from '../../src/engine/view/reducer';
 import { getAtomDef } from '../../src/engine/core/atom';
 import { projectVisiblePending } from '../../src/engine/view/pending';
 import { applyAtom } from '../../src/engine/core/apply';

@@ -24,7 +24,7 @@ vi.mock('../../src/client/replay/replayEngine', () => ({
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useReplay } from '../../src/client/hooks/useReplay';
-import type { ReplayFile, SeatDelta } from '../../src/client/replay/types';
+import type { ReplayFile, SeatDelta } from '../../src/shared/replay';
 import type { GameView, ViewEvent } from '../../src/engine/types';
 
 // ─── 测试夹具 ───

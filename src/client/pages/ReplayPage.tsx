@@ -11,7 +11,7 @@ import { GameViewComponent } from '../components/GameView';
 import { Loading } from '../components/Loading';
 import { pageStyle } from '../theme';
 import type { ActionMsg } from '../types';
-import type { ReplayFile } from '../replay/types';
+import type { ReplayFile } from '../../shared/replay';
 
 /** 从 router state 取 ReplayFile */
 function useReplayFileFromLocation(): ReplayFile | null {

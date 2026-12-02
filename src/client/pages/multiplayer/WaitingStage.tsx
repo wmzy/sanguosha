@@ -80,10 +80,12 @@ export function WaitingStage({ history }: WaitingStageProps) {
     setEditConfig((prev) => (prev ? { ...prev, [key]: value } : prev));
   }, []);
 
+  // botFill 房允许 1 名真人开局(服务端按人数上限补 AI);其余房仍要求 ≥2 人全准备。
+  const minReadyPlayers = mp.roomState?.config.botFill === true ? 1 : 2;
   const allReady =
     mp.roomState &&
     mp.roomState.readyPlayers.length === mp.roomState.playerIds.length &&
-    mp.roomState.playerIds.length >= 2;
+    mp.roomState.playerIds.length >= minReadyPlayers;
   const readyCount = mp.roomState?.readyPlayers.length ?? 0;
   const playerCount = mp.roomState?.playerIds.length ?? 0;
   // 原 fallback 为 lobby 表单的 createMax(初值 2);表单状态已随 LobbyStage 下沉,这里用同初值兜底

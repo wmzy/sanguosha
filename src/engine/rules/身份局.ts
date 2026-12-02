@@ -8,6 +8,8 @@ import {
   onInit as systemOnInit,
   registerSystemRespondActions,
 } from '../skills/系统规则';
+import { applyAtom } from '../core/apply';
+import { ownedCardIds } from '../util/player-query';
 
 /** 身份局胜负判定(纯函数)。
  *  结束条件:主公死亡,或主公存活但所有反贼/内奸均已死亡,或存活 ≤ 1 人。
@@ -44,6 +46,28 @@ export function checkIdentityGameOver(state: GameState): GameOverResult {
   return { gameOver: false };
 }
 
+/** 身份局击杀奖惩:反贼死→凶手摸 3;忠臣被主公杀→主公弃所有牌。
+ *  无来源(体力致死)/自杀/凶手已亡 → 无奖惩。由死亡流程经 RulesetModule.onDeath 调用。 */
+export async function applyIdentityDeathReward(
+  state: GameState,
+  deadIdx: number,
+  killer?: number,
+): Promise<void> {
+  if (killer === undefined) return; // 体力致死等无来源——无奖惩
+  if (killer === deadIdx) return; // 自杀——无奖惩
+  const killerPlayer = state.players[killer];
+  if (!killerPlayer?.alive) return; // 凶手已亡——无奖惩
+  const dead = state.players[deadIdx];
+  if (dead.identity === '反贼') {
+    await applyAtom(state, { type: '摸牌', player: killer, count: 3 });
+  } else if (dead.identity === '忠臣' && killerPlayer.identity === '主公') {
+    const allCards = ownedCardIds(killerPlayer);
+    if (allCards.length > 0) {
+      await applyAtom(state, { type: '弃置', player: killer, cardIds: allCards });
+    }
+  }
+}
+
 /** 身份局选将候选数(三国杀OL身份模式标准)。
  *  主公:常备主公 + 非常备主公共 7 个候选位置;
  *  忠臣/内奸:比普通玩家多 1 个,即 5 个;反贼:基础 4 个。 */
@@ -65,6 +89,7 @@ const ruleset: RulesetModule = {
     return () => {};
   },
   checkGameOver: checkIdentityGameOver,
+  onDeath: applyIdentityDeathReward,
   opening: {
     candidatesPerIdentity: CANDIDATES_PER_IDENTITY,
     lordPickEnabled: true,

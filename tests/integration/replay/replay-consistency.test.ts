@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { SkillTestHarness, dispatchAndWait, fireTimeoutAndWait, makePlayer as sharedMakePlayer } from '../../engine-harness';
-import { ReplayRecorder } from '../../../src/client/replay/recorder';
+import { ReplayRecorder } from '../../../src/server/replayRecorder';
 import { getViewAt } from '../../../src/client/replay/replayEngine';
 import { buildView } from '../../../src/engine/index';
 import type { GameState, GameView } from '../../../src/engine/types';

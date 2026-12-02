@@ -88,6 +88,52 @@ export default [
       '@typescript-eslint/no-explicit-any': 'off',
     },
   },
+  // ─── 导入边界(架构护栏) ───
+  // 引擎是纯逻辑层,不得反向依赖 client/server/ai-mcp;客户端只允许 type-only 引用
+  // 服务端协议(运行时共享数据放 src/shared);服务端不得依赖客户端 UI/资源/视图实现。
+  {
+    files: ['src/engine/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['**/client/**', '**/server/**', '**/ai-mcp/**'],
+          message: '引擎层禁止反向依赖 client/server/ai-mcp(见 docs/architecture/引擎架构.md §1)。',
+        }],
+      }],
+    },
+  },
+  {
+    files: ['src/client/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['**/server/**', '**/ai-mcp/**'],
+          allowTypeImports: true,
+          message: '客户端只允许 type-only 引用服务端协议;运行时共享数据移到 src/shared。',
+        }],
+      }],
+    },
+  },
+  {
+    files: ['src/server/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: [
+            '**/client/components/**',
+            '**/client/hooks/**',
+            '**/client/pages/**',
+            '**/client/resources/**',
+            '**/client/view/**',
+            '**/client/replay/**',
+            '**/client/skillActionRegistry',
+          ],
+          allowTypeImports: true,
+          message: '服务端不得依赖客户端 UI/资源/视图实现;纯逻辑(如无头枚举)也应逐步下沉 shared。',
+        }],
+      }],
+    },
+  },
   {
     ignores: ['dist/**', 'node_modules/**', 'coverage/**', '*.min.js', '*.min.css', '.env*', 'eslint.config.mjs', 'prettier.config.mjs', 'vite.config.ts', 'vitest.config.ts', 'scripts/**', '.worktrees/**', 'playwright-report/**', '.playwright-mcp/**', '.sisyphus/**', 'plugin/mcp/**'],
   },

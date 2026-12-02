@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { saveReplay, loadReplay, isReplayFile } from '../../src/client/replay/replayFile';
-import type { ReplayFile, ReplayBaseline } from '../../src/client/replay/types';
+import type { ReplayFile, ReplayBaseline } from '../../src/shared/replay';
 
 const mockClick = vi.fn();
 const mockRevokeObjectURL = vi.fn();

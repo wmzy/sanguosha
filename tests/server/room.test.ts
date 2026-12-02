@@ -171,6 +171,17 @@ describe('房间管理', () => {
     expect(allReady(room.id)).toBe(false);
   });
 
+  it('botFill 房单人准备即可开局;非 botFill 仍需两人', () => {
+    const room = createRoom('bot补位房', 2, 'host1', createMockSink());
+    updateConfig(room.id, { ...room.config, botFill: true }, 'host1');
+    setReady(room.id, 'host1');
+    expect(allReady(room.id)).toBe(true);
+
+    const plain = createRoom('普通房', 2, 'host2', createMockSink());
+    setReady(plain.id, 'host2');
+    expect(allReady(plain.id)).toBe(false);
+  });
+
   it('非本房玩家的准备请求被拒绝(allReady 不被垃圾 id 破坏)', () => {
     // 回归:2026-08-26——setReady 原先不校验成员资格,任意字符串被塞进
     // readyPlayers 后 allReady 的 size 相等判断永假,房间永久无法开局。

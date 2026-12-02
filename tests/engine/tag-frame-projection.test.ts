@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { viewReducer } from '../../src/client/view/reducer';
+import { viewReducer } from '../../src/engine/view/reducer';
 import { applyAtom } from '../../src/engine/core/apply';
 import { popFrame, pushFrame, setFrameCancelled } from '../../src/engine/core/frame';
 import { registerAfterHook, registerBeforeHook } from '../../src/engine/core/skill';

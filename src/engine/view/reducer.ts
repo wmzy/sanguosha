@@ -1,20 +1,15 @@
-// src/client/view/reducer.ts
-// 前端视图 reducer(ENGINE-DESIGN §8.2.3)。
+// src/engine/view/reducer.ts
+// 视图 reducer(ENGINE-DESIGN §8.2.3):按 ViewEvent 增量更新 GameView。
 //
 // 收到 ViewEvent 后,按 event.atomType ?? event.type 查找 AtomDefinition,
-// 调用其 applyView 增量更新 GameView。effect 的播放由 useEventPlayback + EventBanner 处理,
-// 不在此处(本 reducer 只负责 view 状态更新,纯数据变换)。
+// 调用其 applyView 增量更新 GameView。effect 的播放由客户端 useEventPlayback + EventBanner
+// 处理,不在此处(本 reducer 只负责 view 状态更新,纯数据变换)。
 //
-// pending 的清除由 session 下发的权威 deadline(null)驱动,
-// 不再需要 notify 机制(useDebugMultiConnection 直接写 view.pending)。
-//
+// pending 的清除由 session 下发的权威 pending 快照驱动,不在本 reducer 内推断。
 // 与后端 apply 对称:apply 改 GameState,applyView 改 GameView。
-
-// 引入 atoms: getAtomDef 静态 import 已触发 atoms/index.ts 聚合 atom 注册表(懒构建)。
-// skills/cards/马匹技能 通过组件链(useSkillActions→skillActionRegistry→lifecycle)预加载。
-import { getAtomDef } from '../../engine/core/atom';
-import type { GameView, ViewEvent } from '../../engine/types';
-import type { PlayerNameResolver } from '../../engine/types';
+// 服务端(调试会话影子视图)与客户端(无头/回放/浏览器)共用本实现。
+import { getAtomDef } from '../core/atom';
+import type { GameView, PlayerNameResolver, ViewEvent } from '../types';
 
 /**
  * 按 ViewEvent 增量更新 GameView。

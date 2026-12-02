@@ -10,7 +10,13 @@ import type { PlayInteractionParams } from '@/hooks/usePlayInteraction';
 import { defaultPlayActive } from '@engine/rules/action-active';
 import type { SkillActionDef } from '@/skillActionRegistry';
 import type { Card, DistributePrompt, GameView, Json, PendingView } from '@engine/types';
-import { makeCard as sharedMakeCard } from '../engine-harness';
+import { makeCard as sharedMakeCard, makePlayer } from '../engine-harness';
+import { buildView, dispatch as engineDispatch, registerSkillsFromState } from '../../src/engine/index';
+import { createGameState } from '../../src/engine/types';
+import { resolvePendingRespond } from '@/utils/pendingRespond';
+import { getSkillModule } from '../../src/engine/skills/lifecycle';
+import type { FrontendAPI } from '../../src/engine/types';
+import '../../src/engine/atoms';
 
 describe('usePlayInteraction · 跨 JSON 目标约束', () => {
   it('强制出杀只提交指定目标并支持牌关联多目标上限', () => {
@@ -266,6 +272,7 @@ function makeCard(partial: Partial<Card> & { id: string }): Card {
 
 const KILL_CARD = makeCard({ id: 'c-kill', name: '杀', subtype: '杀' });
 const PEACH_CARD = makeCard({ id: 'c-peach', name: '桃', subtype: '桃' });
+const SHAN_CARD = makeCard({ id: 'c-shan', name: '闪', subtype: '闪' });
 const TRICK_CARD = makeCard({
   id: 'c-trick',
   name: '无中生有',
@@ -2883,5 +2890,224 @@ describe('usePlayInteraction · 回调引用稳定性', () => {
     );
     act(() => captured());
     expect(result.current.selectedForDiscard).toEqual([PEACH_CARD.id]);
+  });
+});
+
+// ─── 浏览器 → 引擎动作契约 ───
+// 浏览器构造的 ClientMessage 必须能被真实引擎接受。
+// 此前只有无头/AI 侧有「枚举→dispatch」契约测试（tests/headless/*），浏览器动作靠手写
+// 镜像；本组用真实 createGameState + registerSkillsFromState + buildView + usePlayInteraction，
+// 由 hook 的 send 捕获消息后原样 dispatch，断言 accepted 与引擎后续状态。
+// 新增出牌/技能交互路径时优先在此追加，避免浏览器与引擎判据再次漂移。
+describe('usePlayInteraction · 浏览器动作契约(真实引擎)', () => {
+  /** 收集某座次技能 onMount 声明的浏览器 action。
+   *  直接调用真实 onMount（与 app 同源），但不写全局 registry——避免跨测试文件泄漏。 */
+  async function collectBrowserActions(
+    seat: number,
+    skillIds: string[],
+  ): Promise<SkillActionDef[]> {
+    const out: SkillActionDef[] = [];
+    for (const skillId of skillIds) {
+      let mod: Awaited<ReturnType<typeof getSkillModule>>;
+      try {
+        mod = await getSkillModule(skillId);
+      } catch {
+        continue; // stub 技能（path 为空）与 app 行为一致：静默跳过
+      }
+      if (!mod.onMount) continue;
+      const api: FrontendAPI = {
+        viewer: seat,
+        onEvent: () => () => {},
+        playEffect: () => {},
+        defineAction(actionType, opts, override) {
+          out.push({
+            skillId: override ?? skillId,
+            ownerId: seat,
+            actionType,
+            label: opts.label,
+            style: opts.style,
+            prompt: opts.prompt,
+            transform: opts.transform,
+            activeWhen: opts.activeWhen,
+            respondFor: opts.respondFor,
+          });
+        },
+      };
+      mod.onMount(mod.createSkill(skillId, seat), api);
+    }
+    return out;
+  }
+
+  /** 起一局最小真实引擎:主视角 P0 出牌阶段,手握杀/桃,对面 P1 存活且持闪。 */
+  async function bootEngine() {
+    const state = createGameState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          character: '测试',
+          health: 3,
+          maxHealth: 4,
+          hand: [KILL_CARD.id, PEACH_CARD.id],
+          skills: ['回合管理'],
+        }),
+        makePlayer({ index: 1, name: 'P1', character: '测试', hand: [SHAN_CARD.id], skills: [] }),
+      ],
+      cardMap: {
+        [KILL_CARD.id]: KILL_CARD,
+        [PEACH_CARD.id]: PEACH_CARD,
+        [SHAN_CARD.id]: SHAN_CARD,
+      },
+      phase: '出牌',
+      currentPlayerIndex: 0,
+      turn: { round: 1, phase: '出牌', vars: {} },
+    });
+    await registerSkillsFromState(state);
+    const actions = await collectBrowserActions(0, state.players[0].skills);
+    return { state, view: buildView(state, 0), actions };
+  }
+
+  it('出杀:浏览器消息被引擎接受并进入询问闪', async () => {
+    const { state, view, actions } = await bootEngine();
+    const send = vi.fn();
+    const { result } = renderPlay(
+      makePlayParams({ view, skillActions: actions, perspectiveHand: [KILL_CARD], send }),
+    );
+
+    act(() => result.current.handleCardClick(KILL_CARD));
+    act(() => result.current.handleTargetClick('P1'));
+    act(() => result.current.handlePlayCard());
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const [skillId, actionType, params] = send.mock.calls[0];
+    const dispatched = await engineDispatch(state, {
+      skillId,
+      actionType,
+      ownerId: 0,
+      params,
+      baseSeq: state.seq,
+    });
+    expect(dispatched.accepted).toBe(true);
+    await dispatched.settle;
+
+    // 杀已离手 → 询问闪 slot 落在目标座次
+    expect(state.players[0].hand).not.toContain(KILL_CARD.id);
+    expect(state.pendingSlots.get(1)?.atom.type).toBe('询问闪');
+    // 丢弃未决 pending：清空 Map 后 slot 定时器到点会因引用不匹配直接返回，
+    // 不让本用例的 15s 定时器在后续测试文件执行期间继续推进执行链。
+    state.pendingSlots.clear();
+  });
+
+  it('桃:selfTarget 自动以自己为目标并被引擎接受', async () => {
+    const { state, view, actions } = await bootEngine();
+    const send = vi.fn();
+    const { result } = renderPlay(
+      makePlayParams({ view, skillActions: actions, perspectiveHand: [PEACH_CARD], send }),
+    );
+
+    act(() => result.current.handleCardClick(PEACH_CARD));
+    act(() => result.current.handlePlayCard());
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const [skillId, actionType, params] = send.mock.calls[0];
+    const dispatched = await engineDispatch(state, {
+      skillId,
+      actionType,
+      ownerId: 0,
+      params,
+      baseSeq: state.seq,
+    });
+    expect(dispatched.accepted).toBe(true);
+    await dispatched.settle;
+
+    expect(state.players[0].health).toBe(4);
+    expect(state.players[0].hand).not.toContain(PEACH_CARD.id);
+    state.pendingSlots.clear();
+  });
+
+  it('结束回合:浏览器消息被引擎接受并推进到下一玩家', async () => {
+    const { state, view, actions } = await bootEngine();
+    const send = vi.fn();
+    const { result } = renderPlay(
+      makePlayParams({ view, skillActions: actions, perspectiveHand: [], send }),
+    );
+
+    act(() => result.current.handleEndTurn());
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const [skillId, actionType, params] = send.mock.calls[0];
+    expect([skillId, actionType]).toEqual(['回合管理', 'end']);
+    const dispatched = await engineDispatch(state, {
+      skillId,
+      actionType,
+      ownerId: 0,
+      params,
+      baseSeq: state.seq,
+    });
+    expect(dispatched.accepted).toBe(true);
+    await dispatched.settle;
+
+    expect(state.currentPlayerIndex).toBe(1);
+    state.pendingSlots.clear();
+  });
+
+  it('出闪:被询问方的浏览器回应消息被引擎接受并免除伤害', async () => {
+    const { state, view, actions } = await bootEngine();
+    const send = vi.fn();
+    const { result } = renderPlay(
+      makePlayParams({ view, skillActions: actions, perspectiveHand: [KILL_CARD], send }),
+    );
+    act(() => result.current.handleCardClick(KILL_CARD));
+    act(() => result.current.handleTargetClick('P1'));
+    act(() => result.current.handlePlayCard());
+    const [killSkill, killType, killParams] = send.mock.calls[0];
+    const kill = await engineDispatch(state, {
+      skillId: killSkill,
+      actionType: killType,
+      ownerId: 0,
+      params: killParams,
+      baseSeq: state.seq,
+    });
+    expect(kill.accepted).toBe(true);
+    await kill.settle;
+
+    // 被询问方视角:用与浏览器同一套 pending 推导构造回应上下文
+    const view1 = buildView(state, 1);
+    const actions1 = await collectBrowserActions(1, state.players[1].skills);
+    expect(view1.pending).not.toBeNull();
+    const info = resolvePendingRespond(view1.pending, actions1);
+    const respondSend = vi.fn();
+    const { result: respond } = renderPlay(
+      makePlayParams({
+        view: view1,
+        perspectiveIdx: 1,
+        skillActions: actions1,
+        perspectiveHand: [SHAN_CARD],
+        pending: view1.pending,
+        isPerspectiveAwaiting: true,
+        pendingRespondInfo: info,
+        send: respondSend,
+      }),
+      false,
+    );
+    act(() => respond.current.handleCardClick(SHAN_CARD));
+    act(() => respond.current.handlePlayRespond());
+    expect(respondSend).toHaveBeenCalledTimes(1);
+
+    const [shanSkill, shanType, shanParams] = respondSend.mock.calls[0];
+    const dodge = await engineDispatch(state, {
+      skillId: shanSkill,
+      actionType: shanType,
+      ownerId: 1,
+      params: shanParams,
+      baseSeq: state.seq,
+    });
+    expect(dodge.accepted).toBe(true);
+    await dodge.settle;
+
+    expect(state.players[1].health).toBe(4);
+    expect(state.players[1].hand).not.toContain(SHAN_CARD.id);
+    expect(state.pendingSlots.size).toBe(0);
+    state.pendingSlots.clear();
   });
 });

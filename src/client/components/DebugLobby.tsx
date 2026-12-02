@@ -38,7 +38,7 @@ import { installTelemetry, uninstallTelemetry, logUserAction } from '../utils/de
 import { downloadLatestReplay } from '../hooks/useRoomHistory';
 import { summarizeBattleStats, useBattleStatsEvents } from '../utils/battleStats';
 import type { RoomInfo } from '../../server/protocol';
-import { DEFAULT_CHAT_CONFIG } from '../../server/protocol';
+import { DEFAULT_CHAT_CONFIG } from '../../shared/chatConfig';
 
 interface DebugLobbyProps {
   onExit: () => void;
