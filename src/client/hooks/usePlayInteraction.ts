@@ -38,7 +38,7 @@ import type { SkillActionDef } from '../skillActionRegistry';
 import {
   getPendingRequestedName,
   type PendingRespondInfo,
-} from '../utils/pendingRespond';
+} from '../../gameview/pendingRespond';
 
 import {
   buildPlayParams,
@@ -63,7 +63,7 @@ import {
   usedCardNameOf,
   promptTargetBounds,
   resolveOwnCard,
-} from '../utils/gameViewHelpers';
+} from '../../gameview/gameViewHelpers';
 import { createCardFlyAnimation } from '../utils/cardFlyAnimation';
 import { targetCandidates, targetSelectionBounds, toggleTargetSelection } from '../../engine/rules/target-selection';
 import { useDiscardInteraction } from './usePlayInteraction/discard';
@@ -144,7 +144,7 @@ export interface PlayInteractionResult {
   selectedCard: Card | null;
   selectedUseAction: SkillActionDef | undefined;
   selectedTargetFilter: import('../../engine/types').TargetFilter | null;
-  playRules: import('../utils/gameViewHelpers').PlayRules | null;
+  playRules: import('../../gameview/gameViewHelpers').PlayRules | null;
   selectedActive: boolean;
   playButtonState: { canPlay: boolean; targetLabel: string } | null;
   /** 被询问杀(南蛮/决斗)时的回应上下文:转化技当杀打出走此路径 */

@@ -126,28 +126,33 @@ describe('applyServerMessage', () => {
     expect(out.phaseChangedTo).toBe('lobby');
   });
 
-  it('event 的 view 增量为 zones 创建新引用(避免 ZoneInfoBar memo 永远判等)', () => {
-    // Bug 1 & Bug 2 回归:view={...view} 只浅拷贝顶层,zones 仍是同引用；
-    // applyView 原地突变 zones 后,prev/next 的 zones 指向同一对象,memo 比较器
-    // 读到的 deckCount/discardPileCount/processing 永远相同 → 永不重渲染。
+  it('event 只重建被写的 zones 切片:prev 不被污染;未触碰时保持引用', () => {
+    // Bug 1 & Bug 2 回归:若 prev/next 共享 zones 对象,applyView 原地突变后
+    // 两边读到相同的 deckCount → ZoneInfoBar memo 永远判等。immer COW 保证
+    // 「写了才复制」:摸牌改 deckCount → zones 换新引用且 prev 不变;
+    // 加标签不触碰 zones → 保持引用(避免无谓重渲染)。
     const baseline = makeBaseline(0);
     baseline.zones = { deckCount: 50, discardPileCount: 0, processing: [] };
     const start = applyServerMessage(null, 0, { type: 'initialView', state: baseline, lastSeq: 0 });
     const prevZones = start.view!.zones!;
-    const evt = {
+
+    const draw = applyServerMessage(start.view, start.lastSeq, {
+      type: 'event',
+      seq: 1,
+      timestamp: 100,
+      view: { type: '摸牌', player: 0, count: 1 },
+    });
+    expect(draw.view!.zones).not.toBe(prevZones);
+    expect(draw.view!.zones!.deckCount).toBe(49);
+    expect(prevZones.deckCount).toBe(50); // prev 未被污染
+
+    const tag = applyServerMessage(start.view, start.lastSeq, {
       type: 'event',
       seq: 1,
       timestamp: 100,
       view: { type: '加标签', player: 0, tag: 'test' },
-    } as ServerMessage;
-    const out = applyServerMessage(start.view, start.lastSeq, evt);
-    // zones 必须是新引用,否则 ZoneInfoBar memo 比较器判等跳过重渲染
-    expect(out.view!.zones).not.toBe(prevZones);
-    // processing 数组也必须是新引用(applyView 会 push/filter 它)
-    expect(out.view!.zones!.processing).not.toBe(prevZones.processing);
-    // 浅拷贝后值保持一致
-    expect(out.view!.zones!.deckCount).toBe(50);
-    expect(out.view!.zones!.discardPileCount).toBe(0);
+    });
+    expect(tag.view!.zones).toBe(prevZones); // 未写 → 引用保持
   });
 
   it('event 的 view 增量为 log 创建新引用(避免 GameLog memo 永远判等)', () => {

@@ -16,6 +16,7 @@ function makeFake(overrides: Partial<HeadlessGameClient> = {}): HeadlessGameClie
     drainNewEvents: () => [],
     sendAction: vi.fn(),
     consumeActionRejected: () => false,
+    consumeActionRejectReason: () => undefined,
     loadSkillActions: vi.fn().mockResolvedValue(undefined),
     isSpectator: false,
     seatIndex: 0,
@@ -107,8 +108,11 @@ describe('runPlay', () => {
     expect(res.stateDiff).toBeNull();
   });
 
-  it('action 被服务端拒后报告 rejected', async () => {
-    const fake = makeFake({ consumeActionRejected: () => true });
+  it('action 被服务端拒后报告 rejected 与服务端原因', async () => {
+    const fake = makeFake({
+      consumeActionRejected: () => true,
+      consumeActionRejectReason: () => '目标无可获取的牌',
+    });
     const action: EngineClientMessage = {
       skillId: '杀',
       actionType: 'use',
@@ -118,8 +122,9 @@ describe('runPlay', () => {
     };
     const res = await runPlay(fake, { action: { message: action }, waitTimeoutMs: 80 });
     expect(res.lastActionResult).toBe('rejected');
+    expect(res.rejectReason).toBe('目标无可获取的牌');
     expect(res.stateDiff).toBeNull();
-  });
+  }, 10_000);
 
   it('joinedAs 为 guest 当 hostId 不等于 playerId', async () => {
     const fake = makeFake({
@@ -161,7 +166,7 @@ describe('runPlay 增量 diff', () => {
       zones: { deckCount: 120, discardPileCount: 0 },
       log: [],
       ...overrides,
-    } as unknown as Parameters<typeof import('../../src/ai-mcp/viewProjector').projectView>[0];
+    } as unknown as Parameters<typeof import('../../src/ai/viewProjector').projectView>[0];
   }
 
   it('首次调用 stateDiff 为全量（所有玩家全字段）', async () => {

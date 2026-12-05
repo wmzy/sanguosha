@@ -200,6 +200,11 @@ export interface GameState {
    *  dispatch 返回时 execute 可能还在跑,广播时机由本回调驱动。 */
   onStateChange?: () => void;
 
+  /** pending 超时回调:某个等待型 atom 的 slot 因超时被触发时调用(运行时钩子,不序列化)。
+   *  target = 被询问座次(广播型为负数)。session 用它统计连续超时 → AFK 托管;
+   *  引擎核心不感知 AFK 策略。 */
+  onPendingTimeout?: (target: number) => void;
+
   /** view 缓冲模式:dispatch preceding 阶段设为 true,suppress notifyStateChange。
    *  主 validate 通过后 flush;失败时截断 atomHistory + rollback。 */
   viewBuffering?: boolean;

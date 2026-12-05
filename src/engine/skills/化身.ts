@@ -62,6 +62,7 @@ import { createRng } from '../util/rng';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { allCharacters } from '../data/characters';
 import { getCharacterMeta } from '../data/character-meta';
+import { isHuashenExcludedSkill } from '../data/skill-categories';
 import { HUASHEN_POOL_KEY as POOL_KEY, getHuashenPool } from '../rules/vars-keys';
 import {
   askConfirm,
@@ -109,27 +110,11 @@ const ACTION_SWAP = 2;
 const ACTION_SKIP = 3;
 
 /**
- * 不可作为化身技能的技能集合:限定技、觉醒技、主公技。
- * 描述明确"限定技、觉醒技、主公技除外"。
+ * 不可作为化身技能的技能:限定技、觉醒技、主公技。
+ * 类别数据在 data/skill-categories.ts(单一来源),不在此手写名单——
+ * 历史手写表漏掉后加技能,导致左慈可获取觉醒技/限定技。
  */
-const EXCLUDED_SKILLS: ReadonlySet<string> = new Set([
-  // 限定技
-  '乱武',
-  '涅槃',
-  // 觉醒技
-  '凿险',
-  '志继',
-  '若愚',
-  '魂姿',
-  // 主公技
-  '护驾',
-  '救援',
-  '暴虐',
-  '激将',
-  '颂威',
-  '黄天',
-  '制霸',
-]);
+
 
 /** 本局已登场的武将名(state.players 的 character)。化身牌池须排除这些。 */
 function debutedCharacters(state: GameState): Set<string> {
@@ -167,7 +152,7 @@ function draw化身Cards(state: GameState, ownerId: number, n: number): string[]
 function getUsableSkills(characterName: string): string[] {
   const meta = getCharacterMeta(characterName);
   if (!meta) return [];
-  return meta.skills.filter((s) => !EXCLUDED_SKILLS.has(s));
+  return meta.skills.filter((s) => !isHuashenExcludedSkill(s));
 }
 
 export function createSkill(id: string, ownerId: number): Skill {

@@ -3,7 +3,7 @@ import type { ConnectionSink } from './connection';
 import { broadcastToRoom } from './connection';
 import type { RoomInfo, RoomConfig, ServerMessage } from './protocol';
 import { DEFAULT_ROOM_CONFIG, normalizeRoomConfig } from './protocol';
-import { createRng } from '../engine/util/rng';
+import { randomInt } from 'node:crypto';
 import { register } from './resourceRegistry';
 import { verifyPassword } from './auth/password';
 import { bindPlayerRoom, playerRoomMap, setRoomMetaResolver, unbindPlayerRoom } from './playerIndex';
@@ -63,20 +63,17 @@ const roomList = new Map<string, Room>();
 // 绑定守卫用:playerIndex 不 import 本模块(避免模块环),由本模块注入查询函数。
 setRoomMetaResolver((roomId) => roomList.get(roomId));
 
-const roomIdRng = createRng(Date.now());
-
 register('roomList', roomList, () => {
   roomList.clear();
 });
 
-register('roomIdRng', roomIdRng, () => {});
-
 function generateRoomId(): string {
-  // 6 位大写字母+数字房间码;随机源用模块级种子化 rng(nextInt 注入)
+  // 6 位大写字母+数字房间码。曾用 createRng(Date.now()) 播种的 Mulberry32——
+  // 知道大致建房时间即可穷举房间号(可枚举进房/撞密码)。改用 CSPRNG。
   return randomSuffix(
     6,
     'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
-    (max) => roomIdRng.nextInt(max),
+    (max) => randomInt(0, max),
   );
 }
 
@@ -452,7 +449,16 @@ export function leaveRoom(
     if (reason === 'disconnect') recordRecentLeave(room, playerId, 'player');
   }
 
-  // 普通房间: 不自动销毁, 不自动换主。仅同步 DB。
+  // 房主离开:任何房间类型都把房主移交给下一位成员。
+  // 普通房此前「不自动换主」→ 房主离开后无人能开局/改配置/删除,房间与 DB 行
+  // 永久搁浅(还占用每用户 5 房上限);空普通房由 cleanupDisconnectedRooms 的
+  // 24h 空房 TTL 兜底回收。
+  if (room.hostId === playerId) {
+    const newHost = room.players.keys().next().value;
+    room.hostId = newHost ?? null;
+  }
+
+  // 普通房间: 不自动销毁。同步 DB(含新房主)。
   if (room.roomType === 'normal') {
     roomChangeHandler?.(room, 'update');
     return room;
@@ -462,12 +468,6 @@ export function leaveRoom(
   if (room.players.size === 0 && room.status !== '进行中') {
     deleteRoom(roomId);
     return null;
-  }
-
-  // 快速房间: 房主离开 → 自动选新房主
-  if (room.hostId === playerId) {
-    const newHost = room.players.keys().next().value;
-    room.hostId = newHost ?? null;
   }
 
   return room;

@@ -1,6 +1,6 @@
 // src/engine/data/character-strength.ts
 // 武将强度偏好数据:技能强度高的常见主力白名单。
-// 消费方:ai-mcp/heuristics(选将加分 / 无懈可击保护价值)。可按需扩展。
+// 消费方:ai/heuristics(选将加分 / 无懈可击保护价值)。可按需扩展。
 
 /** 强力武将白名单(技能强度高的常见主力)。 */
 export const STRONG_CHARACTERS: ReadonlySet<string> = new Set([

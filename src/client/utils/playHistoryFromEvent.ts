@@ -3,7 +3,7 @@
 
 import type { GameView, ViewEvent } from '../../engine/types';
 import type { PlayHistoryItem } from './playHistoryQueue';
-import { displayCardName } from './gameViewHelpers';
+import { displayCardName } from '../../gameview/gameViewHelpers';
 
 function playerName(view: GameView, index: number): string {
   return view.players.find((p) => p.index === index)?.name ?? `P${index}`;

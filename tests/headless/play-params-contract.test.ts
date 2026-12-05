@@ -11,14 +11,14 @@
 // 本文件是 transform-action-accepted.test.ts 的姊妹:那里锁转化技的影子卡/主 action 契约,
 // 这里锁「出牌 params 形状」契约 —— 用真实技能声明 + buildPlayParams 构造消息再 dispatch。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { buildPlayParams, derivePlayRules } from '../../src/client/utils/gameViewHelpers';
+import { buildPlayParams, derivePlayRules } from '../../src/gameview/gameViewHelpers';
 import {
   registerSkillActions,
   clearRegistry,
   getActionsForPlayer,
 } from '../../src/client/skillActionRegistry';
 import { registerSkillsFromState } from '../../src/engine/index';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import { SkillTestHarness } from '../engine-harness';
 import { dispatch } from '../../src/engine/index';
 import { buildView } from '../../src/engine/index';

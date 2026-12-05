@@ -9,7 +9,7 @@
 // 修复约定(与 界渐营/界矫诏 的 `transform:<牌名>` 同款):把「声明」编码进 actionType
 // —— `use:杀` / `use:桃` / `use:酒`,一个声明一个 action,前后端一一对应。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import {
   registerSkillActions,
   clearRegistry,

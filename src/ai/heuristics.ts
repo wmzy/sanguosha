@@ -1,4 +1,4 @@
-// src/ai-mcp/heuristics.ts
+// src/ai/heuristics.ts
 // AI 启发式策略评分器。纯函数，零副作用。
 //
 // 定位：在 enumerateAvailableActions（动作枚举）与外部 LLM（慢决策）之间，
@@ -11,7 +11,8 @@
 // 评分总览（详见各 score* 函数）：
 //   respond 救命（桃自救）=100  >  respond 出闪/出杀 =80-98  >  play 主动 =50-85
 //   >  discard 弃牌 =50  >  skip 兜底 =30  >  无目标/满血无意义 =5-10
-import type { AiViewSnapshot, AvailableAction } from '../client/headless/types';
+import type { AiViewSnapshot } from './types';
+import type { AvailableAction } from '../gameview/types';
 import type { Card, EquipSlot } from '../engine/types';
 import { STRONG_CHARACTERS } from '../engine/data/character-strength';
 import { discardKeepPriorityOf } from '../engine/atoms/请求回应';

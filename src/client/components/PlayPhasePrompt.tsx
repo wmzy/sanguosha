@@ -9,7 +9,7 @@ import { memo } from 'react';
 import * as styles from './gameViewStyles';
 import type { GameView, PendingView } from '../../engine/types';
 import { viewSlashMax, viewSlashUsed } from '../../engine/rules/action-active';
-import { getPendingRequestType } from '../utils/pendingRespond';
+import { getPendingRequestType } from '../../gameview/pendingRespond';
 import { useGameView } from './GameViewCtx';
 
 /** 当前回合玩家的杀次数徽标文案(纯函数,渲染与 memo 比较共用)。

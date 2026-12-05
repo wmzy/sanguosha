@@ -10,6 +10,8 @@ export interface GameView {
   viewer: number;
   currentPlayerIndex: number;
   phase: TurnPhase;
+  /** turn.vars 为引擎内部回合暂存,不投影给 viewer(可能含他人手牌/牌堆 cardId);
+   *  恒为空对象,仅为 wire/存档形状兼容。公开回合用量见 players[].turnUsage。 */
   turn: { round: number; phase: TurnPhase; vars: Record<string, Json> };
   players: {
     index: number;

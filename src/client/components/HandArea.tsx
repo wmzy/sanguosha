@@ -14,7 +14,7 @@ import { cx } from '@linaria/core';
 import { memo, type CSSProperties, type RefObject } from 'react';
 import * as styles from './gameViewStyles';
 import { HandCard } from './HandCard';
-import { displayCardName } from '../utils/gameViewHelpers';
+import { displayCardName } from '../../gameview/gameViewHelpers';
 import {
   activeDistributeEqual,
   distAllocationsEqual,

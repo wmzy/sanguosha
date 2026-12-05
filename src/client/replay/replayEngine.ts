@@ -4,7 +4,7 @@
 // 回放也用 applyView 逐条重放。
 
 import { viewReducer } from '../../engine/view/reducer';
-import { shouldClearPending, syncDeadline, cloneViewForMutation } from '../utils/viewMaintenance';
+import { shouldClearPending, syncDeadline } from '../utils/viewMaintenance';
 import type { Card, GameView } from '../../engine/types';
 import type { ReplayBaseline, ReplayFile, SeatDelta } from '../../shared/replay';
 
@@ -14,10 +14,10 @@ export function totalSteps(delta: SeatDelta | undefined): number {
 }
 
 /** 合并 baseline + seatDelta,重建该座次的完整 initialView。
- *  防御性拷贝 baseline(手写嵌套拷贝,覆盖 viewReducer 的全部原地突变点,见
- *  cloneViewForMutation),回填 viewer/手牌/身份,返回独立副本(避免污染录像原始数据)。 */
+ *  viewReducer 现在返回新对象(immer COW),本函数只做顶层浅拷贝 + 回填,
+ *  不再需要全量深拷贝 baseline。 */
 function reconstructInitialView(baseline: ReplayBaseline, delta: SeatDelta): GameView {
-  const view: GameView = cloneViewForMutation(baseline as GameView);
+  const view: GameView = { ...(baseline as GameView) };
   view.viewer = delta.viewer;
   // 回填私有手牌 + 身份可见性。
   // 手牌必须复制数组本体:viewReducer 会原地 push/splice view.players 的 hand,
@@ -49,7 +49,7 @@ function reconstructInitialView(baseline: ReplayBaseline, delta: SeatDelta): Gam
 export function getViewAt(file: ReplayFile, seat: number, step: number): GameView | null {
   const delta = file.seats[seat];
   if (!delta) return null;
-  const view = reconstructInitialView(file.baseline, delta);
+  let view = reconstructInitialView(file.baseline, delta);
   const clamped = Math.max(0, Math.min(step, delta.events.length));
   for (let i = 0; i < clamped; i++) {
     const { event, time } = delta.events[i];
@@ -62,7 +62,7 @@ export function getViewAt(file: ReplayFile, seat: number, step: number): GameVie
     // 否则回放末步视图缺少 pending 且会落到 getAtomDef('pendingChanged') 抛错。
     if (type === 'pendingChanged') {
       const pending = (event as unknown as { pending: GameView['pending'] }).pending ?? null;
-      view.pending = pending;
+      view = { ...view, pending };
       syncDeadline(view, pending);
       continue;
     }
@@ -70,12 +70,12 @@ export function getViewAt(file: ReplayFile, seat: number, step: number): GameVie
       if ((event.eventType as string) === 'pendingResolved') {
         const target = (event.data as { target?: number } | undefined)?.target;
         if (target !== undefined && shouldClearPending(view.pending, target, view.viewer)) {
-          view.pending = null;
+          view = { ...view, pending: null };
         }
       }
       continue;
     }
-    viewReducer(view, event, time);
+    view = viewReducer(view, event, time);
   }
   return view;
 }

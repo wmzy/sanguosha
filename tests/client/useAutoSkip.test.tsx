@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useAutoSkip } from '../../src/client/hooks/useAutoSkip';
 import type { Card, GameView, PendingView } from '../../src/engine/types';
-import type { PendingRespondInfo } from '../../src/client/utils/pendingRespond';
+import type { PendingRespondInfo } from '../../src/gameview/pendingRespond';
 import type { SkillActionDef } from '../../src/client/skillActionRegistry';
 
 function makePlayer(idx: number, hand: Card[]) {

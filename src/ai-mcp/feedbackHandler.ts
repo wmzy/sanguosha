@@ -3,7 +3,7 @@
 // 不通过 WS 上报服务端,不影响 play 阻塞循环(只读访问 hgc,不调 drainNewEvents)。
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { projectView } from './viewProjector';
+import { projectView } from '../ai/viewProjector';
 import { FEEDBACK_DIR } from '../server/paths';
 import { compactTimestamp, randomSuffix } from '../server/utils';
 import type { HeadlessGameClient } from '../client/headless/HeadlessGameClient';

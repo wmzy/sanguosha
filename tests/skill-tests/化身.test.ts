@@ -18,28 +18,14 @@ import { SkillTestHarness, disableAutoCompare, makeState } from '../engine-harne
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
+import { isHuashenExcludedSkill } from '../../src/engine/data/skill-categories';
 
 // 已知引擎局限:化身通过「添加技能」动态获得任意武将技能,而「添加技能」atom 的
 // toViewEvents 仅同步马匹 distanceVars,不同步 武将技能 onInit 中设置的距离 vars
 // (如 马术 的 '距离/进攻修正')。导致 buildView 与 processedView 在 distanceVars 上
 // 不收敛。这是 化身 机制的已知局限(待澄清/后续),测试在每个用例内关闭自动对比。
 
-// 与 化身.ts 保持一致的排除名单(限定/觉醒/主公技)
-const EXCLUDED = new Set([
-  '乱武',
-  '涅槃',
-  '凿险',
-  '志继',
-  '若愚',
-  '魂姿',
-  '护驾',
-  '救援',
-  '暴虐',
-  '激将',
-  '颂威',
-  '黄天',
-  '制霸',
-]);
+// 排除判据与实现同源(限定/觉醒/主公技),不再手抄名单。
 
 function mkPlayer(opts: {
   index: number;
@@ -147,7 +133,7 @@ describe('化身', () => {
     expect(currentSkill).toBeDefined();
     expect(p.skills).toContain(currentSkill);
     // 获得的技能不是 限定/觉醒/主公技
-    expect(EXCLUDED.has(currentSkill!)).toBe(false);
+    expect(isHuashenExcludedSkill(currentSkill!)).toBe(false);
   });
 
   // ─── 3. 第二次自己回合开始 → 询问是否更换 ────────────────
@@ -273,7 +259,7 @@ describe('化身', () => {
     const newSkill = harness.state.players[0].vars['化身/当前技能'] as string | undefined;
     if (newSkill) {
       expect(harness.state.players[0].skills).toContain(newSkill);
-      expect(EXCLUDED.has(newSkill)).toBe(false);
+      expect(isHuashenExcludedSkill(newSkill)).toBe(false);
     }
   });
 
@@ -313,7 +299,7 @@ describe('化身', () => {
     const currentSkill = p.vars['化身/当前技能'] as string | undefined;
     expect(currentSkill).toBeDefined();
     expect(p.skills).toContain(currentSkill);
-    expect(EXCLUDED.has(currentSkill!)).toBe(false);
+    expect(isHuashenExcludedSkill(currentSkill!)).toBe(false);
 
     // 座次 0(曹操)不应有化身相关 vars
     expect(harness.state.players[0].vars['化身/牌池']).toBeUndefined();
@@ -368,7 +354,7 @@ describe('化身(界左慈)', () => {
     expect(currentSkill).toBeDefined();
     expect(p.skills).toContain(currentSkill);
     // 获得的技能不是 限定/觉醒/主公技
-    expect(EXCLUDED.has(currentSkill!)).toBe(false);
+    expect(isHuashenExcludedSkill(currentSkill!)).toBe(false);
   });
 
   // ─── 2. 第二次自己回合开始 → 询问选择行动 ────────────────
@@ -498,7 +484,7 @@ describe('化身(界左慈)', () => {
     const newSkill = harness.state.players[0].vars['化身/当前技能'] as string | undefined;
     if (newSkill) {
       expect(harness.state.players[0].skills).toContain(newSkill);
-      expect(EXCLUDED.has(newSkill)).toBe(false);
+      expect(isHuashenExcludedSkill(newSkill)).toBe(false);
     }
     // 池大小未变(替换不改变池)
     const pool = harness.state.players[0].vars['化身/牌池'] as string[];
@@ -662,7 +648,7 @@ describe('化身(界左慈)', () => {
     const currentSkill = p.vars['化身/当前技能'] as string | undefined;
     expect(currentSkill).toBeDefined();
     expect(p.skills).toContain(currentSkill);
-    expect(EXCLUDED.has(currentSkill!)).toBe(false);
+    expect(isHuashenExcludedSkill(currentSkill!)).toBe(false);
 
     // 座次 0(曹操)不应有化身相关 vars
     expect(harness.state.players[0].vars['化身/牌池']).toBeUndefined();

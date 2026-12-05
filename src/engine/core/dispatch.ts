@@ -32,6 +32,10 @@ export interface DispatchResult {
   accepted: boolean;
   /** execute 到达挂起点(slot 创建)或执行完成时 resolve;resolve 时若 execute 抛错则携带该错误,否则为 undefined。validate 拒绝路径立即 resolve(undefined)。 */
   settle: Promise<Error | undefined>;
+  /** 拒绝原因。协议级原因用固定 code(staleSeq/staleWindow/unknownAction/ownerMismatch/
+   *  skipNotAvailable/preparing),validate 失败透传其人类可读文案(中文)。
+   *  用途:SSE actionRejected 与 REST 响应带原因,客户端/AI agent 能解释「为什么点了没反应」。 */
+  reason?: string;
 }
 
 /**
@@ -105,13 +109,19 @@ export async function dispatch(
   rawMessage: ClientMessage,
 ): Promise<DispatchResult> {
   if (preparingStates.has(state)) {
-    return { accepted: false, settle: Promise.resolve(undefined) };
+    return { accepted: false, settle: Promise.resolve(undefined), reason: 'preparing' };
   }
   const initialSlot = findPendingSlot(state, rawMessage.ownerId);
   if (initialSlot && (initialSlot.isTimeout || initialSlot.isPaused || initialSlot.isClaimed)) {
-    return { accepted: false, settle: Promise.resolve(undefined) };
+    return { accepted: false, settle: Promise.resolve(undefined), reason: 'staleWindow' };
   }
   const message = normalizeMessageTargetShape(rawMessage);
+  // baseSeq 单调守卫:client 的 baseSeq 是「已收到的最后 seq」。陈旧(小于 state.seq)是
+  // 合法常态(他人动作推进了 seq,见 tests/server/session-cas-respond.test.ts);只有
+  // 「超前」说明 client 与 server 已错位(跨局/重连基线错误),静默接受会落到错误窗口。
+  if (Number.isFinite(message.baseSeq) && message.baseSeq > state.seq) {
+    return { accepted: false, settle: Promise.resolve(undefined), reason: 'staleSeq' };
+  }
   // settle 信号:execute 是 fire-and-forget,restore 需要知道它何时「挂起或完成」。
   // 见下方 execute 启动处:settle 在引擎到达稳定点(无 active run)时 resolve。
   let settleResolve!: (error?: Error) => void;
@@ -131,12 +141,12 @@ export async function dispatch(
     ownsPreparation = false;
   };
   let rollbackFailure: Error | undefined;
-  const reject = (error?: Error): DispatchResult => {
+  const reject = (error?: Error, reason?: string): DispatchResult => {
     error ??= rollbackFailure;
     releasePreparation();
     signalSettle(error);
     if (error) state.onError?.(error);
-    return { accepted: false, settle };
+    return { accepted: false, settle, ...(reason !== undefined ? { reason } : {}) };
   };
   const accept = (): DispatchResult => ({ accepted: true, settle });
   const rollbacks: Array<{ entry: ActionEntry; params: Record<string, Json> }> = [];
@@ -174,10 +184,10 @@ export async function dispatch(
   };
   // 拒绝样板:回滚 preceding → 清理快照后残留的 pending → 返回拒绝结果。
   // reject() 会带上 rollbackPreceding 记录的 rollbackFailure 上报。
-  const rejectRolledBack = async (): Promise<DispatchResult> => {
+  const rejectRolledBack = async (reason = 'precedingRejected'): Promise<DispatchResult> => {
     await rollbackPreceding();
     snapshot.pending.cleanupResidual();
-    return reject();
+    return reject(undefined, reason);
   };
   if (message.preceding?.length) {
     preparingStates.add(state);
@@ -188,7 +198,7 @@ export async function dispatch(
       // 没有 rollback 的动作(如 制衡)一律不允许作为 preceding —— 否则会出现
       // 「牌已弃置进弃牌堆、主 action 被拒、牌仍在手牌」的重复归属。
       if (!pEntry?.rollback) {
-        return rejectRolledBack();
+        return rejectRolledBack('precedingRejected');
       }
       let pError: unknown;
       try {
@@ -197,7 +207,7 @@ export async function dispatch(
         pError = error;
       }
       if (pError !== null) {
-        return rejectRolledBack();
+        return rejectRolledBack('precedingRejected');
       }
       rollbacks.push({ entry: pEntry, params: p.params });
       try {
@@ -207,7 +217,7 @@ export async function dispatch(
         // 「动作被拒」而无根因)。reject() 只携带回滚回调自身的错误,故在此直接上报。
         state.onError?.(error instanceof Error ? error : new Error(String(error)));
         snapshot.pending.trackNew();
-        return rejectRolledBack();
+        return rejectRolledBack('precedingRejected');
       }
       snapshot.pending.trackNew();
     }
@@ -216,11 +226,11 @@ export async function dispatch(
   // preceding+skip 是矛盾的(skip 无转化),但安全处理:flush 缓冲
   if (message.actionType === 'skip') {
     if (hasPreceding) {
-      return rejectRolledBack();
+      return rejectRolledBack('skipNotAvailable');
     }
     const resolution = resolveSkipSlot(state, message.ownerId);
     // 槽缺失/已超时/暂停/被认领,或非阻塞型 pending(出牌窗口不支持 skip)→ 拒绝
-    if (resolution.kind === 'unsupported') return reject();
+    if (resolution.kind === 'unsupported') return reject(undefined, 'skipNotAvailable');
     // ── skip 语义(零挂起约束)─────────────────────────────────────────────
     // 首个真实 await(_fireTimeoutNow)之前的段——resolveSkipSlot(纯同步)+
     // logAction + skippedPlayers 累积/全员判定——必须留在 dispatch 原位同步执行:
@@ -256,7 +266,7 @@ export async function dispatch(
   const targetKey = message.ownerId;
   const oldSlot = findPendingSlot(state, targetKey);
   if (!oldSlot && message.pendingSeq !== undefined && message.actionType === 'respond') {
-    return rejectRolledBack();
+    return rejectRolledBack('staleWindow');
   }
   let entryError: unknown;
   try {
@@ -264,12 +274,15 @@ export async function dispatch(
   } catch (error) {
     entryError = error;
   }
-  if (!entry || entryError !== null) {
-    return rejectRolledBack();
+  if (!entry) {
+    return rejectRolledBack('unknownAction');
+  }
+  if (entryError !== null) {
+    return rejectRolledBack(typeof entryError === 'string' ? entryError : 'invalid');
   }
   if (oldSlot) {
     if (oldSlot.isTimeout || oldSlot.isPaused || oldSlot.isClaimed) {
-      return rejectRolledBack();
+      return rejectRolledBack('staleWindow');
     }
     // pending-scoped 版本校验：只影响 respond 路径(阻塞型 pending 如 请求回应/询问闪)
     // 出牌窗口是非阻塞 pending，主动出牌/用技不应校验 pendingSeq
@@ -278,17 +291,20 @@ export async function dispatch(
     // 放宽为 >= 而非 ===：并行询问(选将)场景下,多个 slot 同时存在,客户端 _lastSeq
     // 是最后一个 atom 的 seq,可能大于当前 slot 的 createdSeq。只要 >= 就说明客户端
     // 的状态不比 slot 创建时旧,可以安全接受。
+    // 仅阻塞型 pending 校验 pendingSeq:出牌窗口是非阻塞控制权 token,由回合管理
+    // 每次 resolve 后重建(createdSeq 频繁变化),主动出牌不是「回应旧窗口」,
+    // 不能按窗口版本拒绝(tests/engine/pending-version.test.ts 锁定)。
     if (
       oldSlot.isBlocking &&
       message.pendingSeq !== undefined &&
       message.pendingSeq < oldSlot.createdSeq
     ) {
-      return rejectRolledBack();
+      return rejectRolledBack('staleWindow');
     }
     const claim = oldSlot.claim;
     const claimedHere = claim ? claim() : false;
     if (claim && !claimedHere) {
-      return rejectRolledBack();
+      return rejectRolledBack('staleWindow');
     }
     oldSlot.pause();
   }

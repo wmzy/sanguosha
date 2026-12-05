@@ -192,9 +192,10 @@ export function applyGameRoutes(app: Hono): void {
     const resolved = await resolveSessionActor(c, roomId, bodyPlayerId);
     if (resolved.response) return resolved.response;
 
-    // session.handleAction 内部处理 reject（通过 SSE 推 actionRejected）
-    await resolved.session.handleAction(resolved.playerId, action as never);
-    return c.json({ accepted: true });
+    // session.handleAction 内部处理 reject（通过 SSE 推 actionRejected）。
+    // REST 响应同步带回 accepted/reason:AI/MCP 等无 SSE 消费者也能判断是否生效。
+    const result = await resolved.session.handleAction(resolved.playerId, action as never);
+    return c.json(result);
   });
 
   // POST /api/rooms/:id/reorder — 重排手牌(身份解析同 action)

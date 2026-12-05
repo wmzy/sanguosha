@@ -1,7 +1,7 @@
-// tests/ai-mcp/heuristics.test.ts
+// tests/ai/heuristics.test.ts
 // 启发式策略评分器测试。纯函数，直接构造 AiViewSnapshot / AvailableAction fixtures。
 import { describe, it, expect } from 'vitest';
-import { scoreAction, rankActions, pickBestAction } from '../../src/ai-mcp/heuristics';
+import { scoreAction, rankActions, pickBestAction } from '../../src/ai/heuristics';
 import type { AiViewSnapshot, AvailableAction } from '../../src/client/headless/types';
 import type { Card } from '../../src/engine/types';
 import { makeCard as sharedMakeCard } from '../engine-harness';

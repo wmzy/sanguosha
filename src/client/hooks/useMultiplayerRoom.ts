@@ -17,6 +17,7 @@ import { apiFetch } from '../api/client';
 import { useAuth } from './useAuth';
 import { isRoomNotFound } from '../utils/roomErrors';
 import { useHgcPlayback, normalizeHgcError } from './useHgcPlayback';
+import { isProtocolRejectReason, rejectReasonText } from '../utils/rejectReason';
 
 const log = createLogger('useMultiplayerRoom');
 
@@ -297,6 +298,11 @@ export function useMultiplayerRoom(
         if (phase === 'ended' && !hgc.isSpectator) setStage('ended');
       },
       onGameOver: (winner) => { if (hgcRef.current !== hgc) return; setGameOver({ winner }); },
+      onActionRejected: (reason) => {
+        if (hgcRef.current !== hgc) return;
+        // protocol code = SSE 拒绝(需要提示);HTTP 失败已由 onError 展示,跳过避免双提示。
+        if (isProtocolRejectReason(reason)) showError(rejectReasonText(reason));
+      },
       onError: (err) => {
         if (hgcRef.current !== hgc) return;
         // 操作类失败（ready/start/chat/config 等服务端 4xx）——显示错误提示。
@@ -397,6 +403,10 @@ export function useMultiplayerRoom(
         }
       },
     });
+    // 自动跳过由 GameView 内的 useAutoSkip 统一调度(用户偏好 + 本地弹窗去重);
+    // HGC 内置调度会与它对同一窗口各发一次 skip,故浏览器路径关闭。
+    hgc.disableAutoSkip();
+
     hgcRef.current = hgc;
 
     /** 错误 toast + 回大厅(join/create 失败的公共收尾)。 */

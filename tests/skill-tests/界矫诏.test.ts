@@ -22,7 +22,7 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { GameState } from '../../src/engine/types';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import {
   registerSkillActions,
   clearRegistry,

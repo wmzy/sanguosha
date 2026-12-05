@@ -598,8 +598,10 @@ describe('展示型 ViewEvent 注册', () => {
       skills: ['仁德'],
       effect: { duration: 200 },
     } as unknown as ViewEvent;
-    viewReducer(view, event);
-    expect(view.players[0].character).toBe('刘备');
+    const next = viewReducer(view, event);
+    expect(next.players[0].character).toBe('刘备');
+    // 原 view 不被原地修改(COW 契约)
+    expect(view.players[0].character).not.toBe('刘备');
   });
 });
 

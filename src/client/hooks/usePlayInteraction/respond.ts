@@ -13,10 +13,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEventCallback } from '../useEventCallback';
 import type { Card, GameView, PendingView, TargetFilter } from '../../../engine/types';
-import type { PendingRespondInfo } from '../../utils/pendingRespond';
-import { rescueSkillFor, respondCandidates } from '../../utils/pendingRespond';
+import type { PendingRespondInfo } from '../../../gameview/pendingRespond';
+import { rescueSkillFor, respondCandidates } from '../../../gameview/pendingRespond';
 import { toggleTargetSelection, validateTargetSelection } from '../../../engine/rules/target-selection';
-import { SKIP_ACTION_TYPE, SKIP_SKILL_ID } from '../../utils/skipMessage';
+import { SKIP_ACTION_TYPE, SKIP_SKILL_ID } from '../../../gameview/skipMessage';
 import type { PlaySend } from './common';
 
 /** 回应候选数(单一口径派生,供 GameView memo 后供 CenterActionBar 与 AwaitingPrompt

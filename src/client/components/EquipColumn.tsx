@@ -10,7 +10,7 @@ import { cx } from '@linaria/core';
 import * as styles from './gameViewStyles';
 import type { EquipSlot, GameView } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
-import { activeActionSignature, isActiveAction } from '../utils/gameViewHelpers';
+import { activeActionSignature, isActiveAction } from '../../gameview/gameViewHelpers';
 import { EQUIPMENT_SKILL_NAMES, EQUIP_SLOT_ICON } from './gameViewConstants';
 import { getEquipCardImage } from '../assets/imageAssets';
 import { shallowSetEqual } from '../utils/memo';

@@ -181,7 +181,9 @@ Content-Type: application/json
 }
 ```
 
-`baseSeq` 表示客户端已处理的最新事件版本；`pendingSeq` 用于回应窗口的新旧校验。动作必须通过权威引擎验证，同一个窗口只允许一个执行者占有回应权。被拒动作通过 SSE `actionRejected` 通知；HTTP 4xx/5xx 则由客户端错误通道报告，不能等待一个不会到达的 SSE。
+`baseSeq` 表示客户端已处理的最新事件版本；服务端只拒绝**超前**值(`baseSeq > state.seq`，跨局/基线错误)，陈旧值合法(多人并发回应同一窗口)。`pendingSeq` 用于阻塞型回应窗口的新旧校验(出牌窗口是非阻塞控制权 token，不按窗口版本拒绝主动出牌)。动作必须通过权威引擎验证，同一个窗口只允许一个执行者占有回应权。
+
+`POST .../action` 返回 `{ accepted: boolean; reason?: string }`(HTTP 200)。被拒动作同时经 SSE `actionRejected { reason }` 通知；`reason` 为协议 code(`staleSeq`/`staleWindow`/`ownerMismatch`/`notSeated`/`notActive`/`unknownAction`/`skipNotAvailable`/`preparing`/`precedingRejected`/`invalid`)或 validate 的人类可读文案。HTTP 4xx/5xx 由客户端错误通道报告，不能等待一个不会到达的 SSE。
 
 ### 服务器 → 客户端（ServerMessage）
 
@@ -190,7 +192,7 @@ type ServerMessage =
   | { type: 'initialView'; state: GameView; lastSeq: EventSeq }
   | { type: 'event'; seq: EventSeq; timestamp: number; view?: ViewEvent; notify?: ...; deadline?: DeadlineInfo | null }
   | { type: 'error'; message: string }
-  | { type: 'actionRejected' }
+  | { type: 'actionRejected'; reason?: string }
   | { type: 'gameOver'; winner: string }
   | { type: 'room_joined'; roomId: string; playerId: string; seatIndex?: number }
   | { type: 'player_joined'; playerId: string }

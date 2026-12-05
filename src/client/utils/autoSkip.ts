@@ -20,9 +20,9 @@
 
 import type { GameView, PendingView } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
-import type { PendingRespondInfo } from './pendingRespond';
-import { getPendingRequestType, respondCandidates } from './pendingRespond';
-import { isActiveAction } from './gameViewHelpers';
+import type { PendingRespondInfo } from '../../gameview/pendingRespond';
+import { getPendingRequestType, respondCandidates } from '../../gameview/pendingRespond';
+import { isActiveAction } from '../../gameview/gameViewHelpers';
 
 // ─── 类型 ────────────────────────────────────────────────────
 

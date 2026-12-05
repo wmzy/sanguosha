@@ -14,6 +14,7 @@ import { bindPlayerRoom, unbindPlayerRoom } from './playerIndex';
 import { getChatHistory } from './chat';
 import { resolveStreamIdentity } from './auth/guard';
 import { gameSessions } from './registry';
+import { debugApiEnabled } from './debugApi';
 import { generatePlayerId } from './utils';
 import { createLogger } from './logger';
 
@@ -313,6 +314,11 @@ export async function sseStreamHandler(c: Context): Promise<Response> {
   // ensureSeatOnReconnect/旁观分支恢复原身份——与正常重连路径一致。进行中状态
   // 不查宽限表(断线座位宽限期已覆盖,防越权语义不变);主动退出/被踢不记录,
   // 从未入房者更无条目,仍 403。服务器重启路径由 DB 持久化的 playerNames 覆盖。
+  // 调试房 SSE(任意 playerId 可认领任意座次)仅在调试面开启时可用。
+  if (room.isDebug && !debugApiEnabled()) {
+    return c.json({ error: '调试接口未启用', code: 'DEBUG_DISABLED' }, 404);
+  }
+
   const graceEntry = room.isDebug ? null : getRecentLeaveGrace(room, playerId);
   if (
     !room.isDebug &&

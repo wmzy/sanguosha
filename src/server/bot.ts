@@ -5,11 +5,10 @@
 //   技能 onMount 声明的 action 目录 → enumerateAvailableActions + appendRespondActions
 //   → heuristics.pickBestAction → 返回可直接 dispatch 的 ClientMessage。
 // 纯函数部分(enumerateBotActions/chooseBotAction)不依赖会话;技能目录按 skills 签名缓存。
-import { enumerateAvailableActions, appendRespondActions } from '../client/headless/availableActions';
-import type { AvailableAction } from '../client/headless/types';
-import type { SkillActionDef } from '../client/skillActionRegistry';
-import { pickBestAction } from '../ai-mcp/heuristics';
-import { projectView } from '../ai-mcp/viewProjector';
+import { enumerateAvailableActions, appendRespondActions } from '../gameview/availableActions';
+import type { SkillActionDef, AvailableAction } from '../gameview/types';
+import { pickBestAction } from '../ai/heuristics';
+import { projectView } from '../ai/viewProjector';
 import { getSkillModule } from '../engine/skills/lifecycle';
 import type { ClientMessage, FrontendAPI, GameState, GameView } from '../engine/types';
 

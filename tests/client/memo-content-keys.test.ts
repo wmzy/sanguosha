@@ -1,11 +1,10 @@
 // src/client/utils/memo.ts 的「内容级可比较键」单测 + 真实消息路径验证。
 //
-// 背景:计划文档曾把 perspectiveHand / orderedPlayers 标为「引用稳定输入」,该断言经实测为假——
-// 每条带 view 的 event 消息都会经 cloneViewForMutation 全量重建 view / players / player / hand 引用。
-// 本文件把「内容级比较键」落成可执行规格:
+// 背景:viewReducer 现为 immer COW——msg.view 事件只重建被写的 slice,
+// 未触碰的 player 保持引用。本文件把「内容级比较键」落成可执行规格:
 //   1) 单元语义:键在何种差异下判不等;
 //   2) 真实消息路径(applyServerMessage,浏览器经 HeadlessGameClient 走同一路径):
-//      msg.view 事件 → 引用全变而内容键不变(⇒ comparator 可命中);
+//      msg.view 事件 → 被写 player 换引用、未写 player 保持引用,内容键仍相等;
 //      pending-only 事件 → view.players 引用保持(⇒ 消息形态限定)。
 //
 // 环境:node(不用 jsdom)。本文件只做纯逻辑与服务端渲染取样,
@@ -128,8 +127,8 @@ describe('playerNamesAliveEqual · 玩家名/存活序列', () => {
   });
 });
 
-describe('真实消息路径 · msg.view 事件重建引用但内容键不变', () => {
-  it('event+view:引用全部重建,三个内容键全部保持相等', () => {
+describe('真实消息路径 · msg.view 事件只重建被写切片', () => {
+  it('event+view:被写 player 换引用、其余 player 保持引用,三个内容键相等', () => {
     const prev = makeView();
     const res = applyServerMessage(prev, 1, {
       type: 'event',
@@ -142,11 +141,12 @@ describe('真实消息路径 · msg.view 事件重建引用但内容键不变', 
     // 事件确实生效(不是空转):他人手牌计数 +1
     expect(next.players[1].handCount).toBe(prev.players[1].handCount + 1);
 
-    // 引用全部重建
+    // immer COW:根/players 数组与「被写 player」换引用,未触碰的 player 保持引用
     expect(next).not.toBe(prev);
     expect(next.players).not.toBe(prev.players);
-    expect(next.players[0]).not.toBe(prev.players[0]);
-    expect(next.players[0].hand).not.toBe(prev.players[0].hand);
+    expect(next.players[1]).not.toBe(prev.players[1]); // 摸牌者
+    expect(next.players[0]).toBe(prev.players[0]); // 未触碰
+    expect(next.players[0].hand).toBe(prev.players[0].hand);
 
     // 内容键保持相等 ⇒ comparator 在主流消息形态下可命中
     expect(handIdsEqual(prev.players[0].hand!, next.players[0].hand!)).toBe(true);
@@ -154,7 +154,7 @@ describe('真实消息路径 · msg.view 事件重建引用但内容键不变', 
     expect(seatOrderEqual(prev.players, next.players)).toBe(true);
   });
 
-  it('orderedPlayers(真实 useSeatOrder)在同一事件下同样只换引用、不换内容', () => {
+  it('orderedPlayers(真实 useSeatOrder)在同一事件下保持未触碰座位引用、内容键不变', () => {
     const prev = makeView();
     const res = applyServerMessage(prev, 1, {
       type: 'event',
@@ -167,7 +167,8 @@ describe('真实消息路径 · msg.view 事件重建引用但内容键不变', 
     const prevOrder = captureSeatOrder(prev, 0);
     const nextOrder = captureSeatOrder(next, 0);
     expect(nextOrder).not.toBe(prevOrder);
-    expect(nextOrder[0]).not.toBe(prevOrder[0]);
+    expect(nextOrder[0]).toBe(prevOrder[0]); // 未触碰的视角座位
+    expect(nextOrder[1]).not.toBe(prevOrder[1]); // 摸牌者
     expect(seatOrderEqual(prevOrder, nextOrder)).toBe(true);
   });
 

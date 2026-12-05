@@ -15,7 +15,7 @@ import type { Card, GameView } from '../../engine/types';
 import type { TransformMode } from '../hooks/usePlayInteraction/transform';
 import type { ActiveDistribute } from '../hooks/usePlayInteraction/distribute';
 import type { SkillActionDef } from '../skillActionRegistry';
-import type { PlayRules } from './gameViewHelpers';
+import type { PlayRules } from '../../gameview/gameViewHelpers';
 
 type Player = GameView['players'][number];
 
@@ -87,10 +87,9 @@ export function playerVisibleEqual(a: Player, b: Player): boolean {
 // 内容级可比较键
 //
 // 背景(消息形态限定,决定了 comparator 该比什么):
-// 每条带 view 的 event 消息都会走 cloneViewForMutation(见 utils/viewMaintenance.ts),
-// 重建 view / view.players / 每个 player 对象 / hand 数组的引用——引用比较必然失败。
-// 只有 pending-only / deadline-only 事件才保持 view.players 的引用。
-// 因此「引用稳定」不是任何输入的前提,comparator 必须比**内容**。
+// viewReducer 现为 immer COW——每条带 view 的 event 只重建被写的 player/slice,
+// 未触碰的 player 保持引用。因此「某个 player 引用是否变化」取决于事件内容,
+// 不能作为稳定输入;对玩家集合仍必须比**内容**。
 //
 // 下面三个键分别对应三类被计划文档误判为「引用稳定」的输入:
 //   perspectiveHand → card id 序列(handIdsEqual)

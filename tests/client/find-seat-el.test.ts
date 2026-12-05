@@ -5,7 +5,7 @@
 // 这要求 findSeatEl 的第一参收窄为 Pick<GameView,'players'>。
 // 本文件用「只传 players 的对象」锁住该契约:typecheck 不过 ⇒ 收窄未生效。
 import { describe, it, expect } from 'vitest';
-import { findSeatEl } from '../../src/client/utils/gameViewHelpers';
+import { findSeatEl } from '../../src/gameview/gameViewHelpers';
 import type { GameView } from '../../src/engine/types';
 
 type Player = GameView['players'][number];

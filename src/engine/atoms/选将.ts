@@ -152,6 +152,8 @@ export const 初始化洗牌: AtomDefinition<{
 export const 发牌: AtomDefinition<{
   type: '发牌';
   handSize: number;
+  bonusSeat?: number;
+  bonusCount?: number;
 }> = {
   type: '发牌',
   validate: (state) => {
@@ -160,48 +162,58 @@ export const 发牌: AtomDefinition<{
     return null;
   },
   apply(state, atom) {
-    const { handSize } = atom;
+    const { handSize, bonusSeat, bonusCount = 0 } = atom;
     // ⚠ 发牌自牌堆底(deck 开头连片切出),与「摸牌」取顶(末尾)方向相反;
     //   改动取牌方向会破坏 seeded 确定性(相同 seed 发到手里的牌全部变化),禁止调整。
     let cursor = 0;
     for (const p of state.players) {
-      const drawn = state.zones.deck.slice(cursor, cursor + handSize);
-      p.hand.push(...drawn);
-      cursor += handSize;
+      const n = handSize + (p.index === bonusSeat ? bonusCount : 0);
+      p.hand.push(...state.zones.deck.slice(cursor, cursor + n));
+      cursor += n;
     }
     state.zones.deck = state.zones.deck.slice(cursor);
   },
   toViewEvents(state, atom): ViewEventSplit {
-    const { handSize } = atom;
+    const { handSize, bonusSeat, bonusCount = 0 } = atom;
     // 每个玩家收到自己分到的牌面(ownerView);其他人只看到数量信息(othersView)。
     const ownerViews = new Map<number, ViewEvent>();
     let cursor = 0;
     for (const p of state.players) {
+      const n = handSize + (p.index === bonusSeat ? bonusCount : 0);
       const cards = state.zones.deck
-        .slice(cursor, cursor + handSize)
+        .slice(cursor, cursor + n)
         .map((id) => state.cardMap[id])
         .filter(Boolean);
-      cursor += handSize;
+      cursor += n;
       ownerViews.set(p.index, {
         type: '发牌',
         handSize,
+        ...(p.index === bonusSeat ? { bonusCount } : {}),
         cards,
       });
     }
-    const othersView: ViewEvent = { type: '发牌', handSize };
+    const othersView: ViewEvent = {
+      type: '发牌',
+      handSize,
+      ...(bonusSeat !== undefined ? { bonusSeat, bonusCount } : {}),
+    };
     return { ownerViews, othersView };
   },
   applyView(view, event) {
     const handSize = (event.handSize as number) ?? 4;
+    const bonusSeat = event.bonusSeat as number | undefined;
+    const bonusCount = (event.bonusCount as number) ?? 0;
+    let total = 0;
     for (const p of view.players) {
-      p.handCount += handSize;
+      const n = handSize + (p.index === bonusSeat ? bonusCount : 0);
+      p.handCount += n;
+      total += n;
       // ownerView 携带自己分到的 cards,加入手牌;othersView 无 cards 字段
       if (event.cards && p.hand) {
         p.hand.push(...(event.cards as Card[]));
       }
     }
     // 牌堆减少(减去总发牌数)
-    const total = view.players.length * handSize;
     takeFromDeck(view, total);
   },
 };

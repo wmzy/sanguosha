@@ -36,6 +36,11 @@ export const IDLE_ROOM_TTL_MS = 60 * 60 * 1000;
  *  normal 持久化房间不受此规则影响(契约:仅房主显式删除)。 */
 export const DISCONNECTED_ROOM_TTL_MS = 60_000;
 
+/** 空普通房间(无玩家/旁观者成员)的存活时长。普通房契约是「不自动销毁、仅房主删除」,
+ *  但房主离开且无其他成员时房间无人可管理(DB 行/持久化文件永久残留),
+ *  因此按此 TTL 兜底回收。有成员(哪怕全部断线)的房间不适用——重连窗口保留。 */
+export const EMPTY_NORMAL_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+
 type CleanupDecision =
   | { action: 'keep' }
   | { action: 'destroy' } // 完全销毁(快速房间)
@@ -160,7 +165,7 @@ register('disconnectedSince', disconnectedSince, () => {
  * (走 destroyRoomCompletely,释放 session/持久化文件/DB 记录)。
  *
  * - 覆盖等待中(无 session)与进行中(有 session)两种状态;
- * - normal 房间永不进入本规则;
+ * - normal 房间仅在「无任何成员」时按空房 TTL(默认 24h)回收;有成员则保留;
  * - 有任意玩家或旁观者连接时不计时(计时中重连会清零重新计)。
  *
  * @param now 当前时间戳(测试注入),默认 Date.now()
@@ -170,6 +175,7 @@ register('disconnectedSince', disconnectedSince, () => {
 export function cleanupDisconnectedRooms(
   now: number = Date.now(),
   ttl: number = DISCONNECTED_ROOM_TTL_MS,
+  normalTtl: number = EMPTY_NORMAL_ROOM_TTL_MS,
 ): string[] {
   const destroyed: string[] = [];
   const liveIds = new Set<string>();
@@ -177,8 +183,21 @@ export function cleanupDisconnectedRooms(
   for (const room of getAllRooms()) {
     liveIds.add(room.id);
 
-    // normal 持久化房间永不自动删(优先于 isDebug 标记);其余(quick/debug)适用本规则
-    if (room.roomType === 'normal') continue;
+    // normal 持久化房间:有成员(哪怕断线)保留;空房超过 normalTtl 兜底回收。
+    if (room.roomType === 'normal') {
+      if (room.players.size > 0 || room.spectators.size > 0) {
+        disconnectedSince.delete(room.id);
+        continue;
+      }
+      if (!disconnectedSince.has(room.id)) disconnectedSince.set(room.id, now);
+      if (now - disconnectedSince.get(room.id)! >= normalTtl) {
+        log.info(`回收空普通房 ${room.id}(无成员超过 ${Math.round(normalTtl / 1000)}s)`);
+        destroyed.push(room.id);
+        disconnectedSince.delete(room.id);
+        void destroyRoomCompletely(room.id);
+      }
+      continue;
+    }
 
     // 「有连接」按 isAlive 判定:仅含 nullSink 占位(join 未开流)不算连接
     const hasConnection = hasAliveConnection(room);

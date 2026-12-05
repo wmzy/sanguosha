@@ -5,7 +5,7 @@ import { viewReducer } from '../../engine/view/reducer';
 import type { GameView, ViewEvent } from '../../engine/types';
 import type { ServerMessage, RoomConfig } from '../../server/protocol';
 import type { ClientPhase, RoomState } from './types';
-import { shouldClearPending, syncDeadline, cloneViewForMutation } from '../utils/viewMaintenance';
+import { shouldClearPending, syncDeadline } from '../utils/viewMaintenance';
 
 export interface ViewSnapshot {
   view: GameView | null;
@@ -26,6 +26,8 @@ export interface ApplyResult extends ViewSnapshot {
   roomState?: RoomState | null;
   /** 是否被 rejected */
   actionRejected?: boolean;
+  /** 拒绝原因(服务端 actionRejected.reason;旧服务端缺省) */
+  actionRejectedReason?: string;
   /** 是否需要清空 view 回到 lobby（game_reset） */
   resetToLobby?: boolean;
 }
@@ -71,10 +73,8 @@ export function applyServerMessage(
         }
       }
       if (msg.view) {
-        // viewReducer 原地突变；复制一份避免污染外部引用(含 memo 冻结规避,
-        // 覆盖字段与理由见 cloneViewForMutation 的 doc comment)。
-        view = cloneViewForMutation(view);
-        viewReducer(view, msg.view, msg.timestamp);
+        // viewReducer 返回新 view(immer COW);未变化切片保持引用。
+        view = viewReducer(view, msg.view, msg.timestamp);
         newEvents.push(msg.view);
       }
       if (msg.deadline !== undefined) {
@@ -133,7 +133,7 @@ export function applyServerMessage(
     case 'game_started':
       return { ...base, phaseChangedTo: 'playing' };
     case 'actionRejected':
-      return { ...base, actionRejected: true };
+      return { ...base, actionRejected: true, actionRejectedReason: msg.reason };
     default:
       return base;
   }

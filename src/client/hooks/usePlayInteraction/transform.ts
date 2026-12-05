@@ -26,14 +26,14 @@ import type {
   TargetFilter,
 } from '../../../engine/types';
 import type { SkillActionDef } from '../../skillActionRegistry';
-import type { PlayRules } from '../../utils/gameViewHelpers';
+import type { PlayRules } from '../../../gameview/gameViewHelpers';
 import {
   buildTransformSubmitMessage,
   comboSatisfied,
   isActiveAction,
   producedNameOf,
   resolveOwnCard,
-} from '../../utils/gameViewHelpers';
+} from '../../../gameview/gameViewHelpers';
 import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
 import { invertOrdered, selectAllOrdered, toggleOrderedFifo } from './orderedSelection';

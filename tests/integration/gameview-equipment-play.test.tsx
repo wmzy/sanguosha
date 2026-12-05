@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { GameViewComponent } from '../../src/client/components/GameView';
 import { clearRegistry } from '../../src/client/skillActionRegistry';
-import { findUseActionForCard } from '../../src/client/utils/gameViewHelpers';
+import { findUseActionForCard } from '../../src/gameview/gameViewHelpers';
 import type { GameView, Card, PendingView } from '../../src/engine/types';
 
 function makeEquipCard(id: string, name: string, subtype: string): Card {

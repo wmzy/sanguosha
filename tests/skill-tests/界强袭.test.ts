@@ -18,7 +18,7 @@ import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-ha
 import '../../src/engine/atoms';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import {
   registerSkillActions,
   clearRegistry,

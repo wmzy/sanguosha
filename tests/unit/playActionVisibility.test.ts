@@ -3,7 +3,7 @@ import {
   canShowCancelSelectionButton,
   canShowEndTurnButton,
   isFreePlayWindow,
-} from '../../src/client/utils/gameViewHelpers';
+} from '../../src/gameview/gameViewHelpers';
 
 describe('isFreePlayWindow', () => {
   it('true only on own play phase without blocking pending', () => {

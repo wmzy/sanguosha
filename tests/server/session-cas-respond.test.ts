@@ -61,6 +61,50 @@ describe('session.handleAction:CAS 删除后 respond 被接受', () => {
     session = new GameSession(makeRoom(), true, 42);
   });
 
+  it('baseSeq 超前被拒并带原因;同槽位并发只接受一条', async () => {
+    await session.startGame(4);
+    const state = getState(session);
+    for (let i = 0; i < 100 && state.pendingSlots.size === 0; i++) await sleep(10);
+    const lordSlot = [...state.pendingSlots.values()][0];
+    const atom = lordSlot.atom as { target: number; candidates: Array<{ name: string }> };
+    const lordTarget = atom.target;
+    const choice = atom.candidates[0].name;
+
+    // 1) 超前 baseSeq:必须被拒且带协议原因(旧实现静默 accepted、状态不动)
+    const ahead = await session.handleAction('p0', {
+      skillId: '系统规则',
+      actionType: '选将',
+      ownerId: lordTarget,
+      params: { character: choice },
+      baseSeq: state.seq + 1,
+    });
+    expect(ahead.accepted).toBe(false);
+    expect(ahead.reason).toBe('staleSeq');
+    expect(state.players[lordTarget].character).toBe('');
+
+    // 2) 同一槽位并发提交:逐 session 队列保证按到达顺序处理,只有第一条生效
+    const [first, second] = await Promise.all([
+      session.handleAction('p0', {
+        skillId: '系统规则',
+        actionType: '选将',
+        ownerId: lordTarget,
+        params: { character: choice },
+        baseSeq: state.seq,
+      }),
+      session.handleAction('p0', {
+        skillId: '系统规则',
+        actionType: '选将',
+        ownerId: lordTarget,
+        params: { character: atom.candidates[1]?.name ?? choice },
+        baseSeq: state.seq,
+      }),
+    ]);
+    expect(first.accepted).toBe(true);
+    expect(second.accepted).toBe(false);
+    expect(typeof second.reason).toBe('string');
+    expect(state.players[lordTarget].character).toBe(choice);
+  }, 15000);
+
   it('并行选将中,基于陈旧 baseSeq 的 respond 仍被接受(不卡到超时)', async () => {
     // 启动游戏(走完整 debug 流程)
     await session.startGame(4);
@@ -111,11 +155,14 @@ describe('session.handleAction:CAS 删除后 respond 被接受', () => {
       }),
     );
 
-    // 等所有 slot resolve
-    for (let i = 0; i < 200 && state.pendingSlots.size > 0; i++) await sleep(10);
+    // 等所有玩家选完(命令队列会在最后一条 respond 后继续推进开局,
+    // 此时 pendingSlots 可能已是首回合的出牌窗口——只断言选将 slot 清空)
+    for (let i = 0; i < 200 && others.some((t) => !state.players[t].character); i++) await sleep(10);
 
-    // 验证:所有玩家都选完(而不是卡在 pendingSlots.size > 0 等超时)
-    expect(state.pendingSlots.size).toBe(0);
+    const charSlots = [...state.pendingSlots.values()].filter(
+      (s) => s.atom.type === '选将询问',
+    );
+    expect(charSlots).toHaveLength(0);
     for (const t of others) {
       expect(state.players[t].character).toBeTruthy();
     }

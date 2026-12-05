@@ -13,7 +13,7 @@ import type { Card, DistributePrompt, GameView, Json, PendingView } from '@engin
 import { makeCard as sharedMakeCard, makePlayer } from '../engine-harness';
 import { buildView, dispatch as engineDispatch, registerSkillsFromState } from '../../src/engine/index';
 import { createGameState } from '../../src/engine/types';
-import { resolvePendingRespond } from '@/utils/pendingRespond';
+import { resolvePendingRespond } from '../../src/gameview/pendingRespond';
 import { getSkillModule } from '../../src/engine/skills/lifecycle';
 import type { FrontendAPI } from '../../src/engine/types';
 import '../../src/engine/atoms';
@@ -2744,7 +2744,7 @@ describe('usePlayInteraction · 声明型主动技(蛊惑)的 actionType 原样�
 // 这两条用例分别守住「恒定」和「不冻结」:只满足恒定而冻结闭包 = 陈旧 handler bug。
 describe('usePlayInteraction · 跨模式 handler 引用稳定化', () => {
   /** 模拟一次 WS 全量 view 重建:players/player/equipment/marks/hand 全是新引用
-   *  (与 utils/viewMaintenance.ts 的 cloneViewForMutation 同形)。 */
+   *  (与视图维护链路的手写深拷贝同形)。 */
   function rebuildView(v: GameView): GameView {
     return {
       ...v,

@@ -2,17 +2,24 @@
 //
 // 仅记录普通房间(normal)的正常终局;quick/debug 房与中断终局不入库。
 // bot 座位不在 playerSeatIndex 中,天然跳过。
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import { getSharedDb } from './dbStore';
-import { gameResults, type GameResultInsert } from '../db/schema';
+import { gameResults, users, type GameResultInsert } from '../db/schema';
 import type { GameState, Identity } from '../engine/types';
 
-export interface GameResultStats {
+export interface GameResultBreakdown {
   games: number;
   wins: number;
   losses: number;
   /** 胜率百分比(0-100,保留一位小数) */
   winRate: number;
+}
+
+export interface GameResultStats extends GameResultBreakdown {
+  /** 纯真人局(本局无 bot 座次) */
+  pvp: GameResultBreakdown;
+  /** 含 AI 补位/托管的对局 */
+  vsBot: GameResultBreakdown;
 }
 
 export interface GameResultItem {
@@ -22,6 +29,9 @@ export interface GameResultItem {
   identity: string | null;
   character: string;
   winner: boolean;
+  gameMode: string;
+  playerCount: number;
+  botCount: number;
   playedAt: number;
 }
 
@@ -59,6 +69,9 @@ export function buildGameResultRows(opts: {
   const winningCamp = campOf(state.players[winnerSeat]?.identity);
   if (!winningCamp) return [];
   const rows: GameResultInsert[] = [];
+  const playerCount = state.players.length;
+  const botCount = Math.max(0, playerCount - playerSeatIndex.size);
+  const gameMode = state.config?.mode ?? '身份局';
   for (const [playerId, seat] of playerSeatIndex) {
     const p = state.players[seat];
     if (!p) continue;
@@ -72,28 +85,32 @@ export function buildGameResultRows(opts: {
       identity: p.identity ?? null,
       character: p.character,
       winner: campOf(p.identity) === winningCamp,
+      gameMode,
+      playerCount,
+      botCount,
       playedAt: now,
     });
   }
   return rows;
 }
 
-/** 写入战绩(幂等;DB 未初始化时静默跳过)。 */
+/** 写入战绩(幂等;DB 未初始化时静默跳过)。
+ *  仅写入真实账号:quick 房允许游客(playerId 无 users 行),直接插入会触发
+ *  game_results.user_id → users.id 外键,整批失败(连真人玩家的战绩一起丢)。 */
 export async function recordGameResults(rows: GameResultInsert[]): Promise<void> {
   if (rows.length === 0) return;
   const db = getSharedDb();
   if (!db) return;
-  await db.db.insert(gameResults).values(rows).onConflictDoNothing();
+  const ids = [...new Set(rows.map((r) => r.userId))];
+  const known = await db.db.select({ id: users.id }).from(users).where(inArray(users.id, ids));
+  const knownSet = new Set(known.map((r) => r.id));
+  const filtered = rows.filter((r) => knownSet.has(r.userId));
+  if (filtered.length === 0) return;
+  await db.db.insert(gameResults).values(filtered).onConflictDoNothing();
 }
 
-/** 玩家总战绩。 */
-export async function getUserGameStats(userId: string): Promise<GameResultStats> {
-  const db = getSharedDb();
-  if (!db) return { games: 0, wins: 0, losses: 0, winRate: 0 };
-  const rows = await db.db
-    .select({ winner: gameResults.winner })
-    .from(gameResults)
-    .where(eq(gameResults.userId, userId));
+/** 一组对局的胜率聚合。 */
+function summarize(rows: ReadonlyArray<{ winner: boolean }>): GameResultBreakdown {
   const games = rows.length;
   const wins = rows.reduce((n, r) => n + (r.winner ? 1 : 0), 0);
   return {
@@ -101,6 +118,27 @@ export async function getUserGameStats(userId: string): Promise<GameResultStats>
     wins,
     losses: games - wins,
     winRate: games > 0 ? Math.round((wins / games) * 1000) / 10 : 0,
+  };
+}
+
+/** 玩家总战绩 + 纯真人/含 AI 分项。 */
+export async function getUserGameStats(userId: string): Promise<GameResultStats> {
+  const db = getSharedDb();
+  if (!db) {
+    return {
+      ...summarize([]),
+      pvp: summarize([]),
+      vsBot: summarize([]),
+    };
+  }
+  const rows = await db.db
+    .select({ winner: gameResults.winner, botCount: gameResults.botCount })
+    .from(gameResults)
+    .where(eq(gameResults.userId, userId));
+  return {
+    ...summarize(rows),
+    pvp: summarize(rows.filter((r) => r.botCount === 0)),
+    vsBot: summarize(rows.filter((r) => r.botCount > 0)),
   };
 }
 
@@ -116,6 +154,9 @@ export async function getUserGameHistory(userId: string, limit = 20): Promise<Ga
       identity: gameResults.identity,
       character: gameResults.character,
       winner: gameResults.winner,
+      gameMode: gameResults.gameMode,
+      playerCount: gameResults.playerCount,
+      botCount: gameResults.botCount,
       playedAt: gameResults.playedAt,
     })
     .from(gameResults)

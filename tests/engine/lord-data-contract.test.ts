@@ -14,6 +14,10 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LORD_SKILLS } from '../../src/engine/data/character-meta';
+import {
+  SKILL_CATEGORIES,
+  type SkillCategory,
+} from '../../src/engine/data/skill-categories';
 import { allCharacters } from '../../src/engine/data/characters';
 import { buildSkillModuleSpecs } from '../../src/engine/skills/registry';
 import { importSkillModuleById } from '../../src/engine/skills/loaders';
@@ -65,6 +69,41 @@ describe('主公技名单契约(LORD_SKILLS)', () => {
     }
     expect(bad, `LORD_SKILLS 存在腐化条目:\n${bad.join('\n')}`).toEqual([]);
   }, 60_000);
+});
+
+// ─── 契约一之二:技能类别表(限定/觉醒/主公技)──────────────────
+const KIND_SET: ReadonlySet<string> = new Set(['限定技', '觉醒技', '主公技']);
+
+/** 从 description 首段解析类别:'限定技:…' / '限定技,…' / '主公技/觉醒技:…'。 */
+function categoriesOfDescription(description: string): SkillCategory[] {
+  const head = description.trim().split(/[:：,，。;；]/)[0] ?? '';
+  return head
+    .split('/')
+    .filter((part): part is SkillCategory => KIND_SET.has(part));
+}
+
+describe('技能类别契约(SKILL_CATEGORIES)', () => {
+  const specs = buildSkillModuleSpecs();
+
+  it('静态类别表与全部技能 description 首段逐条一致', async () => {
+    const expected = new Map<string, SkillCategory[]>();
+    const errors: string[] = [];
+    for (const id of specs.keys()) {
+      try {
+        const mod = await importSkillModuleById(id);
+        const kinds = categoriesOfDescription(mod.createSkill(id, 0).description);
+        if (kinds.length > 0) expected.set(id, kinds);
+      } catch (e) {
+        errors.push(`${id}: ${(e as Error).message}`);
+      }
+    }
+    expect(errors, `以下技能模块无法加载/实例化:\n${errors.join('\n')}`).toEqual([]);
+    // 双向比较:漏登记(技能自述类别但表里没有)与腐化条目(表里有但技能不再自述)都失败。
+    expect(new Set(Object.keys(SKILL_CATEGORIES))).toEqual(new Set(expected.keys()));
+    for (const [id, kinds] of expected) {
+      expect(SKILL_CATEGORIES[id], `技能 ${id} 的类别与 description 不一致`).toEqual(kinds);
+    }
+  }, 120_000);
 });
 
 // ─── 契约二:武将文件全导入 ────────────────────────────────────

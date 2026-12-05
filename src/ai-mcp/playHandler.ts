@@ -5,8 +5,8 @@
 // LLM 可通过 getSnapshot 工具按需获取完整快照。
 import type { HeadlessGameClient } from '../client/headless/HeadlessGameClient';
 import type { ClientMessage as EngineClientMessage, ViewEvent, Card } from '../engine/types';
-import { projectView, projectDiff, type ViewStateDiff } from './viewProjector';
-import { pickBestAction } from './heuristics';
+import { projectView, projectDiff, type ViewStateDiff } from '../ai/viewProjector';
+import { pickBestAction } from '../ai/heuristics';
 import type { AiViewSnapshot, AvailableAction } from '../client/headless/types';
 
 /** play 工具跨调用持久状态（由调用方持有，传入每次 runPlay）。 */
@@ -59,6 +59,8 @@ export interface PlayResult {
 
   /** accepted=被服务端接受 / rejected=被拒 / timeout=决策慢被服务端超时 resolve / not-applicable=本次未执行 action */
   lastActionResult: 'accepted' | 'rejected' | 'timeout' | 'not-applicable';
+  /** lastActionResult='rejected' 时的服务端原因(协议 code 或 validate 文案) */
+  rejectReason?: string;
 }
 
 // 默认无限等待：服务端自有 pending 超时（30~50s × timeoutSec）推进状态，
@@ -68,6 +70,7 @@ const TICK_MS = 20;
 
 export async function runPlay(hgc: HeadlessGameClient, input: PlayInput): Promise<PlayResult> {
   let lastActionResult: PlayResult['lastActionResult'] = 'not-applicable';
+  let rejectReason: string | undefined;
   // 提交 action 后,必须等服务端真正处理(seq 推进 / 被拒 / 游戏结束)再判定 needsAction。
   // sendAction 是 fire-and-forget 的 HTTP POST,首个同步 tick 看到的仍是 pre-action 旧视图
   // (此时 needsAction 仍为提交前的 true)→ 立即返回 accepted + 旧手牌,LLM 误判"未生效"并
@@ -136,6 +139,7 @@ export async function runPlay(hgc: HeadlessGameClient, input: PlayInput): Promis
         stateDiff,
         newLog: hgc.drainNewEvents(),
         lastActionResult,
+        ...(rejectReason !== undefined ? { rejectReason } : {}),
       };
     };
     const settle = () => resolve(snapshot());
@@ -143,6 +147,7 @@ export async function runPlay(hgc: HeadlessGameClient, input: PlayInput): Promis
       // 服务端拒了本次 action：报告 rejected，继续等下一个 needsAction 点
       if (hgc.consumeActionRejected()) {
         lastActionResult = 'rejected';
+        rejectReason = hgc.consumeActionRejectReason();
         actionProcessed = true; // 被拒 = 服务端已处理本次 action
       }
       if (hgc.phase === 'ended' || hgc.gameOverWinner !== null) return settle();

@@ -50,7 +50,15 @@ export const dismantleEffect: CardEffect = {
     type: 'useCardAndTarget',
     title: '过河拆桥',
     cardFilter: { filter: (c: Card) => c.name === '过河拆桥', min: 1, max: 1 },
-    targetFilter: { min: 1, max: 1 },
+    // 与 canUseDismantle 同源:目标须有可弃置的牌(否则枚举出必拒目标)。
+    targetFilter: {
+      min: 1,
+      max: 1,
+      filter: (view, t) =>
+        t !== view.currentPlayerIndex &&
+        view.players[t]?.alive !== false &&
+        hasObtainableCards(view.players[t]),
+    },
   },
   label: '过河拆桥',
   style: 'primary',

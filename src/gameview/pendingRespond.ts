@@ -1,4 +1,4 @@
-// src/client/utils/pendingRespond.ts
+// src/gameview/pendingRespond.ts
 // Pending → respond 信息推导(纯函数)。
 // 从 GameView.tsx 抽出:给定当前 pending + 已注册的技能 actions,
 // 推导出「该回应哪个 skillId / 可回应的牌满足什么 cardFilter」。
@@ -7,9 +7,8 @@
 //   cardFilter 优先取 skillActionRegistry 里保留的函数引用(不走 WS JSON 序列化);
 //   registry 异步加载窗口期取不到时,从 atom 类型本地重建兜底。
 
-import type { Card, GameView, Json, PendingView } from '../../engine/types';
-import type { SkillActionDef } from '../skillActionRegistry';
-import { findActionAcrossOwners } from '../skillActionRegistry';
+import type { Card, GameView, Json, PendingView } from '../engine/types';
+import type { SkillActionDef } from './types';
 
 /** 安全读取 pending.atom.requestType(消除散落各处的 `as { requestType?: string }` 断言)。
  *  atom 可能为 null 或不含 requestType 字段,统一在此处理。 */
@@ -128,13 +127,21 @@ export function deriveCardFilterFromAtom(
  * 从 skillActionRegistry(已注册的所有玩家 actions)中查找某 skillId 的 respond action。
  * 优先当前 perspective 玩家(快路径),退路跨所有 ownerId 扫描(单例,不依赖 React state 时序)。
  */
+/** 全局 registry 兜底(浏览器):当本座次 actions 未包含 pending 请求的 respond 时,
+ *  由调用方注入跨 owner 查找。中立模块不 import client registry(服务端 bot 无此全局表)。 */
+export type RespondActionFallback = (
+  skillId: string,
+  actionType: string,
+) => SkillActionDef | undefined;
+
 export function findRespondAction(
   skillId: string,
   skillActions: SkillActionDef[],
+  fallback?: RespondActionFallback,
 ): SkillActionDef | undefined {
   const own = skillActions.find((a) => a.skillId === skillId && a.actionType === 'respond');
   if (own) return own;
-  return findActionAcrossOwners(skillId, 'respond');
+  return fallback?.(skillId, 'respond');
 }
 
 export interface PendingRespondInfo {
@@ -159,6 +166,7 @@ export interface PendingRespondInfo {
 export function resolvePendingRespond(
   pending: PendingView | null,
   skillActions: SkillActionDef[],
+  fallback?: RespondActionFallback,
 ): PendingRespondInfo | null {
   if (!pending) return null;
   const atomType = pending.atom?.type ?? '';
@@ -228,7 +236,7 @@ export function resolvePendingRespond(
   }
 
   // 1. 优先:从 registry 取 cardFilter(函数引用保留)
-  const action = findRespondAction(skillId, skillActions);
+  const action = findRespondAction(skillId, skillActions, fallback);
   const registryFilter = action ? extractCardFilterFromAction(action) : undefined;
   // 2. 兜底:从 atom 类型本地重建
   const localFilter = deriveCardFilterFromAtom(atomType, reqType);

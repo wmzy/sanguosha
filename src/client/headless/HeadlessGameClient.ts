@@ -10,16 +10,20 @@ import type {
 } from '../../engine/types';
 import type { ServerMessage, RoomConfig } from '../../server/protocol';
 import { applyServerMessage, mergeRoomConfig } from './viewMaintainer';
-import { enumerateAvailableActions, appendRespondActions } from './availableActions';
-import { resolvePendingRespond } from '../utils/pendingRespond';
+import { enumerateAvailableActions, appendRespondActions } from '../../gameview/availableActions';
+import { resolvePendingRespond } from '../../gameview/pendingRespond';
 import {
   createAutoSkipScheduler,
   decideAutoSkip,
   DEFAULT_PREFS,
   type AutoSkipPrefs,
 } from '../utils/autoSkip';
-import { buildSkipMessage, SKIP_SKILL_ID } from '../utils/skipMessage';
-import { getActionsForPlayer, registerSkillActions } from '../skillActionRegistry';
+import { buildSkipMessage, SKIP_SKILL_ID } from '../../gameview/skipMessage';
+import {
+  findActionAcrossOwners,
+  getActionsForPlayer,
+  registerSkillActions,
+} from '../skillActionRegistry';
 import type { ClientPhase, HeadlessCallbacks, AvailableAction, RoomState, ReconnectState } from './types';
 
 /** 程序化客户端认证选项。
@@ -45,6 +49,8 @@ export class HeadlessGameClient {
   private _pendingNewEvents: ViewEvent[] = [];
   /** 最近一次 action 是否被服务端拒（供 runPlay 轮询）。每次 sendAction 重置。 */
   private _lastActionRejected = false;
+  /** 最近一次 action 被拒的原因(与 _lastActionRejected 同步;供 UI/MCP 展示) */
+  private _actionRejectReason?: string;
   /** 本客户端已 skip 的广播窗口 deadline;同一窗口内 needsAction 返回 false,
    *  避免 MCP agent 对已放弃的无懈窗口反复提交 skip(rejected/空转)。 */
   private _skippedBroadcastDeadline: number | null = null;
@@ -83,6 +89,9 @@ export class HeadlessGameClient {
   private sseConnected = false;
   /** 自动跳过用户偏好(策略跳过开关)。AI 座次默认空(仅维度1强制生效)。 */
   private _autoSkipPrefs: AutoSkipPrefs = DEFAULT_PREFS;
+  /** 内置自动跳过开关。浏览器多人页由 useAutoSkip hook 负责(它还承载用户偏好与
+   *  本地弹窗去重);HGC 再跑一份会对同一窗口发两次 skip。headless/MCP/debug 保留开启。 */
+  private _autoSkipEnabled = true;
   /** 自动跳过调度器(deadline 去重 + 延迟定时 + 防串扰校验,与 useAutoSkip 共享实现,
    *  见 utils/autoSkip 的 createAutoSkipScheduler)。 */
   private readonly _autoSkipScheduler = createAutoSkipScheduler(
@@ -251,7 +260,11 @@ export class HeadlessGameClient {
   private reportRequestError(err: Error, rejected = false): void {
     if (rejected) {
       this._lastActionRejected = true;
-      this.callbacks.onActionRejected?.();
+      this._actionRejectReason = err.message;
+      // 契约:action 的 HTTP 失败同时进入「拒绝通道」与「错误通道」(各一次)。
+      // 浏览器 UI 只在 reason 是协议 code 时提示,HTTP 错误仍由 onError 展示,
+      // 避免同一次失败弹两条(见 useMultiplayerRoom 的 onActionRejected)。
+      this.callbacks.onActionRejected?.(err.message);
     }
     this.callbacks.onError?.(err);
   }
@@ -584,13 +597,15 @@ export class HeadlessGameClient {
       this._pendingNewEvents = [];
       this._autoSkipScheduler.reset();
     }
-    // 自动跳过决策(无法响应/策略跳过时代发 skip)
-    if (viewChanged && this._view) {
+    // 自动跳过决策(无法响应/策略跳过时代发 skip)。浏览器多人页已关闭内置调度,
+    // 由 useAutoSkip 统一处理(见 disableAutoSkip)。
+    if (this._autoSkipEnabled && viewChanged && this._view) {
       this.maybeAutoSkipBroadcast();
     }
     if (r.actionRejected) {
       this._lastActionRejected = true;
-      this.callbacks.onActionRejected?.();
+      this._actionRejectReason = r.actionRejectedReason;
+      this.callbacks.onActionRejected?.(r.actionRejectedReason);
     }
     // 聊天消息处理
     if (msg.type === 'chat') {
@@ -663,7 +678,7 @@ export class HeadlessGameClient {
     const actions = enumerateAvailableActions(v, actionSeat, skillActions);
     // 追加 respond/discard 类（pending 驱动；枚举策略已迁入 availableActions,纯函数）
     if (v.pending && (v.pending.target === actionSeat || v.pending.target < 0)) {
-      appendRespondActions(v, skillActions, actions, actionSeat);
+      appendRespondActions(v, skillActions, actions, actionSeat, findActionAcrossOwners);
     }
     return actions;
   }
@@ -672,6 +687,7 @@ export class HeadlessGameClient {
 
   sendAction(action: EngineClientMessage): void {
     this._lastActionRejected = false;
+    this._actionRejectReason = undefined;
     // 阻塞型 pending 期间 respond 携带 pendingSeq（当前窗口 seq），非阻塞（出牌窗口）不带
     const pending = this._view?.pending;
     if (action.skillId === SKIP_SKILL_ID && pending && pending.target < 0) {
@@ -691,6 +707,13 @@ export class HeadlessGameClient {
   consumeActionRejected(): boolean {
     const r = this._lastActionRejected;
     this._lastActionRejected = false;
+    return r;
+  }
+
+  /** 取走最近一次 action 的拒绝原因(与 consumeActionRejected 配套)。 */
+  consumeActionRejectReason(): string | undefined {
+    const r = this._actionRejectReason;
+    this._actionRejectReason = undefined;
     return r;
   }
 
@@ -755,7 +778,7 @@ export class HeadlessGameClient {
     }
     // 非阻塞型 pending（出牌窗口）：旧逻辑保留（发 respond 会被 reject，但出牌窗口不应调 pass）
     const info = pending
-      ? resolvePendingRespond(pending, getActionsForPlayer(this._seatIndex))
+      ? resolvePendingRespond(pending, getActionsForPlayer(this._seatIndex), findActionAcrossOwners)
       : null;
     const skillId = info?.skillId ?? '__pass';
     this.sendAction({
@@ -767,13 +790,19 @@ export class HeadlessGameClient {
     });
   }
 
+  /** 关闭内置自动跳过调度(浏览器多人页:由 useAutoSkip 接管,避免同一窗口双 skip POST)。 */
+  disableAutoSkip(): void {
+    this._autoSkipEnabled = false;
+    this._autoSkipScheduler.cancel();
+  }
+
   /** 自动跳过决策:本座次无法响应 pending(或用户开启策略跳过)时代发 skip。
    *  维度1(强制):无法响应时自动跳过,防恶意拖延。空手牌立即,有手牌随机延迟防泄露。
    *  维度2(可选):用户开启策略跳过时,无论能否响应都延迟跳过。
    *  编排(deadline 去重/延迟定时/防串扰校验)由共享的 _autoSkipScheduler 承担;
    *  以 pending.deadline 去重,同一窗口只跳一次。仅在非旁观者座次生效。 */
   private maybeAutoSkipBroadcast(): void {
-    if (this._isSpectator) return;
+    if (!this._autoSkipEnabled || this._isSpectator) return;
     const view = this._view;
     const pending = view?.pending;
     if (!pending) {

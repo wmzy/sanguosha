@@ -1,6 +1,6 @@
 // tests/headless/availableActions.test.ts
 import { describe, it, expect, beforeEach } from 'vitest';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import { HeadlessGameClient } from '../../src/client/headless/HeadlessGameClient';
 import { clearRegistry } from '../../src/client/skillActionRegistry';
 import { SkillTestHarness, dispatchAndWait, makePlayer as sharedMakePlayer } from '../engine-harness';
@@ -663,7 +663,8 @@ describe('enumerateAvailableActions', () => {
     expect(dist!.message.skillId).toBe('制衡');
     expect(dist!.message.actionType).toBe('use');
     expect(dist!.message.params).toHaveProperty('cardIds');
-    expect(dist!.message.params.cardIds).toEqual([]); // agent 需自填
+    // message 契约 = 完整的最小合法消息(可直接提交):预填首张牌,agent 可改
+    expect(dist!.message.params.cardIds).toEqual([killCard.id]);
     expect(dist!.validTargets).toHaveLength(0); // select 模式无目标
   });
 
@@ -680,7 +681,8 @@ describe('enumerateAvailableActions', () => {
     expect(dist).toBeDefined();
     expect(dist!.message.skillId).toBe('仁德');
     expect(dist!.message.params).toHaveProperty('allocation');
-    expect(dist!.message.params.allocation).toEqual([]); // agent 需自填
+    // message 契约 = 完整的最小合法消息(可直接提交):预填「首张牌交给首个合法目标」
+    expect(dist!.message.params.allocation).toEqual([{ target: 1, cardIds: [killCard.id] }]);
     // allowSelf=false → 目标不含自己，只有 P1
     expect(dist!.validTargets).toContain(1);
     expect(dist!.validTargets).not.toContain(0);

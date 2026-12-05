@@ -1,6 +1,6 @@
-// tests/ai-mcp/viewProjector.test.ts
+// tests/ai/viewProjector.test.ts
 import { describe, it, expect } from 'vitest';
-import { projectView } from '../../src/ai-mcp/viewProjector';
+import { projectView } from '../../src/ai/viewProjector';
 import type { GameView } from '../../src/engine/types';
 
 function makeFullView(): GameView {

@@ -11,7 +11,7 @@ function makePlayer(index: number): PlayerState {
 }
 
 describe('buildView — turn 快照隔离', () => {
-  it('修改 view.turn.vars 不得影响权威 state.turn.vars', () => {
+  it('引擎内部 turn.vars 不投影,且 view.turn 与 state.turn 不共享引用', () => {
     const state = createGameState({
       players: [makePlayer(0), makePlayer(1)],
       cardMap: {},
@@ -19,9 +19,11 @@ describe('buildView — turn 快照隔离', () => {
       turn: { round: 1, phase: '出牌', vars: { '__view/0/杀/unlimited/测试': 1 } },
     });
     const view = buildView(state, 0);
-    expect(view.turn.vars).toEqual({ '__view/0/杀/unlimited/测试': 1 });
+    // 私有暂存(turn.vars 含 cardId)不得广播给 viewer;公开用量由 players[].turnUsage 投影。
+    expect(view.turn.vars).toEqual({});
+    expect(view.players[0].turnUsage).toEqual({ '杀/unlimited/测试': 1 });
     expect(view.turn).not.toBe(state.turn);
-    view.turn.vars = {};
+    view.turn.vars = { hacked: true };
     expect(state.turn.vars).toEqual({ '__view/0/杀/unlimited/测试': 1 });
   });
 });

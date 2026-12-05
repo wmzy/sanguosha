@@ -24,12 +24,12 @@ import type {
   PendingView,
 } from '../../../engine/types';
 import type { SkillActionDef } from '../../skillActionRegistry';
-import type { PendingRespondInfo } from '../../utils/pendingRespond';
+import type { PendingRespondInfo } from '../../../gameview/pendingRespond';
 import {
   isActiveAction,
   resolveDistributeCardIds,
   distributeAllocateCandidates,
-} from '../../utils/gameViewHelpers';
+} from '../../../gameview/gameViewHelpers';
 import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
 import { invertOrdered, selectAllOrdered } from './orderedSelection';

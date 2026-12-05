@@ -14,7 +14,7 @@
 import { memo, type ReactNode } from 'react';
 import type { GameView } from '../../engine/types';
 import * as styles from './gameViewStyles';
-import { arcLayout } from '../utils/gameViewHelpers';
+import { arcLayout } from '../../gameview/gameViewHelpers';
 import { playerVisibleEqual, shallowArrayEqual, shallowSetEqual } from '../utils/memo';
 import { PlayerSeatView } from './PlayerSeatView';
 import { CountdownBar } from './CountdownBar';

@@ -73,6 +73,12 @@ export const gameResults = pgTable(
     identity: text('identity'),
     character: text('character').notNull(),
     winner: boolean('winner').notNull(),
+    /** 游戏模式(身份局/1v1)。旧行默认身份局。 */
+    gameMode: text('game_mode').notNull().default('身份局'),
+    /** 本局总座次(含 bot)。旧行默认 0。 */
+    playerCount: integer('player_count').notNull().default(0),
+    /** 本局 bot 座次数(0=纯真人,>0=含 AI 补位/托管)。旧行默认 0。 */
+    botCount: integer('bot_count').notNull().default(0),
     playedAt: bigint('played_at', { mode: 'number' }).notNull(),
   },
   (t) => [index('game_results_user_played_idx').on(t.userId, t.playedAt)],

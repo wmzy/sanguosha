@@ -211,7 +211,7 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 ## 关键架构决策
 
 - **服务器权威架构**：游戏状态在服务端维护，客户端只接收公开信息
-- **数据驱动的技能系统**：角色技能定义为配置对象，引擎运行时解释执行
+- **技能模块化**：角色/卡牌数据只声明技能 id；技能实现是 `SkillModule { createSkill, onInit, onMount }`（`skills/<技能名>.ts`），`onInit` 命令式注册 action/hook，`onMount` 声明前端 UI。技能类别（限定/觉醒/主公）是 `data/skill-categories.ts` 的静态表（由 description 首段契约测试兜底），不要在各技能里手抄名单
 - **种子化随机数**：使用 Mulberry32 PRNG，相同种子产生相同序列，支持确定性重播
 - **Command Log 日志**：记录操作而非状态快照，服务端日志 + 每个玩家视角日志
 - **牌堆方向唯一约定**：`zones.deck` **末尾 = 牌堆顶**（`docs/architecture/引擎架构.md`）。

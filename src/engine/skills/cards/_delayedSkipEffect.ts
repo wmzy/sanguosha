@@ -11,7 +11,7 @@
 // 「判定 → 读花色 → 加标签 → 移除延时锦囊」。
 // 判定结果属于本次 resolve 调用,不受嵌套判定或天妒收牌影响。
 // 闪电的判定结算语义完全不同(传递给下家而非弃置),不适用本工厂。
-import type { Card, CardEffect } from '../../types';
+import type { Card, CardEffect, GameView } from '../../types';
 import { applyAtom } from '../../core/apply';
 import { runJudgeFlow } from '../../flows/judge';
 import { firstTarget } from '../../util/skillRuntime';
@@ -73,9 +73,22 @@ export function createDelayedSkipEffect(opts: DelayedSkipOptions): CardEffect {
       type: 'useCardAndTarget',
       title: trickName,
       cardFilter: { filter: (c: Card) => c.name === trickName, min: 1, max: 1 },
-      targetFilter: withDistance
-        ? { min: 1, max: 1, filter: distanceOneTargetFilter }
-        : { min: 1, max: 1 },
+      // 与 canUse 同源:非自己、存活、距离(兵粮)、判定区无同名延时锦囊。
+      // 缺后者会让客户端枚举出必拒目标(「目标判定区已有乐不思蜀」)。
+      targetFilter: {
+        min: 1,
+        max: 1,
+        filter: (view: GameView, t: number) => {
+          if (t === view.currentPlayerIndex) return false;
+          const p = view.players[t];
+          if (!p || p.alive === false) return false;
+          if (withDistance && !distanceOneTargetFilter(view, t)) return false;
+          const hasSame = (p.pendingTricks ?? []).some(
+            (id) => view.cardMap[id]?.name === trickName,
+          );
+          return !hasSame;
+        },
+      },
     },
     label: trickName,
     style: 'danger',

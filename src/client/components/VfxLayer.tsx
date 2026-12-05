@@ -16,7 +16,7 @@ import { createPortal } from 'react-dom';
 import type { AnimationItem } from 'lottie-web';
 import type { GameView } from '../../engine/types';
 import type { VfxPlaybackItem } from '../hooks/useVfxPlayback';
-import { findSeatCenter } from '../utils/gameViewHelpers';
+import { findSeatCenter } from '../../gameview/gameViewHelpers';
 
 /** 单个特效的最大存活时长（ms），到期无论动画状态都从 DOM 移除。
  *  APNG 动效帧数较多(如 fire_slash 24帧@12fps=2s)，给足余量。 */

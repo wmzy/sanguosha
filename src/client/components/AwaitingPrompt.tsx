@@ -8,14 +8,14 @@
 import { useState, useEffect, memo } from 'react';
 import * as styles from './gameViewStyles';
 import type { Card, GameView, PendingView } from '../../engine/types';
-import type { PendingRespondInfo } from '../utils/pendingRespond';
+import type { PendingRespondInfo } from '../../gameview/pendingRespond';
 import type { ProcessingPickState } from '../hooks/useProcessingPicks';
 import type { AutoSkipPrefs } from '../utils/autoSkip';
-import { getPendingRequestType, pickTargetCardEntries } from '../utils/pendingRespond';
+import { getPendingRequestType, pickTargetCardEntries } from '../../gameview/pendingRespond';
 import { DEFAULT_FACTION_COLOR, fallbackFaction } from '../utils/characterVisuals';
 import { FACTION_BG } from './gameViewConstants';
 import { displaySkillName } from '../utils/skillDisplay';
-import { singleTargetParams, choosePlayerCandidates } from '../utils/gameViewHelpers';
+import { singleTargetParams, choosePlayerCandidates } from '../../gameview/gameViewHelpers';
 import { shallowArrayEqual } from '../utils/memo';
 import { CardBack } from './CardBack';
 import { useGameView, type GameViewCtxValue } from './GameViewCtx';

@@ -1,11 +1,11 @@
-// src/ai-mcp/viewProjector.ts
+// src/ai/viewProjector.ts
 // GameView → AiViewSnapshot 投影 + 增量 diff 计算。
 // projectView: 完整投影（getSnapshot 工具用）。
 // projectDiff: 两次投影之间的增量（play 工具用，降低 token）。
 // 纯函数。见 spec §4.4。
 import type { GameView } from '../engine/types';
-import type { AiViewSnapshot } from '../client/headless/types';
-import { getPendingRequestType } from '../client/utils/pendingRespond';
+import type { AiViewSnapshot } from './types';
+import { getPendingRequestType } from '../gameview/pendingRespond';
 
 const MAX_LOG = 20;
 

@@ -12,14 +12,14 @@
 import { useEffect, useRef } from 'react';
 import type { GameView, Json, PendingView } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
-import type { PendingRespondInfo } from '../utils/pendingRespond';
+import type { PendingRespondInfo } from '../../gameview/pendingRespond';
 import {
   createAutoSkipScheduler,
   decideAutoSkipForView,
   type AutoSkipPrefs,
   type AutoSkipScheduler,
 } from '../utils/autoSkip';
-import { SKIP_ACTION_TYPE, SKIP_SKILL_ID } from '../utils/skipMessage';
+import { SKIP_ACTION_TYPE, SKIP_SKILL_ID } from '../../gameview/skipMessage';
 
 export interface UseAutoSkipInput {
   view: GameView;

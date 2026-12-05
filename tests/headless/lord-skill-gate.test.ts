@@ -13,7 +13,7 @@
 // 注:标版制霸 只实现盟友方向(引擎侧没有主公位的 use action),其客户端也未声明
 // use action,故不在本用例的覆盖范围。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import {
   registerSkillActions,
   clearRegistry,

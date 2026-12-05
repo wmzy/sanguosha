@@ -13,7 +13,7 @@
 // 启动工具的 roomId 在 schema 层面 required（joinRoom/spectateRoom），
 // 避免过去 LLM 漏传 roomId 时静默回退为建房的问题。
 import { runPlay, type PlayState } from './playHandler';
-import { projectView } from './viewProjector';
+import { projectView } from '../ai/viewProjector';
 import { reportBugResult, type ReportBugInput } from './feedbackHandler';
 import { getSkillDescriptionAsync } from '../engine/skills/lifecycle';
 import type { HeadlessGameClient } from '../client/headless/HeadlessGameClient';

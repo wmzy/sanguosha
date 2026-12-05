@@ -154,7 +154,12 @@ export type ServerMessage =
       deadline?: DeadlineInfo | null;
     }
   | { type: 'error'; message: string }
-  | { type: 'actionRejected' }
+  | {
+      type: 'actionRejected';
+      /** 拒绝原因:协议 code(staleSeq/staleWindow/ownerMismatch/notSeated/notActive/
+       *  unknownAction/skipNotAvailable/preparing)或 validate 的人类可读文案。 */
+      reason?: string;
+    }
   | { type: 'gameOver'; winner: string }
   | { type: 'game_reset' }
   | { type: 'room_joined'; roomId: string; playerId: string; seatIndex?: number }

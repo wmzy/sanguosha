@@ -8,7 +8,7 @@
 // 本用例不走技能测试 harness 的手写 id,而是先让客户端枚举出 action,再原样 dispatch,
 // 从而锁死「客户端构造的 id == 引擎创建的 id」这条端到端契约。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import {
   registerSkillActions,
   clearRegistry,

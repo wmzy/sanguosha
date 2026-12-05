@@ -358,6 +358,9 @@ function createAndAwaitSlot(
       if (paused || claimed || timedOut || resolveCalled) return;
       timedOut = true;
       cancelTimer();
+      // 运行时钩子:通知 session 本次超时(连续超时统计 → AFK 托管)。广播型 target<0
+      // 也会上报;消费者自行忽略。
+      state.onPendingTimeout?.(target);
       // 超时编排本身是一个 run:onTimeout 里的 applyAtom 可能再挂新 slot,
       // 在 safeResolve 恢复父链之后才结束,期间 active 不归零。
       const endRun = beginRun(state);

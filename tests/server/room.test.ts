@@ -28,6 +28,7 @@ import {
   respondSeatSwap,
   kickPlayer,
   ensureSeatOnReconnect,
+  deleteRoom,
 } from '../../src/server/room';
 import { addChatMessage, getChatHistory, resetChatUsage } from '../../src/server/chat';
 import { normalizeRoomConfig, DEFAULT_ROOM_CONFIG } from '../../src/server/protocol';
@@ -1045,13 +1046,20 @@ describe('房间类型行为', () => {
     expect(getRoom(room.id)).not.toBeNull();
   });
 
-  it('普通房间: 房主离开 → 不自动换主', () => {
+  it('普通房间: 房主离开 → 移交给下一位成员(避免房间永久搁浅)', () => {
     const room = createRoom('普通房', 4, 'host', createMockSink(), undefined, 'normal');
     joinRoom(room.id, 'p2', createMockSink());
     const result = leaveRoom(room.id, 'host');
     expect(result).not.toBeNull();
-    expect(result!.hostId).toBe('host'); // 房主保持不变
+    expect(result!.hostId).toBe('p2');
     expect(result!.players.has('host')).toBe(false);
+  });
+
+  it('普通房间: 最后一名成员离开 → hostId 置空(空房由 TTL 回收)', () => {
+    const room = createRoom('普通房', 4, 'host', createMockSink(), undefined, 'normal');
+    const result = leaveRoom(room.id, 'host');
+    expect(result).not.toBeNull();
+    expect(result!.hostId).toBeNull();
   });
 
   it('普通房间: 游戏进行中所有人离开 → 不销毁', () => {
@@ -1480,5 +1488,18 @@ describe('ensureSeatOnReconnect', () => {
     room.seats = ['host', null, 'p3', null];
     expect(ensureSeatOnReconnect(room, 'p2')).toBe(true);
     expect(room.seats).toEqual(['host', 'p2', 'p3', null]);
+  });
+});
+
+describe('房间号生成(CSPRNG)', () => {
+  it('6 位大写字母/数字且不重复', () => {
+    const ids = new Set<string>();
+    for (let i = 0; i < 50; i++) {
+      const room = createRoom('随机房', 2, `host-${i}`, createMockSink());
+      expect(room.id).toMatch(/^[A-Z0-9]{6}$/);
+      ids.add(room.id);
+      deleteRoom(room.id);
+    }
+    expect(ids.size).toBeGreaterThanOrEqual(49); // 50 个 6 位码碰撞概率可忽略
   });
 });

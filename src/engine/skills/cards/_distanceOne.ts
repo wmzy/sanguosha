@@ -9,6 +9,7 @@
 import type { GameState, GameView } from '../../types';
 import { effectiveDistance } from '../../rules/distance';
 import { viewEffectiveDistance } from '../../rules/viewDistance';
+import { hasObtainableCards } from '../../util/player-query';
 
 /** 奇才/界奇才 持久豁免 tag(两技能文件各自导出 QICAI_TAG 同字面量;
  *  此处不 import 技能文件,避免 cards → skills 反向依赖)。 */
@@ -39,6 +40,8 @@ export function distanceOneTargetFilter(view: GameView, target: number): boolean
   if (target === view.currentPlayerIndex) return false;
   const tp = view.players[target];
   if (!tp || tp.alive === false) return false;
+  // 与引擎 canUse 同源:目标须有可获取/弃置的牌(手牌/装备/判定区)。
+  if (!hasObtainableCards(tp)) return false;
   if (view.players[view.currentPlayerIndex]?.tags?.includes(QICAI_NO_DISTANCE_TAG)) return true;
   return viewEffectiveDistance(view.players, view.currentPlayerIndex, target) <= 1;
 }

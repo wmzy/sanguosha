@@ -602,8 +602,10 @@ describe('restore 重放 UDFJRA 真实对局日志', () => {
       await sleep(10);
     }
     expect(window).toBeTruthy();
-    // 盲选链路忠实:P0 经 顺手牵羊 盲取 hand[1](order-8-1 下为八卦阵)并装备(entry 10)
-    expect(Object.values(state.players[0].equipment)).toContain('八卦阵-♣2-84');
+    // 盲选链路仍走 splice + 装备(entry 10):具体牌面取决于发牌规则;
+    // 该 fixture 录制于「主公 +1 首摸」规则之前,重放会发到不同的牌(见 SGS_BUILD_ID
+    // 对旧对局的版本门禁),故只断言「盲选拿到的牌已装备」这一机制结果。
+    expect(Object.values(state.players[0].equipment)).toHaveLength(1);
     // 重放后的 actionLog:保留 splice 条目 + 补记 skip(旧转新格式)
     expect(state.actionLog.some((e) => e.message.actionType === '设置手牌顺序')).toBe(true);
     expect(state.actionLog.some((e) => e.message.actionType === 'skip')).toBe(true);

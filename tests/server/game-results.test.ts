@@ -40,6 +40,10 @@ describe('buildGameResultRows', () => {
     expect(rows.map((r) => r.winner)).toEqual([true, true, false, false]);
     expect(rows[0].id).toBe('r1:1700000000000:0');
     expect(rows.find((r) => r.userId === 'u4')).toBeUndefined();
+    // 对局上下文:总座次 5、其中 1 个 bot 座次(不在 playerSeatIndex)
+    expect(rows[0].playerCount).toBe(5);
+    expect(rows[0].botCount).toBe(1);
+    expect(rows[0].gameMode).toBe('身份局');
   });
 
   it('无身份(异常局面)不产生战绩', () => {
@@ -115,6 +119,20 @@ describe('战绩 DB 聚合', () => {
         winner: false,
         playedAt: 2000,
       },
+      {
+        id: `${userId}:c`,
+        userId,
+        roomId: 'r3',
+        roomName: '人机局',
+        seat: 0,
+        identity: '主公',
+        character: '孙权',
+        winner: true,
+        gameMode: '1v1',
+        playerCount: 2,
+        botCount: 1,
+        playedAt: 3000,
+      },
     ]);
     // 幂等:重复写入同一 id 不产生重复行
     await recordGameResults([
@@ -132,9 +150,63 @@ describe('战绩 DB 聚合', () => {
     ]);
 
     const stats = await getUserGameStats(userId);
-    expect(stats).toEqual({ games: 2, wins: 1, losses: 1, winRate: 50 });
+    expect(stats).toEqual({
+      games: 3,
+      wins: 2,
+      losses: 1,
+      winRate: 66.7,
+      pvp: { games: 2, wins: 1, losses: 1, winRate: 50 },
+      vsBot: { games: 1, wins: 1, losses: 0, winRate: 100 },
+    });
     const history = await getUserGameHistory(userId, 10);
-    expect(history.map((h) => h.roomName)).toEqual(['新局', '旧局']);
-    expect(history[0].winner).toBe(false);
+    expect(history.map((h) => h.roomName)).toEqual(['人机局', '新局', '旧局']);
+    expect(history[0]).toMatchObject({ winner: true, gameMode: '1v1', playerCount: 2, botCount: 1 });
+    expect(history[1].winner).toBe(false);
+  });
+
+  it('游客行(playerId 无 users 记录)被过滤,真人行仍入库(quick 房外键安全)', async () => {
+    if (!getSharedDb()) {
+      await initSharedDb(':memory:');
+      ownDb = true;
+    }
+    const db = getSharedDb()!;
+    await db.db.insert(users).values({
+      id: userId,
+      username: userId,
+      passwordHash: null,
+      displayName: 'Stats Test',
+      avatarUrl: null,
+      provider: 'local',
+      githubId: null,
+      createdAt: 1,
+      updatedAt: 1,
+    }).onConflictDoNothing();
+    await recordGameResults([
+      {
+        id: `${userId}:guest`,
+        userId: 'guest-player-without-account',
+        roomId: 'r-guest',
+        roomName: '游客局',
+        seat: 0,
+        identity: '主公',
+        character: '刘备',
+        winner: true,
+        playedAt: 4000,
+      },
+      {
+        id: `${userId}:real-after-guest`,
+        userId,
+        roomId: 'r-real',
+        roomName: '真人局',
+        seat: 0,
+        identity: '主公',
+        character: '刘备',
+        winner: true,
+        playedAt: 5000,
+      },
+    ]);
+    const history = await getUserGameHistory(userId, 10);
+    expect(history.some((h) => h.roomName === '游客局')).toBe(false);
+    expect(history.some((h) => h.roomName === '真人局')).toBe(true);
   });
 });

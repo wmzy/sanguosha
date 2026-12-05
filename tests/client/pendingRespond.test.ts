@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   resolvePendingRespond,
   getBroadcastKey,
-} from '../../src/client/utils/pendingRespond';
+} from '../../src/gameview/pendingRespond';
 import type { Card, PendingView } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { SkillActionDef } from '../../src/client/skillActionRegistry';

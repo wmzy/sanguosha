@@ -433,7 +433,7 @@ describe('handleMcpRequest', () => {
       settlementStack: [],
       log: [],
       zones: { deckCount: 120, discardPileCount: 0, processing: [] },
-    } as unknown as Parameters<typeof import('../../src/ai-mcp/viewProjector').projectView>[0];
+    } as unknown as Parameters<typeof import('../../src/ai/viewProjector').projectView>[0];
     const ctx = makeCtx(makeFakeHgc({ view: stubView }));
     const res = await handleMcpRequest(
       { jsonrpc: '2.0', id: 20, method: 'tools/call', params: { name: 'getSnapshot', arguments: {} } },
@@ -537,7 +537,7 @@ function makeStubView() {
     pending: null,
     zones: { deckCount: 10, discardPileCount: 0 },
     log: [],
-  } as unknown as Parameters<typeof import('../../src/ai-mcp/viewProjector').projectView>[0];
+  } as unknown as Parameters<typeof import('../../src/ai/viewProjector').projectView>[0];
 }
 
 describe('reportBugResult', () => {

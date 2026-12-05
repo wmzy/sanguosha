@@ -873,7 +873,8 @@ describe('房间登录强制', () => {
     });
     expect(anonReorder.status).toBe(401);
 
-    // 房主本人(cookie)→ 受理(state 为 null 时 handleAction 内部静默忽略,路由仍 accepted)
+    // 房主本人(cookie)→ 到达引擎;session 未开局(state=null)→ accepted:false + notActive
+    // (旧实现无条件 accepted:true,调用方无法区分「已受理」与「未开局」)
     const ok = await app.request(`/api/rooms/${roomId}/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: host.cookie },
@@ -883,7 +884,9 @@ describe('房间登录强制', () => {
       }),
     });
     expect(ok.status).toBe(200);
-    expect(((await ok.json()) as { accepted: boolean }).accepted).toBe(true);
+    const okBody = (await ok.json()) as { accepted: boolean; reason?: string };
+    expect(okBody.accepted).toBe(false);
+    expect(okBody.reason).toBe('notActive');
     gameSessions.delete(roomId);
   });
 

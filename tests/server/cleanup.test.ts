@@ -243,7 +243,8 @@ describe('downgradeStaleNormalRooms — 普通房间不自动销毁', () => {
 // 原Bug: cleanupIdleRooms 只遍历 gameSessions,「等待中且未开局」的 debug 房间
 // 没有 session,永远不会被清理——dev server 运行数日后积累 44+ 死房间(玩家数 0)。
 // 修复:直接扫描 roomList,以「players + spectators 全空」为无连接信号,持续超过
-// TTL(默认 60s)即完全销毁,不论等待中/进行中;normal 房间不受影响。
+// TTL(默认 60s)即完全销毁,不论等待中/进行中;normal 房间有成员则不受影响,
+// 空普通房按独立的 24h TTL 兜底回收(房主离开后无人可管理的僵尸房)。
 describe('cleanupDisconnectedRooms — 无连接快速房间回收', () => {
   const TTL = 1_000; // 注入短 TTL
   let t0: number;
@@ -254,6 +255,31 @@ describe('cleanupDisconnectedRooms — 无连接快速房间回收', () => {
     // 清空全局 roomList,保证用例间互不干扰(本 describe 私有)
     for (const r of getAllRooms()) deleteRoom(r.id);
     t0 = Date.now();
+  });
+
+  it('空普通房(normal,无成员)超过空房 TTL 后销毁', () => {
+    const room = makeRoom([], 'normal');
+    const NORMAL_TTL = 24 * 60 * 60 * 1000;
+    // 首次扫描:记录起点
+    expect(cleanupDisconnectedRooms(t0, TTL, NORMAL_TTL)).not.toContain(room.id);
+    expect(getRoom(room.id)).not.toBeNull();
+    // 未到空房 TTL:保留
+    expect(cleanupDisconnectedRooms(t0 + NORMAL_TTL - 1, TTL, NORMAL_TTL)).not.toContain(room.id);
+    // 达到空房 TTL:销毁
+    expect(cleanupDisconnectedRooms(t0 + NORMAL_TTL, TTL, NORMAL_TTL)).toContain(room.id);
+    expect(getRoom(room.id)).toBeNull();
+  });
+
+  it('有成员的普通房(即使全员断线)永不按空房 TTL 销毁', () => {
+    const room = makeRoom(['p1', 'p2'], 'normal');
+    const NORMAL_TTL = 1_000;
+    for (let i = 0; i < 5; i++) {
+      expect(cleanupDisconnectedRooms(t0 + NORMAL_TTL * (i + 1), TTL, NORMAL_TTL)).not.toContain(
+        room.id,
+      );
+    }
+    expect(getRoom(room.id)).not.toBeNull();
+    expect(getRoom(room.id)!.players.size).toBe(2);
   });
 
   it('debug 房无 SSE 连接持续 TTL 后销毁(等待中,无 session)', () => {

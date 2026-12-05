@@ -58,7 +58,7 @@ import {
   selectedTargetNamesOf,
   targetConstraintCard,
   usedCardNameOf,
-} from '../utils/gameViewHelpers';
+} from '../../gameview/gameViewHelpers';
 import { displaySkillName } from '../utils/skillDisplay';
 
 // ─── 抽取的 hooks ───

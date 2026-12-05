@@ -11,7 +11,7 @@
 import { css } from '@linaria/core';
 import { SUIT_COLOR } from './gameViewConstants';
 import { getCardImage } from '../assets/imageAssets';
-import { displayCardName } from '../utils/gameViewHelpers';
+import { displayCardName } from '../../gameview/gameViewHelpers';
 
 export type CardFaceSize = 'normal' | 'large' | 'small';
 

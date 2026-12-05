@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { Card, PendingView } from '../../../engine/types';
-import type { PendingRespondInfo } from '../../utils/pendingRespond';
+import type { PendingRespondInfo } from '../../../gameview/pendingRespond';
 import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
 import { invertOrdered, selectAllOrdered, toggleOrderedFifo } from './orderedSelection';

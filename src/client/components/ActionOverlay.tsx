@@ -27,7 +27,7 @@ import { css } from '@linaria/core';
 import type { QueuedEvent } from '../hooks/useEventPlayback';
 import type { GameView } from '../../engine/types';
 import { useGameView } from './GameViewCtx';
-import { findSeatEl } from '../utils/gameViewHelpers';
+import { findSeatEl } from '../../gameview/gameViewHelpers';
 
 
 /** 箭头浮层显示的「动作」信息。 */

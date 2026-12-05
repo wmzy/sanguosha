@@ -181,7 +181,16 @@ export const fireAttackEffect: CardEffect = {
     type: 'useCardAndTarget',
     title: '火攻',
     cardFilter: { filter: (c: Card) => c.name === '火攻', min: 1, max: 1 },
-    targetFilter: { min: 1, max: 1, allowSelf: true },
+    // 与 canUseFireAttack 同源:目标必须有手牌(可对自己使用)。
+    targetFilter: {
+      min: 1,
+      max: 1,
+      allowSelf: true,
+      filter: (view, t) => {
+        const p = view.players[t];
+        return p?.alive === true && p.handCount > 0;
+      },
+    },
   },
   // respond 入口 UI：展示/弃牌窗口可选任意手牌（后端 validate 严格校验花色）
   respondPrompt: {

@@ -95,7 +95,7 @@ let atomMapCache: AtomDefinitionMap | null = null;
  *
  * 为什么必须懒构建:atoms/index.ts ⇄ atoms/*.ts ⇄ core/apply.ts ⇄ core/atom.ts 构成循环依赖。
  * 若在模块求值期构造对象字面量,当某个 atom 模块先于本模块被求值时
- * (例:src/ai-mcp/heuristics.ts 直接 import atoms/请求回应;
+ * (例:src/ai/heuristics.ts 直接 import atoms/请求回应;
  *     src/engine/skills/系统规则.ts 直接 import atoms/选将),
  * 循环中的绑定尚未初始化 → 本模块拿到 undefined → 注册表缺项 →
  * 运行期 getAtomDef 抛 "Atom ... not found",并污染同 worker 内的后续测试文件。

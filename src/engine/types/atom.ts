@@ -259,7 +259,14 @@ export type Atom =
       }>;
     }
   | { type: '初始化洗牌'; seed: number }
-  | { type: '发牌'; handSize: number }
+  | {
+      type: '发牌';
+      handSize: number;
+      /** 额外发牌座次(身份局主公先手补偿:基础规则 1.1.4 主公额外摸 1 张)。 */
+      bonusSeat?: number;
+      /** 该座次额外发牌张数(仅 bonusSeat 有效,默认 0)。 */
+      bonusCount?: number;
+    }
   | { type: '判定'; player: number; judgeType: string }
   // 收取判定牌:技能把判定牌移出处理区(记入自身 vars/marks,如屯田的"田")。
   //   与 判定(翻入处理区)对称,两端都有 view 投影(processing 增减)。

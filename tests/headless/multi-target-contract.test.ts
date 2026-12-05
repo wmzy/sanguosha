@@ -8,7 +8,7 @@
 // 本用例锁两条:①枚举出的多目标 action 带 minTarget/maxTarget;
 // ②按该下界填满目标数提交被引擎接受,填不满被拒(证明下界不是摆设)。
 import { describe, it, expect, beforeEach } from 'vitest';
-import { enumerateAvailableActions } from '../../src/client/headless/availableActions';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
 import {
   registerSkillActions,
   clearRegistry,

@@ -2,7 +2,7 @@
 // 共享状态→registry、REST 路由→rest、实时下行→sse(客户端上行全部走 REST,无 WS)。
 // 本文件保留:Hono 实例 + 全局中间件 + 生命周期(闲置清理/启动恢复)。
 
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors, requestLogger, errorHandler, rateLimit } from './middleware';
 import { gameSessions } from './registry';
@@ -20,6 +20,7 @@ import { initRoomStore, loadAllRoomsFromDb } from './roomStore';
 import { resetRoomToLobby } from './teardown';
 import { sweepOrphanHistory } from './gameHistory';
 import { pruneSnapshots } from './snapshot';
+import { debugApiEnabled } from './debugApi';
 
 const log = createLogger('app');
 
@@ -38,6 +39,16 @@ app.use(
   }),
 );
 app.onError(errorHandler);
+
+// 调试面(调试房/快照)环境开关:中间件必须先于路由注册。
+// 生产默认关闭;SGS_DEBUG_API=1 显式开启。测试/开发(NODE_ENV != production)默认开启。
+const debugGate: MiddlewareHandler = async (c, next) => {
+  if (!debugApiEnabled()) return c.json({ error: '调试接口未启用' }, 404);
+  await next();
+};
+for (const path of ['/api/debug-room', '/api/debug-room/*', '/api/snapshot', '/api/snapshot/*']) {
+  app.use(path, debugGate);
+}
 
 // REST 路由注册到主 app 实例(中间件照常生效)
 applyAuthRoutes(app);

@@ -38,12 +38,13 @@ function trackProjection(state: GameState) {
     flush() {
       for (const entry of state.atomHistory.slice(cursor)) {
         if (entry.kind !== 'atom') continue;
-        for (const view of views) {
+        for (let i = 0; i < views.length; i++) {
+          const view = views[i];
           const split = entry.viewEvents;
           const event = split.ownerViews.has(view.viewer)
             ? split.ownerViews.get(view.viewer)
             : split.othersView;
-          if (event) viewReducer(view, JSON.parse(JSON.stringify(event)), entry.timestamp);
+          if (event) views[i] = viewReducer(view, JSON.parse(JSON.stringify(event)), entry.timestamp);
         }
       }
       cursor = state.atomHistory.length;

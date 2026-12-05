@@ -16,7 +16,7 @@ import {
   resolvePendingRespond,
   getBroadcastKey,
   type PendingRespondInfo,
-} from '../utils/pendingRespond';
+} from '../../gameview/pendingRespond';
 import type { SkillActionDef } from '../skillActionRegistry';
 
 export interface PendingState {

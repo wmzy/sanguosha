@@ -98,6 +98,13 @@ function resolveCharPool(preset: string): Array<{ name: string; skills: string[]
 /** 玩家断线后的保活宽限期(ms)。在此期间重连可恢复座位,超时后正常清理。
  *  所有玩家离线超过此时长则自动终止游戏。30s 足以覆盖常见网络抖动(路由切换/WiFi 重连/页面刷新)。 */
 export const RECONNECT_GRACE_MS = 30_000;
+
+/** 连续超时达到该次数 → 该座次转 AI 托管(防在线挂机拖住整桌)。 */
+export const AFK_TIMEOUT_THRESHOLD = 2;
+/** timeoutSec=0(无限)时,座次无操作超过此时长 → 转 AI 托管(否则整桌永久卡死)。 */
+export const AFK_IDLE_TAKEOVER_MS = 3 * 60 * 1000;
+/** 无限超时房间的挂机扫描间隔。 */
+const AFK_WATCH_INTERVAL_MS = 30 * 1000;
 /** bot 每步决策的节流延迟(ms):让伤害链/判定等连续 atom 先跑完一拍,
  *  同时让观战者能看清 AI 的动作节奏。 */
 const BOT_TICK_DELAY_MS = 120;
@@ -111,8 +118,19 @@ export const DIFF_RECONNECT_THRESHOLD = 200;
  *  (缺口在阈值内)会因所需条目已被裁而被迫回退全量快照,差量通道形同虚设。 */
 export const EVENT_TRIM_WINDOW = 500;
 
+export interface HandleActionResult {
+  accepted: boolean;
+  /** 拒绝原因(见 DispatchResult.reason)。 */
+  reason?: string;
+}
+
 export class GameSession {
   private state: GameState | null = null;
+  /** 逐 session 命令队列:上一条 action 到达稳定点后才处理下一条。
+   *  dispatch 的 execute 是 fire-and-forget,跨动态 import 等真实异步边界时,
+   *  两条命令可能交错(validate 看到半成品状态)。串行化让执行顺序可预期,
+   *  也让重放日志顺序与真实处理顺序一致。 */
+  private commandChain: Promise<HandleActionResult> = Promise.resolve({ accepted: true });
   private actionLog: ActionLogEntry[] = [];
   private room: Room;
   private debug: boolean;
@@ -129,8 +147,12 @@ export class GameSession {
    *  避免 gameOver 广播后,杀.execute finally 的 移动牌/popFrame、父帧恢复产生的
    *  出牌窗口 等事件仍被下发,导致前端无法进入结算界面。 */
   private gameOverHandled = false;
-  /** 服务端 AI 接管的游戏座次:botFill 补位 + 掉线托管(重连即移除)。 */
+  /** 服务端 AI 接管的游戏座次:botFill 补位 + 掉线/挂机托管(重连或手动操作即交回)。 */
   private botSeats = new Set<number>();
+  /** 各座次连续超时次数(玩家一操作即清零)。达到阈值转 AI 托管。 */
+  private consecutiveTimeouts = new Map<number, number>();
+  /** 无限超时房间的挂机扫描定时器(有限超时由连续超时统计处理)。 */
+  private afkTimer: ReturnType<typeof setInterval> | null = null;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private botTickBusy = false;
   /** 调试会话的视图一致性影子:按 viewer 用事件流增量维护,与 buildView 对账。
@@ -413,12 +435,37 @@ export class GameSession {
     return 0;
   }
 
-  async handleAction(playerId: string, action: EngineClientMessage): Promise<void> {
-    if (this.destroyed || !this.state || this.gameOverHandled) return;
+  /** 处理一条 client action。返回是否被接受与拒绝原因(REST 响应/SSE 共用)。
+   *  命令按到达顺序逐条处理;上一条到达稳定点时下一条才开始。 */
+  handleAction(playerId: string, action: EngineClientMessage): Promise<HandleActionResult> {
+    const run = this.commandChain.then(() => this.runAction(playerId, action));
+    // 队列自身永不 reject(单条命令失败不得阻断后续命令)
+    this.commandChain = run.then(
+      (r) => r,
+      () => ({ accepted: false }),
+    );
+    return run;
+  }
+
+  private async runAction(
+    playerId: string,
+    action: EngineClientMessage,
+  ): Promise<HandleActionResult> {
+    if (this.destroyed || !this.state || this.gameOverHandled) {
+      return { accepted: false, reason: 'notActive' };
+    }
     // debug 模式:允许以任意角色名发 action
     // 非 debug 模式:校验 ownerId 必须匹配预期玩家
     const expectedIndex = this.playerSeatIndex.get(playerId);
-    if (expectedIndex === undefined && !this.debug) return;
+    if (expectedIndex === undefined && !this.debug) {
+      this.sendToPlayer(playerId, { type: 'actionRejected', reason: 'notSeated' });
+      return { accepted: false, reason: 'notSeated' };
+    }
+    // 玩家有操作 = 在线:清零连续超时;若此前因挂机被 AI 托管,手动操作即交回。
+    this.consecutiveTimeouts.delete(action.ownerId);
+    if (expectedIndex === action.ownerId && this.botSeats.has(action.ownerId)) {
+      this.botSeats.delete(action.ownerId);
+    }
     // debug 模式不校验 ownerId——单人控制所有角色
     // 非 debug 模式:校验 ownerId
     if (!this.debug && action.ownerId !== expectedIndex) {
@@ -426,17 +473,23 @@ export class GameSession {
         actionOwner: action.ownerId,
         expected: expectedIndex,
       });
-      return;
+      this.sendToPlayer(playerId, { type: 'actionRejected', reason: 'ownerMismatch' });
+      return { accepted: false, reason: 'ownerMismatch' };
     }
-    // dispatch 返回 DispatchResult:{ accepted, settle }。settle 供重放用,正常对局忽略。
+    // dispatch 返回 DispatchResult:{ accepted, settle, reason }。
+    // 接受后等到稳定点再放行下一条命令(见 commandChain 注释)。
     // state 变更的广播/持久化/结束检查由 onStateChange 回调驱动(见 attachStateListener)。
     const result = await dispatch(this.state, action).catch((err) => {
       this.logger.err('dispatch error', err);
-      return { accepted: false, settle: Promise.resolve<Error | undefined>(undefined) } as const;
+      return {
+        accepted: false,
+        settle: Promise.resolve<Error | undefined>(undefined),
+        reason: 'internal',
+      } as const;
     });
-    if (!result.accepted) {
-      this.sendToPlayer(playerId, { type: 'actionRejected' });
-    }
+    if (result.accepted) await result.settle;
+    else this.sendToPlayer(playerId, { type: 'actionRejected', reason: result.reason });
+    return { accepted: result.accepted, ...(result.reason !== undefined ? { reason: result.reason } : {}) };
   }
 
   /**
@@ -479,8 +532,10 @@ export class GameSession {
     this.gameOverHandled = true;
     setRoomStatus(this.room.id, '已结束');
     if (!skipHistoryIfHandled || !alreadyHandled) this.recordGameHistory(winner, reason);
-    // 玩家级战绩:仅普通房间 + 正常终局 + 有胜者。bot 无 playerId,天然不入库。
-    if (reason === '正常' && winner !== undefined && this.state && !this.debug && this.room.roomType === 'normal') {
+    // 玩家级战绩:非调试房间(quick 与 normal)+ 正常终局 + 有胜者。
+    // 大厅默认是 quick 房;此前仅 normal 入库导致默认对局永不记战绩。
+    // bot 无 playerId,天然不入库;bot 座次数作为上下文入库(区分 PvP / 人机)。
+    if (reason === '正常' && winner !== undefined && this.state && !this.debug) {
       const rows = buildGameResultRows({
         state: this.state,
         winnerSeat: winner,
@@ -635,6 +690,8 @@ export class GameSession {
     this.state.onError = (error: Error) => {
       this.logger.error('引擎 execute 抛错', { error: error.stack ?? String(error) });
     };
+    this.state.onPendingTimeout = (target: number) => this.handlePendingTimeout(target);
+    this.startAfkWatcher();
   }
 
   /** 计算 botFill 补位座次(人类占座之外的座位)。bootstrap 前调用,
@@ -730,7 +787,7 @@ export class GameSession {
   private checkViewShadow(viewer: number, state: GameState): void {
     if (!this.viewCheckEnabled) return;
     const prevSeq = this.shadowSeq.get(viewer);
-    const shadow = this.shadowViews.get(viewer);
+    let shadow = this.shadowViews.get(viewer);
     if (!shadow) {
       this.shadowViews.set(viewer, buildView(state, viewer));
       this.shadowSeq.set(viewer, state.seq);
@@ -738,13 +795,17 @@ export class GameSession {
     }
     const envelopes = eventsForViewer(state, viewer, prevSeq ?? state.seq);
     for (const env of envelopes) {
-      if (env.view) viewReducer(shadow, env.view, env.timestamp);
+      if (env.view) shadow = viewReducer(shadow, env.view, env.timestamp);
       if (env.pending !== undefined) {
-        shadow.pending = env.pending;
-        shadow.deadline = env.pending?.deadline ?? null;
-        shadow.deadlineTotalMs = env.pending?.totalMs ?? 0;
+        shadow = {
+          ...shadow,
+          pending: env.pending,
+          deadline: env.pending?.deadline ?? null,
+          deadlineTotalMs: env.pending?.totalMs ?? 0,
+        };
       }
     }
+    this.shadowViews.set(viewer, shadow);
     this.shadowSeq.set(viewer, state.seq);
     try {
       assertViewConsistency(shadow, state, viewer);
@@ -1052,7 +1113,10 @@ export class GameSession {
     this.room.players.set(playerId, sink);
     // 玩家回来:结束该座次的 AI 托管,后续窗口交回真人。
     const reconSeat = this.playerSeatIndex.get(playerId);
-    if (reconSeat !== undefined) this.botSeats.delete(reconSeat);
+    if (reconSeat !== undefined) {
+      this.botSeats.delete(reconSeat);
+      this.consecutiveTimeouts.delete(reconSeat);
+    }
     // 座次有效 + 差量窗口内 → 差量补发;否则全量 initialView(共用 resumeConnection)
     this.resumeConnection(playerId, this.playerSeatIndex.get(playerId), lastSeq, /* strictSeat */ true);
     // initialView/diff 已覆盖到当前 seq,不需要补推差量。
@@ -1063,11 +1127,50 @@ export class GameSession {
     return true;
   }
 
+  /** 超时统计:连续 AFK_TIMEOUT_THRESHOLD 次 → AI 托管(掉线托管与 botFill 同一通道)。
+   *  只统计具体座次(广播型 target<0 忽略);已在托管中的座次不重复计数。 */
+  private handlePendingTimeout(target: number): void {
+    if (target < 0 || this.botSeats.has(target)) return;
+    const next = (this.consecutiveTimeouts.get(target) ?? 0) + 1;
+    this.consecutiveTimeouts.set(target, next);
+    if (next < AFK_TIMEOUT_THRESHOLD) return;
+    this.logger.info(`座位 ${target} 连续超时 ${next} 次,转 AI 托管`);
+    this.botSeats.add(target);
+    this.scheduleBotTick();
+  }
+
+  /** 无限超时房间的挂机扫描:timeoutSec=0 时引擎永不触发 onTimeout,
+   *  在线挂机玩家会让整桌永久卡死。按 pending.startTime 判定无操作时长。 */
+  private startAfkWatcher(): void {
+    if (this.afkTimer !== null) return;
+    this.afkTimer = setInterval(() => this.checkAfkSeats(), AFK_WATCH_INTERVAL_MS);
+    (this.afkTimer as unknown as { unref?: () => void }).unref?.();
+  }
+
+  private checkAfkSeats(): void {
+    const state = this.state;
+    if (!state || this.destroyed) return;
+    if ((state.config?.timeoutSec ?? 30) > 0) return; // 有限超时走连续超时统计
+    const now = state.clock.now() - state.startedAt;
+    for (const [seat, slot] of state.pendingSlots) {
+      if (seat < 0 || this.botSeats.has(seat)) continue;
+      if (now - slot.startTime < AFK_IDLE_TAKEOVER_MS) continue;
+      this.logger.info(`座位 ${seat} 无操作超过 ${AFK_IDLE_TAKEOVER_MS / 1000}s,转 AI 托管`);
+      this.botSeats.add(seat);
+      this.scheduleBotTick();
+    }
+  }
+
   async destroy(): Promise<void> {
     if (this.destroyed) return;
     this.destroyed = true;
     this.clearGraceTimer();
     this.clearBotTimer();
+    if (this.afkTimer !== null) {
+      clearInterval(this.afkTimer);
+      this.afkTimer = null;
+    }
+    this.consecutiveTimeouts.clear();
     // 先断开 state 变更回调:防止挂起的 execute resume 后触发已销毁 session 的广播
     if (this.state) this.state.onStateChange = undefined;
     this.state = null;

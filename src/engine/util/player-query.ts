@@ -172,15 +172,29 @@ export function equipSlotOf(
 }
 
 /** 玩家是否有可被获取/弃置的牌(手牌、装备区或判定区任一有牌);
- *  顺手牵羊/过河拆桥 的「目标无可获取/弃置的牌」canUse 校验共用。 */
+ *  顺手牵羊/过河拆桥 的「目标无可获取/弃置的牌」canUse 校验共用。
+ *
+ *  同时接受 GameView 的玩家投影(handCount + cardId 列表)——引擎 canUse 与
+ *  prompt.targetFilter(纯 view 侧)必须同源,否则客户端枚举出必拒目标
+ *  (AI 反复挑中「目标无可获取的牌」空转)。 */
 export function hasObtainableCards(
-  player: Pick<PlayerState, 'hand' | 'equipment' | 'pendingTricks'> | undefined | null,
+  player:
+    | { hand: string[]; equipment: Partial<Record<string, string>>; pendingTricks: readonly unknown[] }
+    | { handCount?: number; equipment?: Partial<Record<string, string>>; pendingTricks?: readonly unknown[] }
+    | undefined
+    | null,
 ): boolean {
   if (!player) return false;
+  const handCount =
+    'hand' in player && Array.isArray(player.hand)
+      ? player.hand.length
+      : 'handCount' in player
+        ? player.handCount ?? 0
+        : 0;
   return (
-    player.hand.length > 0 ||
-    equipmentCardIds(player).length > 0 ||
-    player.pendingTricks.length > 0
+    handCount > 0 ||
+    Object.values(player.equipment ?? {}).some((id) => typeof id === 'string' && id.length > 0) ||
+    (player.pendingTricks?.length ?? 0) > 0
   );
 }
 

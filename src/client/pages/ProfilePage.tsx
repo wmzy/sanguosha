@@ -102,6 +102,14 @@ const statValue = css`
   color: ${colors.accent.gold};
 `;
 
+const breakdownRow = css`
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: ${colors.text.secondary};
+  margin-top: 8px;
+`;
+
 const historyList = css`
   display: flex;
   flex-direction: column;
@@ -176,6 +184,8 @@ export function ProfilePage() {
     wins: number;
     losses: number;
     winRate: number;
+    pvp: { games: number; wins: number; losses: number; winRate: number };
+    vsBot: { games: number; wins: number; losses: number; winRate: number };
   } | null>(null);
   const [history, setHistory] = useState<
     Array<{
@@ -185,6 +195,9 @@ export function ProfilePage() {
       identity: string | null;
       character: string;
       winner: boolean;
+      gameMode: string;
+      playerCount: number;
+      botCount: number;
       playedAt: number;
     }>
   >([]);
@@ -197,9 +210,14 @@ export function ProfilePage() {
   // 战绩(登录后拉取;失败静默,不阻塞账号管理)
   useEffect(() => {
     if (!auth.user) return;
-    void apiFetch<{ games: number; wins: number; losses: number; winRate: number }>(
-      '/api/me/stats',
-    )
+    void apiFetch<{
+      games: number;
+      wins: number;
+      losses: number;
+      winRate: number;
+      pvp: { games: number; wins: number; losses: number; winRate: number };
+      vsBot: { games: number; wins: number; losses: number; winRate: number };
+    }>('/api/me/stats')
       .then(setStats)
       .catch(() => {});
     void apiFetch<Array<{
@@ -209,6 +227,9 @@ export function ProfilePage() {
       identity: string | null;
       character: string;
       winner: boolean;
+      gameMode: string;
+      playerCount: number;
+      botCount: number;
       playedAt: number;
     }>>('/api/me/history?limit=10')
       .then(setHistory)
@@ -284,12 +305,27 @@ export function ProfilePage() {
           ) : (
             <span className={hint}>加载中…</span>
           )}
+          {stats && (
+            <div className={breakdownRow}>
+              <span>
+                真人 {stats.pvp.games} 局 · 胜率 {stats.pvp.winRate}%
+              </span>
+              <span>
+                人机 {stats.vsBot.games} 局 · 胜率 {stats.vsBot.winRate}%
+              </span>
+            </div>
+          )}
           {history.length > 0 && (
             <div className={historyList}>
               {history.map((h) => (
                 <div key={`${h.roomId}:${h.seat}:${h.playedAt}`} className={historyRow}>
                   <span className={h.winner ? winText : loseText}>{h.winner ? '胜' : '负'}</span>
                   <span>{h.character || '—'}{h.identity ? ` · ${h.identity}` : ''}</span>
+                  <span className={hint}>
+                    {h.gameMode}
+                    {h.playerCount > 0 ? ` · ${h.playerCount}人` : ''}
+                    {h.botCount > 0 ? ' · 人机' : ''}
+                  </span>
                   <span className={hint}>{h.roomName}</span>
                   <span className={hint}>{new Date(h.playedAt).toLocaleDateString()}</span>
                 </div>

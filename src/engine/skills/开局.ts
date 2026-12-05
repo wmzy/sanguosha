@@ -227,8 +227,16 @@ export function onInit(_skill: Skill, state: GameState): () => void {
       // 3. 初始化洗牌(创建标准牌堆并洗混)
       await applyAtom(state, { type: '初始化洗牌', seed });
 
-      // 4. 发牌(所有玩家 handSize 张,主公不加)
-      await applyAtom(state, { type: '发牌', handSize });
+      // 4. 发牌:身份局主公先手补偿额外 1 张(基础规则 1.1.4「主公额外摸 1 张」);
+      //    1v1 无主公特权(lordPickEnabled=false),全员 handSize 张。
+      const lordForDeal = state.players.find((p) => p.identity === '主公');
+      await applyAtom(state, {
+        type: '发牌',
+        handSize,
+        ...(lordPickEnabled && lordForDeal
+          ? { bonusSeat: lordForDeal.index, bonusCount: 1 }
+          : {}),
+      });
 
       // 5. 启动第一回合(从主公开始)
       const lord = state.players.find((p) => p.identity === '主公');

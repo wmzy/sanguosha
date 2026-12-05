@@ -1,4 +1,4 @@
-// src/client/utils/gameViewHelpers.ts
+// src/gameview/gameViewHelpers.ts
 // GameView 相关纯函数(无 React 依赖)。从 GameView.tsx 提取。
 //
 // 这些函数封装"构造 action params"和"UI 布局计算"两类纯逻辑,
@@ -14,13 +14,13 @@ import type {
   Json,
   DistributePrompt,
   TargetFilter,
-} from '../../engine/types';
-import { getCardEffect } from '../../engine/skills/cards';
-import { 基本牌列表, 锦囊牌列表, 装备牌列表 } from '../../engine/data/card-defs';
-import { TRANSFORM_ACTION_PREFIX } from '../../engine/util/declaredActionType';
-import type { SkillActionDef } from '../skillActionRegistry';
-import { defaultPlayActive } from '../../engine/rules/action-active';
-import { validateTargetSelection } from '../../engine/rules/target-selection';
+} from '../engine/types';
+import { getCardEffect } from '../engine/skills/cards';
+import { 基本牌列表, 锦囊牌列表, 装备牌列表 } from '../engine/data/card-defs';
+import { TRANSFORM_ACTION_PREFIX } from '../engine/util/declaredActionType';
+import type { SkillActionDef } from './types';
+import { defaultPlayActive } from '../engine/rules/action-active';
+import { validateTargetSelection } from '../engine/rules/target-selection';
 
 // ─── use action 查找(filter-based) ───
 // 设计原则:action 声明即真相——技能 onMount 调 defineAction('use') 时通过

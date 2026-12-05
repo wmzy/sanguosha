@@ -18,7 +18,7 @@ import {
   skillActionVariants,
   hasBlockingPending,
   triggerableActionsOf,
-} from '../utils/gameViewHelpers';
+} from '../../gameview/gameViewHelpers';
 import { getSkillDescription } from '../../engine/skills/lifecycle';
 import { useSkillDescReady } from '../hooks/useSkillDescReady';
 import type { HpChangeNumber } from '../hooks/useAnimationState';

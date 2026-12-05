@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arcLayout } from '../../src/client/utils/gameViewHelpers';
+import { arcLayout } from '../../src/gameview/gameViewHelpers';
 
 describe('arcLayout', () => {
   it('places single opponent at top center', () => {

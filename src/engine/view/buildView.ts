@@ -108,9 +108,11 @@ export function buildView(state: GameState, viewer: number, debug = false): Game
     viewer,
     currentPlayerIndex: state.currentPlayerIndex,
     phase: state.phase,
-    // 必须是快照:processedView 的 回合结束.applyView 会写 view.turn.vars = {}；
-    // 若共享 state.turn 引用，增量视图回放会清掉权威回合用量镜像(buildView 丢失 turnUsage)。
-    turn: { round: state.turn.round, phase: state.turn.phase, vars: { ...state.turn.vars } },
+    // turn.vars 是引擎内部技能暂存(turn.vars['<技能>/...'] 常含他人手牌/牌堆牌的 cardId),
+    // 不能原样投影给所有 viewer(界当先/界洛神 等键曾把隐藏牌 id 广播给全桌)。
+    // 公开的回合用量走 projectPlayer 的 turnUsage(仅 '__view/' 镜像键),不依赖本字段。
+    // 保留空对象仅为 GameView 形状兼容;回合结束.applyView 也置空,增量/全量两条路径一致。
+    turn: { round: state.turn.round, phase: state.turn.phase, vars: {} },
     // 玩家投影收敛到 projectPlayer(单一实现);choosePlayerCandidates 的轻量 view
     // 与本全量视图共用同一字段集,新增 GameView.players 字段不再两处平行维护。
     players: state.players.map((_p, i) => projectPlayer(state, i, { viewer, debug })),

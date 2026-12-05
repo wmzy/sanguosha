@@ -1,4 +1,4 @@
-// src/client/headless/availableActions.ts
+// src/gameview/availableActions.ts
 // 枚举当前座次可执行操作。纯函数，零副作用。
 // 复用 gameViewHelpers 的 isActiveAction / findUseActionForCard / derivePlayRules /
 // buildPlayParams / buildTransformSubmitMessage(转化提交装配)/ usedCardNameOfMessage,
@@ -11,9 +11,8 @@ import type {
   ClientMessage as EngineClientMessage,
   Json,
   TargetFilter,
-} from '../../engine/types';
-import type { SkillActionDef } from '../skillActionRegistry';
-import type { AvailableAction } from './types';
+} from '../engine/types';
+import type { SkillActionDef, AvailableAction } from './types';
 import {
   isActiveAction,
   findUseActionForCard,
@@ -41,23 +40,24 @@ import {
   usedCardNameOfMessage,
   isFreePlayWindow,
   type PlayRules,
-} from '../utils/gameViewHelpers';
-import { buildSkipMessage } from '../utils/skipMessage';
+} from './gameViewHelpers';
+import { buildSkipMessage } from './skipMessage';
 import {
   resolvePendingRespond,
+  type RespondActionFallback,
   getPendingRequestType,
   requestTypeFirstSegment,
   getPendingRequestedName,
   respondCandidates,
   rescueSkillFor,
   pickTargetCardEntries,
-} from '../utils/pendingRespond';
-import { viewSlashTargetMax } from '../../engine/rules/action-active';
+} from './pendingRespond';
+import { viewSlashTargetMax } from '../engine/rules/action-active';
 import {
   resolveTargetSelection,
   validateTargetSelection,
   type TargetSelection,
-} from '../../engine/rules/target-selection';
+} from '../engine/rules/target-selection';
 
 /** 计算 useCardAndTarget 的合法目标列表。
  *  默认排除自己；targetFilter.allowSelf=true（铁索连环含自己）时纳入自己。
@@ -82,7 +82,7 @@ function computeValidTargets(
  *  - max 恒输出:消费方契约「未设时默认 1」(headless/types.ts 的 AvailableAction
  *    文档),显式 maxTarget:1 与省略语义等价;且 finalize 路径此前恒输出并被测试
  *    锁定(availableActions.test「默认杀 maxTarget=1」),改抑制口径反而破坏契约。
- *    ai-mcp/heuristics 的 withDefaultTargets 只读 minTarget(min<1 短路),不受影响。 */
+ *    ai/heuristics 的 withDefaultTargets 只读 minTarget(min<1 短路),不受影响。 */
 type TargetProjection = { minTarget?: number; maxTarget: number };
 
 function targetProjectionOf({ min, max }: { min: number; max: number }): TargetProjection {
@@ -503,17 +503,34 @@ function enumerateDistributeActions(
 
     const prompt = action.prompt;
     const mode = prompt.mode ?? 'allocate';
+    // 中立的默认选牌:直接提交也必须合法 —— AvailableAction.message 的契约是
+    // 「完整的最小合法消息，可直接提交」(types.ts)。此前的空 cardIds/allocation 模板
+    // 被 AI/MCP 原样提交时恒拒(仁德「需要指定牌和目标」/制衡「cardIds required」),
+    // 表现为推荐的 recommendedAction 一点就失败。
+    const sourceIds: string[] =
+      prompt.cardIds ??
+      (prompt.source === 'handAndEquip'
+        ? [
+            ...(view.players[seatIndex]?.hand ?? []).map((c) => c.id),
+            ...Object.values(view.players[seatIndex]?.equipment ?? {}).filter(
+              (id): id is string => typeof id === 'string',
+            ),
+          ]
+        : (view.players[seatIndex]?.hand ?? []).map((c) => c.id));
 
     if (mode === 'select') {
       // select 模式(制衡):选牌弃置换牌,无目标
+      const minTotal = Math.max(1, prompt.minTotal ?? 1);
+      const picked = sourceIds.slice(0, Math.max(1, Math.min(minTotal, sourceIds.length)));
+      if (picked.length === 0) continue; // 无牌可选:不生成必拒动作
       const sourceDesc = prompt.source === 'handAndEquip' ? '手牌或装备' : '手牌';
       result.push({
-        description: `发动【${action.skillId}】（选${sourceDesc}弃置换牌）`,
+        description: `发动【${action.skillId}】（${sourceDesc}弃${picked.length}张换牌，可改 cardIds）`,
         message: {
           skillId: action.skillId,
           actionType: 'use',
           ownerId: seatIndex,
-          params: { cardIds: [] },
+          params: { cardIds: picked },
           baseSeq: 0,
         },
         validTargets: [],
@@ -523,13 +540,17 @@ function enumerateDistributeActions(
       // allocate 模式(仁德):分配手牌给目标
       // 候选判定与浏览器 isTargetable/distribute 点座位共享 distributeAllocateCandidates
       const validTargets = distributeAllocateCandidates(view, seatIndex, prompt);
+      const target = validTargets[0];
+      const perTarget = Math.max(1, prompt.minPerTarget ?? 1);
+      const picked = sourceIds.slice(0, Math.max(1, Math.min(perTarget, sourceIds.length)));
+      if (target === undefined || picked.length === 0) continue; // 无合法分配:不生成必拒动作
       result.push({
-        description: `发动【${action.skillId}】（分配手牌给目标）`,
+        description: `发动【${action.skillId}】（把${picked.length}张牌交给 P${target}，可改 allocation）`,
         message: {
           skillId: action.skillId,
           actionType: 'use',
           ownerId: seatIndex,
-          params: { allocation: [] },
+          params: { allocation: [{ target, cardIds: picked }] },
           baseSeq: 0,
         },
         validTargets,
@@ -841,6 +862,7 @@ export function appendRespondActions(
   skillActions: SkillActionDef[],
   out: AvailableAction[],
   actionSeat: number,
+  respondFallback?: RespondActionFallback,
 ): void {
   const ownerId = actionSeat;
   /** respond 消息骨架(本函数 ~17 处 actionType:'respond' 字面量收敛):
@@ -979,7 +1001,7 @@ export function appendRespondActions(
   // 但 skillId 由 resolvePendingRespond 推导(英魂/discard → '英魂'),不硬编码 系统规则。
   // 不生成 skip(弃牌是义务)。agent 须从手牌选足 min 张填入 cardIds。
   if (pending.mandatory === true && pending.prompt?.type === 'useCard') {
-    const minfo = resolvePendingRespond(pending, skillActions);
+    const minfo = resolvePendingRespond(pending, skillActions, respondFallback);
     const minCount = pending.prompt.cardFilter.min;
     const me = view.players[ownerId];
     const candidates = pending.prompt.cardFilter.candidates;
@@ -988,7 +1010,7 @@ export function appendRespondActions(
     return;
   }
   // 通用回应（出闪/出杀/确认发动等）
-  const info = resolvePendingRespond(pending, skillActions);
+  const info = resolvePendingRespond(pending, skillActions, respondFallback);
   if (info?.skillId) {
     // choosePlayer 类（突袭/激将/奋威 等）：用引擎注入的可序列化 candidates
     // （filter 跨进程序列化丢失，不能依赖）。单选逐候选生成独立 action；

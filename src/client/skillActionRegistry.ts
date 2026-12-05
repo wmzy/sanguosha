@@ -1,29 +1,11 @@
 // src/client/skillActionRegistry.ts
 // 前端技能 action 注册表：收集技能 onMount 调用 defineAction 注册的 UI 配置
-import type {
-  ActionActiveWhen,
-  ActionPrompt,
-  Card,
-  CardWrapper,
-  FrontendAPI,
-  Skill,
-} from '../engine/types';
+import type { FrontendAPI, Skill } from '../engine/types';
 import { getSkillModule } from '../engine/skills/lifecycle';
+import type { SkillActionDef } from '../gameview/types';
 
-export interface SkillActionDef {
-  skillId: string;
-  /** 玩家座次下标 */
-  ownerId: number;
-  actionType: string;
-  label: string;
-  style?: 'primary' | 'danger' | 'default' | 'passive';
-  prompt: ActionPrompt;
-  transform?: (card: Card) => CardWrapper;
-  /** 激活谓词(undefined = 用前端默认出牌激活条件) */
-  activeWhen?: ActionActiveWhen;
-  /** respond action 服务的 pending requestType(如 '桃/求桃'),来自 defineAction opts */
-  respondFor?: string;
-}
+export type { SkillActionDef };
+
 
 // 全局注册表：key = "skillId:ownerId:actionType"
 const registry = new Map<string, SkillActionDef>();
