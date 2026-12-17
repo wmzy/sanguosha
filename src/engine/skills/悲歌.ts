@@ -139,7 +139,7 @@ export function registerBeigeJudgeCaptureHook(
   });
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:蔡文姬选择弃置一张手牌发动悲歌 ──
@@ -199,10 +199,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── 翻面跳过 hooks(共用 face-down 通用版;悲歌翻的是伤害来源 → scope 'any')──
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '悲歌', { scope: 'any' });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '悲歌',
     style: 'primary',

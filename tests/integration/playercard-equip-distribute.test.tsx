@@ -89,7 +89,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
     const view = makeView({ 武器: 'wp1' });
     render(
       <GameViewProvider value={makeCtx(view, [])}>
-        <EquipColumn onSkillAction={() => {}} />
+        <EquipColumn onSkillAction={() => {}} activeSkillKeys={[]} />
       </GameViewProvider>,
     );
     const node = screen.getByText(/诸葛连弩/);
@@ -104,6 +104,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
       <GameViewProvider value={makeCtx(view, [])}>
         <EquipColumn
           onSkillAction={() => {}}
+          activeSkillKeys={[]}
           isDistributeActive
           distCandidateEquipIds={new Set(['wp1'])}
           distSelectedEquipIds={new Set()}
@@ -123,6 +124,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
       <GameViewProvider value={makeCtx(view, [])}>
         <EquipColumn
           onSkillAction={() => {}}
+          activeSkillKeys={[]}
           isDistributeActive
           distCandidateEquipIds={new Set(['wp1'])}
           distSelectedEquipIds={new Set(['wp1'])}
@@ -141,6 +143,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
       <GameViewProvider value={makeCtx(view, [])}>
         <EquipColumn
           onSkillAction={() => {}}
+          activeSkillKeys={[]}
           isDistributeActive
           distCandidateEquipIds={new Set(['wp1'])}
           distSelectedEquipIds={new Set()}
@@ -158,6 +161,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
       <GameViewProvider value={makeCtx(view, [])}>
         <EquipColumn
           onSkillAction={() => {}}
+          activeSkillKeys={[]}
           isDistributeActive
           distCandidateEquipIds={new Set()} // 候选集为空 → 该装备非候选
           distSelectedEquipIds={new Set()}
@@ -173,7 +177,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
     const view = makeView({});
     render(
       <GameViewProvider value={makeCtx(view, [])}>
-        <EquipColumn onSkillAction={() => {}} />
+        <EquipColumn onSkillAction={() => {}} activeSkillKeys={[]} />
       </GameViewProvider>,
     );
     // 马槽并排(equipHorseRow)用短标签「进攻」「防御」,其余用槽位全名。见 EquipColumn EMPTY_SLOT_LABEL。
@@ -188,7 +192,7 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
     const view = makeView({ 武器: 'wp1' });
     render(
       <GameViewProvider value={makeCtx(view, [])}>
-        <EquipColumn onSkillAction={() => {}} />
+        <EquipColumn onSkillAction={() => {}} activeSkillKeys={[]} />
       </GameViewProvider>,
     );
     // 武器槽显示装备名(非占位) → 不显示“武器”占位文本
@@ -232,6 +236,10 @@ describe('EquipColumn:装备区 distribute 选牌', () => {
       <GameViewProvider value={makeCtx(iceView, [iceAction])}>
         <EquipColumn
           onSkillAction={skillSpy}
+          // 模拟动作索引把寒冰剑判为可发动(⚡):验证 distribute 选牌窗口抑制技能点击。
+          // 真实索引里 respond 型动作不产激活键(引擎不接受主动发动),此用例保底的是
+          // 「⚡ 存在时点击优先走选牌」这一 UI 分支。
+          activeSkillKeys={['寒冰剑:respond']}
           isDistributeActive
           distCandidateEquipIds={new Set(['ice'])}
           distSelectedEquipIds={new Set()}

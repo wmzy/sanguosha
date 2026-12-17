@@ -29,6 +29,7 @@
 import type { GameState, Skill, SkillModule } from '../types';
 import { registerAction, registerAfterHook, declareAlternativeResponse } from '../core/skill';
 import { makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 
 const _SKILL_ID = '界醇醪';
 const DISPLAY_NAME = '醇醪';
@@ -80,7 +81,7 @@ function computeX(state: GameState, ownerId: number): number {
   return used + 1;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── 弃置 after-hook:拦截 owner / 相邻角色弃置的杀,加为醇 ──────
@@ -144,13 +145,12 @@ export function onInit(skill: Skill, state: GameState): () => void {
       const used = (s.players[ownerId].vars[USED_ROUND_KEY] as number | undefined) ?? 0;
       s.players[ownerId].vars[USED_ROUND_KEY] = used + 1;
       // 标记已救援(用 removed 个 cardId 作记录,便于追溯)
-      s.localVars['求桃/已救'] = true;
+      s.localVars[QIUTAO_SAVED_KEY] = true;
       s.localVars['醇醪/lastUsed'] = removed;
     },
   );
 
-  const unloadDecl = declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
-  return () => { unloadDecl(); };
+  declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
 }
 
 export const onMount = makeConfirmMount('respond', {

@@ -19,8 +19,9 @@ import type { CardEffect } from '../../types';
 import { setFrameCancelled } from '../../core/frame';
 import { requireHandCard } from '../../util/skillRuntime';
 import type { Color } from '../../../engine/types';
+import { SHAN_SUIT_LIMIT_KEY } from '../../rules/vars-keys';
 
-const COLOR_LIMIT_VAR = '闪/色限制';
+const COLOR_LIMIT_VAR = SHAN_SUIT_LIMIT_KEY;
 
 /** 闪 CardEffect — respond-only：成为杀的目标时打出闪抵消。
  *  resolve = 闪的使用效果 = 设下层帧（杀帧）的 cancelled 字段为 true。 */

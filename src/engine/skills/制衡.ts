@@ -32,7 +32,7 @@ export function createZhihengSkill(opts: ZhihengOptions) {
     return { id, ownerId, name: opts.name, description: opts.description };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
     registerAction(
       state,
@@ -80,10 +80,9 @@ export function createZhihengSkill(opts: ZhihengOptions) {
         // 且 execute 内部 applyAtom 失败会静默 return(validate 拒绝),不会部分执行。
       },
     );
-    return () => {};
   }
 
-  function onMount(skill: Skill, api: FrontendAPI): () => void {
+  function onMount(skill: Skill, api: FrontendAPI) {
     api.defineAction('use', {
       label: opts.name,
       style: 'primary',
@@ -97,7 +96,6 @@ export function createZhihengSkill(opts: ZhihengOptions) {
       },
       activeWhen: (ctx) => activeUnlessUsedThisTurn(opts.name)(ctx),
     });
-    return () => {};
   }
 
   return { createSkill, onInit, onMount };

@@ -46,8 +46,8 @@
 //   虚拟杀经 physicalCard 借用扣牌花色/颜色/点数/伤害属性——仁王盾按物理花色判假杀,
 //   火杀保留火焰伤害;charge:true 计入出杀次数。
 //
-// respond(质疑)注册到每个座次(被问询者非于吉),onInit 返回合并卸载函数
-//   (unloadSkillInstance 仅按 (skillId,于吉座次) 清 action,清不到其他座次)。
+// respond(质疑)注册到每个座次(被问询者非于吉):跨座次条目由 onInit 注册作用域自动记入
+//   实例卸载清单(unloadSkillInstance 的前缀扫描仅按 (skillId,于吉座次) 清 action)。
 import type {
   ActionContext,
   FrontendAPI,
@@ -62,7 +62,13 @@ import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, declareAlternativeResponse } from '../core/skill';
 import { canSlash } from '../rules/slash-quota';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
-import { usedThisTurnKey } from '../rules/vars-keys';
+import {
+  usedThisTurnKey,
+  GUHUO_WITHHELD_KEY,
+  GUHUO_DECLARED_KEY,
+  QIUTAO_SAVED_KEY,
+  JIU_NEXT_KILL_BONUS_KEY,
+} from '../rules/vars-keys';
 import { viewCanAttack } from '../rules/viewDistance';
 import { viewCanSlash } from '../rules/action-active';
 import { USE_ACTION_PREFIX } from '../util/declaredActionType';
@@ -72,9 +78,9 @@ import { canUseSlash } from './cards/杀';
 
 const REQUEST_TYPE = '蛊惑/质疑';
 const QUESTIONER_VAR = '蛊惑/质疑者';
-const DOWNCARD_VAR = '蛊惑/扣牌';
-const DECLARE_VAR = '蛊惑/声明';
-const RESCUED_VAR = '求桃/已救';
+const DOWNCARD_VAR = GUHUO_WITHHELD_KEY;
+const DECLARE_VAR = GUHUO_DECLARED_KEY;
+const RESCUED_VAR = QIUTAO_SAVED_KEY;
 /** 主动使用可声明的牌名(有主动效果);闪仅经 dodge 响应路径打出,故不在其中。 */
 const ACTIVE_DECLARATIONS = ['杀', '桃', '酒'] as const;
 
@@ -90,7 +96,7 @@ export function createSkill(id: string, ownerId: number): Skill {
 }
 
 /** 蛊惑-杀 生效后的杀结算:复用 runVirtualSlash(时机 atom 序列与实体杀一致——
- *  指定目标/成为目标/检测有效性/生效前/询问闪(经 promptCancel 统一闪清理)/被抵消/
+ *  指定目标/成为目标/检测有效性/询问闪(经 promptCancel 统一闪清理)/被抵消/
  *  伤害/生效后,武器技与无双等杀帧 hook 均生效)。
  *  扣牌留弃牌堆(不进处理区,保隐藏——虚拟杀是独立 cardMap 条目,结算后即删);
  *  physicalCard 借用扣牌的花色/颜色/点数/伤害属性:仁王盾按物理花色判假杀(黑扣牌当杀
@@ -163,7 +169,7 @@ async function applyDeclaredEffect(
     await applyAtom(state, {
       type: '加标记',
       player: source,
-      mark: { id: '酒/nextKillDamageBonus', scope: -1, payload: 1, duration: 'turn' },
+      mark: { id: JIU_NEXT_KILL_BONUS_KEY, scope: -1, payload: 1, duration: 'turn' },
     });
   }
 }
@@ -258,17 +264,16 @@ export function registerGuEntries(
   state: GameState,
   skill: Skill,
   deps: GuEntryDeps,
-): Array<() => void> {
+): void {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
-  unloaders.push(declareAlternativeResponse(state, ownerId, '询问闪'));
-  unloaders.push(declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃'));
+  declareAlternativeResponse(state, ownerId, '询问闪');
+  declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
 
   // ── use(主动发动:杀/桃/酒)──
   // 声明编码进 actionType(`use:杀`…):声明的牌名是 action 身份的一部分,不是客户端可选的
   // params —— 旧实现要求 params.declaredName,而浏览器/无头客户端都构造不出它,整条主动
   // 使用路径在真实客户端不可达(按钮点了没反应 / AI 枚举不出)。
-  const registerDeclaredUse = (declaredName: ActiveDeclaration): (() => void) =>
+  const registerDeclaredUse = (declaredName: ActiveDeclaration): void => {
     registerAction(
       state,
       skill.id,
@@ -317,7 +322,8 @@ export function registerGuEntries(
         }
       },
     );
-  for (const declaredName of ACTIVE_DECLARATIONS) unloaders.push(registerDeclaredUse(declaredName));
+  };
+  for (const declaredName of ACTIVE_DECLARATIONS) registerDeclaredUse(declaredName);
 
   // ── dodge/rescue(响应入口)共用工厂 ──
   // 两入口仅三处不同:窗口判定(询问闪 vs 请求回应+桃/求桃)、声明牌名('闪'/'桃')、
@@ -329,7 +335,7 @@ export function registerGuEntries(
     checkWindow: (slot: PendingSlot) => string | null,
     declaredName: '闪' | '桃',
     onSuccess: (st: GameState, from: number, downCard: string) => Promise<void> | void,
-  ): (() => void) =>
+  ): void => {
     registerAction(
       state,
       skill.id,
@@ -370,76 +376,65 @@ export function registerGuEntries(
         }
       },
     );
+  };
 
   // ── dodge(响应·闪):被杀指定(询问闪 pending)时,扣牌声明为闪打出 ──
-  unloaders.push(
-    registerGuResponse(
-      'dodge',
-      (slot) =>
-        (slot.atom as { type: string }).type !== '询问闪' ? '当前不是出闪的窗口' : null,
-      '闪',
-      // 向外层结算帧(杀帧)处理区提供一张"闪"(供抵消检测);
-      // 作废(假牌被质疑)时不提供闪 → 杀结算检测处理区无闪 → 于吉受伤
-      (st, from, downCard) => provideAsBasicToProcessing(st, from, downCard, '闪', deps.skillKey),
-    ),
+  registerGuResponse(
+    'dodge',
+    (slot) =>
+      (slot.atom as { type: string }).type !== '询问闪' ? '当前不是出闪的窗口' : null,
+    '闪',
+    // 向外层结算帧(杀帧)处理区提供一张"闪"(供抵消检测);
+    // 作废(假牌被质疑)时不提供闪 → 杀结算检测处理区无闪 → 于吉受伤
+    (st, from, downCard) => provideAsBasicToProcessing(st, from, downCard, '闪', deps.skillKey),
   );
 
   // ── rescue(响应·桃濒死救援):求桃 pending 时,扣牌声明为桃打出 ──
-  unloaders.push(
-    registerGuResponse(
-      'rescue',
-      (slot) => {
-        const atom = slot.atom as { type: string; requestType?: string };
-        if (atom.type !== '请求回应') return '当前不是求桃窗口';
-        if (atom.requestType !== '桃/求桃') return '当前不是求桃窗口';
-        return null;
-      },
-      '桃',
-      // 标记已救援(同 桃.respond/急救.respond,runDyingFlow 据此回复濒死者体力);
-      // 作废(假牌被质疑)时不救援
-      (st) => {
-        st.localVars[RESCUED_VAR] = true;
-      },
-    ),
+  registerGuResponse(
+    'rescue',
+    (slot) => {
+      const atom = slot.atom as { type: string; requestType?: string };
+      if (atom.type !== '请求回应') return '当前不是求桃窗口';
+      if (atom.requestType !== '桃/求桃') return '当前不是求桃窗口';
+      return null;
+    },
+    '桃',
+    // 标记已救援(同 桃.respond/急救.respond,runDyingFlow 据此回复濒死者体力);
+    // 作废(假牌被质疑)时不救援
+    (st) => {
+      st.localVars[RESCUED_VAR] = true;
+    },
   );
-
-  return unloaders;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
-  const unloaders = registerGuEntries(state, skill, {
+export function onInit(skill: Skill, state: GameState) {
+  registerGuEntries(state, skill, {
     skillKey: '蛊惑',
     runQuestioning,
     cleanupVars,
   });
 
   // ── respond(注册到每个座次:被蛊惑问询的角色选择是否质疑)──
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st, seat): string | null => {
-        const check = requireRequestType(st, seat, [REQUEST_TYPE], {
-          mismatchError: '当前不是蛊惑质疑窗口',
-          wrongTypeError: '当前不是蛊惑质疑窗口',
-        });
-        if (check.error) return check.error;
-        if (!st.players[seat]?.alive) return '你已死亡';
-        return null;
-      },
-      async (st, seat) => {
-        st.localVars[QUESTIONER_VAR] = seat;
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st, seat): string | null => {
+      const check = requireRequestType(st, seat, [REQUEST_TYPE], {
+        mismatchError: '当前不是蛊惑质疑窗口',
+        wrongTypeError: '当前不是蛊惑质疑窗口',
+      });
+      if (check.error) return check.error;
+      if (!st.players[seat]?.alive) return '你已死亡';
+      return null;
+    },
+    async (st, seat) => {
+      st.localVars[QUESTIONER_VAR] = seat;
+    },
   );
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }
 
 /** onMount 共用:注册 use×3/dodge/rescue/respond 的前端动作(标版/界版仅 skillKey 不同)。 */
-export function mountGuActions(api: FrontendAPI, skillKey: string): (() => void) | void {
+export function mountGuActions(api: FrontendAPI, skillKey: string): void {
   // use:每个声明牌名一个 action(与后端 `use:<牌名>` 一一对应)。
   // 声明【杀】:需选目标(攻击范围内,与后端 杀 分支的 inAttackRange 同源);
   // 声明【桃】:自疗(同 桃 的 selfTarget),需自己受伤(镜像 桃 的 peachActiveWhen);
@@ -521,11 +516,10 @@ export function mountGuActions(api: FrontendAPI, skillKey: string): (() => void)
     style: 'danger',
     title: '是否质疑于吉的蛊惑?',
   });
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
-  return mountGuActions(api, '蛊惑');
+export function onMount(_skill: Skill, api: FrontendAPI) {
+  mountGuActions(api, '蛊惑');
 }
 
 /** use 激活:自己回合出牌阶段 + 无阻塞 pending + 本回合未用过 + 有手牌。 */

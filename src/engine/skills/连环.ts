@@ -145,7 +145,7 @@ export function mountChainRecycleAction(api: FrontendAPI, displayName: string): 
   });
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── recycle:弃一张梅花手牌,摸一张牌(铁索连环的重铸效果;共享工厂)──
@@ -162,15 +162,13 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // 配置由 createChainTransformOptions 构造,validate 逐字保留原逐条件拒绝文案。
   registerTransformAction(state, skill.id, ownerId, createChainTransformOptions('连环', 2));
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   mountChainRecycleAction(api, '连环');
   // transform 声明由工厂统一构造(前端据此进入转化模式,组合 preceding=[连环.transform]
   // + 主 action=铁索连环.use(wrapperName='铁索连环'))。
   mountTransformAction(api, skill.id, createChainTransformOptions('连环', 2));
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

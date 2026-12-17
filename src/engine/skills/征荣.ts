@@ -57,7 +57,7 @@ function hasTakeableCard(state: GameState, player: number): boolean {
   return p.hand.length > 0 || Object.keys(p.equipment).length > 0;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:按 requestType 分支(confirm / 选目标 / 选牌)
@@ -199,10 +199,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '征荣',
     title: '是否发动征荣？',

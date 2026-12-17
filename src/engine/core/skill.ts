@@ -23,6 +23,7 @@ import type {
 } from '../types';
 import { TARGET_SYSTEM } from '../types';
 import { isTrickBlocked } from '../rules/trick-quota';
+import { trackRegistration } from './registration-scope';
 
 // ─── state-bound 注册表(WeakMap 外挂) ────────────────────────
 
@@ -44,7 +45,6 @@ interface SkillRegistry {
   /** 判定改判钩子:key=ownerId(座次),每玩家至多一个改判能力(鬼才/鬼道)。
    *  由 判定 atom 的 afterApply 阶段遍历触发,与普通 after hook 解耦。 */
   judgeModifiers: Map<number, AtomHookEntry>;
-  instanceUnloads: Map<string, () => void>;
   /** 技能 isLocked 元数据(实例化时写入):skillId → isLocked。
    *  供 skill-suppression 查询(锁定技不受"非锁定技失效"影响)。 */
   lockedSkills: Map<string, boolean>;
@@ -64,7 +64,6 @@ function getRegistry(state: GameState): SkillRegistry {
       beforeHooks: new Map(),
       afterHooks: new Map(),
       judgeModifiers: new Map(),
-      instanceUnloads: new Map(),
       lockedSkills: new Map(),
       altResponseDecls: [],
     };
@@ -75,10 +74,6 @@ function getRegistry(state: GameState): SkillRegistry {
 
 function actionKey(skillId: string, ownerId: number, actionType: string): string {
   return `${skillId}:${ownerId}:${actionType}`;
-}
-
-function instanceKey(skillId: string, ownerId: number): string {
-  return `${skillId}:${ownerId}`;
 }
 
 // ─── pending slot / validateUseCard 等只读 helper(state 参数已有,无需改注册表) ───
@@ -167,6 +162,10 @@ export function validateUseCard(
 export function registerActionEntry(state: GameState, entry: ActionEntry): void {
   const k = actionKey(entry.skillId, entry.ownerId, entry.actionType);
   getRegistry(state).actions.set(k, entry);
+  // 记账放在原语上:registerAction 与直接调用本函数的技能(如 开局)在 onInit 作用域内同此路径。
+  trackRegistration(state, () =>
+    unregisterActionEntry(state, entry.skillId, entry.ownerId, entry.actionType),
+  );
 }
 
 export function findActionEntry(
@@ -187,7 +186,11 @@ export function unregisterActionEntry(
   getRegistry(state).actions.delete(actionKey(skillId, ownerId, actionType));
 }
 
-export function unregisterActionsForInstance(state: GameState, skillId: string, ownerId: number): void {
+export function unregisterActionsForInstance(
+  state: GameState,
+  skillId: string,
+  ownerId: number,
+): void {
   const reg = getRegistry(state);
   const prefix = `${skillId}:${ownerId}:`;
   for (const key of [...reg.actions.keys()]) {
@@ -241,10 +244,12 @@ export function declareAlternativeResponse(
   const decl: AltResponseDecl = { ownerId, atomType, requestType };
   const reg = getRegistry(state);
   reg.altResponseDecls.push(decl);
-  return () => {
+  const unload = () => {
     const idx = reg.altResponseDecls.indexOf(decl);
     if (idx >= 0) reg.altResponseDecls.splice(idx, 1);
   };
+  trackRegistration(state, unload);
+  return unload;
 }
 
 /** 查询 target 是否声明了指定 atomType(+可选 requestType)的替代回应能力。 */
@@ -279,8 +284,7 @@ export function registerAction(
   execute: (state: GameState, params: Record<string, Json>) => Promise<void>,
   rollback?: (state: GameState, params: Record<string, Json>) => void | Promise<void>,
 ): () => void {
-  const entry: ActionEntry = { skillId, ownerId, actionType, validate, execute, rollback };
-  registerActionEntry(state, entry);
+  registerActionEntry(state, { skillId, ownerId, actionType, validate, execute, rollback });
   return () => unregisterActionEntry(state, skillId, ownerId, actionType);
 }
 
@@ -300,12 +304,14 @@ function registerHook(
   const list = map.get(atomType) ?? [];
   list.push(entry);
   map.set(atomType, list);
-  return () => {
+  const unload = () => {
     const arr = map.get(atomType);
     if (!arr) return;
     const idx = arr.indexOf(entry);
     if (idx >= 0) arr.splice(idx, 1);
   };
+  trackRegistration(state, unload);
+  return unload;
 }
 
 /**
@@ -321,7 +327,14 @@ export function registerBeforeHook<T extends AtomName>(
 ): () => void {
   // handler 收窄到 AtomBeforeContext<T>(按 atomType);存储擦除为宽类型——
   // 注册表按 atomType 分发,运行时 ctx.atom 必然匹配 T,擦除安全。
-  return registerHook('before', state, skillId, ownerId, atomType, handler as AtomHookEntry['handler']);
+  return registerHook(
+    'before',
+    state,
+    skillId,
+    ownerId,
+    atomType,
+    handler as AtomHookEntry['handler'],
+  );
 }
 
 /**
@@ -334,7 +347,14 @@ export function registerAfterHook<T extends AtomName>(
   atomType: T,
   handler: (ctx: AtomAfterContext<AtomOfName<T>>) => Promise<void>,
 ): () => void {
-  return registerHook('after', state, skillId, ownerId, atomType, handler as AtomHookEntry['handler']);
+  return registerHook(
+    'after',
+    state,
+    skillId,
+    ownerId,
+    atomType,
+    handler as AtomHookEntry['handler'],
+  );
 }
 
 /**
@@ -357,46 +377,27 @@ export function registerJudgeModifier(
   // 比较报 TS2367（无重叠）。
   handler: (ctx: AtomAfterContext) => Promise<void>,
 ): () => void {
-    const entry: AtomHookEntry = {
-    skillId, ownerId, atomType: '判定', phase: 'after',
+  const entry: AtomHookEntry = {
+    skillId,
+    ownerId,
+    atomType: '判定',
+    phase: 'after',
     handler,
   };
   const reg = getRegistry(state);
   reg.judgeModifiers.set(ownerId, entry);
-  return () => {
+  const unload = () => {
     const cur = reg.judgeModifiers.get(ownerId);
     if (cur === entry) reg.judgeModifiers.delete(ownerId);
   };
+  trackRegistration(state, unload);
+  return unload;
 }
 
 // ─── 实例管理(state-bound) ──────────────────────────────────
 // 实例化/卸载生命周期由 skills/lifecycle.ts 管理(那里可直接 import skillLoaders
-// 和 cardEffectMap,无需 service locator setter)。本文件只提供注册表读写原语。
-
-export function setSkillInstanceUnload(
-  state: GameState,
-  skillId: string,
-  ownerId: number,
-  unload: () => void,
-): void {
-  getRegistry(state).instanceUnloads.set(instanceKey(skillId, ownerId), unload);
-}
-
-export function getSkillInstanceUnload(
-  state: GameState,
-  skillId: string,
-  ownerId: number,
-): (() => void) | undefined {
-  return getRegistry(state).instanceUnloads.get(instanceKey(skillId, ownerId));
-}
-
-export function deleteSkillInstanceUnload(
-  state: GameState,
-  skillId: string,
-  ownerId: number,
-): void {
-  getRegistry(state).instanceUnloads.delete(instanceKey(skillId, ownerId));
-}
+// 和 cardEffectMap,无需 service locator setter)。本文件提供注册表读写原语;注册作用域与
+// 实例卸载清单在叶子模块 ./registration-scope.ts(provider-registry 也要用,不能经本文件绕成环)。
 
 /** 写入技能 isLocked 元数据(实例化时由 lifecycle.ts 调用)。 */
 export function setSkillLocked(state: GameState, skillId: string, isLocked: boolean): void {

@@ -16,6 +16,6 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '咆哮', description: '锁定技:出牌阶段使用【杀】无次数限制', isLocked: true };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
-  return registerAlwaysUnlimitedWithProjection(state, skill.id, skill.ownerId);
+export function onInit(skill: Skill, state: GameState) {
+  registerAlwaysUnlimitedWithProjection(state, skill.id, skill.ownerId);
 }

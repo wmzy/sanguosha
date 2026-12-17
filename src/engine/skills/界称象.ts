@@ -62,7 +62,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 确认发动 + 选牌 两种询问 ──
@@ -211,10 +211,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -222,7 +221,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '发动',
     cancelLabel: '不发动',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

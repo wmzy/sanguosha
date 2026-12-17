@@ -14,10 +14,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEventCallback } from '../useEventCallback';
 import type { Card, GameView, PendingView, TargetFilter } from '../../../engine/types';
 import type { PendingRespondInfo } from '../../../gameview/pendingRespond';
-import { rescueSkillFor, respondCandidates } from '../../../gameview/pendingRespond';
-import { toggleTargetSelection, validateTargetSelection } from '../../../engine/rules/target-selection';
+import { rescueSkillFor } from '../../../gameview/pendingRespond';
 import { SKIP_ACTION_TYPE, SKIP_SKILL_ID } from '../../../gameview/skipMessage';
 import type { PlaySend } from './common';
+import {
+  respondCardsOf,
+  respondTargetEntries,
+  respondTargetEntry as indexedTargetEntry,
+  selectionValid,
+  toggleTargets,
+  type ActionIndex,
+} from './actionIndex';
 
 /** 回应候选数(单一口径派生,供 GameView memo 后供 CenterActionBar 与 AwaitingPrompt
  *  共用,替代两处各自计算):
@@ -43,7 +50,6 @@ export function respondCandidateCountOf(
 export interface RespondInteractionParams {
   view: GameView;
   perspectiveIdx: number;
-  perspectiveHand: Card[];
   /** pending 原始对象(可能 null) */
   pending: PendingView | null;
   /** 是否当前视角在等待回应(阻塞型)且可操作(isPerspectiveAwaiting && canOperate) */
@@ -62,6 +68,8 @@ export interface RespondInteractionParams {
   send: PlaySend;
   /** handleRespond 的弃牌窗口分支(discard 子 hook 的 respondInDiscardWindow) */
   discardRespond: () => void;
+  /** 动作索引(回应候选牌 / 目标契约的唯一来源) */
+  actionIndex: ActionIndex;
 }
 
 export interface RespondInteraction {
@@ -98,7 +106,6 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
   const {
     view,
     perspectiveIdx,
-    perspectiveHand,
     pending,
     isMyAwaiting,
     isDiscardPhase,
@@ -108,6 +115,7 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
     markBroadcastSkipped,
     send,
     discardRespond,
+    actionIndex,
   } = p;
 
   // useCard 类回应(被杀出闪/求桃/无懈可击等):先选牌(高亮)再点「打出」确认,避免误触直接出牌。
@@ -132,16 +140,23 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
       : null;
   const respondNeedsTarget =
     isMyAwaiting && pending?.prompt?.type === 'useCardAndTarget' && !pending.prompt.selfTarget;
-  // 回应候选(与无头枚举共用 respondCandidates 单一口径):投影层 candidates(权威,
-  // 可能含装备区牌,如界天香弃红桃装备/界鬼才换判定牌)优先;否则 cardFilter 过滤手牌。
-  const candidateCards = useMemo(
-    () => respondCandidates(pendingRespondInfo, perspectiveHand, view.cardMap),
-    [pendingRespondInfo, perspectiveHand, view.cardMap],
-  );
+  // 回应候选(唯一来源 = 枚举器的逐牌 respond 条目):投影层 candidates(权威,可能含
+  // 装备区牌,如界天香弃红桃装备/界鬼才换判定牌)优先,否则 info.cardFilter 过滤手牌——
+  // 两种口径都在枚举器内,浏览器不再自行过滤。
+  const candidateCards = useMemo(() => respondCardsOf(actionIndex), [actionIndex]);
   const candidateIds = useMemo(() => new Set(candidateCards.map((c) => c.id)), [candidateCards]);
   const respondCard = candidateCards.find((card) => card.id === selectedRespondCardId);
-  const respondTargetReady = !respondNeedsTarget || (!!respondTargetFilter &&
-    validateTargetSelection(view, perspectiveIdx, respondTargetFilter, respondTargets, respondCard));
+  // 回应目标条目(选中牌对应的 useCardAndTarget 条目):目标契约(过滤 + use 牌)与
+  // 提交/点击共用;未选牌或该牌不在此窗口 → undefined。
+  const respondTargetEntry = useMemo(
+    () => indexedTargetEntry(actionIndex, selectedRespondCardId),
+    [actionIndex, selectedRespondCardId],
+  );
+  const respondTargetReady =
+    !respondNeedsTarget ||
+    (!!respondTargetFilter &&
+      !!respondTargetEntry &&
+      selectionValid(view, perspectiveIdx, respondTargetEntry, respondTargets));
   const respondTargetName =
     respondTargets.map((index) => view.players[index]?.name).filter(Boolean).join('、') || null;
 
@@ -162,9 +177,14 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
         if (!card) return;
         // 求桃:按救援牌路由到对应技能(桃/酒/急救,与无头枚举共用 rescueSkillFor)
         const rescueSkill = rescueSkillFor(info, card);
-        // useCardAndTarget 类回应：目标数组经共享约束解释器校验并原样提交。
+        // useCardAndTarget 类回应：目标数组经条目契约(引擎 validateTargetSelection)校验并原样提交。
         if (respondNeedsTarget && respondTargetFilter) {
-          if (!validateTargetSelection(view, perspectiveIdx, respondTargetFilter, respondTargets, card)) return;
+          if (
+            !respondTargetEntry ||
+            !selectionValid(view, perspectiveIdx, respondTargetEntry, respondTargets)
+          ) {
+            return;
+          }
           send(rescueSkill, 'respond', { cardId, targets: respondTargets });
         } else {
           send(rescueSkill, 'respond', { cardId });
@@ -185,6 +205,7 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
       pendingRespondInfo,
       respondNeedsTarget,
       respondTargetFilter,
+      respondTargetEntry,
       respondTargets,
       perspectiveIdx,
       view,
@@ -250,11 +271,13 @@ export function useRespondInteraction(p: RespondInteractionParams): RespondInter
   const toggleSeatTarget = useCallback(
     (idx: number) => {
       if (!respondTargetFilter) return;
+      // 目标条目:已选牌 = 该牌的条目;未选牌 = 任一候选牌(保留「先点目标」顺序)
+      const entries = respondTargetEntries(actionIndex, selectedRespondCardId);
       setRespondTargets((previous) =>
-        toggleTargetSelection(view, perspectiveIdx, respondTargetFilter, previous, idx, respondCard),
+        toggleTargets(view, perspectiveIdx, entries, previous, idx),
       );
     },
-    [view, perspectiveIdx, respondTargetFilter, respondCard],
+    [view, perspectiveIdx, respondTargetFilter, actionIndex, selectedRespondCardId],
   );
 
   return {

@@ -95,7 +95,7 @@ function countNonEquipment(state: GameState, target: number, cardIds: string[]):
   return cardIds.filter((id) => !equipSet.has(id)).length;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:统一处理四种询问(发动/选目标/选牌/选项/选自己牌) ──
@@ -410,12 +410,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: DISPLAY_NAME, title: '镇军' });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -12,7 +12,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '寒冰剑', description: '武器:杀造成伤害时可改为依次弃目标2张牌', isLocked: true };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond:被询问时回应。按 requestType 分两步:
   //   '寒冰剑/confirm' → 设 localVars 标记是否发动
@@ -92,7 +92,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
       return { kind: 'cancel' };
     },
   );
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

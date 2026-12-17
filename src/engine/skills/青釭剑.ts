@@ -22,7 +22,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '青釭剑', description: '武器:杀无视目标防具', isLocked: true };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 指定目标 after hook:杀指定目标后,临时卸载目标的防具技能
   registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
@@ -51,5 +51,4 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // 原实现只挂 造成伤害后,dodge 时该 atom 不触发,防具永久泄漏(后续对目标的杀失去防具保护)。
   registerArmorRestoreHooks(state, ownerId, skill.id);
 
-  return () => {};
 }

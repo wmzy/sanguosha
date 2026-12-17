@@ -18,7 +18,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerAction(
     state,
@@ -45,10 +45,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       await popFrame(state);
     },
   );
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): () => void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '苦肉',
     title: '苦肉：失去1点体力，然后摸两张牌',
@@ -56,7 +55,6 @@ export function onMount(skill: Skill, api: FrontendAPI): () => void {
       defaultPlayActive(ctx) &&
       (ctx.view.players[ctx.perspectiveIdx]?.health ?? 0) > 0,
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

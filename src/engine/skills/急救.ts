@@ -16,6 +16,7 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { registerAction, declareAlternativeResponse } from '../core/skill';
 import { requireRequestType } from '../util/skillRuntime';
+import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -26,12 +27,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 声明替代回应能力:急救可在桃/求桃时用红色牌当桃(非字面牌),
   // preResolve 须走 normal 询问——否则持红牌但无字面桃时会走 silent/skip 被剥夺技能。
-  const unloadDecl = declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
+  declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
 
   // respond:濒死求桃时,将一张红色手牌当桃救援
   registerAction(
@@ -69,16 +70,12 @@ export function onInit(skill: Skill, state: GameState): () => void {
         to: { zone: '弃牌堆' },
       });
       // 标记已救援,runDyingFlow 据此对濒死角色回复 1 体力
-      state.localVars['求桃/已救'] = true;
+      state.localVars[QIUTAO_SAVED_KEY] = true;
     },
   );
-
-  return () => {
-    unloadDecl();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '急救',
     style: 'primary',

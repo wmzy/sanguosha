@@ -9,10 +9,11 @@
 // 在受伤害 hook 内直接 摸牌 count=1(先摸后延迟获得,结果与官方语序一致)。
 import { createJianxiongSkill, type JianxiongOptions } from './奸雄';
 import type { SkillModule } from '../types';
+import { JIEJIANXIONG_CHOOSE_KEY } from '../rules/vars-keys';
 
 const OPTIONS: JianxiongOptions = {
   skillId: '界奸雄',
-  chooseRt: '界奸雄/choose',
+  chooseRt: JIEJIANXIONG_CHOOSE_KEY,
   description: '当你受到伤害后,你可以摸一张牌,并获得造成此伤害的牌',
   drawOne: true,
 };

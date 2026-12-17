@@ -92,25 +92,25 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 同花色杀:无次数限制(per-cardId 花色豁免) ──
-  const unloadSlashExemptor = registerSlashExemptor(
+  registerSlashExemptor(
     state,
     ownerId,
     (st, player, cardId) => player === ownerId && suitInChenglue(st, cardId),
   );
 
   // ── 同花色杀:无距离限制(per-cardId 攻击范围豁免) ──
-  const unloadRangeExemptor = registerAttackRangeExemptor(
+  registerAttackRangeExemptor(
     state,
     ownerId,
     (st, from, _to, cardId) => from === ownerId && suitInChenglue(st, cardId),
   );
 
   // ── 同花色顺手牵羊/兵粮寸断:无距离限制(per-cardId 通用距离豁免) ──
-  const unloadDistanceExemptor = registerDistanceExemptor(
+  registerDistanceExemptor(
     state,
     ownerId,
     (st, from, _to, cardId) => from === ownerId && suitInChenglue(st, cardId),
@@ -251,15 +251,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     if (ctx.atom.player !== ownerId) return;
     await syncStateView(ctx.state, ownerId);
   });
-
-  return () => {
-    unloadSlashExemptor();
-    unloadRangeExemptor();
-    unloadDistanceExemptor();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: SKILL_ID,
     title: '发动成略(摸牌并弃置手牌,本阶段同花色牌无距离和次数限制)',
@@ -285,8 +279,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       cardFilter: { filter: () => true, min: 1, max: 99 },
     },
   });
-
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

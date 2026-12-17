@@ -29,13 +29,13 @@ import type { SkillActionDef } from '../../skillActionRegistry';
 import type { PlayRules } from '../../../gameview/gameViewHelpers';
 import {
   buildTransformSubmitMessage,
-  comboSatisfied,
   isActiveAction,
   producedNameOf,
   resolveOwnCard,
 } from '../../../gameview/gameViewHelpers';
 import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
+import { transformEntry, type ActionIndex } from './actionIndex';
 import { invertOrdered, selectAllOrdered, toggleOrderedFifo } from './orderedSelection';
 
 /** 转化模式:点转化技能(武圣/丈八蛇矛)后进入此模式,匹配卡牌显示为转化后的牌 */
@@ -242,16 +242,14 @@ function producedNeedsManualTarget(
 }
 
 export interface TransformSubmitParams {
+  /** 动作索引(转化条目:原料集合法 / 目标候选 / 回应路径可用性唯一来源) */
+  actionIndex: ActionIndex;
   transformMode: TransformMode | null;
   setTransformMode: Dispatch<SetStateAction<TransformMode | null>>;
   transformWrapperName: string | null;
   perspectiveIdx: number;
-  perspectiveHand: Card[];
-  perspectiveEquipment: Partial<Record<EquipSlot, string>>;
-  cardMap: Record<string, Card>;
-  /** 外壳按产出牌 use action 求值的派生量(目标语义/active 门) */
+  /** 外壳按产出牌 use action 求值的派生量(目标语义) */
   playRules: PlayRules | null;
-  selectedActive: boolean;
   /** 外壳单卡转化模式下选中的原料牌 id */
   selectedCardId: string | null;
   selectedTarget: string | null;
@@ -268,8 +266,6 @@ export interface TransformSubmitParams {
 }
 
 export interface TransformSubmitInteraction {
-  /** 多卡转化的组合约束校验(乱击/界乱击:两张同花色) */
-  transformComboOk: (ids: string[]) => boolean;
   handleTransformPlay: (targetName: string) => void;
   /** 转化提交派生(与 CenterActionBar「使用」按钮同源,Enter 快捷键复用) */
   transformSubmit: { needsTarget: boolean; canSubmit: boolean } | null;
@@ -277,15 +273,12 @@ export interface TransformSubmitInteraction {
 
 export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInteraction {
   const {
+    actionIndex,
     transformMode,
     setTransformMode,
     transformWrapperName,
     perspectiveIdx,
-    perspectiveHand,
-    perspectiveEquipment,
-    cardMap,
     playRules,
-    selectedActive,
     selectedCardId,
     selectedTarget,
     isDistributeActive,
@@ -297,73 +290,59 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
     setSelectedTarget,
   } = p;
 
-  /** 多卡转化的组合约束校验(乱击/界乱击:两张同花色)。
-   *  选中牌先查手牌,再查自己装备区(cardMap)——界父魂 的多卡转化原料含装备区。
-   *  缺 comboFilter 时恒真(丈八蛇矛/界父魂 任意两张)。
-   *  判据与无头枚举共享 comboSatisfied + resolveOwnCard(原两处各自实现)。 */
-  const transformComboOk = useCallback(
-    (ids: string[]): boolean =>
-      comboSatisfied(
-        transformMode?.comboFilter,
-        (id) => resolveOwnCard(perspectiveHand, perspectiveEquipment, cardMap, id),
-        ids,
-      ),
-    [transformMode, perspectiveHand, perspectiveEquipment, cardMap],
+  // 原料选中集(单卡转化 = 选中牌;多卡转化 = FIFO 集合)与回应/出牌路径,
+  // 提交与派生共用。合法性全部由枚举条目决定:原料数量 / 组合约束(comboFilter) /
+  // 产出牌门(产出牌无 use 入口或未激活 → 无条目) / 回应路径(请求牌名 = 产出牌名
+  // 时才有 respond 条目)。
+  const materialIds = useMemo(
+    () =>
+      transformMode && transformMode.minCards > 1
+        ? transformMode.selectedCardIds
+        : selectedCardId
+          ? [selectedCardId]
+          : [],
+    [transformMode, selectedCardId],
   );
+  const respondPath =
+    !!transformMode &&
+    isRespondTransformContext &&
+    transformWrapperName !== null &&
+    transformWrapperName === pendingRequestedName;
+  const submitEntry =
+    transformMode && transformWrapperName && materialIds.length > 0
+      ? transformEntry(actionIndex, transformMode, respondPath ? 'respond' : 'use', materialIds)
+      : undefined;
 
   const handleTransformPlayImpl = useCallback(
     (targetName: string) => {
       if (!transformMode) return;
       if (!transformWrapperName) return;
-      /** 原料选中集守卫(回应/出牌 × 单/多卡四分支同判据):多卡 = FIFO 数量区间 +
-       *  组合约束;单卡 = 选中牌须仍在手牌。不满足返回 null(不发消息,也不清模式)。 */
-      const materialIdsOf = (): string[] | null => {
-        if (transformMode.minCards > 1) {
-          const ids = transformMode.selectedCardIds;
-          if (ids.length < transformMode.minCards || ids.length > transformMode.maxCards) return null;
-          return transformComboOk(ids) ? ids : null; // 组合约束(同花色)不满足 → 不提交
-        }
-        if (!selectedCardId) return null;
-        return perspectiveHand.some((c) => c.id === selectedCardId) ? [selectedCardId] : null;
-      };
+      const entry = submitEntry;
+      if (!entry) return; // 原料不构成合法转化条目(数量/组合/产出牌门/回应路径)
+      // 目标语义由产出牌自己的 use action 决定(playRules 来自 selectedUseAction):
+      // 酒(useCard,无目标)/桃(selfTarget,自动以自己为目标)/杀(攻击范围内选目标)。
+      const needsManualTarget = producedNeedsManualTarget(playRules, transformMode, isRespondTransformContext);
+      const idx = needsManualTarget ? nameToIndex(targetName) : -1;
+      if (needsManualTarget && (idx < 0 || !entry.action.validTargets.includes(idx))) return;
       const common = {
         wrapperName: transformWrapperName,
         ownerId: perspectiveIdx,
         skillId: transformMode.skillId,
         transformActionType: transformMode.actionType,
       };
-      // 主消息装配(与无头枚举共享 buildTransformSubmitMessage):
-      //   - 回应路径(被要求打出某牌,询问杀→武圣/丈八蛇矛;询问闪→倾国/龙胆;广播
-      //     无懈→看破):按 R.respond 打出,无目标;
-      //   - 自由出牌路径:自由出牌门(与 transformSubmit/CenterActionBar「使用」按钮
-      //     同源,Enter 与按钮两条提交路径判定必须同源)→ 手选目标 → 提交。
-      //     目标语义由产出牌自己的 use action 决定(playRules 来自 selectedUseAction):
-      //     酒(useCard,无目标)/桃(selfTarget,自动以自己为目标)/杀(攻击范围内选
-      //     目标)。沿用 transform action 自己的 targetFilter 会把「对他人」的目标塞给
-      //     酒/桃 → 引擎恒拒。
-      const message = (() => {
-        if (isRespondTransformContext && transformWrapperName === pendingRequestedName) {
-          const materialIds = materialIdsOf();
-          if (!materialIds) return null;
-          return buildTransformSubmitMessage({ ...common, actionType: 'respond', materialIds });
-        }
-        if (!(selectedActive || isRespondTransformContext)) return null;
-        const needsManualTarget = producedNeedsManualTarget(playRules, transformMode);
-        const idx = needsManualTarget ? nameToIndex(targetName) : -1;
-        if (needsManualTarget && idx < 0) return null;
-        const materialIds = materialIdsOf();
-        if (!materialIds) return null;
-        return buildTransformSubmitMessage({
-          ...common,
-          actionType: 'use',
-          materialIds,
-          selfTarget: !!playRules?.selfTarget,
-          ...(needsManualTarget ? { targetIdx: idx } : {}),
-        });
-      })();
-      if (!message) return;
+      // 主消息装配(与无头枚举共享 buildTransformSubmitMessage;目标由玩家点选,
+      // 故用 targetIdx 而非枚举条目的预填 targets):
+      const message = respondPath
+        ? buildTransformSubmitMessage({ ...common, actionType: 'respond', materialIds })
+        : buildTransformSubmitMessage({
+            ...common,
+            actionType: 'use',
+            materialIds,
+            selfTarget: !!playRules?.selfTarget,
+            ...(needsManualTarget ? { targetIdx: idx } : {}),
+          });
       send(message.skillId, message.actionType, message.params, message.preceding);
-      // 提交成功的统一收尾:退出转化模式 + 清空选中的牌/目标(原 4 个 send 块各自三连重置)
+      // 提交成功的统一收尾:退出转化模式 + 清空选中的牌/目标
       setTransformMode(null);
       setSelectedCardId(null);
       setSelectedTarget(null);
@@ -371,15 +350,13 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
     [
       transformMode,
       transformWrapperName,
-      transformComboOk,
+      submitEntry,
+      respondPath,
       isRespondTransformContext,
-      pendingRequestedName,
-      nameToIndex,
-      selectedCardId,
-      perspectiveHand,
       perspectiveIdx,
+      materialIds,
+      nameToIndex,
       playRules,
-      selectedActive,
       send,
       setTransformMode,
       setSelectedCardId,
@@ -390,36 +367,27 @@ export function useTransformSubmit(p: TransformSubmitParams): TransformSubmitInt
   const handleTransformPlay = useEventCallback(handleTransformPlayImpl);
 
   // ─── 提交派生(与 CenterActionBar 按钮 enabled 同源;Enter 快捷键复用)───
-  // 转化:多卡(minCards>1)按选中数;单卡按 selectedCardId。回应路径(被询问杀)无需目标。
-  // memo:提交按钮/Enter 热键读它;同一转化状态下的重渲染不产出新对象。
+  // 可提交 = 枚举条目存在(原料数量/组合约束/产出牌门/回应路径)且(若需手选目标)
+  // 目标在条目的 validTargets 内。memo:同一转化状态下的重渲染不产出新对象。
   const transformSubmit = useMemo(() => {
     if (!transformMode || isDistributeActive) return null;
-    const ids =
-      transformMode.minCards > 1
-        ? transformMode.selectedCardIds
-        : selectedCardId
-          ? [selectedCardId]
-          : [];
-    const enough = ids.length >= transformMode.minCards && ids.length <= transformMode.maxCards;
-    const comboOk = transformComboOk(ids);
     // 目标语义由产出牌的 use action 决定(酒无目标 / 桃 selfTarget / 杀 选目标);
     // 判据与 handleTransformPlay 共享 producedNeedsManualTarget
     const needsTarget = producedNeedsManualTarget(playRules, transformMode, isRespondTransformContext);
-    // 产出牌门(与 CenterActionBar「使用」按钮同源):产出牌 use action 不 active 时
-    // 不得提交——满血时界龙胆→桃方向按钮本就不亮,Enter 热键只看 canSubmit,也不得能发。
-    const producedUsable = selectedActive || isRespondTransformContext;
-    const canSubmit = producedUsable && enough && comboOk && (!needsTarget || !!selectedTarget);
+    const idx = needsTarget && selectedTarget ? nameToIndex(selectedTarget) : -1;
+    const canSubmit =
+      !!submitEntry &&
+      (!needsTarget || (idx >= 0 && submitEntry.action.validTargets.includes(idx)));
     return { needsTarget, canSubmit };
   }, [
     transformMode,
     isDistributeActive,
-    selectedCardId,
-    transformComboOk,
     playRules,
     isRespondTransformContext,
-    selectedActive,
     selectedTarget,
+    nameToIndex,
+    submitEntry,
   ]);
 
-  return { transformComboOk, handleTransformPlay, transformSubmit };
+  return { handleTransformPlay, transformSubmit };
 }

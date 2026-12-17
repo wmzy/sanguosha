@@ -2,7 +2,7 @@
 // 拼点两步化编排函数(对齐 出牌流程重设计.md 模块 G / rankcompare.md)。
 //
 // 将单 atom(拼点)模式升级为「编排函数 + 时机标记 atom」模式(与 runUseFlow /
-// runDamageFlow / runDeathFlow / runMoveCardFlow 一致):
+// runDamageFlow / runDeathFlow 一致):
 //   applyAtom(拼点扣置) → applyAtom(拼点亮出) → 确定结果 → 牌入弃牌堆 → applyAtom(拼点后)
 //
 // 关键约束(模块 G 范围):

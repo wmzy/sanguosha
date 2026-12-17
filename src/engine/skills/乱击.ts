@@ -86,15 +86,14 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // transform action:把 2 张同花色手牌转化为影子"万箭齐发"(新建 Card 实体,shadowOf 留空)。
   // 作为 preceding 在 万箭齐发.use 之前执行。万箭齐发.validate 读 cardMap[影子id] 看到"万箭齐发"。
   registerTransformAction(state, skill.id, ownerId, OPTIONS);
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:乱击是多卡转化技。transform 把选中两张同花色手牌包装成 CardWrapper。
   // 前端通过 prompt.cardFilter.min/max (2..2) 识别多卡选牌,
   // 进入多选转化模式,提交 preceding params.cardIds=[id1,id2]。
@@ -102,7 +101,6 @@ export function onMount(skill: Skill, api: FrontendAPI): void {
   // 故用 comboFilter 声明——无头枚举/浏览器据此过滤组合,否则会枚举/提交出引擎必拒的动作
   // (AI 反复挑中同一非法组合 → 空转)。activeWhen 保证仅当存在同花色对时才显示按钮。
   mountTransformAction(api, skill.id, OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

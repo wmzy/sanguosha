@@ -82,7 +82,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 confirm(是否发动)询问
@@ -148,10 +148,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 决斗.use validate 读 cardMap[影子id] 看到"决斗"通过。决斗技能零感知双雄。
   registerTransformAction(state, skill.id, ownerId, OPTIONS);
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '双雄',
     title: '是否发动双雄?',
@@ -162,7 +161,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
   // cardFilter 放宽为任意手牌(颜色匹配由后端 validate 兜底),
   // activeWhen 仅在已发动双雄且存在异色手牌时激活按钮。
   mountTransformAction(api, skill.id, OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

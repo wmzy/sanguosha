@@ -70,7 +70,9 @@ const INVALIDATION_POINTS: readonly InvalidationPoint[] = [
 ];
 
 /**
- * 注册牌无效化:谓词返回 true 时在所有 7 个拦截点 cancel。返回 unloader。
+ * 注册牌无效化:谓词返回 true 时在所有 7 个拦截点 cancel。
+ * 须在技能 onInit 的注册作用域内调用:各拦截点的注销闭包自动记入该实例的卸载清单,
+ * 本函数不返回 unloader。
  *
  * @param state     GameState
  * @param skillId   技能实例 id(hook 归属)
@@ -82,29 +84,21 @@ export function registerCardInvalidation(
   skillId: string,
   ownerId: number,
   predicate: CardInvalidationPredicate,
-): () => void {
-  const unloaders: Array<() => void> = [];
-
+): void {
   for (const point of INVALIDATION_POINTS) {
-    unloaders.push(
-      registerBeforeHook(
-        state,
-        skillId,
-        ownerId,
-        point.atomType,
-        async (ctx): Promise<HookResult | void> => {
-          const atom = ctx.atom as unknown as Record<string, unknown>;
-          if (!point.match(atom, ownerId)) return;
-          const card = point.directCard
-            ? cardOf(ctx.state, atom.cardId as string | undefined)
-            : frameCardOf(ctx.state);
-          if (predicate(ctx.state, card, ownerId)) return { kind: 'cancel' };
-        },
-      ),
+    registerBeforeHook(
+      state,
+      skillId,
+      ownerId,
+      point.atomType,
+      async (ctx): Promise<HookResult | void> => {
+        const atom = ctx.atom as unknown as Record<string, unknown>;
+        if (!point.match(atom, ownerId)) return;
+        const card = point.directCard
+          ? cardOf(ctx.state, atom.cardId as string | undefined)
+          : frameCardOf(ctx.state);
+        if (predicate(ctx.state, card, ownerId)) return { kind: 'cancel' };
+      },
     );
   }
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }

@@ -23,7 +23,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 动态校验防具仍在装备区(陷阱8):获得(顺手牵羊)等路径只移除装备槽、不触发
@@ -74,5 +74,4 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }

@@ -82,25 +82,21 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // transform action:把 2 张手牌转化为影子"杀"(新建 Card 实体,shadowOf 留空)。
   // 作为 preceding 在 杀.use/杀.respond 之前执行。杀.validate 读 cardMap[影子id] 看到"杀"。
   registerTransformAction(state, skill.id, ownerId, OPTIONS);
   // 声明替代回应:被询问杀(南蛮入侵/决斗 等)时,可用丈八蛇矛把 2 张手牌当杀打出。
   // 与武圣同构:声明后 询问杀 的可用性检测不再 skip,建立回应窗口。
-  const unloadAlt = declareAlternativeResponse(state, ownerId, '询问杀');
-  return () => {
-    unloadAlt();
-  };
+  declareAlternativeResponse(state, ownerId, '询问杀');
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:丈八蛇矛是多卡转化技。transform 把选中两张卡包装成 CardWrapper。
   // 前端通过 prompt.cardFilter.min/max (2..2) 识别多卡选牌,
   // 进入多选转化模式,提交 preceding params.cardIds=[id1,id2]。
   mountTransformAction(api, skill.id, OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

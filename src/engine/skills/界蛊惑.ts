@@ -37,6 +37,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
 import { currentRequestType, requireRequestType } from '../util/skillRuntime';
 import { registerGuEntries, mountGuActions } from './蛊惑';
+import { GUHUO_WITHHELD_KEY } from '../rules/vars-keys';
 
 const SKILL_ID = '界蛊惑';
 const DISPLAY_NAME = '蛊惑'; // OL 官方技能名(不带"界"前缀)
@@ -50,7 +51,7 @@ const QUESTIONERS_VAR = '界蛊惑/质疑者列表';
 /** 弃牌/失体力选择(每个质疑者分别写入),key=`界蛊惑/choice/${seat}`。 */
 const CHOOSE_VAR_PREFIX = '界蛊惑/choice/';
 /** 扣牌 id(扣牌 atom 写入)。 */
-const DOWNCARD_VAR = '蛊惑/扣牌'; // 复用标版 key(扣牌 atom 写此 key)
+const DOWNCARD_VAR = GUHUO_WITHHELD_KEY; // 复用标版 key(扣牌 atom 写此 key)
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -182,8 +183,8 @@ function cleanupVars(state: GameState): void {
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
-  const unloaders = registerGuEntries(state, skill, {
+export function onInit(skill: Skill, state: GameState) {
+  registerGuEntries(state, skill, {
     skillKey: SKILL_ID,
     runQuestioning,
     cleanupVars,
@@ -195,45 +196,39 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //  注:与 ownerId 上的 use/dodge/rescue 共存,各 actionType 独立不冲突。
   for (const pl of state.players) {
     const seat = pl.index;
-    unloaders.push(
-      registerAction(
-        state,
-        skill.id,
-        seat,
-        'respond',
-        (st: GameState, _params: Record<string, Json>): string | null => {
-          const check = requireRequestType(st, seat, [QUESTION_REQUEST, CHOOSE_REQUEST], {
-            mismatchError: '当前不是界蛊惑问询窗口',
-          });
-          if (check.error) return check.error;
-          if (!st.players[seat]?.alive) return '你已死亡';
-          return null;
-        },
-        async (st: GameState, params: Record<string, Json>) => {
-          const rt = currentRequestType(st, seat);
-          if (rt === QUESTION_REQUEST) {
-            // choice=true/confirmed=true → 质疑;pass/超时/choice=false → 不质疑
-            const questioned = params.choice === true || params.confirmed === true;
-            if (!questioned) return;
-            // 顺序询问:直接记录当前座次为质疑者(供 runQuestioning 读取)
-            st.localVars[QUESTIONERS_VAR] = seat;
-          } else if (rt === CHOOSE_REQUEST) {
-            // choice=true → 弃一张牌;choice=false/缺省 → 失去1点体力
-            st.localVars[CHOOSE_VAR_PREFIX + seat] =
-              params.choice === true ? 'discard' : 'damage';
-          }
-        },
-      ),
+    registerAction(
+      state,
+      skill.id,
+      seat,
+      'respond',
+      (st: GameState, _params: Record<string, Json>): string | null => {
+        const check = requireRequestType(st, seat, [QUESTION_REQUEST, CHOOSE_REQUEST], {
+          mismatchError: '当前不是界蛊惑问询窗口',
+        });
+        if (check.error) return check.error;
+        if (!st.players[seat]?.alive) return '你已死亡';
+        return null;
+      },
+      async (st: GameState, params: Record<string, Json>) => {
+        const rt = currentRequestType(st, seat);
+        if (rt === QUESTION_REQUEST) {
+          // choice=true/confirmed=true → 质疑;pass/超时/choice=false → 不质疑
+          const questioned = params.choice === true || params.confirmed === true;
+          if (!questioned) return;
+          // 顺序询问:直接记录当前座次为质疑者(供 runQuestioning 读取)
+          st.localVars[QUESTIONERS_VAR] = seat;
+        } else if (rt === CHOOSE_REQUEST) {
+          // choice=true → 弃一张牌;choice=false/缺省 → 失去1点体力
+          st.localVars[CHOOSE_VAR_PREFIX + seat] =
+            params.choice === true ? 'discard' : 'damage';
+        }
+      },
     );
   }
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
-  return mountGuActions(api, SKILL_ID);
+export function onMount(_skill: Skill, api: FrontendAPI) {
+  mountGuActions(api, SKILL_ID);
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -190,36 +190,33 @@ async function runQiuYuan(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── respond:owner 处理 confirm/chooseTarget ──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT], {
-          mismatchError: '当前不是求援询问',
-        });
-        if (check.error) return check.error;
-        if (check.requestType === CHOOSE_TARGET_RT) {
-          if (typeof params.target !== 'number') return '请选择一名角色';
-        }
-        return null;
-      },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, ownerId);
-        if (rt === CONFIRM_RT) {
-          st.localVars[CONFIRM_KEY] = params.choice === true;
-        } else if (rt === CHOOSE_TARGET_RT) {
-          st.localVars[TARGET_KEY] = params.target;
-        }
-      },
-    ),
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'respond',
+    (st: GameState, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT], {
+        mismatchError: '当前不是求援询问',
+      });
+      if (check.error) return check.error;
+      if (check.requestType === CHOOSE_TARGET_RT) {
+        if (typeof params.target !== 'number') return '请选择一名角色';
+      }
+      return null;
+    },
+    async (st: GameState, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, ownerId);
+      if (rt === CONFIRM_RT) {
+        st.localVars[CONFIRM_KEY] = params.choice === true;
+      } else if (rt === CHOOSE_TARGET_RT) {
+        st.localVars[TARGET_KEY] = params.target;
+      }
+    },
   );
 
   // ── respond:helper 座次处理 option + giveCard ──
@@ -228,104 +225,96 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   for (const p of state.players) {
     if (p.index === ownerId) continue;
     const pid = p.index;
-    unloaders.push(
-      registerAction(
-        state,
-        skill.id,
-        pid,
-        'respond',
-        (st: GameState, params: Record<string, Json>): string | null => {
-          const check = requireRequestType(st, pid, [OPTION_RT, GIVE_CARD_RT], {
-            mismatchError: '当前不是求援询问',
-          });
-          if (check.error) return check.error;
-          if (check.requestType === GIVE_CARD_RT) {
-            const cardId = params.cardId as string | undefined;
-            if (typeof cardId !== 'string') return '请选择一张牌';
-            if (!st.players[pid]?.hand.includes(cardId)) return '牌不在你的手牌中';
-          }
-          return null; // OPTION_RT 选项 confirm:任意 choice
-        },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const rt = currentRequestType(st, pid);
-          if (rt === OPTION_RT) {
-            // choice=true → option=1(给牌);choice=false → option=2(额外目标)
-            st.localVars[OPTION_KEY] = params.choice === true ? 1 : 2;
-          } else if (rt === GIVE_CARD_RT) {
-            st.localVars[CARD_KEY] = params.cardId;
-          }
-        },
-      ),
+    registerAction(
+      state,
+      skill.id,
+      pid,
+      'respond',
+      (st: GameState, params: Record<string, Json>): string | null => {
+        const check = requireRequestType(st, pid, [OPTION_RT, GIVE_CARD_RT], {
+          mismatchError: '当前不是求援询问',
+        });
+        if (check.error) return check.error;
+        if (check.requestType === GIVE_CARD_RT) {
+          const cardId = params.cardId as string | undefined;
+          if (typeof cardId !== 'string') return '请选择一张牌';
+          if (!st.players[pid]?.hand.includes(cardId)) return '牌不在你的手牌中';
+        }
+        return null; // OPTION_RT 选项 confirm:任意 choice
+      },
+      async (st: GameState, params: Record<string, Json>): Promise<void> => {
+        const rt = currentRequestType(st, pid);
+        if (rt === OPTION_RT) {
+          // choice=true → option=1(给牌);choice=false → option=2(额外目标)
+          st.localVars[OPTION_KEY] = params.choice === true ? 1 : 2;
+        } else if (rt === GIVE_CARD_RT) {
+          st.localVars[CARD_KEY] = params.cardId;
+        }
+      },
     );
   }
 
   // ── 成为目标 after-hook:owner 被杀/决斗 指定时触发 ──
-  unloaders.push(
-    registerAfterHook(
-      state,
-      skill.id,
-      ownerId,
-      '成为目标',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.target !== ownerId) return;
-        const st = ctx.state;
-        const cardId = atom.cardId;
-        if (!cardId) return;
-        const card = st.cardMap[cardId];
-        if (!isKillOrDamageTrick(card)) return;
-        const source = atom.source;
-        if (typeof source !== 'number') return;
+  registerAfterHook(
+    state,
+    skill.id,
+    ownerId,
+    '成为目标',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.target !== ownerId) return;
+      const st = ctx.state;
+      const cardId = atom.cardId;
+      if (!cardId) return;
+      const card = st.cardMap[cardId];
+      if (!isKillOrDamageTrick(card)) return;
+      const source = atom.source;
+      if (typeof source !== 'number') return;
 
-        // 防重入:同一张卡只触发一次
-        const processedKey = `${PROCESSED_PREFIX}${cardId}`;
-        if (st.localVars[processedKey]) return;
-        st.localVars[processedKey] = true;
+      // 防重入:同一张卡只触发一次
+      const processedKey = `${PROCESSED_PREFIX}${cardId}`;
+      if (st.localVars[processedKey]) return;
+      st.localVars[processedKey] = true;
 
-        await runQiuYuan(st, ownerId, source, cardId);
-      },
-    ),
+      await runQiuYuan(st, ownerId, source, cardId);
+    },
   );
 
   // ── 请求回应 before-hook:owner 被 AOE/火攻/决斗(无懈窗口)指定时触发 ──
   // AOE(南蛮/万箭)与火攻不走 成为目标 atom,只在 询问无懈可击 开 cancelTarget=目标 的窗口。
   // 决斗虽走 成为目标,但也开无懈窗口;PROCESSED_PREFIX 防重复触发。
   // 单目标伤害锦囊(火攻)cancelTarget=ownerId 时触发。
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '请求回应',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.requestType !== '无懈可击') return;
-        if (atom.cancelTarget !== ownerId) return;
-        const st = ctx.state;
-        const frame = topFrame(st);
-        if (!frame) return;
-        const cardId = frame.params?.cardId as string | undefined;
-        if (!cardId) return;
-        const card = st.cardMap[cardId];
-        if (!isKillOrDamageTrick(card)) return;
-        // 杀 走 成为目标,此处只补 AOE/火攻(无 成为目标 atom 的伤害锦囊);杀/决斗由 after-hook 处理
-        if (card.name === '杀' || card.name === '决斗') return;
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '请求回应',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.requestType !== '无懈可击') return;
+      if (atom.cancelTarget !== ownerId) return;
+      const st = ctx.state;
+      const frame = topFrame(st);
+      if (!frame) return;
+      const cardId = frame.params?.cardId as string | undefined;
+      if (!cardId) return;
+      const card = st.cardMap[cardId];
+      if (!isKillOrDamageTrick(card)) return;
+      // 杀 走 成为目标,此处只补 AOE/火攻(无 成为目标 atom 的伤害锦囊);杀/决斗由 after-hook 处理
+      if (card.name === '杀' || card.name === '决斗') return;
 
-        // 防重入:同一张卡只触发一次
-        const processedKey = `${PROCESSED_PREFIX}${cardId}`;
-        if (st.localVars[processedKey]) return;
-        st.localVars[processedKey] = true;
+      // 防重入:同一张卡只触发一次
+      const processedKey = `${PROCESSED_PREFIX}${cardId}`;
+      if (st.localVars[processedKey]) return;
+      st.localVars[processedKey] = true;
 
-        const source = frame.from;
-        await runQiuYuan(st, ownerId, source, cardId);
-      },
-    ),
+      const source = frame.from;
+      await runQiuYuan(st, ownerId, source, cardId);
+    },
   );
-
-  return () => unloaders.forEach((fn) => fn());
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -333,7 +322,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

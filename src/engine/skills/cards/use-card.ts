@@ -35,12 +35,12 @@ export function createSkill(id: string, ownerId: number): Skill {
 }
 
 /**
- * 使用结算中：逐目标执行 5 个时机 atom（use.md 使用结算中）。
+ * 使用结算中：逐目标执行（use.md 使用结算中）。
  *
- *   检测有效性 → 生效前 → 检查标记 → 生效时 → 生效后[resolve] → 使用结算结束时
+ *   检测有效性 → 询问抵消（闪/无懈）→ 检查标记 → 生效时 → 生效后[resolve]
  *
- * 完全通用，不区分牌类型。闪/无藉的抵消通过「已抵消」标记实现：
- *   响应牌在「生效前」时机的 after-hook 中设置标记（见闪/无藉 skill）。
+ * 完全通用，不区分牌类型。闪/无懈的抵消通过「已抵消」标记实现：
+ *   响应牌在询问抵消的回应处理中设置标记（见闪/无懈 skill）。
  *   此处只检查标记 → 已抵消则发出被抵消 atom（武器技介入）→ 跳过 resolve。
  */
 async function runSettlementPhase(
@@ -62,9 +62,6 @@ async function runSettlementPhase(
   // 重置栈顶帧的抵消状态（多目标锦囊每个目标独立结算）
   const settleFrame = topFrame(state);
   await setFrameCancelled(state, settleFrame, false);
-
-  // (2) 生效前：发出时机 atom（before/after hook 可介入）
-  await applyAtom(state, { type: '生效前', source, target, cardId });
 
   // 统一询问抵消（闪/无懈可击）。
   // cancelledBy 声明始终生效（杀={闪}, 延时锦囊={无懈}）；
@@ -89,15 +86,12 @@ async function runSettlementPhase(
     if (isCancelled(state, cardId, target)) return; // 仍被抵消，跳过 resolve
   }
 
-  // (3) 生效时：若此牌未被抵消，确定将会生效（谦逊等）
+  // (2) 生效时：若此牌未被抵消，确定将会生效（谦逊等）
   await applyAtom(state, { type: '生效时', source, target, cardId });
 
-  // (4) 生效后：执行此牌的效果
+  // (3) 生效后：执行此牌的效果
   await applyAtom(state, { type: '生效后', source, target, cardId });
   await effect.resolve({ state, source, target, cardId, targetIndex });
-
-  // (5) 使用结算结束时
-  await applyAtom(state, { type: '使用结算结束时', source, target, cardId });
 }
 
 /** runUseFlow 的选项。 */
@@ -267,7 +261,7 @@ export async function runUseFlow(
       for (const { index, target } of eachActiveTarget(state, frame, targets, {
         skipSkipped: true,
       })) {
-        // 使用结算中：检测有效性 → 生效前 → 生效时 → 生效后 → 使用结算结束时
+        // 使用结算中：检测有效性 → 询问抵消 → 生效时 → 生效后[resolve]
         await runSettlementPhase(state, effect, source, target, cardId, index, opts?.virtual);
       }
     }
@@ -303,7 +297,7 @@ export async function runUseFlow(
  *
  * 延迟类锦囊的 runUseFlow 在使用结算前（成为目标后）暂停，
  * 牌已置入判定区。判定阶段恢复时调用此函数走完使用结算中：
- *   检测有效性 → 生效前 → 询问抵消（无懈）→ 生效时 → 生效后[resolve:判定+效果] → 使用结算结束时
+ *   检测有效性 → 询问抵消（无懈）→ 生效时 → 生效后[resolve:判定+效果]
  *
  * 被无懈抵消 → frame.cancelled=true → 跳过 resolve → 调用方移除延时锦囊。
  */
@@ -412,9 +406,17 @@ export function registerDelayedTrickHooks(state: GameState): void {
   });
 }
 
-/** 全局 hooks 已注册的 state 集合。使用牌对每个座次实例化,但全局 hooks(ownerId=-1)
- *  每个 state 只需注册一次。WeakSet 随 state GC 自动清理。 */
-const globalHooksRegistered = new WeakSet<GameState>();
+/**
+ * 注册与卡牌结算相关的引擎级全局 hooks(ownerId=-1):酒增伤 / 延时锦囊判定 / 连环传导。
+ *
+ * 落点是规则包 onInit(rules/身份局.ts)——每局一次,不随任何座次技能实例的卸载/重建
+ * 而消失或重复注册。使用牌实例自身只注册本座次的逐卡名 use action。
+ */
+export function registerGlobalCardHooks(state: GameState): void {
+  registerWineHook(state);
+  registerDelayedTrickHooks(state);
+  registerChainConductionHook(state);
+}
 
 /** 注册 use action：逐卡名注册（skillId=卡名），validate 查 CardEffect 注册表，execute 调 runUseFlow。
  *  按卡名注册而非统一 '使用牌' skillId，是为了：
@@ -422,21 +424,12 @@ const globalHooksRegistered = new WeakSet<GameState>();
  *  2. 让 界火计/界乱击 等 registerAction('万箭齐发',...) 覆盖机制仍然生效
  *  3. 前端 transform.name='万箭齐发' → skillId='万箭齐发' 路由不变
  *
- *  全局 hooks（酒增伤/延时锦囊判定/连环传导）在首次实例化时注册,后续座次跳过。 */
-export function onInit(skill: Skill, state: GameState): () => void {
+ *  在实例注册作用域内调用:注销闭包自动记入本座次 使用牌 实例的卸载清单。 */
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
-  const unloads: Array<() => void> = [];
-
-  // 全局 hooks:每个 state 只注册一次(首次实例化的座次负责)
-  if (!globalHooksRegistered.has(state)) {
-    globalHooksRegistered.add(state);
-    registerWineHook(state);
-    registerDelayedTrickHooks(state);
-    registerChainConductionHook(state);
-  }
 
   for (const [cardName, effect] of getAllCardEffects()) {
-    const u = registerAction(
+    registerAction(
       state,
       cardName,
       ownerId,
@@ -470,16 +463,13 @@ export function onInit(skill: Skill, state: GameState): () => void {
         });
       },
     );
-    if (u) unloads.push(u);
   }
-
-  return () => unloads.forEach((u) => u());
 }
 
 /** 使用牌的 UI：按卡名注册 use action 的 UI 配置（从 CardEffect 注册表驱动）。
  *  每张 CardEffect 的 prompt/label/style/activeWhen 成为一个 use action 定义。
  *  skillIdOverride=卡名（与 onInit 按卡名注册的 engine action 对齐）。 */
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   for (const [cardName, effect] of getAllCardEffects()) {
     // '生效前' 牌为纯回应牌（闪/无懈可击）：在效果生效前作为回应打出，无主动 use 入口。
     if (effect.timing === '生效前') continue;

@@ -11,12 +11,13 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
 
 // 内部 requestType/localVars 键名保持原前缀「遗计/」,不改为「界遗计/」
 const CONFIRM_RT = '界遗计/giveConfirm'; // 界郭嘉:是否交牌
 const GIVE_RT = '界遗计/giveCard'; // 界郭嘉:选牌+选目标(至多 2 张给至多 2 人)
 const CONFIRMED_KEY = '遗计/confirmed';
-const ALLOC_KEY = '遗计/allocation';
+const ALLOC_KEY = IJI_ALLOCATION_KEY;
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
 
@@ -29,7 +30,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 confirm + distribute(交牌)两种询问 ──
@@ -154,7 +155,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '界遗计', title: '是否发动遗计?' });

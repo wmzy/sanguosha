@@ -57,7 +57,7 @@ function hasValidTargets(state: GameState, ownerId: number): boolean {
   );
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:奇制本人对各询问的回应(confirm/选目标/选牌) ──
@@ -182,16 +182,14 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     ctx.state.turn.vars[COUNT_VAR] = prev + 1;
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: SKILL_ID,
     title: '奇制',
     style: 'default',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

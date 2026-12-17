@@ -1,12 +1,11 @@
 // src/engine/atoms/judge-timing.ts
 // 判定编排时机 atom 定义(对齐 出牌流程重设计.md 模块 H / judge.md):
-//   - 判定时 / 判定牌生效前 / 判定牌生效后
+//   - 判定牌生效前 / 判定牌生效后
 //   全部为事件标记型:validate 恒通过、apply 无副作用,只提供 before/after hook 注册点,
 //   四件套样板由 _timing.makeTimingAtom 统一产出。
 //   由 src/engine/judge-flow.ts 的编排函数 runJudgeFlow 在判定流程中依次发出。
 //
 // 接入状态(模块 H 已完成):
-//   判定时 —— 由 runJudgeFlow 在 判定 atom 翻牌之前发出(咒缚 before-hook)。
 //   判定牌生效前 —— 由 runJudgeFlow 在 判定(翻牌)之后发出;afterApply 调 runJudgeModifiers
 //     (鬼才/鬼道 改判,逆时针从判定目标起)。
 //   判定牌生效后 —— 由 runJudgeFlow 在 生效前 之后发出;消费方(天妒/洛神/屯田/闪电/乐不思蜀 等)
@@ -20,17 +19,12 @@ import { runJudgeModifiers } from '../core/apply';
 import { makeTimingAtom } from './_timing';
 import { requirePlayer } from './_helpers';
 
-/** 判定时机 atom 的公共形状。cardId 仅 生效前/生效后 携带(翻出的判定牌)。 */
+/**   判定时机 atom 的公共形状。cardId 由 生效前/生效后 携带(翻出的判定牌)。 */
 type JudgeTimingAtom = {
   player: number;
   judgeType: string;
   cardId?: string;
 };
-
-/** 校验 player 存在(纯标记,不校验存活——编排函数前置保证)。 */
-function validateJudgeTiming(state: GameState, atom: JudgeTimingAtom): string | null {
-  return requirePlayer(state, atom.player, 'player');
-}
 
 /** 校验 player 与判定牌存在(生效前/后 携带 cardId)。 */
 function validateJudgeTimingWithCard(state: GameState, atom: JudgeTimingAtom): string | null {
@@ -50,15 +44,6 @@ function judgeTimingView(type: string, atom: JudgeTimingAtom): ViewEvent {
   if (atom.cardId !== undefined) view.cardId = atom.cardId;
   return view;
 }
-
-// ── 判定时(咒缚 before-hook modify:替换判定牌来源) ─────────
-// 纯标记,在 判定 atom 翻牌之前由 runJudgeFlow 发出。判定流程的最先时机。
-export const 判定时: AtomDefinition<JudgeTimingAtom> = makeTimingAtom(
-  '判定时',
-  validateJudgeTiming,
-  judgeTimingView,
-);
-
 
 // ── 判定牌生效前(鬼才/鬼道 改判) ──────────────────────────
 // 已接入 runJudgeFlow(在 判定 atom 翻牌之后发出)。改判仍走 runJudgeModifiers

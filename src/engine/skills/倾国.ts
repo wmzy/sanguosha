@@ -52,20 +52,18 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // transform action:把黑色手牌转化为影子"闪"(新建 Card 实体,shadowOf 指向原卡)。
   // 作为 preceding 在 闪.respond 之前执行。闪.validate 读 cardMap[影子id] 看到"闪"。
   registerTransformAction(state, skill.id, ownerId, OPTIONS);
-  const unloadDecl = declareAlternativeResponse(state, ownerId, '询问闪');
-  return () => { unloadDecl(); };
+  declareAlternativeResponse(state, ownerId, '询问闪');
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:倾国是转化技,defineAction 声明黑牌。
   // 前端 UI 流程:被询问闪时 → 选黑牌 → 点倾国按钮 → 提交 preceding=[倾国.transform] + 主 action=闪.respond。
   mountTransformAction(api, skill.id, OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -98,168 +98,157 @@ function affectedPlayers(state: GameState, target: number): number[] {
   return result;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloads: Array<() => void> = [];
 
   // ── use:主动发动解烦(仅界韩当 owner 注册)──
-  unloads.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'use',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const playError = engineCanPlayNowReason(st, ownerId);
-        if (playError) return playError;
-        if (st.players[ownerId]?.vars[USED_KEY] === true)
-          return '解烦已发动过(限定技)';
-        const target = params.target as number | undefined;
-        if (typeof target !== 'number') return '需要指定目标';
-        if (!st.players[target]?.alive) return '目标不合法';
-        return null;
-      },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const from = ownerId;
-        const target = params.target as number;
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'use',
+    (st: GameState, params: Record<string, Json>): string | null => {
+      const playError = engineCanPlayNowReason(st, ownerId);
+      if (playError) return playError;
+      if (st.players[ownerId]?.vars[USED_KEY] === true)
+        return '解烦已发动过(限定技)';
+      const target = params.target as number | undefined;
+      if (typeof target !== 'number') return '需要指定目标';
+      if (!st.players[target]?.alive) return '目标不合法';
+      return null;
+    },
+    async (st: GameState, params: Record<string, Json>): Promise<void> => {
+      const from = ownerId;
+      const target = params.target as number;
 
-        // 标记限定技已用(永久 player.vars)。即便后续询问异常也算用过。
-        st.players[from].vars[USED_KEY] = true;
-        // 第一轮发动:设 turn-scoped 重置标记。
-        // state 存座次(from),view 投影 true——两侧值不同,不可用 setTurnVarUsage,走纯投影。
-        if (st.turn.round === 1) {
-          st.turn.vars[RESET_ON_END_VAR] = from;
-          await projectTurnUsage(st, from, RESET_ON_END_VAR, true);
-        }
+      // 标记限定技已用(永久 player.vars)。即便后续询问异常也算用过。
+      st.players[from].vars[USED_KEY] = true;
+      // 第一轮发动:设 turn-scoped 重置标记。
+      // state 存座次(from),view 投影 true——两侧值不同,不可用 setTurnVarUsage,走纯投影。
+      if (st.turn.round === 1) {
+        st.turn.vars[RESET_ON_END_VAR] = from;
+        await projectTurnUsage(st, from, RESET_ON_END_VAR, true);
+      }
 
-        await pushFrame(st, SKILL_ID, from, { ...params, chosenTarget: target });
+      await pushFrame(st, SKILL_ID, from, { ...params, chosenTarget: target });
 
-        try {
-          // 收集受影响角色(攻击范围内包含 target 的存活其他角色)
-          const affected = affectedPlayers(st, target);
+      try {
+        // 收集受影响角色(攻击范围内包含 target 的存活其他角色)
+        const affected = affectedPlayers(st, target);
 
-          // 依次询问每个受影响角色(按座次顺序)
-          for (const p of affected) {
-            if (!st.players[target]?.alive) break; // 目标死亡则停止
-            if (!st.players[p]?.alive) continue; // 受影响角色死亡则跳过
+        // 依次询问每个受影响角色(按座次顺序)
+        for (const p of affected) {
+          if (!st.players[target]?.alive) break; // 目标死亡则停止
+          if (!st.players[p]?.alive) continue; // 受影响角色死亡则跳过
 
-            const weapons = weaponCardsInHand(st, p);
-            const requestType = `${CHOOSE_RT_PREFIX}${p}`;
-            delete st.localVars[choiceKey(p)];
+          const weapons = weaponCardsInHand(st, p);
+          const requestType = `${CHOOSE_RT_PREFIX}${p}`;
+          delete st.localVars[choiceKey(p)];
 
-            // 默认选择:有武器→弃武器(选项1);无武器→令其摸牌(选项2)
-            const defaultDiscard = weapons.length > 0;
+          // 默认选择:有武器→弃武器(选项1);无武器→令其摸牌(选项2)
+          const defaultDiscard = weapons.length > 0;
 
-            await applyAtom(st, {
-              type: '请求回应',
-              requestType,
-              target: p,
-              prompt: {
-                type: 'confirm',
-                title: `解烦(目标 ${st.players[target].name}):弃一张武器牌 或 令 ${st.players[target].name} 摸一张牌?${
-                  weapons.length === 0 ? '(你无武器牌,只能选令其摸牌)' : ''
-                }`,
-                description: `confirm=true 弃一张武器牌;confirm=false(choice 取消 / 超时)令其摸一张牌`,
-                confirmLabel: '弃武器牌',
-                cancelLabel: '令其摸牌',
-              },
-              defaultChoice: defaultDiscard,
-              timeout: 20,
-            });
+          await applyAtom(st, {
+            type: '请求回应',
+            requestType,
+            target: p,
+            prompt: {
+              type: 'confirm',
+              title: `解烦(目标 ${st.players[target].name}):弃一张武器牌 或 令 ${st.players[target].name} 摸一张牌?${
+                weapons.length === 0 ? '(你无武器牌,只能选令其摸牌)' : ''
+              }`,
+              description: `confirm=true 弃一张武器牌;confirm=false(choice 取消 / 超时)令其摸一张牌`,
+              confirmLabel: '弃武器牌',
+              cancelLabel: '令其摸牌',
+            },
+            defaultChoice: defaultDiscard,
+            timeout: 20,
+          });
 
-            // 读选择:choice='discard' → 弃武器;choice='draw' → 令摸牌。
-            // 超时(未设 localVars)按 defaultDiscard 处理(有武器→弃武器,无武器→令摸牌):
-            // 请求回应.onTimeout 对非 __弃牌 requestType 不写 localVars,故须在此显式回退,
-            // 与 defaultChoice 语义及 制霸/洛神 的 undefined==default 模式一致。
-            const stored = st.localVars[choiceKey(p)] as string | undefined;
-            const choiceDiscard = stored === undefined ? defaultDiscard : stored === 'discard';
+          // 读选择:choice='discard' → 弃武器;choice='draw' → 令摸牌。
+          // 超时(未设 localVars)按 defaultDiscard 处理(有武器→弃武器,无武器→令摸牌):
+          // 请求回应.onTimeout 对非 __弃牌 requestType 不写 localVars,故须在此显式回退,
+          // 与 defaultChoice 语义及 制霸/洛神 的 undefined==default 模式一致。
+          const stored = st.localVars[choiceKey(p)] as string | undefined;
+          const choiceDiscard = stored === undefined ? defaultDiscard : stored === 'discard';
 
-            if (choiceDiscard) {
-              // 弃武器:再次校验仍有武器牌
-              const currentWeapons = weaponCardsInHand(st, p);
-              if (currentWeapons.length > 0) {
-                await applyAtom(st, {
-                  type: '弃置',
-                  player: p,
-                  cardIds: [currentWeapons[0]],
-                });
-                continue;
-              }
-              // 选择弃武器但无武器牌 → 退回令摸牌
+          if (choiceDiscard) {
+            // 弃武器:再次校验仍有武器牌
+            const currentWeapons = weaponCardsInHand(st, p);
+            if (currentWeapons.length > 0) {
+              await applyAtom(st, {
+                type: '弃置',
+                player: p,
+                cardIds: [currentWeapons[0]],
+              });
+              continue;
             }
-            // 令 target 摸一张牌
-            if (st.players[target]?.alive) {
-              await applyAtom(st, { type: '摸牌', player: target, count: 1 });
-            }
+            // 选择弃武器但无武器牌 → 退回令摸牌
           }
-        } finally {
-          // 清理所有 choice localVars(防泄漏到下次发动)
-          for (const key of Object.keys(st.localVars)) {
-            if (key.startsWith(`${SKILL_ID}/choice/`)) delete st.localVars[key];
+          // 令 target 摸一张牌
+          if (st.players[target]?.alive) {
+            await applyAtom(st, { type: '摸牌', player: target, count: 1 });
           }
-          await popFrame(st);
         }
-      },
-    ),
+      } finally {
+        // 清理所有 choice localVars(防泄漏到下次发动)
+        for (const key of Object.keys(st.localVars)) {
+          if (key.startsWith(`${SKILL_ID}/choice/`)) delete st.localVars[key];
+        }
+        await popFrame(st);
+      }
+    },
   );
 
   // ── respond:遍历所有座次注册(任何座次都可能成为受影响者)──
   //    镜像 界眩惑 模式:requestType 按受影响者座次区分。
   for (const player of state.players) {
     const seatId = player.index;
-    unloads.push(
-      registerAction(
-        state,
-        skill.id,
-        seatId,
-        'respond',
-        (st: GameState, _params: Record<string, Json>): string | null => {
-          // 解烦 CHOOSE 询问:requestType 必须是 `界解烦/choose/<seatId>`,
-          // 且 target === seatId(本座次 slot)
-          const check = requireRequestType(st, seatId, [`${CHOOSE_RT_PREFIX}${seatId}`], {
-            mismatchError: '当前不是解烦询问',
-          });
-          if (check.error) return check.error;
-          return null;
-        },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const rt = currentRequestType(st, seatId) ?? '';
-          if (rt !== `${CHOOSE_RT_PREFIX}${seatId}`) return;
-          // choice=true / confirmed=true → discard;否则 → draw
-          st.localVars[choiceKey(seatId)] =
-            params.choice === true || params.confirmed === true ? 'discard' : 'draw';
-        },
-      ),
+    registerAction(
+      state,
+      skill.id,
+      seatId,
+      'respond',
+      (st: GameState, _params: Record<string, Json>): string | null => {
+        // 解烦 CHOOSE 询问:requestType 必须是 `界解烦/choose/<seatId>`,
+        // 且 target === seatId(本座次 slot)
+        const check = requireRequestType(st, seatId, [`${CHOOSE_RT_PREFIX}${seatId}`], {
+          mismatchError: '当前不是解烦询问',
+        });
+        if (check.error) return check.error;
+        return null;
+      },
+      async (st: GameState, params: Record<string, Json>): Promise<void> => {
+        const rt = currentRequestType(st, seatId) ?? '';
+        if (rt !== `${CHOOSE_RT_PREFIX}${seatId}`) return;
+        // choice=true / confirmed=true → discard;否则 → draw
+        st.localVars[choiceKey(seatId)] =
+          params.choice === true || params.confirmed === true ? 'discard' : 'draw';
+      },
     );
   }
 
   // ── 回合结束 before-hook:第一轮发动的解烦,清空 USED_KEY(视为未发动) ──
   //   注:用 before-hook 而非 after-hook,因 回合结束 atom 的 apply 会清空 turn.vars。
   //   before-hook 在 apply 之前执行,turn.vars[RESET_ON_END_VAR] 仍可读。
-  unloads.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '回合结束',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.type !== '回合结束') return;
-        if (atom.player !== ownerId) return;
-        if (ctx.state.turn.vars[RESET_ON_END_VAR] !== ownerId) return;
-        // 清空限定技已用标记(视为未发动过)
-        delete ctx.state.players[ownerId].vars[USED_KEY];
-        // turn.vars 由 回合结束 atom apply 阶段清空(RESET_ON_END_VAR 随之消失)
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '回合结束',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.type !== '回合结束') return;
+      if (atom.player !== ownerId) return;
+      if (ctx.state.turn.vars[RESET_ON_END_VAR] !== ownerId) return;
+      // 清空限定技已用标记(视为未发动过)
+      delete ctx.state.players[ownerId].vars[USED_KEY];
+      // turn.vars 由 回合结束 atom apply 阶段清空(RESET_ON_END_VAR 随之消失)
+    },
   );
-
-  return () => {
-    for (const fn of unloads) fn();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'danger',
@@ -282,7 +271,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     style: 'default',
     title: '解烦',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

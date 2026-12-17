@@ -9,6 +9,11 @@ import { instantiateSkill, unloadSkillInstance } from './lifecycle';
 import { DEFAULT_SKILLS } from '../atoms/选将';
 import { hasSkillModule } from './registry';
 import { runDeathFlow } from '../flows/death';
+import {
+  BUQU_ALIVE_KEY,
+  DEATH_KILLER_KEY,
+  QIUTAO_SAVED_KEY,
+} from '../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '系统规则', description: '引擎级规则(判定清理/技能生命周期/濒死)' };
@@ -18,102 +23,97 @@ export function createSkill(id: string, ownerId: number): Skill {
 // 选将和弃牌 respond 是每个玩家的操作入口,注册到 (系统规则, 座次, actionType),
 // dispatch 用精确座次查找即可命中,无需 -1 回退。
 // action 体从 slot.atom.target 读取目标玩家,不依赖注册的 ownerId,因此各座次的 entry 逻辑一致。
-export function registerSystemRespondActions(state: GameState, ownerId: number): () => void {
-  const unloads: Array<() => void> = [];
+export function registerSystemRespondActions(state: GameState, ownerId: number): void {
+  // 各 action 的注销闭包由调用方(规则包 onInit)的实例注册作用域自动记入
+  // 系统规则:系统 的卸载清单,本函数无需返回 unload。
 
   // ── 选将 action:玩家选择武将 ──
   // 客户端发 {skillId:'系统规则', actionType:'选将', ownerId: target, params:{character:'刘备'}}
-  unloads.push(
-    registerAction(
-      state,
-      '系统规则',
-      ownerId,
-      '选将',
-      (state, params) => {
-        const slot = state.pendingSlots.get(ownerId);
-        if (!slot) return '当前不需要回应';
-        if (slot.atom.type !== '选将询问') return '当前不是选将窗口';
-        // 只有被问询的玩家能回应
-        if ((slot.atom as { target: number }).target !== ownerId) return '不是你的选将回合';
-        // 纵深防御:已选将的玩家禁止重新选将(选将完成后 slot 理论上已 resolve 删除,
-        // 但客户端在网络抖动/重复点击下可能重发 action,引擎层必须拒绝二次写入)。
-        const selfPlayer = state.players[ownerId];
-        if (!selfPlayer) return `player ${ownerId} not found`;
-        if (selfPlayer.character) return '已选择武将,不能重新选将';
-        const character = params.character as string;
-        if (typeof character !== 'string') return 'character required';
-        const candidates = (slot.atom as { candidates: Array<{ name: string }> }).candidates;
-        if (!candidates.some((c) => c.name === character)) return '选择的武将不在候选人中';
-        // 并行选将场景:同一武将不能被两人选(先选先得)。
-        // 串行场景下每人候选人本就不重叠,此检查也不会误拒。
-        const takenByOther = state.players.some(
-          (p) => p.index !== ownerId && p.character === character,
-        );
-        if (takenByOther) return '该武将已被其他玩家选择';
-        return null;
-      },
-      async (state, params) => {
-        const slot = state.pendingSlots.get(ownerId)!;
-        const target = (slot.atom as { target: number }).target;
-        const character = params.character as string;
-        const candidates = (slot.atom as { candidates: Array<{ name: string; skills: string[] }> })
-          .candidates;
-        const selected = candidates.find((c) => c.name === character)!;
-        // 走 atom 管线:applyAtom(分配武将) → toViewEvents → applyView → 事件广播
-        await applyAtom(state, {
-          type: '分配武将',
-          target,
-          character: selected.name,
-          skills: [...DEFAULT_SKILLS, ...selected.skills],
-        });
-      },
-    ),
+  registerAction(
+    state,
+    '系统规则',
+    ownerId,
+    '选将',
+    (state, params) => {
+      const slot = state.pendingSlots.get(ownerId);
+      if (!slot) return '当前不需要回应';
+      if (slot.atom.type !== '选将询问') return '当前不是选将窗口';
+      // 只有被问询的玩家能回应
+      if ((slot.atom as { target: number }).target !== ownerId) return '不是你的选将回合';
+      // 纵深防御:已选将的玩家禁止重新选将(选将完成后 slot 理论上已 resolve 删除,
+      // 但客户端在网络抖动/重复点击下可能重发 action,引擎层必须拒绝二次写入)。
+      const selfPlayer = state.players[ownerId];
+      if (!selfPlayer) return `player ${ownerId} not found`;
+      if (selfPlayer.character) return '已选择武将,不能重新选将';
+      const character = params.character as string;
+      if (typeof character !== 'string') return 'character required';
+      const candidates = (slot.atom as { candidates: Array<{ name: string }> }).candidates;
+      if (!candidates.some((c) => c.name === character)) return '选择的武将不在候选人中';
+      // 并行选将场景:同一武将不能被两人选(先选先得)。
+      // 串行场景下每人候选人本就不重叠,此检查也不会误拒。
+      const takenByOther = state.players.some(
+        (p) => p.index !== ownerId && p.character === character,
+      );
+      if (takenByOther) return '该武将已被其他玩家选择';
+      return null;
+    },
+    async (state, params) => {
+      const slot = state.pendingSlots.get(ownerId)!;
+      const target = (slot.atom as { target: number }).target;
+      const character = params.character as string;
+      const candidates = (slot.atom as { candidates: Array<{ name: string; skills: string[] }> })
+        .candidates;
+      const selected = candidates.find((c) => c.name === character)!;
+      // 走 atom 管线:applyAtom(分配武将) → toViewEvents → applyView → 事件广播
+      await applyAtom(state, {
+        type: '分配武将',
+        target,
+        character: selected.name,
+        skills: [...DEFAULT_SKILLS, ...selected.skills],
+      });
+    },
   );
 
   // ── 弃牌阶段 respond action:玩家选择弃哪些牌 ──
-  unloads.push(
-    registerAction(
-      state,
-      '系统规则',
-      ownerId,
-      'respond',
-      (state: GameState, params: Record<string, Json>) => {
-        const check = requireRequestType(state, ownerId, ['__弃牌'], {
-          wrongTypeError: '当前不是弃牌窗口',
-          mismatchError: '当前不是弃牌窗口',
-        });
-        if (check.error) return check.error;
-        const atom = state.pendingSlots.get(ownerId)!.atom as { target: number };
-        if (atom.target !== ownerId) return '不是你的弃牌回合';
-        const cardIds = params.cardIds;
-        if (!Array.isArray(cardIds)) return 'cardIds required';
-        if (cardIds.length === 0) return '不能弃 0 张牌';
-        const player = state.players[atom.target];
-        if (!player) return 'target not found';
-        for (const id of cardIds) {
-          if (typeof id !== 'string' || !player.hand.includes(id)) return `card ${id} not in hand`;
-        }
-        return null;
-      },
-      async (state: GameState, params: Record<string, Json>) => {
-        const slot = state.pendingSlots.get(ownerId)!;
-        const target = (slot.atom as { target: number }).target;
-        const cardIds = params.cardIds as string[];
-        await applyAtom(state, { type: '弃置', player: target, cardIds });
-      },
-    ),
+  registerAction(
+    state,
+    '系统规则',
+    ownerId,
+    'respond',
+    (state: GameState, params: Record<string, Json>) => {
+      const check = requireRequestType(state, ownerId, ['__弃牌'], {
+        wrongTypeError: '当前不是弃牌窗口',
+        mismatchError: '当前不是弃牌窗口',
+      });
+      if (check.error) return check.error;
+      const atom = state.pendingSlots.get(ownerId)!.atom as { target: number };
+      if (atom.target !== ownerId) return '不是你的弃牌回合';
+      const cardIds = params.cardIds;
+      if (!Array.isArray(cardIds)) return 'cardIds required';
+      if (cardIds.length === 0) return '不能弃 0 张牌';
+      const player = state.players[atom.target];
+      if (!player) return 'target not found';
+      for (const id of cardIds) {
+        if (typeof id !== 'string' || !player.hand.includes(id)) return `card ${id} not in hand`;
+      }
+      return null;
+    },
+    async (state: GameState, params: Record<string, Json>) => {
+      const slot = state.pendingSlots.get(ownerId)!;
+      const target = (slot.atom as { target: number }).target;
+      const cardIds = params.cardIds as string[];
+      await applyAtom(state, { type: '弃置', player: target, cardIds });
+    },
   );
 
   // ── 设置手牌顺序 action 已移除 ──
-  // 该消息是盲选流程(pick-card-panel.spliceHandOrderEntry)splice 进 actionLog 的
+  // 该消息是选牌面板打开时由 pick-card-panel.appendHandOrderEntry 追加进 actionLog 的
   // 服务端内部快照,不由客户端发起;restore() 重放时识别后直接 mutate 目标 hand
   // (不走 dispatch,否则 findPendingSlot 会误消费该 owner 的无关 pending)。
   // 不再注册 action 也关闭了客户端伪造该消息重排任意玩家手牌的注入面。
-
-  return () => unloads.forEach((fn) => fn());
 }
 
-export function onInit(_skill: Skill, state: GameState): () => void {
+export function onInit(_skill: Skill, state: GameState): void {
   // ── 添加技能 after hook:实例化技能(注册 action/hook) ──
   registerAfterHook(state, '系统规则', -1, '添加技能', async (ctx) => {
     const atom = ctx.atom;
@@ -197,7 +197,7 @@ export function onInit(_skill: Skill, state: GameState): () => void {
     const target = ctx.state.players[atom.target];
     if (target && target.alive && target.health <= 0) {
       // 体力致死无来源——清除可能残留的来源记录
-      delete ctx.state.localVars['死亡/killer'];
+      delete ctx.state.localVars[DEATH_KILLER_KEY];
       await runDyingFlow(ctx.state, atom.target);
     }
   });
@@ -211,7 +211,7 @@ export function onInit(_skill: Skill, state: GameState): () => void {
     if (typeof atom.player !== 'number') return;
     const target = ctx.state.players[atom.player];
     if (target && target.alive && target.maxHealth <= 0) {
-      delete ctx.state.localVars['死亡/killer'];
+      delete ctx.state.localVars[DEATH_KILLER_KEY];
       await runDeathFlow(ctx.state, atom.player);
     }
   });
@@ -220,8 +220,6 @@ export function onInit(_skill: Skill, state: GameState): () => void {
   // runDyingFlow 末尾改调 runDeathFlow,由其内联 applyDeathPenalty 处理奖惩。
 
   // ── 选将/弃牌 respond 已移到 registerSystemRespondActions,注册到每个玩家座次 ──
-
-  return () => {};
 }
 
 /** 求桃救援牌判定(字面牌):桃任何人可用;酒仅自救(dyingIdx===playerIdx)。
@@ -249,22 +247,22 @@ export function canRescueWith(
  *   1. applyAtom(陷入濒死)——系统通知,触发不屈/涅槃/伏枥/仁心等救援技 after-hook。
  *   2. 不屈存活检查——命中则濒死已化解,跳过求桃与死亡。
  *   3. applyAtom(进入濒死状态时)——补益/随势① 独立时机(先于求桃,可能直接回血化解)。
- *   4. 求桃循环:从当前回合角色起,逆时针询问每个存活玩家;被救仍濒死则发
- *      新的濒死状态时 并从当前响应者重新逆时针。
+ *   4. 求桃循环:从当前回合角色起,逆时针询问每个存活玩家;被救仍濒死则重置起点为当前
+ *      响应者并重新逆时针。
  *   5. 仍濒死 → runDeathFlow(target, killer)。
  *
  * 关键修正(对比旧实现):
  *   - 起点:从濒死玩家 → 当前回合角色(state.currentPlayerIndex)。
  *   - 方向:顺时针(targetIdx+i) → 逆时针(startIdx-i+n)。
- *   - 新增时机:进入濒死状态时(补益/随势①)、新的濒死状态时(被救仍濒死重置)。
+ *   - 新增时机:进入濒死状态时(补益/随势①)。
  */
 async function runDyingFlow(state: GameState, targetIdx: number): Promise<void> {
   await applyAtom(state, { type: '陷入濒死', target: targetIdx });
 
   // 不屈(周泰·锁定技):陷入濒死 after-hook 翻创牌判定,点数不重复时回复至1体力并设存活标记。
   // 命中则濒死已化解——跳过求桃循环与击杀。
-  if (state.localVars['不屈/存活'] === targetIdx) {
-    delete state.localVars['不屈/存活'];
+  if (state.localVars[BUQU_ALIVE_KEY] === targetIdx) {
+    delete state.localVars[BUQU_ALIVE_KEY];
     return;
   }
 
@@ -301,16 +299,20 @@ async function runDyingFlow(state: GameState, targetIdx: number): Promise<void> 
         timeout: 15,
       });
 
-      const rescuedByPeach = state.localVars['求桃/已救'] as boolean | undefined;
+      const rescuedByPeach = state.localVars[QIUTAO_SAVED_KEY] as boolean | undefined;
       if (rescuedByPeach) {
-        await applyAtom(state, { type: '回复体力', target: targetIdx, amount: 1, source: playerIdx });
-        delete state.localVars['求桃/已救'];
+        await applyAtom(state, {
+          type: '回复体力',
+          target: targetIdx,
+          amount: 1,
+          source: playerIdx,
+        });
+        delete state.localVars[QIUTAO_SAVED_KEY];
 
         if (state.players[targetIdx].health > 0) return; // 救活了
 
-        // 仍濒死 → 新的濒死状态时 → 重置起点为当前响应者,重新逆时针。
+        // 仍濒死 → 重置起点为当前响应者,重新逆时针。
         // 当前响应者本轮已问过(加入 asked),下一轮从其逆时针下一位开始。
-        await applyAtom(state, { type: '新的濒死状态时', target: targetIdx });
         startIdx = playerIdx;
         asked = new Set<number>();
         asked.add(playerIdx);
@@ -322,11 +324,11 @@ async function runDyingFlow(state: GameState, targetIdx: number): Promise<void> 
   }
 
   if (state.players[targetIdx].health <= 0) {
-    // 死亡流程拆分(模块 B):runDeathFlow 编排 5 时机(亮身份牌前/亮身份牌/死亡时/
+    // 死亡流程拆分(模块 B):runDeathFlow 编排 4 时机(亮身份牌/死亡时/
     // 系统处理牌/死亡后),奖惩内联其中。killer 来自 runDecreaseLifeFlow 写入的
     // localVars(伤害有来源;体力致死无来源→undefined),消费后清除避免残留。
-    const killer = state.localVars['死亡/killer'] as number | undefined;
-    delete state.localVars['死亡/killer'];
+    const killer = state.localVars[DEATH_KILLER_KEY] as number | undefined;
+    delete state.localVars[DEATH_KILLER_KEY];
     await runDeathFlow(state, targetIdx, killer);
   }
 }

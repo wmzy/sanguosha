@@ -45,7 +45,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:飘零各询问的回应 ──
@@ -198,7 +198,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '飘零', title: '是否发动飘零?' });

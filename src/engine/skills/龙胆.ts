@@ -114,24 +114,19 @@ export function createLongdanSkill(opts: LongdanOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState): void {
     const ownerId = skill.ownerId;
     // transform action:把一张手牌转化为影子目标牌(标 杀/闪,界 杀/闪/酒/桃)。
     // 作为 preceding 在主 action(闪/杀/桃/酒 的 use/respond)之前执行。
     registerTransformAction(state, skill.id, ownerId, TRANSFORM_OPTIONS);
-    const unloads = [
-      declareAlternativeResponse(state, ownerId, '询问闪'),
-      declareAlternativeResponse(state, ownerId, '询问杀'),
-      ...(opts.extraAlternativeResponses ?? []).map(([atomType, requestType]) =>
-        declareAlternativeResponse(state, ownerId, atomType, requestType),
-      ),
-    ];
-    return () => {
-      unloads.forEach((u) => u());
-    };
+    declareAlternativeResponse(state, ownerId, '询问闪');
+    declareAlternativeResponse(state, ownerId, '询问杀');
+    for (const [atomType, requestType] of opts.extraAlternativeResponses ?? []) {
+      declareAlternativeResponse(state, ownerId, atomType, requestType);
+    }
   }
 
-  function onMount(skill: Skill, api: FrontendAPI): void {
+  function onMount(skill: Skill, api: FrontendAPI) {
     // 前端:龙胆族是多向转化技,defineAction 由工厂按 sourceCardFilter 声明源牌。
     // 前端 UI 流程(以标版为例,界版同理):
     //   - 自己回合(出杀):选闪 → 点龙胆 → 提交 preceding=[龙胆.transform{to:'杀'}] + 主 action=杀.use

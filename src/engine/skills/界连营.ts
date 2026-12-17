@@ -26,8 +26,9 @@ import type { GameView, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { currentRequestType, askConfirm } from '../util/skillRuntime';
 import { createLianyingSkill, type LianyingOptions } from './连营';
+import { JIELIANYING_TRIGGER_KEY } from '../rules/vars-keys';
 
-const TRIGGER_RT = '界连营/trigger';
+const TRIGGER_RT = JIELIANYING_TRIGGER_KEY;
 const SELECT_RT = '界连营/select';
 const CONFIRMED_KEY = '界连营/confirmed';
 const TARGETS_KEY = '界连营/targets';

@@ -90,17 +90,16 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
   },
 };
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // transform action:把黑桃手牌转化为影子"酒"(新建 Card 实体,shadowOf 指向原卡)。
   // 作为 preceding 在 酒.use 之前执行。酒.validate 读 cardMap[影子id] 看到"酒"。
   // 五件套(影子 id 后缀=技能 id '酒池'、当作、rollback、defineAction)由工厂统一实现。
   registerTransformAction(state, skill.id, ownerId, TRANSFORM_OPTIONS);
-  const unloadDecl = declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
-  return () => { unloadDecl(); };
+  declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:酒池是转化技,defineAction 声明黑桃手牌。
   // 前端 UI 流程:选黑桃手牌 → 点酒池 → 提交 preceding=[酒池.transform] + 主 action=酒.use。
   // 酒.use 自带 selfTarget:true(对自己使用),无需额外选目标。

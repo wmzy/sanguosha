@@ -63,7 +63,7 @@ export function createNiepanSkill(opts: NiepanOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // ── respond:庞统回应是否发动涅槃 ──
@@ -168,15 +168,13 @@ export function createNiepanSkill(opts: NiepanOptions) {
       }
     });
 
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     defineConfirmAction(api, 'respond', {
       label: opts.displayName,
       title: opts.mountTitle,
     });
-    return undefined;
   }
 
   return { createSkill, onInit, onMount };

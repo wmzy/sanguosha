@@ -31,11 +31,12 @@ import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { JIEQIANXUN_REMOVED_KEY } from '../rules/vars-keys';
 
 const CONFIRM_RT = '界谦逊/trigger';
 const CONFIRMED_KEY = '界谦逊/confirmed';
 // 移出区 vars 键名(调用 移出至暂存区/归还暂存牌 atom 时传入)
-const EXILE_VARS_KEY = '界谦逊/移出';
+const EXILE_VARS_KEY = JIEQIANXUN_REMOVED_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -47,7 +48,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 判断一张牌是否为「普通锦囊」(排除杀等基本牌、延时锦囊、响应锦囊)。
@@ -158,7 +159,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await applyAtom(ctx.state, { type: '归还暂存牌', player: ownerId, varsKey: EXILE_VARS_KEY });
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

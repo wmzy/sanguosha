@@ -534,6 +534,132 @@ describe('restore 重放盲选 splice 与广播 skip', () => {
     expect(state2.actionLog.some((e) => e.message.actionType === '设置手牌顺序')).toBe(true);
   }, 30000);
 
+  it('盲选面板由广播超时打开(有人未 skip):重放按时间线推进,手牌序与取牌与原局一致', async () => {
+    const config = makeConfig(4);
+    const state1 = makeState(4);
+    const hasPlayWindow = (st: GameState) =>
+      [...st.pendingSlots.values()].some((s) => (s.atom as { type?: string }).type === '出牌窗口');
+    await playThroughCharSelect(state1, config);
+    const lordIdx = state1.players.findIndex((p) => p.identity === '主公');
+    for (
+      let i = 0;
+      i < 300 &&
+      ![...state1.pendingSlots.values()].some(
+        (s) => (s.atom as { requestType?: string }).requestType === '界放权/trigger',
+      );
+      i++
+    )
+      await sleep(10);
+    if (
+      [...state1.pendingSlots.values()].some(
+        (s) => (s.atom as { requestType?: string }).requestType === '界放权/trigger',
+      )
+    ) {
+      void dispatch(state1, {
+        skillId: '界放权',
+        actionType: 'respond',
+        ownerId: lordIdx,
+        params: { choice: false },
+        baseSeq: state1.seq,
+      });
+    }
+    for (let i = 0; i < 300 && !hasPlayWindow(state1); i++) await sleep(10);
+    expect(hasPlayWindow(state1)).toBe(true);
+    const attacker = lordIdx;
+    const victim = (attacker + 1) % 4;
+    const origVictimHand = [...state1.players[victim].hand];
+    // 从此刻起窗口 1s 超时(此前的出牌窗口仍是默认时长):无懈广播最后一名玩家不 skip,
+    // 广播靠超时解决 → 选牌面板在超时之后才打开。重放侧在同一时间点(出牌窗口出现后、
+    // use 之前)做同样的设置。
+    const shortenWindows = (st: GameState) => {
+      st.config = { ...st.config, timeoutSec: 1 };
+    };
+    shortenWindows(state1);
+    injectSnatchCard(state1, attacker);
+    void dispatch(state1, {
+      skillId: '顺手牵羊',
+      actionType: 'use',
+      ownerId: attacker,
+      params: { cardId: 'sq-restore', targets: [victim] },
+      baseSeq: state1.seq,
+    });
+    for (
+      let i = 0;
+      i < 300 &&
+      ![...state1.pendingSlots.values()].some(
+        (s) =>
+          typeof (s.atom as { target?: unknown }).target === 'number' &&
+          (s.atom as { target: number }).target < 0,
+      );
+      i++
+    )
+      await sleep(10);
+    // 其余三名玩家 skip(记入日志);第四名(非使用者)不 skip
+    const alive = state1.players.filter((p) => p.alive).map((p) => p.index);
+    const silentSeat = alive.filter((i) => i !== attacker).at(-1)!;
+    for (const p of state1.players.filter((p) => p.alive && p.index !== silentSeat)) {
+      const r = await dispatch(state1, {
+        skillId: '__skip',
+        actionType: 'skip',
+        ownerId: p.index,
+        params: {},
+        baseSeq: state1.seq,
+      });
+      expect(r.accepted).toBe(true);
+      await r.settle;
+    }
+    // skip 之后、面板打开之前,目标整理了手牌(未记日志的纯 mutate)→ 面板快照的是整理后的顺序
+    const rotated = [origVictimHand[2], origVictimHand[0], origVictimHand[3], origVictimHand[1]];
+    state1.players[victim].hand = [...rotated];
+    const hasPickPanel = (st: GameState) =>
+      [...st.pendingSlots.values()].some(
+        (s) => (s.atom as { prompt?: { type?: string } }).prompt?.type === 'pickTargetCard',
+      );
+    for (let i = 0; i < 600 && !hasPickPanel(state1); i++) await sleep(10);
+    expect(hasPickPanel(state1)).toBe(true);
+    const r = await dispatch(state1, {
+      skillId: '顺手牵羊',
+      actionType: 'respond',
+      ownerId: attacker,
+      params: { zone: 'hand', handIndex: 3 },
+      baseSeq: state1.seq,
+    });
+    expect(r.accepted).toBe(true);
+    await r.settle;
+    for (let i = 0; i < 300 && !hasPlayWindow(state1); i++) await sleep(10);
+    expect(state1.players[attacker].hand).toContain(origVictimHand[1]);
+    const actionLog = state1.actionLog.map((e) => ({ ...e }));
+    const origSeq = state1.seq;
+    const origHands = state1.players.map((p) => [...p.hand]);
+    // 时间线:顺序快照(面板打开时刻)晚于最后一条 skip
+    const orderEntry = actionLog.find((e) => e.message.actionType === '设置手牌顺序');
+    const lastSkip = actionLog.filter((e) => e.message.actionType === 'skip').at(-1)!;
+    expect(orderEntry).toBeTruthy();
+    expect(orderEntry!.message.params.order).toEqual(rotated);
+    expect(orderEntry!.timestamp).toBeGreaterThan(lastSkip.timestamp);
+
+    // ── 重放:skip 先于面板时刻推进时钟;广播在重放中按原时间线超时后面板才打开 ──
+    const state2 = makeState(4);
+    await restoreWithInjection(
+      state2,
+      config,
+      actionLog,
+      (st) => {
+        shortenWindows(st);
+        injectSnatchCard(st, attacker);
+      },
+    );
+    expect(await waitForPlayWindow(state2)).toBe(true);
+    expect(state2.players[attacker].hand).toContain(origVictimHand[1]);
+    expect(state2.players.map((p) => [...p.hand])).toEqual(origHands);
+    expect(state2.seq).toBe(origSeq);
+    // 重放出的日志与原局时间线一致(顺序快照恰一条,skip 在它之前)
+    const orderIdx = state2.actionLog.findIndex((e) => e.message.actionType === '设置手牌顺序');
+    const skipIdx = state2.actionLog.findLastIndex((e) => e.message.actionType === 'skip');
+    expect(state2.actionLog.filter((e) => e.message.actionType === '设置手牌顺序')).toHaveLength(1);
+    expect(orderIdx).toBeGreaterThan(skipIdx);
+  }, 30000);
+
   it('旧格式日志(剥离 skip 条目)靠广播滞留兜底重放,终态与新格式一致(向后兼容)', async () => {
     const config = makeConfig(4);
     const state1 = makeState(4);
@@ -559,17 +685,19 @@ describe('restore 重放盲选 splice 与广播 skip', () => {
   }, 30000);
 });
 
-// ── UDFJRA 真实对局日志端到端(2026-08-14 卡死房间备份,旧格式)──
-// 原局含:顺手牵羊盲选(splice 条目)、无懈广播全员快速 skip(未记录)、界将驰询问。
-// 修复前:plain restore 因缺陷①②发散;修复后重放不发散不冻结(终态有出牌窗口)。
-describe('restore 重放 UDFJRA 真实对局日志', () => {
+// ── UDFJRA 真实对局日志端到端(2026-08-14 卡死房间备份,旧格式、录制于「主公 +1 首摸」规则之前)──
+// 该 fixture 的牌序来自旧发牌规则:本版本重放到第 10 条(装备通用 use)时手牌已与原局
+// 不同 → 条目被引擎拒绝。旧实现静默跳过被拒条目(缺陷④),重放出的对局静默错位,只是
+// 「两次重放错得一模一样」;现在 restore 在被拒条目处抛错并指认下标 + 原因。生产侧此类
+// 旧记录由持久化 wrapper 的 buildId 门禁拦下(isPersistedBuildCompatible),不会进入恢复流程。
+describe('restore 重放 UDFJRA 真实对局日志(旧版本 fixture:被拒条目不静默跳过)', () => {
   const UDFJRA_SEED = 1786705779013;
   function loadUdfjraLog(): ActionLogEntry[] {
     return JSON.parse(
       readFileSync(new URL('./fixtures/UDFJRA-actionLog.json', import.meta.url), 'utf8'),
     );
   }
-  async function replayUdfjra(): Promise<{ state: GameState; errors: string[] }> {
+  async function replayUdfjra(): Promise<GameState> {
     const config: GameConfig = {
       characters: CHARACTERS,
       playerCount: 2,
@@ -581,49 +709,34 @@ describe('restore 重放 UDFJRA 真实对局日志', () => {
     const state = create(config);
     state.clock = new VirtualClock();
     state.startedAt = state.clock.now();
-    const errors: string[] = [];
-    state.onError = (e) => errors.push(e.stack ?? String(e));
     await bootstrap(state, config);
     await restore(state, config, loadUdfjraLog());
-    return { state, errors };
+    return state;
   }
 
-  it('盲选 splice 直接重排、广播滞留补 skip,重放无错且终态非冻结(有出牌窗口)', async () => {
-    const { state, errors } = await replayUdfjra();
-    expect(errors).toEqual([]);
-    // 非冻结:原冻结态 pendingSlots 为空;重放后游戏推进到出牌窗口。
-    // restore 返回时父 execute 的 resume 链可能仍在飞行,轮询至窗口出现。
-    let window: unknown;
-    for (let i = 0; i < 300; i++) {
-      window = [...state.pendingSlots.values()].find(
-        (s) => (s.atom as { type?: string }).type === '出牌窗口',
-      );
-      if (window) break;
-      await sleep(10);
+  async function replayUdfjraErrorMessage(): Promise<string> {
+    try {
+      await replayUdfjra();
+      return '';
+    } catch (err) {
+      return (err as Error).message;
     }
-    expect(window).toBeTruthy();
-    // 盲选链路仍走 splice + 装备(entry 10):具体牌面取决于发牌规则;
-    // 该 fixture 录制于「主公 +1 首摸」规则之前,重放会发到不同的牌(见 SGS_BUILD_ID
-    // 对旧对局的版本门禁),故只断言「盲选拿到的牌已装备」这一机制结果。
-    expect(Object.values(state.players[0].equipment)).toHaveLength(1);
-    // 重放后的 actionLog:保留 splice 条目 + 补记 skip(旧转新格式)
-    expect(state.actionLog.some((e) => e.message.actionType === '设置手牌顺序')).toBe(true);
-    expect(state.actionLog.some((e) => e.message.actionType === 'skip')).toBe(true);
+  }
+
+  it('版本漂移的旧日志在首个被拒条目处抛错,消息含条目下标、动作与拒绝原因', async () => {
+    const message = await replayUdfjraErrorMessage();
+    expect(message).toMatch(/actionLog\[10\]/);
+    expect(message).toMatch(/skillId=装备通用/);
+    expect(message).toMatch(/actionType=use/);
+    expect(message).toMatch(/ownerId=0/);
+    expect(message).toMatch(/装备使用条件不满足/);
   }, 30000);
 
-  it('重放确定性:两次独立重放终态 seq 与手牌一致', async () => {
-    const a = await replayUdfjra();
-    const b = await replayUdfjra();
-    expect(a.errors).toEqual([]);
-    expect(b.errors).toEqual([]);
-    for (let i = 0; i < 300; i++) {
-      const settled = (st: GameState) =>
-        [...st.pendingSlots.values()].some((s) => (s.atom as { type?: string }).type === '出牌窗口');
-      if (settled(a.state) && settled(b.state)) break;
-      await sleep(10);
-    }
-    expect(b.state.seq).toBe(a.state.seq);
-    expect(b.state.players.map((p) => [...p.hand])).toEqual(a.state.players.map((p) => [...p.hand]));
+  it('重放确定性:两次独立重放抛出逐字相同的错误(同一条目、同一原因)', async () => {
+    const first = await replayUdfjraErrorMessage();
+    const second = await replayUdfjraErrorMessage();
+    expect(first).toMatch(/^restore: actionLog\[10\] 重放被拒/);
+    expect(second).toBe(first);
   }, 30000);
 });
 

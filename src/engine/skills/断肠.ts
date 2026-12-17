@@ -32,7 +32,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 死亡时 after:蔡文姬死亡时(系统处理牌之前),移除杀手全部武将技 ──
@@ -64,7 +64,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

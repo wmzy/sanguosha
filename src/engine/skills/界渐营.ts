@@ -174,7 +174,7 @@ function transformOptionsOf(outputName: string): TransformActionOptions {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 在"摸一张牌"询问下的回应 ──
@@ -184,9 +184,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ── transform:第二段——把一张牌转化为声明的影子基本牌 ──
   // 作为 preceding 在 <outputName>.use 之前执行。<outputName>.validate 看到"基本牌"通过。
-  const unregTransforms = [...ALLOWED_NAMES].map((outputName) =>
-    registerTransformAction(state, skill.id, ownerId, transformOptionsOf(outputName)),
-  );
+  for (const outputName of ALLOWED_NAMES) {
+    registerTransformAction(state, skill.id, ownerId, transformOptionsOf(outputName));
+  }
 
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 重置"上一张牌" ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
@@ -226,10 +226,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
     await checkAndPromptDraw(st, ownerId, card);
   });
-
-  return () => {
-    for (const unreg of unregTransforms) unreg();
-  };
 }
 
 /**
@@ -265,7 +261,7 @@ async function checkAndPromptDraw(st: GameState, ownerId: number, card: Card): P
   delete st.localVars[CONFIRMED_KEY];
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   // 每个声明牌名一个 action(与后端 `transform:<牌名>` 一一对应)。
   // 声明牌名的按钮还需该牌此刻可用:渐营允许声明【闪】(纯回应牌),但闪无主动 use 入口,
   // 「当闪使用」在出牌阶段是死路 → 不渲染该按钮(与无头枚举的跳过判据同源)。
@@ -279,7 +275,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '摸一张',
     cancelLabel: '不发动',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

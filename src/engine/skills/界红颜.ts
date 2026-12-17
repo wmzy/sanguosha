@@ -38,28 +38,22 @@ function hasHeartInEquipment(state: GameState, player: number): boolean {
   return false;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 判定 before:自己判定时,牌堆顶黑桃 → 红桃(标红颜共享工厂,在翻开前改花色,
   // 确保 toViewEvents 展示红桃)
-  const unloadHook = registerSpadeToHeartJudgeHook(state, skill.id, ownerId);
+  registerSpadeToHeartJudgeHook(state, skill.id, ownerId);
 
   // 手牌上限覆盖提供者:装备区有红桃牌时 = 体力上限
-  const unloadProvider = registerHandLimitProvider(state, ownerId, (st, player) => {
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     if (!hasHeartInEquipment(st, player)) return undefined;
     return st.players[player]?.maxHealth;
   });
-
-  return () => {
-    unloadHook();
-    unloadProvider();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技:无主动 action
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

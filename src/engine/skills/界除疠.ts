@@ -64,7 +64,7 @@ function pickRandomCard(state: GameState, player: number): string | null {
   return pickRandom(state, cards) ?? null;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   registerAction(
@@ -141,10 +141,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -168,7 +167,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     },
     activeWhen: (ctx) => activeUnlessUsedThisTurn(SKILL_ID)(ctx),
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -94,9 +94,9 @@ function canOptionGain(state: GameState, x: number): boolean {
 /**
  * 执行一次【杀】的完整结算(镜像 界诛害.runSlashResolution / 借刀杀人 / 乱武 强制出杀):
  * 走 runUseFlow('杀'),覆盖全部时机(选择目标时→使用时→指定目标→成为目标→指定目标后→
- * 成为目标后→检测有效性→生效前[询问闪]→生效时→生效后[伤害]→使用结算结束时→使用结算结束后),
+ * 成为目标后→检测有效性→询问闪→生效时→生效后[伤害]→使用结算结束后),
  * 保证 无双/贞烈/铁骑/肉林/贯石斧/谦逊 等横切技能正确交互。此前手写实现(移动牌+指定目标+
- * 检测有效性+询问闪+runDamageFlow)遗漏了 指定目标后/成为目标后/生效前/生效时/生效后 等时机。
+ * 检测有效性+询问闪+runDamageFlow)遗漏了 指定目标后/成为目标后/生效时/生效后 等时机。
  * 真实杀牌(从 X 手牌):不计出杀次数(runUseFlow 不累加 quota,仅 杀.use 主动出杀时累加);
  * 无距离限制(距离由 杀.use validate 校验,眩惑绕过主动出杀入口)。
  */
@@ -184,7 +184,7 @@ async function runOptionGain(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 所有座次统一注册一个 respond —— 同一 (skillId, ownerId, actionType)
@@ -355,10 +355,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'default',
@@ -366,7 +365,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '发动',
     cancelLabel: '不发动',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

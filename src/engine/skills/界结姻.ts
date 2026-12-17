@@ -91,7 +91,7 @@ function resolveParams(
   return { cardId, target };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动界结姻(单步:直接提交 牌+目标)──
@@ -182,10 +182,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: SKILL_NAME,
     style: 'primary',
@@ -207,7 +206,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     },
     activeWhen: (ctx) => activeUnlessUsedThisTurn(SKILL_NAME)(ctx),
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

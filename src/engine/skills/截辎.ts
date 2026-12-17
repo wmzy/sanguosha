@@ -91,7 +91,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 截辎 的 confirm / chooseTarget 两种询问 ──
@@ -197,10 +197,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '截辎',
     title: '截辎',

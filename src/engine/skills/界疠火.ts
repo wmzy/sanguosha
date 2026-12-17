@@ -122,7 +122,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
 
   // ─── 杀目标数提供者:owner 的火杀可多指定一个目标(默认 1 + 1 = 2) ──
   // 原始火杀与疠火转化影子均 damageType='火焰',统一识别。
-  const unloadTarget = registerSlashTargetProvider(state, ownerId, (st, _player, cardId) => {
+  registerSlashTargetProvider(state, ownerId, (st, _player, cardId) => {
     if (!cardId) return 0;
     const card = st.cardMap[cardId];
     return card?.name === '杀' && card.damageType === '火焰' ? 2 : 0;
@@ -219,12 +219,11 @@ export function onInit(skill: Skill, state: GameState): () => void {
   });
 
   return () => {
-    unloadTarget();
     owner.tags = owner.tags.filter((t) => t !== '杀/火杀多目标');
   };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // transform:前端选非火杀 → 选目标 → 点疠火按钮 → 提交 preceding=[疠火.transform] + 主 action=杀.use
   // (转化技前端入口:transform 回调由工厂附带,缺 transform 字段则前端无法进入转化模式)
   mountTransformAction(api, skill.id, TRANSFORM_OPTIONS);

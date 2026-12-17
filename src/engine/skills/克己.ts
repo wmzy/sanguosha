@@ -62,7 +62,7 @@ export function createKejiSkill(opts: KejiOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // ── respond:被询问「是否发动克己」时回应,写 localVars 标记结果 ──
@@ -111,10 +111,9 @@ export function createKejiSkill(opts: KejiOptions) {
       return { kind: 'cancel' };
     });
 
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     defineConfirmAction(api, 'respond', {
       label: opts.displayName,
       title: `${opts.displayName}:是否跳过弃牌阶段？`,

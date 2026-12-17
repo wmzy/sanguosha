@@ -31,12 +31,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 摸牌 before hook:锁定技,自己摸牌阶段强制多摸 1 张(不询问) ──
   // 仅自己回合摸牌阶段(排除无中生有/遗计等,isOwnDrawPhaseDraw)。
-  const unloadHook = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -51,20 +51,14 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 手牌上限覆盖提供者:恒等于体力上限(maxHealth)──
-  // 永久常驻:随技能实例注册/卸载(走 setSkillInstanceUnload 统一清理)。
-  const unloadProvider = registerHandLimitProvider(state, ownerId, (st, player) => {
+  // 永久常驻:随技能实例注册/卸载(注册作用域自动记账、随实例统一清理)。
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     return st.players[player]?.maxHealth;
   });
-
-  return () => {
-    unloadHook();
-    unloadProvider();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技:无主动 action / 无询问 prompt,前端不渲染交互控件。
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -181,6 +181,8 @@ describe('computeCanRespondForView — 前端 canRespond 计算', () => {
     const transformAction = {
       skillId: '看破', ownerId: 0, actionType: 'transform', label: '看破',
       prompt: { type: 'useCard' as const, title: '看破', cardFilter: { filter: () => true, min: 1, max: 1 } },
+      // 转化能力由 transform 回调标记(枚举器契约);黑牌当无懈可击
+      transform: () => ({ name: '无懈可击' }),
       activeWhen: () => true, // 模拟看破在无懈窗口激活
     } as unknown as SkillActionDef;
     expect(computeCanRespondForView(view, 0, [transformAction], null, view.pending)).toBe(true);
@@ -188,9 +190,13 @@ describe('computeCanRespondForView — 前端 canRespond 计算', () => {
 
   it('useCard + cardFilter 不匹配 + 转化技未激活 → false', () => {
     const view = mkView(2);
+    view.players[0].hand = [
+      { id: 'b1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' },
+    ];
     const transformAction = {
       skillId: '看破', ownerId: 0, actionType: 'transform', label: '看破',
       prompt: { type: 'useCard' as const, title: '看破', cardFilter: { filter: () => true, min: 1, max: 1 } },
+      transform: () => ({ name: '无懈可击' }),
       activeWhen: () => false, // 未激活(非无懈窗口或无黑牌)
     } as unknown as SkillActionDef;
     expect(computeCanRespondForView(view, 0, [transformAction], null, view.pending)).toBe(false);

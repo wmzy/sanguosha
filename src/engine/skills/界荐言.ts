@@ -80,7 +80,7 @@ function usedThisTurn(state: GameState, ownerId: number): boolean {
   return usedOncePerTurn(state, ownerId, SKILL_ID);
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 declare + target 两种询问 ──
@@ -230,10 +230,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: DISPLAY_NAME,
     title: '是否发动荐言?',

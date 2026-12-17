@@ -62,13 +62,13 @@ function markFactionUsed(state: GameState, ownerId: number, faction: string): vo
   if (p) p.vars[USED_PREFIX + faction] = true;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 手牌上限覆盖提供者:默认公式 + countFactions ──
-  //   永久常驻:随技能实例注册/卸载(走 setSkillInstanceUnload 统一清理)。
+  //   永久常驻:随技能实例注册/卸载(注册作用域自动记账、随实例统一清理)。
   //   返回 health + bonus + X,其中 X = 全场存活玩家不同势力数(动态)。
-  const unloadProvider = registerHandLimitProvider(state, ownerId, (st, player) => {
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     if (player !== ownerId) return undefined;
     const p = st.players[player];
     if (!p) return undefined;
@@ -78,7 +78,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ── 造成伤害 before-hook:其他角色对 owner 造成伤害 → 防止 + 来源摸 1 ──
   //    锁定技,自动触发。每种势力限一次(per-game)。
-  const unloadHook = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -115,16 +115,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       return { kind: 'cancel' };
     },
   );
-
-  return () => {
-    unloadProvider();
-    unloadHook();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技:无主动 action / 无询问 prompt,前端不渲染交互控件。
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

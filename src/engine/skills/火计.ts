@@ -50,17 +50,15 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   // transform action:把红色手牌转化为影子"火攻"。作为 preceding 在 火攻.use 之前执行。
   registerTransformAction(state, skill.id, skill.ownerId, OPTIONS);
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:火计是转化技,defineAction 声明红牌 + 目标(有手牌的角色,可对自己使用火攻)。
   // 前端 UI 流程:选红牌 → 选目标 → 提交 preceding=[火计.transform] + 主 action=火攻.use。
   mountTransformAction(api, skill.id, OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

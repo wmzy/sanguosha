@@ -74,7 +74,7 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // ── respond:曹丕回应放逐的确认 + 目标选择 ──
@@ -160,10 +160,9 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
     //    注册在曹丕座次,但对所有玩家的阶段 atom 触发,callback 内按 player 检查)──
     registerFlipSkipTurnHooks(state, skill.id, ownerId, '放逐', { scope: 'any' });
 
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     defineConfirmAction(api, 'respond', {
       label: opts.mountLabel,
       title: opts.mountTitle,

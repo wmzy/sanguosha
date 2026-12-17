@@ -52,7 +52,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:太史慈确认(随机拼点 / 获杀)──
@@ -161,12 +161,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动触发(拼点前后),无主动 action
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -21,7 +21,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   registerBeforeHook(
@@ -58,7 +58,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

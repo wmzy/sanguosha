@@ -84,7 +84,7 @@ export function createQiangxiSkill(opts: QiangxiOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
     registerAction(
       state,
@@ -159,10 +159,9 @@ export function createQiangxiSkill(opts: QiangxiOptions) {
         await popFrame(st);
       },
     );
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     api.defineAction('use', {
       label: opts.displayName,
       style: 'danger',
@@ -205,7 +204,6 @@ export function createQiangxiSkill(opts: QiangxiOptions) {
         return (typeof used === 'number' ? used : 0) < MAX_USES;
       },
     });
-    return () => {};
   }
 
   return { createSkill, onInit, onMount };

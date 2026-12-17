@@ -62,11 +62,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 回合开始 after-hook:记录本回合弃牌堆基线长度 ──
-  const unloadTurnStartHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -82,7 +82,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── respond:注册到每个座次(以 skillId='界再起' 隔离)──
   //   ownerId 座次额外处理 trigger/chooseTargets;所有座次都处理 option。
   //   (dispatch 按 (skillId, seatId, 'respond') 查 action,故每座次独立闭包绑定 seatId。)
-  const unloaders = registerRespondForAllSeats(
+  registerRespondForAllSeats(
     state,
     skill.id,
     (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
@@ -142,7 +142,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 阶段开始(回合结束) after-hook:界再起主逻辑 ──
-  const unloadEndHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -244,18 +244,11 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       delete st.localVars[OPTION_RESULTS_KEY];
     },
   );
-
-  return () => {
-    unloadTurnStartHook();
-    unloaders.forEach((u) => u());
-    unloadEndHook();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动触发(结束阶段 after-hook),无主动 action 按钮;无前端 prompt 注册。
   // respond 询问由 engine 通用 confirm UI 渲染(prompt 随请求回应 atom 下发)。
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

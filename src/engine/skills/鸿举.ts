@@ -37,7 +37,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理换荣的手牌选择(cardIds = 选中的手牌,可为空)
@@ -140,12 +140,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: '清侧' });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 觉醒技,被动触发,无主动 action
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -17,6 +17,7 @@ import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../../r
 import { firstTarget, requireHandCard, requireRequestType } from '../../util/skillRuntime';
 import { playRescueCard } from './桃';
 import type { HookResult } from '../../types';
+import { JIU_NEXT_KILL_BONUS_KEY, JIU_UNLIMITED_KEY } from '../../rules/vars-keys';
 
 /** 注册酒的全局「造成伤害」before-hook（消费增伤标记）。
  *  酒的使用者拥有 '酒/nextKillDamageBonus' 标记时，其造成的伤害 +1，然后消耗标记。
@@ -29,7 +30,7 @@ export function registerWineHook(state: import('../../types').GameState): void {
     if ((atom.amount ?? 0) <= 0) return;
     const self = ctx.state.players[atom.source];
     if (!self) return;
-    const hasMark = self.marks.some((m) => m.id === '酒/nextKillDamageBonus');
+    const hasMark = self.marks.some((m) => m.id === JIU_NEXT_KILL_BONUS_KEY);
     if (!hasMark) return;
     // 增伤仅对「杀」造成的伤害生效（火攻/决斗/南蛮入侵等非杀来源不消耗标记）
     const damageCard = atom.cardId !== undefined ? ctx.state.cardMap[atom.cardId] : undefined;
@@ -37,7 +38,7 @@ export function registerWineHook(state: import('../../types').GameState): void {
     await applyAtom(ctx.state, {
       type: '去标记',
       player: atom.source,
-      markId: '酒/nextKillDamageBonus',
+      markId: JIU_NEXT_KILL_BONUS_KEY,
     });
     return {
       kind: 'modify',
@@ -54,7 +55,7 @@ async function resolveWine(ctx: ResolveCtx): Promise<void> {
   await applyAtom(state, {
     type: '加标记',
     player: source,
-    mark: { id: '酒/nextKillDamageBonus', scope: -1, payload: 1, duration: 'turn' },
+    mark: { id: JIU_NEXT_KILL_BONUS_KEY, scope: -1, payload: 1, duration: 'turn' },
   });
 }
 
@@ -68,7 +69,7 @@ function canUseWine(
   // 拥有 '酒/无次数限制' tag 的玩家（如界董卓·界酒池）豁免此限制。
   if (
     usedThisTurn(state, ownerId, '酒') &&
-    !state.players[ownerId]?.tags.includes('酒/无次数限制')
+    !state.players[ownerId]?.tags.includes(JIU_UNLIMITED_KEY)
   ) {
     return '本回合已使用过酒';
   }
@@ -114,7 +115,7 @@ export const wineEffect: CardEffect = {
   style: 'default',
   activeWhen: (ctx) => {
     // 拥有 '酒/无次数限制' tag 的玩家（如界董卓·界酒池）豁免每回合限一次
-    if (ctx.view.players[ctx.perspectiveIdx]?.tags?.includes('酒/无次数限制')) {
+    if (ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(JIU_UNLIMITED_KEY)) {
       return defaultPlayActive(ctx);
     }
     return activeUnlessUsedThisTurn('酒')(ctx);

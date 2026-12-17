@@ -30,7 +30,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ① 防止进入连环状态
@@ -95,7 +95,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

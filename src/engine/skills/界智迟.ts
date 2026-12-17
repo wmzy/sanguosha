@@ -75,37 +75,28 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── 触发:回合外受到伤害后,激活智迟(本回合剩余时间生效)──
-  unloaders.push(
-    registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
-      // 回合外 = 不是 owner 自己的回合
-      if (ctx.state.currentPlayerIndex === ownerId) return;
-      // 已死亡则不激活
-      if (!ctx.state.players[ownerId]?.alive) return;
-      ctx.state.turn.vars[ACTIVE_KEY] = ownerId;
-    }),
-  );
+  registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
+    const atom = ctx.atom;
+    if (atom.target !== ownerId) return;
+    // 回合外 = 不是 owner 自己的回合
+    if (ctx.state.currentPlayerIndex === ownerId) return;
+    // 已死亡则不激活
+    if (!ctx.state.players[ownerId]?.alive) return;
+    ctx.state.turn.vars[ACTIVE_KEY] = ownerId;
+  });
 
   // ── 拦截:本回合杀和普通锦囊对 owner 无效(7 个拦截点统一交给 registerCardInvalidation)──
   //   谓词:智迟已激活 且 当前关联卡为杀/普通锦囊。
   //   cardId 来源(逐 atom):成为目标/检测有效性/受到伤害时 用 atom.cardId;
   //   询问杀/获得/弃置/设横置 用 topFrame(state).params.cardId(由原语内部解析)。
-  unloaders.push(
-    registerCardInvalidation(state, skill.id, ownerId, (st, card) => {
-      if (!isActiveFor(st, ownerId)) return false;
-      return isAffectingCard(card);
-    }),
-  );
-
-  return () => {
-    for (const u of unloaders) u();
-  };
+  registerCardInvalidation(state, skill.id, ownerId, (st, card) => {
+    if (!isActiveFor(st, ownerId)) return false;
+    return isAffectingCard(card);
+  });
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

@@ -158,71 +158,63 @@ export async function performYinghunPrepare(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // respond:每个座次注册一份。孙坚座次处理 confirm/target/option;目标座次处理 discard。
   // 以 requestType 区分四种询问,互不冲突。
-  const unloaders: Array<() => void> = [];
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seatId: number, _params: Record<string, Json>) => {
-        return requireRequestType(st, seatId, [CONFIRM_RT, TARGET_RT, OPTION_RT, DISCARD_RT], {
-          mismatchError: '当前不是英魂询问',
-        }).error;
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-        const slot = st.pendingSlots.get(seatId);
-        const rt = currentRequestType(st, seatId);
-        if (rt === CONFIRM_RT) {
-          st.localVars[CONFIRMED_KEY] = params.choice === true;
-        } else if (rt === TARGET_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-        } else if (rt === OPTION_RT) {
-          // choice===true → 选项1(摸X弃1);否则 → 选项2(摸1弃X)
-          st.localVars[OPTION_KEY] = params.choice === true ? 'opt1' : 'opt2';
-        } else if (rt === DISCARD_RT) {
-          const ids = params.cardIds as string[] | undefined;
-          // 校验:恰好 N 张、全部在回应者自己手牌中、无重复(弃置 atom 不校验归属/去重,
-          // 非法数组会把他人手中的牌复制进弃牌堆,或把同 id push 进弃牌堆两次)
-          const need = (
-            slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
-          )?.prompt?.cardFilter?.min;
-          if (
-            Array.isArray(ids) &&
-            typeof need === 'number' &&
-            ids.length === need &&
-            new Set(ids).size === ids.length &&
-            ids.every((id) => st.players[seatId]?.hand.includes(id))
-          ) {
-            st.localVars[DISCARD_KEY] = ids;
-          }
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seatId: number, _params: Record<string, Json>) => {
+      return requireRequestType(st, seatId, [CONFIRM_RT, TARGET_RT, OPTION_RT, DISCARD_RT], {
+        mismatchError: '当前不是英魂询问',
+      }).error;
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+      const slot = st.pendingSlots.get(seatId);
+      const rt = currentRequestType(st, seatId);
+      if (rt === CONFIRM_RT) {
+        st.localVars[CONFIRMED_KEY] = params.choice === true;
+      } else if (rt === TARGET_RT) {
+        const t = firstTarget(params);
+        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
+      } else if (rt === OPTION_RT) {
+        // choice===true → 选项1(摸X弃1);否则 → 选项2(摸1弃X)
+        st.localVars[OPTION_KEY] = params.choice === true ? 'opt1' : 'opt2';
+      } else if (rt === DISCARD_RT) {
+        const ids = params.cardIds as string[] | undefined;
+        // 校验:恰好 N 张、全部在回应者自己手牌中、无重复(弃置 atom 不校验归属/去重,
+        // 非法数组会把他人手中的牌复制进弃牌堆,或把同 id push 进弃牌堆两次)
+        const need = (
+          slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
+        )?.prompt?.cardFilter?.min;
+        if (
+          Array.isArray(ids) &&
+          typeof need === 'number' &&
+          ids.length === need &&
+          new Set(ids).size === ids.length &&
+          ids.every((id) => st.players[seatId]?.hand.includes(id))
+        ) {
+          st.localVars[DISCARD_KEY] = ids;
         }
-      },
-    ),
+      }
+    },
   );
 
   // 阶段开始(准备) before:英魂主逻辑(委托给 performYinghunPrepare,便于魂姿觉醒复用)
   registerPhaseStartHook(state, skill.id, ownerId, '准备', async (ctx): Promise<void> => {
     await performYinghunPrepare(ctx.state, ownerId);
   });
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '英魂',
     title: '英魂',
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

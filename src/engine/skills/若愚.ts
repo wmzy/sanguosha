@@ -37,7 +37,7 @@ export function createAwakenLordSkill(opts: AwakenLordOptions) {
       return { id, ownerId, name: opts.name, description: opts.description };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
@@ -76,12 +76,10 @@ export function createAwakenLordSkill(opts: AwakenLordOptions) {
         await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: '激将' });
       });
 
-      return () => {};
     },
 
-    onMount(): undefined {
+    onMount() {
       // 觉醒技,被动触发,无主动 action
-      return undefined;
     },
   };
 }

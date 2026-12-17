@@ -23,11 +23,16 @@
 import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
+import {
+  BUQU_ALIVE_KEY,
+  BUQU_CREATED_KEY,
+  BUQU_DUPLICATE_KEY,
+} from '../rules/vars-keys';
 
-export const SURVIVE_KEY = '不屈/存活';
+export const SURVIVE_KEY = BUQU_ALIVE_KEY;
 // 置创牌 atom 的 vars key(创牌列表存储键 + 重复判定结果键),与 atom 参数对齐
-export const WOUND_KEY = '不屈/创牌';
-export const DUPLICATE_KEY = '不屈/重复';
+export const WOUND_KEY = BUQU_CREATED_KEY;
+export const DUPLICATE_KEY = BUQU_DUPLICATE_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -86,8 +91,8 @@ export function registerBuquDyingHook(
   });
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
-  return registerBuquDyingHook(state, skill.id, skill.ownerId);
+export function onInit(skill: Skill, state: GameState) {
+  registerBuquDyingHook(state, skill.id, skill.ownerId);
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

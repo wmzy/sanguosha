@@ -60,14 +60,14 @@ export function createKuangguSkill(opts: KuangguOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ── respond:处理「是否发动」与「二选一」两类询问(单 respond 按 requestType 分支)──
       // 选择者是魏延本人(owner),故只注册到 ownerId 座次;以 skillId 隔离路由。
       // requestType 前缀必须等于 skillId:前端 resolvePendingRespond 按 requestType
       // 前缀推导 skillId 后路由,前缀错会查不到实例 → 点击无效。
-      const offRespond = registerAction(
+      registerAction(
         state,
         skill.id,
         ownerId,
@@ -149,15 +149,10 @@ export function createKuangguSkill(opts: KuangguOptions) {
           }
         }
       });
-
-      return () => {
-        offRespond();
-      };
     },
 
-    onMount(_skill: Skill, _api: FrontendAPI): void {
+    onMount(_skill: Skill, _api: FrontendAPI) {
       // 被动技,无主动 action
-      return;
     },
   };
 }

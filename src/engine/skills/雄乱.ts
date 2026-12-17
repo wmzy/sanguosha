@@ -76,11 +76,11 @@ const CARD_PLAY_PROMPTS = new Set([
   'distribute',
 ]);
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:发动雄乱 ──
-  const unloadUse = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -152,7 +152,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── ① 对目标使用牌无距离限制(本回合) ──
-  const unloadDist = registerDistanceExemptor(state, ownerId, (st, from, to) => {
+  registerDistanceExemptor(state, ownerId, (st, from, to) => {
     if (from !== ownerId) return false;
     return st.turn.vars[TARGET_VAR] === to;
   });
@@ -160,7 +160,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── ② 对目标使用杀无次数限制(本回合) ──
   //    杀 quota 是按来源计的回合制上限,无法 per-target 精确豁免;
   //    雄乱激活本回合即放开 owner 的杀次数(对齐咆哮/诸葛连弩)。
-  const unloadUnlimited = registerSlashUnlimitedProvider(state, ownerId, (st, player) => {
+  registerSlashUnlimitedProvider(state, ownerId, (st, player) => {
     if (player !== ownerId) return false;
     return typeof st.turn.vars[TARGET_VAR] === 'number';
   });
@@ -168,7 +168,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── ③ 目标不能使用/打出手牌:拦截卡牌回应型询问 ──
   //    询问闪 / 询问杀:取消 → 父流程检测处理区无响应牌 → 杀必中
   //    请求回应(prompt.type==='useCard'):取消 → 无法出桃/无懈等手牌回应
-  const unloadBlockDodge = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -180,7 +180,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       return { kind: 'cancel' };
     },
   );
-  const unloadBlockKill = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -192,7 +192,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       return { kind: 'cancel' };
     },
   );
-  const unloadBlockRespond = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -210,7 +210,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 废除判定区:不可再放入延时锦囊(永久) ──
-  const unloadBlockTrick = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -225,7 +225,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 废除装备区:不可再装装备(永久) ──
-  const unloadBlockEquip = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -242,20 +242,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       }
     },
   );
-
-  return () => {
-    unloadUse();
-    unloadDist();
-    unloadUnlimited();
-    unloadBlockDodge();
-    unloadBlockKill();
-    unloadBlockRespond();
-    unloadBlockTrick();
-    unloadBlockEquip();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '雄乱',
     style: 'danger',
@@ -270,7 +259,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       },
     },
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

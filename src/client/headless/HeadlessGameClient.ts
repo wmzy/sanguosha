@@ -678,7 +678,9 @@ export class HeadlessGameClient {
     const actions = enumerateAvailableActions(v, actionSeat, skillActions);
     // 追加 respond/discard 类（pending 驱动；枚举策略已迁入 availableActions,纯函数）
     if (v.pending && (v.pending.target === actionSeat || v.pending.target < 0)) {
-      appendRespondActions(v, skillActions, actions, actionSeat, findActionAcrossOwners);
+      appendRespondActions(v, skillActions, actions, actionSeat, {
+        respondFallback: findActionAcrossOwners,
+      });
     }
     return actions;
   }

@@ -57,7 +57,7 @@ async function triggerXiaoji(state: GameState, ownerId: number, count: number): 
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:玩家回应"是否发动枭姬"询问,设 localVars 标记结果
@@ -112,7 +112,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await triggerXiaoji(ctx.state, ownerId, count);
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

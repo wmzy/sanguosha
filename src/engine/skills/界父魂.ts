@@ -46,7 +46,7 @@ import { topFrame } from '../core/frame';
 import { registerSlashUnlimitedProvider, projectSlashUnlimited } from '../rules/slash-quota';
 import { viewCanAttack } from '../rules/viewDistance';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
-import { slashUnlimitedKey } from '../rules/vars-keys';
+import { slashUnlimitedKey, SHAN_SUIT_LIMIT_KEY } from '../rules/vars-keys';
 import {
   registerTransformAction,
   mountTransformAction,
@@ -57,7 +57,7 @@ import {
 } from '../util/skillRuntime';
 
 const GRANT_VAR = '父魂/granted';
-const COLOR_LIMIT_VAR = '闪/色限制';
+const COLOR_LIMIT_VAR = SHAN_SUIT_LIMIT_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -175,11 +175,11 @@ function isGranted(state: GameState, ownerId: number): boolean {
   return state.turn.vars[GRANT_VAR] === ownerId;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── A. 父魂 转化(主动 preceding) ──
-  const unregTransform = registerTransformAction(
+  registerTransformAction(
     state,
     skill.id,
     ownerId,
@@ -188,7 +188,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
 
   // ── B'. granted 武圣 转化(主动 preceding,granted 时生效) ──
   // 标准"武圣":将一张红色手牌当【杀】使用或打出。
-  const unregWusheng = registerTransformAction(
+  registerTransformAction(
     state,
     skill.id,
     ownerId,
@@ -196,12 +196,12 @@ export function onInit(skill: Skill, state: GameState): () => void {
   );
 
   // ── C. granted 咆哮:无限出杀提供者读 turn.vars,granted 时 true → slashMax=∞ ──
-  const unregMax = registerSlashUnlimitedProvider(state, ownerId, (s, p) =>
+  registerSlashUnlimitedProvider(state, ownerId, (s, p) =>
     isGranted(s, p),
   );
 
   // ── D. 造成伤害 after:owner 出牌阶段杀造成伤害 → granted 标记 ──
-  const unregDmgHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -226,7 +226,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   );
 
   // ── E. 询问闪 before:owner 的转化杀 → 设颜色限制 ──
-  const unregBeforeDodge = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -253,7 +253,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   );
 
   // ── F. 询问闪 after:清颜色限制(无论 resolve 路径) ──
-  const unregAfterDodge = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -266,27 +266,15 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── 声明替代回应:被询问杀(南蛮入侵/决斗 等)时,可用父魂/granted 武圣
   //    把两张牌/红色手牌当杀打出。与武圣/龙胆同构:声明后 询问杀 的可用性检测
   //    不再 skip/silent,建立回应窗口。
-  const unregAlt = declareAlternativeResponse(state, ownerId, '询问杀');
-
-  return () => {
-    unregTransform();
-    unregWusheng();
-    unregMax();
-    unregDmgHook();
-    unregBeforeDodge();
-    unregAfterDodge();
-    unregAlt();
-  };
+  declareAlternativeResponse(state, ownerId, '询问杀');
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 父魂 转化:2 张牌(手牌或装备区)→ 杀
   mountTransformAction(api, skill.id, TRANSFORM_OPTIONS);
 
   // granted 武圣 转化:1 张红色手牌 → 杀(granted 时才显示)
   mountTransformAction(api, skill.id, GRANTED_OPTIONS);
-
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

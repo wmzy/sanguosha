@@ -45,27 +45,34 @@ import {
   derivePlayRules,
   findUseActionForCard,
   findUseActionByProducedName,
-  findAltActionsForCard,
-  isActiveAction,
   isFreePlayWindow,
   extractCardFilter,
   getTargetFilter,
   getSelfTarget,
   ownEquipCards,
-  choosePlayerCandidates,
-  selectTargetCandidates,
-  distributeAllocateCandidates,
   selectedTargetNamesOf,
-  effectiveTargetCard,
-  targetConstraintCard,
   targetShapeFor,
   singleTargetParams,
-  usedCardNameOf,
   promptTargetBounds,
   resolveOwnCard,
 } from '../../gameview/gameViewHelpers';
 import { createCardFlyAnimation } from '../utils/cardFlyAnimation';
-import { targetCandidates, targetSelectionBounds, toggleTargetSelection } from '../../engine/rules/target-selection';
+import {
+  altActionsOf,
+  cardEntry,
+  cardPlayabilityOf,
+  distributeTargets,
+  skillActivationKeysOf,
+  someTransformEntry,
+  respondTargetEntries,
+  selectionValid,
+  skillTargetable,
+  targetToggleable,
+  toggleTargets,
+  transformEntry,
+  useActionIndex,
+  type CardPlayability,
+} from './usePlayInteraction/actionIndex';
 import { useDiscardInteraction } from './usePlayInteraction/discard';
 import { useRespondInteraction } from './usePlayInteraction/respond';
 import {
@@ -121,6 +128,15 @@ export interface PlayInteractionResult {
   selectedMultiTargets: string[];
   /** 弃牌阶段多选(有序数组,插入顺序;FIFO 淘汰依赖此顺序) */
   selectedForDiscard: string[];
+  // ─── 索引派生(技能按钮激活 / 手牌可点;与无头枚举同一份产出) ───
+  /** 技能按钮激活键(`skillId:actionType#变体下标`,内容可比的数组):
+   *  PlayerCardLarge 的变体按钮与 EquipColumn 的「⚡ 可发动」都以此为准 */
+  activeSkillKeys: readonly string[];
+  /** 手牌在出牌阶段能否点击(自由出牌窗口;索引有主出牌条目,或技能 action 仍在
+   *  异步注册时乐观放行——见 CardPlayability) */
+  canPlayHandCard: (card: Card) => boolean;
+  /** 手牌的索引可点性(handDisabledReason 据此区分「仅用于响应」与「条件不满足」) */
+  handCardPlayability: (card: Card) => CardPlayability;
   // ─── 转化模式 ───
   transformMode: TransformMode | null;
   /** 当前转化方向的产出牌名(由选中的牌决定;未选牌时为进入模式时的样本名)。
@@ -290,6 +306,43 @@ export function usePlayInteraction(
     [view.players],
   );
 
+  // ─── 动作索引(所有合法性判定的唯一来源)───
+  // 无头枚举器一次产出(enumerateAvailableActions + appendRespondActions)+ 分桶:
+  // 哪些牌可出(主出牌/替代出法/转化)、目标候选/能否再加一个、技能按钮可选哪些目标、
+  // distribute 可点哪些座位、回应候选牌与目标。判据与无头/AI/bot 同一份(引擎
+  // validate 唯一权威);同一 view 对象下的重渲染(动画/flash)不重跑枚举。
+  const actionIndex = useActionIndex({
+    view,
+    seatIndex: perspectiveIdx,
+    hand: perspectiveHand,
+    skillActions,
+    pending,
+    pendingRespondInfo,
+  });
+
+  // ─── 索引派生:技能按钮激活键 / 手牌可点性 ───
+  // 浏览器里「按钮可点 / 手牌可点」不再各自调 isActiveAction(第二份判据),统一取索引:
+  // 引擎不接受的动作没有条目 → 组件置灰(带原因)或不出按钮。
+  const activeSkillKeys = useMemo(
+    () => skillActivationKeysOf(actionIndex, skillActions),
+    [actionIndex, skillActions],
+  );
+  const canPlayHandCardImpl = useCallback(
+    (card: Card) => {
+      if (!isMyTurn || !canOperate) return false;
+      const playability = cardPlayabilityOf(actionIndex, card);
+      return playability === 'playable' || playability === 'registering';
+    },
+    [isMyTurn, canOperate, actionIndex],
+  );
+  // 引用恒定:HandArea / GameView 的 memo comparator 比引用,依赖里有 view 相关值。
+  const canPlayHandCard = useEventCallback(canPlayHandCardImpl);
+  const handCardPlayabilityImpl = useCallback(
+    (card: Card) => cardPlayabilityOf(actionIndex, card),
+    [actionIndex],
+  );
+  const handCardPlayability = useEventCallback(handCardPlayabilityImpl);
+
   // ─── 子 hook 组合(各自的 state/reset effect 已随迁)───
   // 弃牌阶段交互
   const discard = useDiscardInteraction({
@@ -314,7 +367,6 @@ export function usePlayInteraction(
   const respond = useRespondInteraction({
     view,
     perspectiveIdx,
-    perspectiveHand,
     pending,
     isMyAwaiting,
     isDiscardPhase,
@@ -324,6 +376,7 @@ export function usePlayInteraction(
     markBroadcastSkipped,
     send,
     discardRespond: discard.respondInDiscardWindow,
+    actionIndex,
   });
   const {
     selectedRespondCardId,
@@ -470,41 +523,62 @@ export function usePlayInteraction(
         : null,
     [selectedUseAction, selectedTargetFilter],
   );
+
+  // ─── 派生:选中牌的枚举条目(合法性唯一来源)───
+  // 主出牌 / 替代出法 = 该牌 + 该 action 的条目是否存在(激活谓词、合法目标、
+  // 目标收尾全由枚举器判定);转化 = 已选原料能否构成某个转化条目(产出牌门 /
+  // 组合约束 / 目标可行性同理)。旧实现的 isActiveAction / findAltActionsForCard /
+  // buildPlayParams(view) 是与之并行的第二份判据,已删除。
+  const selectedEntry = cardEntry(actionIndex, selectedCardId, selectedUseAction);
+  const transformMaterialIds = transformMode
+    ? transformMode.minCards > 1
+      ? transformMode.selectedCardIds
+      : selectedCardId
+        ? [selectedCardId]
+        : []
+    : [];
+  const transformTargetEntry =
+    transformMode && transformMaterialIds.length > 0
+      ? transformEntry(actionIndex, transformMode, 'use', transformMaterialIds)
+      : undefined;
   const selectedActive = selectedUseAction
-    ? isActiveAction(selectedUseAction, { view, perspectiveIdx })
+    ? transformMode
+      ? someTransformEntry(actionIndex, transformMode)
+      : !!selectedEntry
     : false;
 
   // ─── 派生:选中牌的替代动作(如铁索连环·重铸)───
-  // 非 use 型 useCard action,cardFilter 匹配选中牌且 active 时可点击。
-  // memo:同一 view 对象下的重渲染(动画/flash 状态驱动)不再重跑
-  // findAltActionsForCard + 逐个 activeWhen。激活态依赖整个 view,故 view 在依赖内。
-  const altActions = useMemo(() => {
-    if (!selectedCard) return [];
-    const ctx = { view, perspectiveIdx };
-    return findAltActionsForCard(skillActions, selectedCard, selectedUseAction).filter((a) =>
-      isActiveAction(a, ctx),
-    );
-  }, [selectedCard, skillActions, selectedUseAction, view, perspectiveIdx]);
+  // 替代出法条目由枚举器产出(与无头 findAltActionsForCard 同源);排除当前选中的那个,
+  // 避免「已选替代出法」时再渲染一个指向自己的按钮。
+  const altActions = useMemo(
+    () => altActionsOf(actionIndex, selectedCardId, selectedUseAction),
+    [actionIndex, selectedCardId, selectedUseAction],
+  );
 
-  // memo:buildPlayParams 内含逐目标 validateTargetSelection,是这条链上最贵的一步;
-  // 同一 view 对象下的重渲染(动画驱动)不应重算。
+  // memo:同一 view 对象下的重渲染(动画驱动)不重算目标校验。
   const playButtonState = useMemo(() => {
     if (!selectedCardId) return null;
     const card = perspectiveHand.find((c) => c.id === selectedCardId);
     if (!card || !selectedUseAction || !playRules) return null;
-    // 可提交性单判据:与 handlePlayCard 完全相同的 buildPlayParams(传 view 时内部
-    // 逐目标 validateTargetSelection)。此前这里另写一套 validate 手动校验,与提交
-    // 路径双轨,槽位/多目标的取参口径漂移即「按钮亮但提交被拒」。
-    const canPlay = buildPlayParams(
-      view.players,
-      perspectiveIdx,
-      card,
-      playRules,
-      selectedTarget,
-      selectedKillTarget,
-      selectedMultiTargets,
-      view,
-    ) !== null;
+    // 可提交性单判据:目标契约由枚举条目(引擎 validateTargetSelection)判定,参数形状
+    // 由 buildPlayParams 装配(与 handlePlayCard 完全同一调用,不传 view:合法性不在此重算)。
+    const selected = selectedTargetNamesOf(playRules, {
+      target: selectedTarget,
+      killTarget: selectedKillTarget,
+      multiTargets: selectedMultiTargets,
+    }).map((name) => view.players.findIndex((player) => player.name === name));
+    const canPlay =
+      !!selectedEntry &&
+      selectionValid(view, perspectiveIdx, selectedEntry, selected) &&
+      buildPlayParams(
+        view.players,
+        perspectiveIdx,
+        card,
+        playRules,
+        selectedTarget,
+        selectedKillTarget,
+        selectedMultiTargets,
+      ) !== null;
     let targetLabel: string;
     if (playRules.hasSlots) {
       targetLabel =
@@ -532,19 +606,17 @@ export function usePlayInteraction(
     selectedMultiTargets,
     view,
     perspectiveIdx,
+    selectedEntry,
   ]);
 
-  // 转化提交逻辑:消费上方 playRules/selectedActive 派生,必须在其后挂载(见 transform.ts 头注)
+  // 转化提交逻辑:消费上方 playRules/条目派生,必须在其后挂载(见 transform.ts 头注)
   const { handleTransformPlay, transformSubmit } = useTransformSubmit({
+    actionIndex,
     transformMode,
     setTransformMode,
     transformWrapperName,
     perspectiveIdx,
-    perspectiveHand,
-    perspectiveEquipment,
-    cardMap: view.cardMap,
     playRules,
-    selectedActive,
     selectedCardId,
     selectedTarget,
     isDistributeActive,
@@ -608,69 +680,82 @@ export function usePlayInteraction(
 
   const isTargetable = useCallback(
     (i: number): boolean => {
-      // 主动技选目标模式(selectTarget/choosePlayer):按该 action 的 prompt 判定可选性,
-      // 与出牌选目标共用座位高亮/点击链路(此前这些技能没有进入选目标模式的入口)。
+      // 主动技选目标模式(selectTarget/choosePlayer):该变体下枚举条目是否以 i 为目标
       if (pendingSkillAction) {
         const p = pendingSkillAction.action.prompt;
         if (!view.players[i]?.alive) return false;
-        if (p.type === 'selectTarget') {
-          // 候选解析与无头枚举共享 selectTargetCandidates(存活 + allowSelf + filter)
-          return selectTargetCandidates(view, perspectiveIdx, p).includes(i);
-        }
-        if (p.type === 'choosePlayer') {
-          // 候选解析与无头枚举共享 choosePlayerCandidates(candidates 优先,filter 兜底)
-          return choosePlayerCandidates(view, p).includes(i);
+        if (p.type === 'selectTarget' || p.type === 'choosePlayer') {
+          return skillTargetable(actionIndex, pendingSkillAction.action, pendingSkillAction.params, i);
         }
       }
       if (isDistributeActive && activeDistribute) {
-        const mode = activeDistribute.prompt.mode ?? 'allocate';
-        // 制衡(select)无目标选择
-        if (mode === 'select') return false;
-        // 候选判定与无头枚举/distribute 点座位共享 distributeAllocateCandidates
-        // (存活 + allowSelf + targetFilter)
-        return distributeAllocateCandidates(view, perspectiveIdx, activeDistribute.prompt).includes(i);
+        // 制衡(select)无目标选择;allocate 的可分配目标来自 distribute 条目 validTargets
+        if ((activeDistribute.prompt.mode ?? 'allocate') === 'select') return false;
+        return distributeTargets(
+          actionIndex,
+          activeDistribute.skillId,
+          activeDistribute.actionType,
+        ).includes(i);
       }
-      const tf = isMyAwaiting && respondTargetFilter ? respondTargetFilter : selectedTargetFilter;
-      if (!tf) return !!view.players[i]?.alive;
-      const names = selectedTargetNamesOf(playRules, {
-        target: selectedTarget,
-        killTarget: selectedKillTarget,
-        multiTargets: selectedMultiTargets,
-      });
-      const selected = isMyAwaiting && respondTargetFilter ? respondTargets : names.map((name) => view.players.findIndex((player) => player.name === name));
-      if (selected.includes(i)) return true;
-      // 目标约束的 card 参数与无头枚举共享 effectiveTargetCard(杀的动态目标上限
-      // 只对「正在使用的牌」生效,代价牌不算):usedCardName 判定与回应窗口 ternary
-      // 均与 GameView.seatTargetInfo 共享 usedCardNameOf / targetConstraintCard。
-      const card = targetConstraintCard(
-        isMyAwaiting && !!respondTargetFilter,
-        respondCard,
-        selectedCard,
-        selectedTargetFilter,
-        usedCardNameOf(transformWrapperName, selectedUseAction, selectedCard),
+      if (isMyAwaiting && respondTargetFilter) {
+        // 回应目标:条目契约(已选牌 → 该牌条目;未选牌 → 任一候选牌)
+        return targetToggleable(
+          view,
+          perspectiveIdx,
+          respondTargetEntries(actionIndex, selectedRespondCardId),
+          respondTargets,
+          i,
+        );
+      }
+      if (transformMode) {
+        // 转化:产出牌条目的目标契约(未构成条目 → 不可选)
+        return transformTargetEntry?.detail.targetFilter
+          ? targetToggleable(
+              view,
+              perspectiveIdx,
+              [transformTargetEntry],
+              selectedTargetNamesOf(playRules, {
+                target: selectedTarget,
+                killTarget: selectedKillTarget,
+                multiTargets: selectedMultiTargets,
+              }).map((name) => view.players.findIndex((player) => player.name === name)),
+              i,
+            )
+          : false;
+      }
+      // 出牌:有目标契约的条目按引擎 toggle 语义(能否再加一个);无条目/无目标约束
+      // (无目标牌、selfTarget)保持「存活即可点」——单选提交不读该选中态。
+      if (!selectedEntry?.detail.targetFilter) return !!view.players[i]?.alive;
+      return targetToggleable(
+        view,
+        perspectiveIdx,
+        [selectedEntry],
+        selectedTargetNamesOf(playRules, {
+          target: selectedTarget,
+          killTarget: selectedKillTarget,
+          multiTargets: selectedMultiTargets,
+        }).map((name) => view.players.findIndex((player) => player.name === name)),
+        i,
       );
-      const { max } = targetSelectionBounds(view, perspectiveIdx, tf, card);
-      const prefix = !tf.slots?.length && max === 1 ? [] : selected;
-      return prefix.length < max && targetCandidates(view, perspectiveIdx, tf, prefix, card).includes(i);
     },
     [
       isDistributeActive,
       activeDistribute,
+      actionIndex,
       perspectiveIdx,
       view,
-      selectedTargetFilter,
-      selectedUseAction,
+      selectedEntry,
       selectedTarget,
       playRules,
       selectedMultiTargets,
-      selectedCard,
+      selectedKillTarget,
       isMyAwaiting,
       respondTargetFilter,
       respondTargets,
-      respondCard,
-      selectedKillTarget,
-      transformWrapperName,
+      selectedRespondCardId,
       pendingSkillAction,
+      transformMode,
+      transformTargetEntry,
     ],
   );
 
@@ -700,11 +785,16 @@ export function usePlayInteraction(
     if (!selectedCardId) return;
     const card = perspectiveHand.find((c) => c.id === selectedCardId);
     if (!card || !selectedUseAction) return;
-    // use action 不 active 时不出(如满血时桃、杀超上限)
-    if (!selectedActive) return;
     // rules 与上方 playRules 同源派生,不再重复 derivePlayRules
     if (!playRules) return;
     const rules = playRules;
+    // 合法目标 = 枚举条目契约(引擎 validateTargetSelection);参数形状 = buildPlayParams。
+    const selected = selectedTargetNamesOf(rules, {
+      target: selectedTarget,
+      killTarget: selectedKillTarget,
+      multiTargets: selectedMultiTargets,
+    }).map((name) => view.players.findIndex((player) => player.name === name));
+    if (!selectedEntry || !selectionValid(view, perspectiveIdx, selectedEntry, selected)) return;
     const params = buildPlayParams(
       view.players,
       perspectiveIdx,
@@ -713,7 +803,6 @@ export function usePlayInteraction(
       selectedTarget,
       selectedKillTarget,
       selectedMultiTargets,
-      view,
     );
     if (params === null) return;
     // actionType 用 action 自己声明的(而非硬编码 'use'):声明型主动技(蛊惑/界蛊惑)把
@@ -723,13 +812,13 @@ export function usePlayInteraction(
     selectedCardId,
     perspectiveHand,
     selectedUseAction,
-    selectedActive,
     playRules,
     view,
     perspectiveIdx,
     selectedTarget,
     selectedKillTarget,
     selectedMultiTargets,
+    selectedEntry,
     submitWithFly,
   ]);
   /** 引用恒定 + 调用最新闭包:memo impl(CenterActionBar)按引用收下该回调。 */
@@ -764,22 +853,20 @@ export function usePlayInteraction(
         toggleRespondSeatTarget(idx);
         return;
       }
-      if (playRules?.targetFilter && (playRules.hasSlots || playRules.multiTarget)) {
-        const current = selectedMultiTargets.map((target) => view.players.findIndex((player) => player.name === target));
-        // use 牌约束与 isTargetable 同源(effectiveTargetCard):转化技取产出牌名
-        // (transformWrapperName 随选牌方向),普通出牌按「use action 的 skillId===
-        // 选中牌名」认定,技能代价牌不作使用牌解释 → undefined。
-        const card = effectiveTargetCard(
-          selectedCard,
-          selectedTargetFilter,
-          usedCardNameOf(transformWrapperName, selectedUseAction, selectedCard),
-        );
-        const next = toggleTargetSelection(view, perspectiveIdx, playRules.targetFilter, current, idx, card);
-        const names = next.map((target) => view.players[target].name);
-        setSelectedMultiTargets(names);
-        setSelectedTarget(names[0] ?? null);
-        setSelectedKillTarget(playRules.hasSlots ? names[1] ?? null : null);
-        return;
+      // 出牌(含转化)的多目标 / 有序槽位:引擎 toggle 语义 + 条目附注(filter/card)
+      if (playRules?.hasSlots || playRules?.multiTarget) {
+        const entry = transformMode ? transformTargetEntry : selectedEntry;
+        if (entry?.detail.targetFilter) {
+          const current = selectedMultiTargets.map((target) =>
+            view.players.findIndex((player) => player.name === target),
+          );
+          const next = toggleTargets(view, perspectiveIdx, [entry], current, idx);
+          const names = next.map((target) => view.players[target].name);
+          setSelectedMultiTargets(names);
+          setSelectedTarget(names[0] ?? null);
+          setSelectedKillTarget(playRules.hasSlots ? names[1] ?? null : null);
+          return;
+        }
       }
       setSelectedTarget(selectedTarget === name ? null : name);
     },
@@ -795,11 +882,10 @@ export function usePlayInteraction(
       respondTargetFilter,
       toggleRespondSeatTarget,
       playRules,
-      selectedTargetFilter,
-      selectedUseAction,
+      selectedEntry,
+      transformMode,
+      transformTargetEntry,
       selectedMultiTargets,
-      selectedCard,
-      transformWrapperName,
       selectedTarget,
       perspectiveIdx,
     ],
@@ -982,24 +1068,22 @@ export function usePlayInteraction(
       }
       // 自由出牌窗口
       if (!isMyTurn) return;
-      const useAction = findUseActionForCard(skillActions, card);
-      if (!useAction || !isActiveAction(useAction, { view, perspectiveIdx })) return;
-      // 双击的牌未必是 selectedCardId(click-click 双 toggle 后常已清空),不能复用
-      // 上方 playRules;targetFilter/selfTarget 提取与其余派生共享 getTargetFilter/getSelfTarget。
-      const rules = derivePlayRules(
-        getTargetFilter(useAction.prompt),
-        getSelfTarget(useAction.prompt),
-      );
-      if (rules.needsTarget && !rules.selfTarget) {
-        // 需目标:选中交给「点目标/出牌按钮」路径
+      // 双击 = 提交该牌的主出牌条目(枚举器已判激活/合法目标,消息即最小合法消息);
+      // 条目不存在 → 该牌此刻不可出,不处理。需目标的主出牌退化为选中(点目标/出牌按钮)。
+      const entry = cardEntry(actionIndex, card.id);
+      if (!entry) return;
+      if (entry.detail.targetFilter) {
         setSelectedCardId(card.id);
         setSelectedTarget(null);
         return;
       }
-      const params = buildPlayParams(view.players, perspectiveIdx, card, rules, null, null, []);
-      if (!params) return;
       // 同 handlePlayCard:提交 action 自己声明的 actionType(声明型主动技不是 'use')
-      submitWithFly(card, useAction.skillId, useAction.actionType, params);
+      submitWithFly(
+        card,
+        entry.action.message.skillId,
+        entry.action.message.actionType,
+        { ...entry.action.message.params },
+      );
     },
     [
       canOperate,
@@ -1010,9 +1094,7 @@ export function usePlayInteraction(
       isMyAwaiting,
       handleRespondCardDoubleClick,
       isMyTurn,
-      skillActions,
-      view,
-      perspectiveIdx,
+      actionIndex,
       submitWithFly,
     ],
   );
@@ -1089,6 +1171,9 @@ export function usePlayInteraction(
     selectedKillTarget,
     selectedMultiTargets,
     selectedForDiscard,
+    activeSkillKeys,
+    canPlayHandCard,
+    handCardPlayability,
     transformMode,
     transformWrapperName,
     distributeMode: distribute.distributeMode,

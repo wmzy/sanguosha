@@ -150,15 +150,14 @@ export async function resolveZhibaRankAfterCompare(
 export function registerZhibaAllyRankUse(
   state: GameState,
   opts: ZhibaRankOptions,
-): Array<() => void> {
+): void {
   const { ownerId, skillId } = opts;
-  const unloaders: Array<() => void> = [];
   for (const p of state.players) {
     const allyIdx = p.index;
     if (allyIdx === ownerId) continue;
     if (p.faction !== '吴') continue;
 
-    const u = registerAction(
+    registerAction(
       state,
       skillId,
       allyIdx,
@@ -255,9 +254,7 @@ export function registerZhibaAllyRankUse(
         }
       },
     );
-    unloaders.push(u);
   }
-  return unloaders;
 }
 
 /** respond(注册到所有玩家):孙策处理拒绝/选拼点牌/获得确认。
@@ -266,52 +263,48 @@ export function registerZhibaAllyRankUse(
 export function registerZhibaRankRespond(
   state: GameState,
   opts: ZhibaRankOptions,
-): Array<() => void> {
+): void {
   const { ownerId, skillId } = opts;
-  const unloaders: Array<() => void> = [];
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skillId,
-      (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
-        const slot = st.pendingSlots.get(seatId);
-        if (!slot) return '当前不需要回应';
-        const atom = slot.atom as Record<string, unknown>;
-        if (atom['type'] !== '请求回应') return '当前不需要回应';
-        const rt = atom['requestType'] as string;
-        // 拒绝/获得确认:仅孙策
-        if (rt === opts.refuseRT || rt === opts.takeRT) {
-          if (seatId !== ownerId) return '只有孙策可以回应';
-          return null;
-        }
-        // 选拼点牌:标版仅孙策;界版被拼点方由请求 target 决定(孙策或目标盟友)
-        if (rt === opts.respCardRT) {
-          if (opts.respCardLordOnly && seatId !== ownerId)
-            return '只有孙策可以选择拼点牌';
-          const cardId = params.cardId as string;
-          if (typeof cardId !== 'string') return '请选择一张拼点牌';
-          if (!st.players[seatId].hand.includes(cardId)) return '拼点牌不在手牌中';
-          return null;
-        }
-        return '当前不是制霸回应';
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seatId);
-        if (rt === opts.refuseRT) {
-          // choice===true → 接受;false → 拒绝
-          st.localVars[opts.refuseKey] = params.choice === true || params.confirmed === true;
-        } else if (rt === opts.respCardRT) {
-          st.localVars[opts.respCardKey] = params.cardId;
-        } else if (rt === opts.takeRT) {
-          st.localVars[opts.takeKey] = params.choice === true || params.confirmed === true;
-        }
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skillId,
+    (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
+      const slot = st.pendingSlots.get(seatId);
+      if (!slot) return '当前不需要回应';
+      const atom = slot.atom as Record<string, unknown>;
+      if (atom['type'] !== '请求回应') return '当前不需要回应';
+      const rt = atom['requestType'] as string;
+      // 拒绝/获得确认:仅孙策
+      if (rt === opts.refuseRT || rt === opts.takeRT) {
+        if (seatId !== ownerId) return '只有孙策可以回应';
+        return null;
+      }
+      // 选拼点牌:标版仅孙策;界版被拼点方由请求 target 决定(孙策或目标盟友)
+      if (rt === opts.respCardRT) {
+        if (opts.respCardLordOnly && seatId !== ownerId)
+          return '只有孙策可以选择拼点牌';
+        const cardId = params.cardId as string;
+        if (typeof cardId !== 'string') return '请选择一张拼点牌';
+        if (!st.players[seatId].hand.includes(cardId)) return '拼点牌不在手牌中';
+        return null;
+      }
+      return '当前不是制霸回应';
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, seatId);
+      if (rt === opts.refuseRT) {
+        // choice===true → 接受;false → 拒绝
+        st.localVars[opts.refuseKey] = params.choice === true || params.confirmed === true;
+      } else if (rt === opts.respCardRT) {
+        st.localVars[opts.respCardKey] = params.cardId;
+      } else if (rt === opts.takeRT) {
+        st.localVars[opts.takeKey] = params.choice === true || params.confirmed === true;
+      }
+    },
   );
-  return unloaders;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   const opts: ZhibaRankOptions = {
     ownerId,
@@ -328,19 +321,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     respCardLordOnly: true,
   };
 
-  const unloaders = [
-    // ── 方向A:为每个吴势力盟友(非孙策)注册 use action ──
-    ...registerZhibaAllyRankUse(state, opts),
-    // ── respond(注册到所有玩家):孙策处理拒绝/选拼点牌/获得确认 ──
-    ...registerZhibaRankRespond(state, opts),
-  ];
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
+  // ── 方向A:为每个吴势力盟友(非孙策)注册 use action ──
+  registerZhibaAllyRankUse(state, opts);
+  // ── respond(注册到所有玩家):孙策处理拒绝/选拼点牌/获得确认 ──
+  registerZhibaRankRespond(state, opts);
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   // 孙策的回应 action(拒绝/选拼点牌/获得确认)。盟友的主动拼点 action 由后端
   // validate 处理(GameView 不暴露 faction,activeWhen 仅做能力范围内的 UI 过滤)。
   defineConfirmAction(api, 'respond', {
@@ -349,7 +336,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

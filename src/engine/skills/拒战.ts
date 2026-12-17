@@ -86,7 +86,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:阳确认 / 阴确认 / 阴选牌(单 action 按 requestType 分支) ──
@@ -244,15 +244,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await syncStateView(ctx.state, ownerId);
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: SKILL_ID,
     title: '拒战',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

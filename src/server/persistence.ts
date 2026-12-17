@@ -6,6 +6,7 @@ import { readJsonIfExists, unlinkIfExists } from './fsQuiet';
 import { writeFileAtomic } from './fsAtomic';
 import type { ActionLogEntry, GameState } from '../engine/types';
 import { RealClock } from '../engine/core/clock';
+import { projectPendingSlots, type PendingSlotProjection } from '../engine/core/state-digest';
 import { register as registerLifecycle } from './resourceRegistry';
 import { createRoomSerialChain } from './serialChain';
 import { isSafeRoomId } from './safeId';
@@ -62,6 +63,10 @@ interface PersistedWrapper {
   engineBuildId?: string;
   /** botFill 补位的游戏座次(重启恢复后继续由服务端 AI 接管)。旧数据无此字段。 */
   botSeats?: number[];
+  /** 快照时刻(相对 startedAt 的毫秒)。恢复时把重放推进到该时刻(restore 的 until)。 */
+  snapshotAtMs?: number;
+  /** 快照时刻仍开着的 pending slot 纯数据投影(pendingSlots 实体含函数,不可持久化)。 */
+  pending?: PendingSlotProjection[];
 }
 
 async function ensureDir(): Promise<void> {
@@ -151,6 +156,9 @@ function isPersistedWrapper(value: unknown): value is PersistedWrapper {
   ) {
     return false;
   }
+  // snapshotAtMs / pending 同为新加可选字段:旧数据缺失合法
+  if (v['snapshotAtMs'] !== undefined && typeof v['snapshotAtMs'] !== 'number') return false;
+  if (v['pending'] !== undefined && !Array.isArray(v['pending'])) return false;
   return true;
 }
 
@@ -172,6 +180,10 @@ export interface PersistedRoom {
   engineBuildId?: string;
   /** botFill 补位座次;旧数据缺失。 */
   botSeats?: number[];
+  /** 快照时刻(相对 startedAt 的毫秒);旧数据缺失。 */
+  snapshotAtMs?: number;
+  /** 快照时刻仍开着的 pending slot 纯数据投影(实体含函数不可持久化);旧数据缺失。 */
+  pending?: PendingSlotProjection[];
 }
 
 /**
@@ -246,6 +258,11 @@ export async function saveRoom(
     seed: state.rngSeed,
     actionLog: [...actionLog],
     state: sanitizeState(state),
+    // 快照时刻与当时的 pending 投影:恢复时按它把重放推进到同一时刻(restore 的 until)
+    // 并校验重放结果摘要(session.restoreState)。saveRoom 由 session.persistAsync 只在
+    // 稳定点调用(isIdle 门控),故这里的相对时间与 pending 集合是同一个稳定点。
+    snapshotAtMs: state.clock.now() - state.startedAt,
+    pending: projectPendingSlots(state),
     savedAt: Date.now(),
     engineBuildId: BUILD_ID,
   };
@@ -303,6 +320,8 @@ export async function loadRoom(roomId: string): Promise<PersistedRoom | null> {
     lastActivityAt,
     engineBuildId: wrapper.engineBuildId,
     botSeats: wrapper.botSeats,
+    snapshotAtMs: wrapper.snapshotAtMs,
+    pending: wrapper.pending,
   };
 }
 

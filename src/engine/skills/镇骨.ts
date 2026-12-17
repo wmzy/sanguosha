@@ -98,9 +98,8 @@ async function adjustHand(state: GameState, ownerId: number, target: number): Pr
   // 相等:无变化
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── respond action:注册到每个座次 ──
   //   owner 座次:处理 选目标(CHOOSE_RT) 询问。
@@ -108,7 +107,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   for (const p of state.players) {
     const seatId = p.index;
     const isOwner = seatId === ownerId;
-    const u = registerAction(
+    registerAction(
       state,
       skill.id,
       seatId,
@@ -157,7 +156,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
         }
       },
     );
-    unloaders.push(u);
   }
 
   // ── 阶段开始(回合结束) after-hook:郝昭结束阶段选目标 ──
@@ -232,13 +230,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       delete ownerState.vars[TARGET_KEY];
     }
   });
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '镇骨',
     style: 'primary',

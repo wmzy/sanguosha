@@ -54,7 +54,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:恃才发动确认(恃才/confirm) ──
@@ -150,15 +150,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await applyAtom(st, { type: '摸牌', player: ownerId, count: 1 });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: SKILL_ID,
     title: '恃才',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

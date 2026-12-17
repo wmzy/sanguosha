@@ -49,7 +49,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:李儒本人回应 confirm / 选目标 ──
@@ -156,13 +156,11 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动触发(结束阶段 after-hook),无主动 action 按钮;无前端 prompt 注册。
   // respond 询问由 engine 通用 confirm/choosePlayer UI 渲染(prompt 随请求回应 atom 下发)。
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -4,11 +4,10 @@
 // 返回值(最终判定牌 cardId)与 牌堆空 早退行为。
 //
 // 验证点(对齐 docs/architecture/出牌流程重设计.md 模块 H 验收):
-//   1. 判定时 atom 在判定之前发出
-//   2. 翻出的判定牌最终入弃牌堆,返回该 cardId
-//   3. 牌堆空时判定 atom apply 早退(不翻牌),runJudgeFlow 返回 undefined
-//   4. 判定 atom 已瘦身:仅翻牌,不做改判/消费/清理(独立 apply 不入弃牌堆)
-//   5. 判定牌生效前/判定牌生效后 atom 已接入编排且可独立 apply(纯标记无副作用)
+//   1. 翻出的判定牌最终入弃牌堆,返回该 cardId
+//   2. 牌堆空时判定 atom apply 早退(不翻牌),runJudgeFlow 返回 undefined
+//   3. 判定 atom 已瘦身:仅翻牌,不做改判/消费/清理(独立 apply 不入弃牌堆)
+//   4. 判定牌生效前/判定牌生效后 atom 已接入编排且可独立 apply(纯标记无副作用)
 import { describe, it, expect, beforeEach } from 'vitest';
 import '../../src/engine/atoms'; // 注册所有 atom(含 judge-timing)
 import { createGameState } from '../../src/engine/types';
@@ -60,22 +59,13 @@ describe('模块 H:判定编排函数 runJudgeFlow', () => {
   });
 
   // ── 时机顺序 ───────────────────────────────────────────────
-  it('判定时 atom 在判定之前发出', async () => {
-    await runJudgeFlow(state, 0, '乐不思蜀');
-    const types = atomTypes(state);
-    expect(types).toContain('判定时');
-    expect(types).toContain('判定');
-    // 判定时 严格先于 判定
-    expect(types.indexOf('判定时')).toBeLessThan(types.indexOf('判定'));
-  });
-
-  it('完整时序:判定时 → 判定 → 判定牌生效前 → 判定牌生效后(→ 收尾 移动牌)', async () => {
+  it('完整时序:判定 → 判定牌生效前 → 判定牌生效后(→ 收尾 移动牌)', async () => {
     await runJudgeFlow(state, 0, '闪电');
-    // 四个时机标记的顺序是契约;收尾把判定牌移入弃牌堆走「移动牌」atom(视图投影),
+    // 三个时机标记的顺序是契约;收尾把判定牌移入弃牌堆走「移动牌」atom(视图投影),
     // 故末尾多一个 移动牌 —— 断言只取时机标记,不锁实现细节的完整 atom 列表。
     const types = atomTypes(state);
-    expect(types.slice(0, 4)).toEqual(['判定时', '判定', '判定牌生效前', '判定牌生效后']);
-    expect(types.slice(4)).toEqual(['移动牌']);
+    expect(types.slice(0, 3)).toEqual(['判定', '判定牌生效前', '判定牌生效后']);
+    expect(types.slice(3)).toEqual(['移动牌']);
   });
 
   // ── 判定牌翻出 / 入弃牌堆 / 返回值 ─────────────────────────
@@ -122,15 +112,12 @@ describe('模块 H:判定编排函数 runJudgeFlow', () => {
     // 判定 atom apply 因 deck 为空早退,未翻牌 → afterHooks 无 cardId 回写
     expect(cardId).toBeUndefined();
     expect(emptyState.zones.discardPile).toEqual([]);
-    // 判定时 仍发出(在 判定 之前)
-    const types = atomTypes(emptyState);
-    expect(types).toContain('判定时');
   });
 
   // ── 判定 atom 已瘦身:仅翻牌,不再做改判/消费/清理 ──────────
-  it('判定 atom 独立 apply 仅翻牌,不经 判定时 且不清理判定牌入弃牌堆', async () => {
+  it('判定 atom 独立 apply 仅翻牌,不经编排函数且不清理判定牌入弃牌堆', async () => {
     await applyAtom(state, { type: '判定', player: 0, judgeType: '乐不思蜀' });
-    // 直接 apply 判定 不经过 判定时(编排函数才发 判定时),也不发 生效前/生效后/清理
+    // 直接 apply 判定 不经过 runJudgeFlow,也不发 生效前/生效后/清理
     expect(atomTypes(state)).toEqual(['判定']);
     // 判定牌被翻到结算帧牌区顶(frame),未入弃牌堆(清理由 runJudgeFlow 末尾完成)
     expect(state.zones.discardPile).toEqual([]);

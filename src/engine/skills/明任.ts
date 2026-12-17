@@ -96,7 +96,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:选牌 / 替换确认(单 action 按 requestType 分支)──
@@ -210,10 +210,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: SKILL_ID,
     style: 'primary',
@@ -223,7 +222,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       cardFilter: { filter: () => true, min: 1, max: 1 },
     },
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

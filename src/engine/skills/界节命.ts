@@ -10,7 +10,7 @@
 //
 // 模式 A(被动触发·受伤):after hook 挂在「受到伤害后」。
 //   受到伤害后(target=自己 + amount>0 + 自己存活) → runJieMing()
-//   (濒死检查在扣减体力时执行,先于 受到伤害后:致死未救活时 !alive 跳过,
+//   (濒死检查在 扣减体力 的 after-hook 执行,先于 受到伤害后:致死未救活时 !alive 跳过,
 //    改由模式 B 死亡时 触发;非致死或致死被救活时此处触发。)
 //
 // 模式 B(被动触发·死亡):after hook 挂在「死亡时」(模块 B:系统处理牌之前)。
@@ -50,13 +50,14 @@ import {
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
+import { JIEMING_CONFIRMED_KEY, JIEMING_TARGET_KEY } from '../rules/vars-keys';
 
 // 内部 requestType/localVars 键名保持原前缀「节命/」,不改为「界节命/」
 const CONFIRM_RT = '界节命/confirm';
 const TARGET_RT = '界节命/target';
 const DISCARD_RT = '界节命/discard';
-const CONFIRMED_KEY = '节命/confirmed';
-const TARGET_KEY = '节命/target';
+const CONFIRMED_KEY = JIEMING_CONFIRMED_KEY;
+const TARGET_KEY = JIEMING_TARGET_KEY;
 const DISCARD_KEY = '节命/discardCards';
 // 标记某次伤害的节命已在「受到伤害后」触发,供「死亡时」去重(避免伤害致死双重触发)。
 const DAMAGE_HANDLED_KEY = '节命/伤害已触发';
@@ -120,7 +121,7 @@ async function runJieMing(state: GameState, ownerId: number): Promise<void> {
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:为所有座次注册 ──────────────────────────────────
@@ -128,93 +129,86 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   任意目标座次:回应 弃牌 询问(目标可能是任意角色,故跨座次注册)
   // 参考 驱虎/享乐 跨座次注册模式,以 skillId='界节命' 隔离,不与他技 respond 冲突。
   // 多座次广播注册经 registerRespondForAllSeats 统一封装。
-  const unloaders: Array<() => void> = [];
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, seatId, [CONFIRM_RT, TARGET_RT, DISCARD_RT], {
-          mismatchError: '当前不是节命询问',
-        });
-        if (check.error) return check.error;
-        if (check.requestType === DISCARD_RT) {
-          // 目标座次选弃牌:校验 cardIds 在手牌中,数量 == excess
-          const cardIds = normalizeCardIds(params);
-          if (cardIds.length === 0) return '请选择要弃置的牌';
-          const self = st.players[seatId];
-          if (!self?.alive) return '你已死亡';
-          for (const id of cardIds) {
-            if (!self.hand.includes(id)) return '弃置的牌必须在手牌中';
-          }
-          const x = Math.min(self.maxHealth, 5);
-          const excess = self.hand.length - x;
-          if (excess <= 0) return '当前不需要弃牌';
-          if (cardIds.length !== excess) return `必须弃置 ${excess} 张牌`;
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, seatId, [CONFIRM_RT, TARGET_RT, DISCARD_RT], {
+        mismatchError: '当前不是节命询问',
+      });
+      if (check.error) return check.error;
+      if (check.requestType === DISCARD_RT) {
+        // 目标座次选弃牌:校验 cardIds 在手牌中,数量 == excess
+        const cardIds = normalizeCardIds(params);
+        if (cardIds.length === 0) return '请选择要弃置的牌';
+        const self = st.players[seatId];
+        if (!self?.alive) return '你已死亡';
+        for (const id of cardIds) {
+          if (!self.hand.includes(id)) return '弃置的牌必须在手牌中';
         }
-        return null;
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seatId);
-        if (rt === CONFIRM_RT) {
-          st.localVars[CONFIRMED_KEY] = params.choice === true;
-        } else if (rt === TARGET_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-        } else if (rt === DISCARD_RT) {
-          const cardIds = normalizeCardIds(params);
-          if (cardIds.length > 0) st.localVars[DISCARD_KEY] = cardIds;
-        }
-      },
-    ),
+        const x = Math.min(self.maxHealth, 5);
+        const excess = self.hand.length - x;
+        if (excess <= 0) return '当前不需要弃牌';
+        if (cardIds.length !== excess) return `必须弃置 ${excess} 张牌`;
+      }
+      return null;
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, seatId);
+      if (rt === CONFIRM_RT) {
+        st.localVars[CONFIRMED_KEY] = params.choice === true;
+      } else if (rt === TARGET_RT) {
+        const t = firstTarget(params);
+        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
+      } else if (rt === DISCARD_RT) {
+        const cardIds = normalizeCardIds(params);
+        if (cardIds.length > 0) st.localVars[DISCARD_KEY] = cardIds;
+      }
+    },
   );
 
   // ── 受到伤害后 after:荀彧受伤后触发(非致死 或 致死被救活)──
   // 注:不用 registerOnDamagedAsTarget——节命不限伤害来源(官方"当你受到1点伤害后",
   // 无来源闪电/系统伤害、自伤均触发),该 helper 的 `source===undefined||source===ownerId`
   // 守卫会改变行为,故保留手写两行守卫(target/amount)。
-  // 濒死检查在扣减体力时(先于 受到伤害后)执行:若荀彧被救活(health>0)则此处触发;
+  // 濒死检查在 扣减体力 的 after-hook(先于 受到伤害后)执行:若荀彧被救活(health>0)则此处触发;
   // 若荀彧未被救活(死亡),此处因 !alive 跳过,改由 死亡时 hook 触发。
   // 对所有存活伤害统一触发节命并置标记;若随后荀彧死亡,死亡时 hook 见标记去重跳过。
-  unloaders.push(registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
-    if ((atom.amount ?? 0) <= 0) return;
-    const self = ctx.state.players[ownerId];
-    if (!self?.alive) return;
-    ctx.state.localVars[DAMAGE_HANDLED_KEY] = true;
-    await runJieMing(ctx.state, ownerId);
-  }));
+  registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
+  const atom = ctx.atom;
+  if (atom.target !== ownerId) return;
+  if ((atom.amount ?? 0) <= 0) return;
+  const self = ctx.state.players[ownerId];
+  if (!self?.alive) return;
+  ctx.state.localVars[DAMAGE_HANDLED_KEY] = true;
+  await runJieMing(ctx.state, ownerId);
+  });
 
   // ── 死亡时 after:荀彧死亡时触发(系统处理牌之前)──
   // 伤害致死时,濒死检查先于 受到伤害后 执行:荀彧已死亡(alive=false),
   // 受到伤害后 hook 因 !alive 跳过(DAMAGE_HANDLED_KEY 未置)→ 死亡时 hook 触发节命。
   // 非伤害致死(失去体力/减上限等):死亡时 hook 直接触发。
-  unloaders.push(registerAfterHook(state, skill.id, ownerId, '死亡时', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '死亡时') return;
-    if (atom.player !== ownerId) return; // 仅荀彧本人死亡时触发
-    if (ctx.state.localVars[DAMAGE_HANDLED_KEY]) {
-      delete ctx.state.localVars[DAMAGE_HANDLED_KEY];
-      return; // 伤害致死已由 受到伤害后 触发,跳过
-    }
-    // 荀彧 即将死亡(alive 仍为 true,系统处理牌随后置 false)
-    // 不 cancel:让 系统处理牌 正常执行(荀彧仍死亡,技能只发挥一次最后作用)
-    await runJieMing(ctx.state, ownerId);
-  }));
+  registerAfterHook(state, skill.id, ownerId, '死亡时', async (ctx) => {
+  const atom = ctx.atom;
+  if (atom.type !== '死亡时') return;
+  if (atom.player !== ownerId) return; // 仅荀彧本人死亡时触发
+  if (ctx.state.localVars[DAMAGE_HANDLED_KEY]) {
+    delete ctx.state.localVars[DAMAGE_HANDLED_KEY];
+    return; // 伤害致死已由 受到伤害后 触发,跳过
+  }
+  // 荀彧 即将死亡(alive 仍为 true,系统处理牌随后置 false)
+  // 不 cancel:让 系统处理牌 正常执行(荀彧仍死亡,技能只发挥一次最后作用)
+  await runJieMing(ctx.state, ownerId);
+  });
 
   // ── 伤害结算结束后 after:清除伤害标记 ──
   // 荀彧受伤害但未死(非致死 或 致死被桃救活)时清除标记,避免残留导致日后
   // 非伤害致死时 死亡时 hook 误判为「已由伤害触发」而跳过。
   // 仅清本座次(荀彧为目标)的伤害结算,不受其他玩家伤害结算干扰。
-  unloaders.push(registerAfterHook(state, skill.id, ownerId, '伤害结算结束后', async (ctx) => {
-    if (ctx.atom.target !== ownerId) return;
-    delete ctx.state.localVars[DAMAGE_HANDLED_KEY];
-  }));
-
-  return () => {
-    for (const off of unloaders) off();
-  };
+  registerAfterHook(state, skill.id, ownerId, '伤害结算结束后', async (ctx) => {
+  if (ctx.atom.target !== ownerId) return;
+  delete ctx.state.localVars[DAMAGE_HANDLED_KEY];
+  });
 }
 
 export const onMount = makeConfirmMount('respond', { label: '界节命', title: '是否发动节命?' });

@@ -146,16 +146,16 @@ function transformOptionsFor(outputName: string): TransformActionOptions {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── transform action: 把手牌转化为影子"声明的牌"(新建 Card 实体,shadowOf 指向原卡)。
   //    作为 preceding 在 <outputName>.use 之前执行。<outputName>.validate 读 cardMap[影子id] 通过。
   //    五件套(影子 id 后缀=技能 id '界矫诏'、当作、rollback、defineAction)由工厂统一实现;
   //    每个声明牌名一个 action(actionType=`transform:<牌名>`,与客户端按钮一一对应)。
-  const unregTransforms = [...ALLOWED_NAMES].map((outputName) =>
-    registerTransformAction(state, skill.id, ownerId, transformOptionsFor(outputName)),
-  );
+  for (const outputName of ALLOWED_NAMES) {
+    registerTransformAction(state, skill.id, ownerId, transformOptionsFor(outputName));
+  }
 
   // ── 「结算帧入栈」after hook: 任何玩家 push 任何 frame(skillId 为基本/普通锦囊)时
   //    自动追加到本轮已用牌名集合。同一 frame 多次触发(Set 语义)不会重复。
@@ -166,10 +166,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     if (!ALLOWED_NAMES.has(name)) return;
     markUsedName(ctx.state, name);
   });
-
-  return () => {
-    for (const unreg of unregTransforms) unreg();
-  };
 }
 
 /** 声明的牌名此刻能否被主动使用(与 使用牌 的 onMount 同源判据):
@@ -197,12 +193,11 @@ function nameActiveWhen(name: string): (ctx: ActionContext) => boolean {
   return (ctx: ActionContext): boolean => baseActiveWhen(ctx) && declaredUsable(ctx, name);
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 每个声明牌名一个 action(与后端 `transform:<牌名>` 一一对应),onMount 声明由工厂统一构造。
   for (const outputName of ALLOWED_NAMES) {
     mountTransformAction(api, skill.id, transformOptionsFor(outputName));
   }
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

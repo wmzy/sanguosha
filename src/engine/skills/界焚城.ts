@@ -73,200 +73,191 @@ function lastCount(st: GameState): number {
   return typeof v === 'number' ? v : 0;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── use(李儒主动发动)──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'use',
-      (st: GameState, _params: Record<string, Json>): string | null => {
-        const playError = engineCanPlayNowReason(st, ownerId);
-        if (playError) return playError;
-        if (st.players[ownerId]?.vars[USED_KEY]) return '焚城已使用过(限定技)';
-        const others = st.players.filter((p) => p.alive && p.index !== ownerId);
-        if (others.length === 0) return '场上没有其他存活角色';
-        return null;
-      },
-      async (st: GameState, _params: Record<string, Json>): Promise<void> => {
-        const from = ownerId;
-        // 限定技标记:第一个 await 前设置,防 dispatch 重入
-        st.players[from].vars[USED_KEY] = true;
-        await pushFrame(st, SKILL_ID, from, {});
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'use',
+    (st: GameState, _params: Record<string, Json>): string | null => {
+      const playError = engineCanPlayNowReason(st, ownerId);
+      if (playError) return playError;
+      if (st.players[ownerId]?.vars[USED_KEY]) return '焚城已使用过(限定技)';
+      const others = st.players.filter((p) => p.alive && p.index !== ownerId);
+      if (others.length === 0) return '场上没有其他存活角色';
+      return null;
+    },
+    async (st: GameState, _params: Record<string, Json>): Promise<void> => {
+      const from = ownerId;
+      // 限定技标记:第一个 await 前设置,防 dispatch 重入
+      st.players[from].vars[USED_KEY] = true;
+      await pushFrame(st, SKILL_ID, from, {});
 
-        try {
-          // ── 1) 询问李儒选择起点(其他存活角色)──
-          delete st.localVars[START_KEY];
-          await applyAtom(st, {
-            type: '请求回应',
-            requestType: START_RT,
-            target: from,
-            prompt: {
-              type: 'choosePlayer',
-              title: '焚城:选择一名其他角色作为起点',
-              description: '所有其他角色从该角色开始依次选择弃牌或受2点火焰伤害',
-              min: 1,
-              max: 1,
-              filter: (_view, t) => t !== from && st.players[t]?.alive === true,
-            },
-            timeout: 30,
-          });
-          const startArr = st.localVars[START_KEY] as number[] | undefined;
-          delete st.localVars[START_KEY];
-          if (!Array.isArray(startArr) || startArr.length !== 1) return; // 超时 → 放弃
-          const startTarget = startArr[0];
-          if (!st.players[startTarget]?.alive) return;
+      try {
+        // ── 1) 询问李儒选择起点(其他存活角色)──
+        delete st.localVars[START_KEY];
+        await applyAtom(st, {
+          type: '请求回应',
+          requestType: START_RT,
+          target: from,
+          prompt: {
+            type: 'choosePlayer',
+            title: '焚城:选择一名其他角色作为起点',
+            description: '所有其他角色从该角色开始依次选择弃牌或受2点火焰伤害',
+            min: 1,
+            max: 1,
+            filter: (_view, t) => t !== from && st.players[t]?.alive === true,
+          },
+          timeout: 30,
+        });
+        const startArr = st.localVars[START_KEY] as number[] | undefined;
+        delete st.localVars[START_KEY];
+        if (!Array.isArray(startArr) || startArr.length !== 1) return; // 超时 → 放弃
+        const startTarget = startArr[0];
+        if (!st.players[startTarget]?.alive) return;
 
-          // ── 2) 从起点逆时针遍历每个其他存活角色 ──
-          // 重置上家弃牌数(本回合本次焚城专用)
-          st.turn.vars[LASTCOUNT_KEY] = 0;
-          const n = st.players.length;
-          // 遍历 n-1 步(所有其他角色)
-          for (let step = 0; step < n; step++) {
-            const p = (startTarget - step + n) % n;
-            if (p === from) continue;
-            if (!st.players[p]?.alive) continue;
+        // ── 2) 从起点逆时针遍历每个其他存活角色 ──
+        // 重置上家弃牌数(本回合本次焚城专用)
+        st.turn.vars[LASTCOUNT_KEY] = 0;
+        const n = st.players.length;
+        // 遍历 n-1 步(所有其他角色)
+        for (let step = 0; step < n; step++) {
+          const p = (startTarget - step + n) % n;
+          if (p === from) continue;
+          if (!st.players[p]?.alive) continue;
 
-            const prev = lastCount(st);
-            const handCount = st.players[p].hand.length;
-            const canDiscard = handCount > prev; // 至少弃 prev+1 张,须手牌足够
+          const prev = lastCount(st);
+          const handCount = st.players[p].hand.length;
+          const canDiscard = handCount > prev; // 至少弃 prev+1 张,须手牌足够
 
-            let effect: 'discard' | 'damage';
-            if (canDiscard) {
-              // 询问 P 选一项
-              delete st.localVars[CHOICE_KEY];
-              await applyAtom(st, {
-                type: '请求回应',
-                requestType: CONFIRM_RT,
-                target: p,
-                prompt: {
-                  type: 'confirm',
-                  title: `焚城:选一项(上家弃 ${prev} 张)`,
-                  description: `1.弃置 ${prev + 1} 张或更多牌;2.受到李儒造成的 2 点火焰伤害`,
-                  confirmLabel: `弃 ≥ ${prev + 1} 张`,
-                  cancelLabel: '受 2 点火伤',
-                },
-                defaultChoice: false,
-                timeout: 30,
-              });
-              effect = st.localVars[CHOICE_KEY] === 'discard' ? 'discard' : 'damage';
-              delete st.localVars[CHOICE_KEY];
+          let effect: 'discard' | 'damage';
+          if (canDiscard) {
+            // 询问 P 选一项
+            delete st.localVars[CHOICE_KEY];
+            await applyAtom(st, {
+              type: '请求回应',
+              requestType: CONFIRM_RT,
+              target: p,
+              prompt: {
+                type: 'confirm',
+                title: `焚城:选一项(上家弃 ${prev} 张)`,
+                description: `1.弃置 ${prev + 1} 张或更多牌;2.受到李儒造成的 2 点火焰伤害`,
+                confirmLabel: `弃 ≥ ${prev + 1} 张`,
+                cancelLabel: '受 2 点火伤',
+              },
+              defaultChoice: false,
+              timeout: 30,
+            });
+            effect = st.localVars[CHOICE_KEY] === 'discard' ? 'discard' : 'damage';
+            delete st.localVars[CHOICE_KEY];
+          } else {
+            // 手牌不足 → 只能受伤
+            effect = 'damage';
+          }
+
+          if (effect === 'discard') {
+            // 请求 P 弃 X 张(X ≥ prev+1,X ≤ handCount)
+            delete st.localVars[DISCARD_KEY];
+            await applyAtom(st, {
+              type: '请求回应',
+              requestType: DISCARD_RT,
+              target: p,
+              prompt: {
+                type: 'distribute',
+                mode: 'select',
+                title: `焚城:弃置至少 ${prev + 1} 张牌(上家弃 ${prev} 张)`,
+                source: 'hand',
+                minTotal: prev + 1,
+                maxTotal: handCount,
+              },
+              timeout: 30,
+            });
+            const picked = st.localVars[DISCARD_KEY] as string[] | undefined;
+            delete st.localVars[DISCARD_KEY];
+            // 二次校验:张数 ≥ prev+1 + 仍在手中
+            if (
+              Array.isArray(picked) &&
+              picked.length >= prev + 1 &&
+              picked.every((id) => st.players[p]?.hand.includes(id))
+            ) {
+              await applyAtom(st, { type: '弃置', player: p, cardIds: picked });
+              st.turn.vars[LASTCOUNT_KEY] = picked.length; // 更新上家
             } else {
-              // 手牌不足 → 只能受伤
-              effect = 'damage';
-            }
-
-            if (effect === 'discard') {
-              // 请求 P 弃 X 张(X ≥ prev+1,X ≤ handCount)
-              delete st.localVars[DISCARD_KEY];
-              await applyAtom(st, {
-                type: '请求回应',
-                requestType: DISCARD_RT,
-                target: p,
-                prompt: {
-                  type: 'distribute',
-                  mode: 'select',
-                  title: `焚城:弃置至少 ${prev + 1} 张牌(上家弃 ${prev} 张)`,
-                  source: 'hand',
-                  minTotal: prev + 1,
-                  maxTotal: handCount,
-                },
-                timeout: 30,
-              });
-              const picked = st.localVars[DISCARD_KEY] as string[] | undefined;
-              delete st.localVars[DISCARD_KEY];
-              // 二次校验:张数 ≥ prev+1 + 仍在手中
-              if (
-                Array.isArray(picked) &&
-                picked.length >= prev + 1 &&
-                picked.every((id) => st.players[p]?.hand.includes(id))
-              ) {
-                await applyAtom(st, { type: '弃置', player: p, cardIds: picked });
-                st.turn.vars[LASTCOUNT_KEY] = picked.length; // 更新上家
-              } else {
-                // 超时/放弃/校验失败 → 受伤
-                if (st.players[p]?.alive) {
-                  await runDamageFlow(st, from, p, 2, undefined, '火焰');
-                }
-              }
-            } else {
-              // 选 2 → 受伤
+              // 超时/放弃/校验失败 → 受伤
               if (st.players[p]?.alive) {
                 await runDamageFlow(st, from, p, 2, undefined, '火焰');
               }
             }
+          } else {
+            // 选 2 → 受伤
+            if (st.players[p]?.alive) {
+              await runDamageFlow(st, from, p, 2, undefined, '火焰');
+            }
           }
-          delete st.turn.vars[LASTCOUNT_KEY];
-        } finally {
-          await popFrame(st);
         }
-      },
-    ),
+        delete st.turn.vars[LASTCOUNT_KEY];
+      } finally {
+        await popFrame(st);
+      }
+    },
   );
 
   // ── respond(注册到每个座次)──
   // ownerId 座次:起点选择;其他座次:confirm + 弃牌
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seat: number, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, seat, [START_RT, CONFIRM_RT, DISCARD_RT], {
-          mismatchError: '当前不是焚城询问',
-        });
-        if (check.error) return check.error;
-        const rt = check.requestType;
-        if (rt === START_RT) {
-          const targets = params.targets as number[] | undefined;
-          if (!Array.isArray(targets) || targets.length !== 1) return '请选择一名起点';
-          const t = targets[0];
-          if (t === seat) return '不能选自己为起点';
-          if (!st.players[t]?.alive) return '起点不合法';
-          return null;
-        }
-        if (rt === CONFIRM_RT) return null; // confirm:任意 params 均接受
-        if (rt === DISCARD_RT) {
-          const cardIds = params.cardIds as string[] | undefined;
-          if (!Array.isArray(cardIds) || cardIds.length === 0) return '请选择要弃置的牌';
-          const self = st.players[seat];
-          if (!self) return '玩家不存在';
-          const prev = lastCount(st);
-          if (cardIds.length <= prev) return `须弃置至少 ${prev + 1} 张`;
-          // 不能重复选牌(否则弃置 atom 会向弃牌堆压入幻影副本且 lastCount 虚高)
-          if (new Set(cardIds).size !== cardIds.length) return '不能重复选牌';
-          for (const id of cardIds) {
-            if (!self.hand.includes(id)) return '牌不在手牌中';
-          }
-          return null;
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seat: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, seat, [START_RT, CONFIRM_RT, DISCARD_RT], {
+        mismatchError: '当前不是焚城询问',
+      });
+      if (check.error) return check.error;
+      const rt = check.requestType;
+      if (rt === START_RT) {
+        const targets = params.targets as number[] | undefined;
+        if (!Array.isArray(targets) || targets.length !== 1) return '请选择一名起点';
+        const t = targets[0];
+        if (t === seat) return '不能选自己为起点';
+        if (!st.players[t]?.alive) return '起点不合法';
+        return null;
+      }
+      if (rt === CONFIRM_RT) return null; // confirm:任意 params 均接受
+      if (rt === DISCARD_RT) {
+        const cardIds = params.cardIds as string[] | undefined;
+        if (!Array.isArray(cardIds) || cardIds.length === 0) return '请选择要弃置的牌';
+        const self = st.players[seat];
+        if (!self) return '玩家不存在';
+        const prev = lastCount(st);
+        if (cardIds.length <= prev) return `须弃置至少 ${prev + 1} 张`;
+        // 不能重复选牌(否则弃置 atom 会向弃牌堆压入幻影副本且 lastCount 虚高)
+        if (new Set(cardIds).size !== cardIds.length) return '不能重复选牌';
+        for (const id of cardIds) {
+          if (!self.hand.includes(id)) return '牌不在手牌中';
         }
         return null;
-      },
-      async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seat);
-        if (rt === START_RT) {
-          const targets = params.targets as number[] | undefined;
-          if (Array.isArray(targets)) st.localVars[START_KEY] = targets;
-        } else if (rt === CONFIRM_RT) {
-          st.localVars[CHOICE_KEY] =
-            params.choice === true || params.confirmed === true ? 'discard' : 'damage';
-        } else if (rt === DISCARD_RT) {
-          const cardIds = params.cardIds as string[] | undefined;
-          if (Array.isArray(cardIds)) st.localVars[DISCARD_KEY] = cardIds;
-        }
-      },
-    ),
+      }
+      return null;
+    },
+    async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, seat);
+      if (rt === START_RT) {
+        const targets = params.targets as number[] | undefined;
+        if (Array.isArray(targets)) st.localVars[START_KEY] = targets;
+      } else if (rt === CONFIRM_RT) {
+        st.localVars[CHOICE_KEY] =
+          params.choice === true || params.confirmed === true ? 'discard' : 'damage';
+      } else if (rt === DISCARD_RT) {
+        const cardIds = params.cardIds as string[] | undefined;
+        if (Array.isArray(cardIds)) st.localVars[DISCARD_KEY] = cardIds;
+      }
+    },
   );
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: DISPLAY_NAME,
     style: 'danger',
@@ -279,7 +270,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     style: 'danger',
     title: '焚城:选择一项',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

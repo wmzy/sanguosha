@@ -62,142 +62,132 @@ export function createSkill(id: string, ownerId: number): Skill {
 
 export function onInit(skill: Skill, state: GameState): (() => void) | void {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── use(魏延主动发动)──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'use',
-      (st: GameState, _params: Record<string, Json>): string | null => {
-        const playError = engineCanPlayNowReason(st, ownerId);
-        if (playError) return playError;
-        if (st.players[ownerId].vars[USED_KEY]) return '奇谋已使用过(限定技)';
-        if (st.players[ownerId].health < 1) return '没有体力可失去';
-        return null;
-      },
-      async (st: GameState, _params: Record<string, Json>) => {
-        const me = st.players[ownerId];
-        const hp = me.health;
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'use',
+    (st: GameState, _params: Record<string, Json>): string | null => {
+      const playError = engineCanPlayNowReason(st, ownerId);
+      if (playError) return playError;
+      if (st.players[ownerId].vars[USED_KEY]) return '奇谋已使用过(限定技)';
+      if (st.players[ownerId].health < 1) return '没有体力可失去';
+      return null;
+    },
+    async (st: GameState, _params: Record<string, Json>) => {
+      const me = st.players[ownerId];
+      const hp = me.health;
 
-        // 1) 选 X(1..当前体力,chooseOption 动态 options)。超时/无效 → 返回,不消耗限定技。
-        delete st.localVars[X_KEY];
+      // 1) 选 X(1..当前体力,chooseOption 动态 options)。超时/无效 → 返回,不消耗限定技。
+      delete st.localVars[X_KEY];
+      await applyAtom(st, {
+        type: '请求回应',
+        requestType: X_REQUEST,
+        target: ownerId,
+        prompt: {
+          type: 'chooseOption',
+          title: `奇谋:失去几点体力?(1-${hp})`,
+          description:
+            '失去 X 点体力并摸 X 张牌,然后本回合你计算与其他角色的距离-X且使用【杀】的限制次数+X',
+          options: Array.from({ length: hp }, (_, i) => ({
+            value: String(i + 1),
+            label: `失去 ${i + 1} 点体力`,
+          })),
+        },
+        defaultChoice: '1' as unknown as Json,
+        timeout: 30,
+      });
+      const x = st.localVars[X_KEY];
+      delete st.localVars[X_KEY];
+      if (typeof x !== 'number' || x < 1 || x > hp) return; // 超时/无效 → 不消耗
+
+      // 2) 限定技标记:确认 X 后写(整局一次)
+      me.vars[USED_KEY] = true;
+
+      await pushFrame(st, '奇谋', ownerId, { x });
+      try {
+        // 3) 失去 X 点体力(=当前体力时进入濒死;失血致死且无人救 → 后续效果不发)
+        await applyAtom(st, { type: '失去体力', target: ownerId, amount: x });
+        if (!st.players[ownerId]?.alive) return;
+
+        // 4) 摸 X 张牌
+        await applyAtom(st, { type: '摸牌', player: ownerId, count: x });
+
+        // 5) 本回合距离 -X:state 侧 vars + view 侧 加标记 distanceVars 通道
+        const newMod = (getDistanceAttackMod(me.vars) ?? 0) + x;
+        me.vars[ATTACK_KEY] = newMod;
+        me.vars[BOOST_KEY] = x;
         await applyAtom(st, {
-          type: '请求回应',
-          requestType: X_REQUEST,
-          target: ownerId,
-          prompt: {
-            type: 'chooseOption',
-            title: `奇谋:失去几点体力?(1-${hp})`,
-            description:
-              '失去 X 点体力并摸 X 张牌,然后本回合你计算与其他角色的距离-X且使用【杀】的限制次数+X',
-            options: Array.from({ length: hp }, (_, i) => ({
-              value: String(i + 1),
-              label: `失去 ${i + 1} 点体力`,
-            })),
-          },
-          defaultChoice: '1' as unknown as Json,
-          timeout: 30,
+          type: '加标记',
+          player: ownerId,
+          mark: { id: BOOST_MARK_ID, scope: ownerId, payload: { x } },
+          distanceVars: { attackMod: newMod },
         });
-        const x = st.localVars[X_KEY];
-        delete st.localVars[X_KEY];
-        if (typeof x !== 'number' || x < 1 || x > hp) return; // 超时/无效 → 不消耗
 
-        // 2) 限定技标记:确认 X 后写(整局一次)
-        me.vars[USED_KEY] = true;
-
-        await pushFrame(st, '奇谋', ownerId, { x });
-        try {
-          // 3) 失去 X 点体力(=当前体力时进入濒死;失血致死且无人救 → 后续效果不发)
-          await applyAtom(st, { type: '失去体力', target: ownerId, amount: x });
-          if (!st.players[ownerId]?.alive) return;
-
-          // 4) 摸 X 张牌
-          await applyAtom(st, { type: '摸牌', player: ownerId, count: x });
-
-          // 5) 本回合距离 -X:state 侧 vars + view 侧 加标记 distanceVars 通道
-          const newMod = (getDistanceAttackMod(me.vars) ?? 0) + x;
-          me.vars[ATTACK_KEY] = newMod;
-          me.vars[BOOST_KEY] = x;
-          await applyAtom(st, {
-            type: '加标记',
-            player: ownerId,
-            mark: { id: BOOST_MARK_ID, scope: ownerId, payload: { x } },
-            distanceVars: { attackMod: newMod },
-          });
-
-          // 6) 本回合使用【杀】限制次数 +X:turn.vars 驱动 provider + view 投影
-          st.turn.vars[EXTRA_KEY] = x;
-          await projectSlashExtra(st, ownerId, '奇谋', x);
-        } finally {
-          await popFrame(st);
-        }
-      },
-    ),
+        // 6) 本回合使用【杀】限制次数 +X:turn.vars 驱动 provider + view 投影
+        st.turn.vars[EXTRA_KEY] = x;
+        await projectSlashExtra(st, ownerId, '奇谋', x);
+      } finally {
+        await popFrame(st);
+      }
+    },
   );
 
   // ── respond:选 X(注册到 ownerId 座次,respondInfo 按 requestType 前缀路由)──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, ownerId, [X_REQUEST], {
-          wrongTypeError: '当前不是奇谋询问',
-          mismatchError: '当前不是奇谋询问',
-        });
-        if (check.error) return check.error;
-        const hp = st.players[ownerId]?.health ?? 0;
-        const n = Number(params.option);
-        if (!Number.isInteger(n) || n < 1 || n > hp) return `请选择 1-${hp} 之间的整数`;
-        return null;
-      },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        st.localVars[X_KEY] = Number(params.option);
-      },
-    ),
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'respond',
+    (st: GameState, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, ownerId, [X_REQUEST], {
+        wrongTypeError: '当前不是奇谋询问',
+        mismatchError: '当前不是奇谋询问',
+      });
+      if (check.error) return check.error;
+      const hp = st.players[ownerId]?.health ?? 0;
+      const n = Number(params.option);
+      if (!Number.isInteger(n) || n < 1 || n > hp) return `请选择 1-${hp} 之间的整数`;
+      return null;
+    },
+    async (st: GameState, params: Record<string, Json>): Promise<void> => {
+      st.localVars[X_KEY] = Number(params.option);
+    },
   );
 
   // ── 额外出杀提供者:返回本回合奇谋加成(回合结束随 turn.vars 清零)──
-  unloaders.push(
-    registerSlashExtraProvider(state, ownerId, (st, player) => {
-      if (player !== ownerId) return 0;
-      const bonus = st.turn.vars[EXTRA_KEY];
-      return typeof bonus === 'number' ? bonus : 0;
-    }),
-  );
+  registerSlashExtraProvider(state, ownerId, (st, player) => {
+    if (player !== ownerId) return 0;
+    const bonus = st.turn.vars[EXTRA_KEY];
+    return typeof bonus === 'number' ? bonus : 0;
+  });
 
   // ── 回合结束:还原距离修正(不读 turn.vars——after-hook 在 apply 清空之后触发)──
-  unloaders.push(
-    registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
-      const atom = ctx.atom as { type: string; player?: number };
-      if (atom.type !== '回合结束') return;
-      if (atom.player !== ownerId) return;
-      const me = ctx.state.players[ownerId];
-      if (!me) return;
-      const x = me.vars[BOOST_KEY];
-      if (typeof x !== 'number') return;
-      const restored = (getDistanceAttackMod(me.vars) ?? 0) - x;
-      if (restored > 0) me.vars[ATTACK_KEY] = restored;
-      else delete me.vars[ATTACK_KEY];
-      delete me.vars[BOOST_KEY];
-      if (me.marks.some((m) => m.id === BOOST_MARK_ID)) {
-        await applyAtom(ctx.state, {
-          type: '去标记',
-          player: ownerId,
-          markId: BOOST_MARK_ID,
-          distanceVars: { attackMod: restored > 0 ? restored : undefined },
-        });
-      }
-    }),
-  );
+  registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
+    const atom = ctx.atom as { type: string; player?: number };
+    if (atom.type !== '回合结束') return;
+    if (atom.player !== ownerId) return;
+    const me = ctx.state.players[ownerId];
+    if (!me) return;
+    const x = me.vars[BOOST_KEY];
+    if (typeof x !== 'number') return;
+    const restored = (getDistanceAttackMod(me.vars) ?? 0) - x;
+    if (restored > 0) me.vars[ATTACK_KEY] = restored;
+    else delete me.vars[ATTACK_KEY];
+    delete me.vars[BOOST_KEY];
+    if (me.marks.some((m) => m.id === BOOST_MARK_ID)) {
+      await applyAtom(ctx.state, {
+        type: '去标记',
+        player: ownerId,
+        markId: BOOST_MARK_ID,
+        distanceVars: { attackMod: restored > 0 ? restored : undefined },
+      });
+    }
+  });
 
   return () => {
-    for (const u of unloaders) u();
     // 卸载兜底:增益未随回合结束还原时(异常路径),直接清 vars/mark
     // (无 view 同步——技能卸载触发 view 重建,同界义从卸载清理)
     const me = state.players[ownerId];
@@ -214,7 +204,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '奇谋',
     title: '是否发动奇谋?(限定技)',
@@ -228,7 +218,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     title: '奇谋:选择失去的体力值',
     style: 'default',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

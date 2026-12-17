@@ -30,7 +30,7 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { spliceHandOrderEntry } from '../flows/pick-card-panel';
+import { appendHandOrderEntry } from '../flows/pick-card-panel';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { currentRequestType, askConfirm, requireRequestType } from '../util/skillRuntime';
 
@@ -106,7 +106,7 @@ function defaultPickZone(opts: {
   return { zone: 'hand', handIndex: 0 };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理「是否发动」与「选牌」两类询问(单 respond 按 requestType 分支)──
@@ -181,7 +181,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     delete ctx.state.localVars[PICK_RESULT_KEY];
     // 手牌盲选需快照手牌顺序(actionLog 重放确定性,同 runPickTargetCardPanel/界补益)
     if (pickOpts.handCount > 0) {
-      spliceHandOrderEntry(ctx.state, target);
+      appendHandOrderEntry(ctx.state, target);
     }
     // 保留 atom 引用:界奇才 before-hook 会就地过滤 prompt.equipment,applyAtom 后回读
     // 以重算默认选择,避免超时 fallback 命中被过滤掉的受保护装备。
@@ -275,12 +275,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动技,无主动 action
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

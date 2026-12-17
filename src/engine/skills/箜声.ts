@@ -31,9 +31,10 @@ import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
 import { askChooseTarget, currentRequestType, requireRequestType, askConfirm, normalizeCardIds } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
+import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 
 /** owner.vars key:箜声牌 cardId 列表(与良姻共享) */
-const KONGSHENG_KEY = '箜声/牌';
+const KONGSHENG_KEY = KONGSHENG_CARDS_KEY;
 
 const CONFIRM_RT = '箜声/confirm'; // 准备阶段:是否置牌
 const SELECT_RT = '箜声/select'; // 准备阶段:选牌
@@ -176,7 +177,7 @@ async function performKongshengEnd(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 阶段开始 after-hook:按 phase 分支到 准备/结束 逻辑
@@ -234,12 +235,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 箜声为阶段触发技(由 阶段开始 hook 被动触发),无主动 action 按钮需要声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

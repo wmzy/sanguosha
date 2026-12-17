@@ -34,7 +34,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: import('../types').GameState): () => void {
+export function onInit(skill: Skill, state: import('../types').GameState) {
   const ownerId = skill.ownerId;
   // respond:被询问时回应。按 requestType 分两步:
   //   '反馈/confirm' → 设 localVars 标记是否发动
@@ -98,7 +98,6 @@ export function onInit(skill: Skill, state: import('../types').GameState): () =>
       includeJudge: false,
     });
   });
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

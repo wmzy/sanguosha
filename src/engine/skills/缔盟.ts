@@ -48,8 +48,8 @@ export interface DimengOptions {
     discardRt: string,
     discardKey: string,
   ) => Promise<void>;
-  /** 界版附加注册(阶段结束 before-hook:延迟弃牌);返回 unloader 列表 */
-  extraInit?: (state: GameState, skillId: string, ownerId: number) => Array<() => void>;
+  /** 界版附加注册(阶段结束 before-hook:延迟弃牌);在 onInit 注册作用域内执行,注册自动记入卸载清单 */
+  extraInit?: (state: GameState, skillId: string, ownerId: number) => void;
 }
 
 /** 交换 A、B 手牌:记录双方原始手牌,逐张移动(移动牌 atom;缔盟族标/界共用)。
@@ -112,120 +112,113 @@ export function createDimengSkill(opts: DimengOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): (() => void) | void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
-    const unloaders: Array<() => void> = [];
 
     // ── use action:鲁肃主动发动缔盟 ──
-    unloaders.push(
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'use',
-        (st: GameState, _params: Record<string, Json>): string | null => {
-          const playError = engineCanPlayNowReason(st, ownerId);
-          if (playError) return playError;
-          if (usedThisTurn(st, ownerId, opts.skillKey)) return '本回合已使用过缔盟';
-          // 至少两名其他存活角色
-          const others = st.players.filter((p) => p.alive && p.index !== ownerId);
-          if (others.length < 2) return '需要至少两名其他角色';
-          return null;
-        },
-        async (st: GameState, _params: Record<string, Json>): Promise<void> => {
-          // 限一次标记:同步设 vars + 回合用量 atom 投影 view(防 dispatch 重入)
-          await markOncePerTurn(st, ownerId, opts.skillKey);
+    registerAction(
+      state,
+      skill.id,
+      ownerId,
+      'use',
+      (st: GameState, _params: Record<string, Json>): string | null => {
+        const playError = engineCanPlayNowReason(st, ownerId);
+        if (playError) return playError;
+        if (usedThisTurn(st, ownerId, opts.skillKey)) return '本回合已使用过缔盟';
+        // 至少两名其他存活角色
+        const others = st.players.filter((p) => p.alive && p.index !== ownerId);
+        if (others.length < 2) return '需要至少两名其他角色';
+        return null;
+      },
+      async (st: GameState, _params: Record<string, Json>): Promise<void> => {
+        // 限一次标记:同步设 vars + 回合用量 atom 投影 view(防 dispatch 重入)
+        await markOncePerTurn(st, ownerId, opts.skillKey);
 
-          await pushFrame(st, opts.skillKey, ownerId, {});
+        await pushFrame(st, opts.skillKey, ownerId, {});
 
-          // 1) 询问鲁肃选两名其他角色
-          delete st.localVars[TARGET_KEY];
-          await applyAtom(st, {
-            type: '请求回应',
-            requestType: TARGET_RT,
-            target: ownerId,
-            prompt: {
-              type: 'choosePlayer',
-              title: opts.chooseTitle,
-              min: 2,
-              max: 2,
-              filter: (_view: GameView, t: number) =>
-                t !== ownerId && st.players[t]?.alive === true,
-            },
-            timeout: 30,
-          });
+        // 1) 询问鲁肃选两名其他角色
+        delete st.localVars[TARGET_KEY];
+        await applyAtom(st, {
+          type: '请求回应',
+          requestType: TARGET_RT,
+          target: ownerId,
+          prompt: {
+            type: 'choosePlayer',
+            title: opts.chooseTitle,
+            min: 2,
+            max: 2,
+            filter: (_view: GameView, t: number) =>
+              t !== ownerId && st.players[t]?.alive === true,
+          },
+          timeout: 30,
+        });
 
-          const targets = st.localVars[TARGET_KEY] as number[] | undefined;
-          delete st.localVars[TARGET_KEY];
-          if (!Array.isArray(targets) || targets.length !== 2) {
-            await popFrame(st);
-            return; // 未选或超时
-          }
-          const [A, B] = targets;
-          if (!st.players[A]?.alive || !st.players[B]?.alive) {
-            await popFrame(st);
-            return;
-          }
-
-          // 2) 手牌数差 → 版本各自结算(标:先弃后换 / 界:校验差值→先换→记延迟弃)
-          const diff = Math.abs(st.players[A].hand.length - st.players[B].hand.length);
-          await opts.resolveAfterTargets(st, ownerId, A, B, diff, DISCARD_RT, DISCARD_KEY);
-
+        const targets = st.localVars[TARGET_KEY] as number[] | undefined;
+        delete st.localVars[TARGET_KEY];
+        if (!Array.isArray(targets) || targets.length !== 2) {
           await popFrame(st);
-        },
-      ),
+          return; // 未选或超时
+        }
+        const [A, B] = targets;
+        if (!st.players[A]?.alive || !st.players[B]?.alive) {
+          await popFrame(st);
+          return;
+        }
+
+        // 2) 手牌数差 → 版本各自结算(标:先弃后换 / 界:校验差值→先换→记延迟弃)
+        const diff = Math.abs(st.players[A].hand.length - st.players[B].hand.length);
+        await opts.resolveAfterTargets(st, ownerId, A, B, diff, DISCARD_RT, DISCARD_KEY);
+
+        await popFrame(st);
+      },
     );
 
     // ── respond action:处理 target/discard 询问 ──
-    unloaders.push(
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'respond',
-        (st: GameState, _params: Record<string, Json>): string | null => {
-          return requireRequestType(st, ownerId, [TARGET_RT, DISCARD_RT], {
-            mismatchError: opts.mismatchError,
-          }).error;
-        },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const slot = st.pendingSlots.get(ownerId);
-          const rt = currentRequestType(st, ownerId);
-          if (rt === TARGET_RT) {
-            const targets = params.targets as number[] | undefined;
-            if (Array.isArray(targets) && targets.length === 2) {
-              st.localVars[TARGET_KEY] = targets;
-            }
-          } else if (rt === DISCARD_RT) {
-            const ids = params.cardIds as string[] | undefined;
-            if (opts.strictDiscardRespond) {
-              // 校验:恰好 N 张且全部为 owner 手牌(弃置 atom 不校验归属,
-              // 异常客户端提交任意 cardId 会把他人手中的牌复制进弃牌堆)
-              const need = (
-                slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
-              )?.prompt?.cardFilter?.min;
-              if (
-                Array.isArray(ids) &&
-                typeof need === 'number' &&
-                ids.length === need &&
-                ids.every((id) => st.players[ownerId]?.hand.includes(id))
-              ) {
-                st.localVars[DISCARD_KEY] = ids;
-              }
-            } else if (Array.isArray(ids)) {
+    registerAction(
+      state,
+      skill.id,
+      ownerId,
+      'respond',
+      (st: GameState, _params: Record<string, Json>): string | null => {
+        return requireRequestType(st, ownerId, [TARGET_RT, DISCARD_RT], {
+          mismatchError: opts.mismatchError,
+        }).error;
+      },
+      async (st: GameState, params: Record<string, Json>): Promise<void> => {
+        const slot = st.pendingSlots.get(ownerId);
+        const rt = currentRequestType(st, ownerId);
+        if (rt === TARGET_RT) {
+          const targets = params.targets as number[] | undefined;
+          if (Array.isArray(targets) && targets.length === 2) {
+            st.localVars[TARGET_KEY] = targets;
+          }
+        } else if (rt === DISCARD_RT) {
+          const ids = params.cardIds as string[] | undefined;
+          if (opts.strictDiscardRespond) {
+            // 校验:恰好 N 张且全部为 owner 手牌(弃置 atom 不校验归属,
+            // 异常客户端提交任意 cardId 会把他人手中的牌复制进弃牌堆)
+            const need = (
+              slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
+            )?.prompt?.cardFilter?.min;
+            if (
+              Array.isArray(ids) &&
+              typeof need === 'number' &&
+              ids.length === need &&
+              ids.every((id) => st.players[ownerId]?.hand.includes(id))
+            ) {
               st.localVars[DISCARD_KEY] = ids;
             }
+          } else if (Array.isArray(ids)) {
+            st.localVars[DISCARD_KEY] = ids;
           }
-        },
-      ),
+        }
+      },
     );
 
-    if (opts.extraInit) unloaders.push(...opts.extraInit(state, skill.id, ownerId));
-
-    return () => unloaders.forEach((fn) => fn());
+    opts.extraInit?.(state, skill.id, ownerId);
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     defineConfirmAction(api, 'use', {
       label: opts.displayName,
       title: '缔盟:选择两名其他角色交换手牌',
@@ -240,8 +233,6 @@ export function createDimengSkill(opts: DimengOptions) {
       confirmLabel: '确认',
       cancelLabel: '取消',
     });
-
-    return () => {};
   }
 
   return { createSkill, onInit, onMount };

@@ -33,7 +33,7 @@ function activeJudgeResult(state: GameState): JudgeResult | undefined {
 export function currentJudgeCardId(state: GameState): string | undefined {
   return activeJudgeResult(state)?.cardId;
 }
-/** 四时机:判定时 → 翻牌 → 生效前(改判) → 生效后(消费)。
+/** 三时机:翻牌 → 生效前(改判) → 生效后(消费)。
  * 返回本次最终判定牌；消费 hook 收走它或触发嵌套判定均不改变返回值。
  * 没有翻牌时返回 undefined,绝不借用帧中先前的牌。 */
 export async function runJudgeFlow(
@@ -49,7 +49,6 @@ export async function runJudgeFlow(
   results.set(before, result);
   results.set(after, result);
   try {
-    await applyAtom(state, { type: '判定时', player, judgeType });
     await applyAtom(state, flip);
     before.cardId = result.cardId;
     await applyAtom(state, before);

@@ -11,5 +11,14 @@ export {
   fireTimeout,
   checkGameOver,
   whenIdle,
+  isIdle,
+  switchClock,
+  projectPendingSlots,
+  projectState,
+  digestState,
+  digestActionLog,
+  firstStateDiff,
+  firstActionLogDiff,
+  diffRestoredState,
 } from './core';
-export type { GameConfig } from './core';
+export type { GameConfig, RestoreOptions, PendingSlotProjection } from './core';

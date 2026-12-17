@@ -85,7 +85,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:玩家在「伤逝/confirm」询问下的确认/取消
@@ -118,7 +118,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   });
 
   // ── 获得 after:春华的牌被他人获得(顺手牵羊等"被偷/被拿") → 手牌数减少 ──
-  // 注:获得 atom 自带 apply、不发 移动牌(仅 afterApply 发 移动到目标区域后 标记),
+  // 注:获得 atom 自带 apply、不发 移动牌,
   // 故 移动牌 hook 无法覆盖,需独立 hook。
   registerAfterHook(state, skill.id, ownerId, '获得', async (ctx) => {
     const atom = ctx.atom;
@@ -127,7 +127,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   });
 
   // ── 给予 after:春华被强制给牌(审时②/界求援/飞军/界好施 等) → 手牌数减少 ──
-  // 注:给予 atom 自带 apply(手牌→手牌)、不发 移动牌(仅 afterApply 发 移动到目标区域后 标记),
+  // 注:给予 atom 自带 apply(手牌→手牌)、不发 移动牌,
   // 故 移动牌 hook 无法覆盖,需独立 hook。
   registerAfterHook(state, skill.id, ownerId, '给予', async (ctx) => {
     const atom = ctx.atom;
@@ -191,17 +191,15 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await checkTrigger(ctx.state, ownerId);
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '伤逝',
     style: 'default',
     title: '是否发动伤逝?',
     confirmLabel: '摸牌',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

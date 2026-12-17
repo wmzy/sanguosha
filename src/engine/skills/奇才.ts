@@ -8,9 +8,10 @@
 //
 // 注:即时锦囊仅【顺手牵羊】受距离限制;【借刀杀人】的约束是武器/杀目标,非距离。
 import type { Skill, GameState } from '../types';
+import { QICAI_NO_DISTANCE_LIMIT_KEY } from '../rules/vars-keys';
 
 /** 奇才横切标签:持有者使用锦囊牌时忽略距离限制(由 顺手牵羊 validate 消费) */
-export const QICAI_TAG = '奇才/无距离限制';
+export const QICAI_TAG = QICAI_NO_DISTANCE_LIMIT_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '奇才', description: '锁定技:你使用任何锦囊牌无距离限制', isLocked: true };

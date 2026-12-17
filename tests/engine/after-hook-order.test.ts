@@ -40,7 +40,7 @@ function recordAfterHook(state: GameState, ownerId: number): () => void {
 }
 
 /** 触发一次 伤害结算结束后 atom(标记型,无副作用,仅跑 after-hook)。 */
-function fireAfterHooks(state: GameState): Promise<boolean> {
+function fireAfterHooks(state: GameState): ReturnType<typeof applyAtom> {
   return applyAtom(state, {
     type: '伤害结算结束后',
     source: state.currentPlayerIndex,

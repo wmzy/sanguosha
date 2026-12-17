@@ -14,7 +14,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '麒麟弓', description: '武器:杀造成伤害时可弃目标1匹马', isLocked: true };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // ── respond:玩家确认是否发动 ──
   registerConfirmRespond(state, skill.id, ownerId, '麒麟弓/confirm', '麒麟弓/confirmed', {
@@ -71,7 +71,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

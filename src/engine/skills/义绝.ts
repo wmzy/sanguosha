@@ -45,6 +45,7 @@ import {
   toPromptCards,
 } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { YIJUE_PLAY_BLOCKED_KEY } from '../rules/vars-keys';
 
 /** 请求类型:目标展示一张手牌。 */
 const REVEAL_REQUEST = '义绝/reveal';
@@ -58,7 +59,7 @@ const HEAL_KEY = '义绝/healChoice';
 /** 标签:目标本回合非锁定技失效(index isHookSuppressed 读取)。 */
 const SUPPRESSION_TAG = '义绝/非锁定技失效';
 /** 标签:目标本回合不能使用或打出手牌(本技能 before-hook on '请求回应' 读取)。 */
-const BAN_TAG = '义绝/禁出牌';
+const BAN_TAG = YIJUE_PLAY_BLOCKED_KEY;
 /** 标签:owner 本回合对该目标使用的红桃【杀】伤害+1(before-hook on '造成伤害时' 读取)。 */
 const HEART_BONUS_TAG = '义绝/红桃杀加伤';
 
@@ -84,12 +85,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 非锁定技失效 provider:目标持有 SUPPRESSION_TAG 时,其非锁定技 hook 被压制 ──
   //   通过 skill-suppression 扩展点注册,避免引擎核心(index.ts)硬编码技能名/标签。
-  const unloadSuppression = registerSuppressionProvider(
+  registerSuppressionProvider(
     state,
     (st, targetOwnerId, _skillId) =>
       st.players[targetOwnerId]?.tags.includes(SUPPRESSION_TAG) === true,
@@ -208,40 +209,37 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ── respond:处理两种 requestType(reveal 由目标座次回应,heal 由发起者座次回应)
   //    为每个座次注册独立闭包,以 skillId='义绝' 隔离,不与其他技能 respond 冲突。
-  const unloaders: Array<() => void> = [];
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seatId: number, params: Record<string, Json>) => {
-        const slot = st.pendingSlots.get(seatId);
-        if (!slot) return '当前不需要回应';
-        const atom = slot.atom as Record<string, unknown>;
-        if (atom['type'] !== '请求回应') return '当前不需要回应';
-        const reqType = atom['requestType'] as string | undefined;
-        if (reqType === REVEAL_REQUEST) {
-          // 目标展示一张手牌:cardId 必须在自己的手牌中
-          const cardId = params.cardId as string | undefined;
-          if (!cardId) return '请选择一张手牌展示';
-          if (!st.players[seatId].hand.includes(cardId)) return '牌不在手牌中';
-          return null;
-        }
-        if (reqType === HEAL_REQUEST) {
-          // 发起者选择是否回血:choice 必须是布尔
-          if (typeof params.choice !== 'boolean') return '需要选择一项';
-          return null;
-        }
-        return '当前不是义绝回应';
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>) => {
-        const reqType = currentRequestType(st, seatId);
-        if (reqType === REVEAL_REQUEST) {
-          st.localVars[REVEAL_KEY] = params.cardId;
-        } else if (reqType === HEAL_REQUEST) {
-          st.localVars[HEAL_KEY] = params.choice === true;
-        }
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seatId: number, params: Record<string, Json>) => {
+      const slot = st.pendingSlots.get(seatId);
+      if (!slot) return '当前不需要回应';
+      const atom = slot.atom as Record<string, unknown>;
+      if (atom['type'] !== '请求回应') return '当前不需要回应';
+      const reqType = atom['requestType'] as string | undefined;
+      if (reqType === REVEAL_REQUEST) {
+        // 目标展示一张手牌:cardId 必须在自己的手牌中
+        const cardId = params.cardId as string | undefined;
+        if (!cardId) return '请选择一张手牌展示';
+        if (!st.players[seatId].hand.includes(cardId)) return '牌不在手牌中';
+        return null;
+      }
+      if (reqType === HEAL_REQUEST) {
+        // 发起者选择是否回血:choice 必须是布尔
+        if (typeof params.choice !== 'boolean') return '需要选择一项';
+        return null;
+      }
+      return '当前不是义绝回应';
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>) => {
+      const reqType = currentRequestType(st, seatId);
+      if (reqType === REVEAL_REQUEST) {
+        st.localVars[REVEAL_KEY] = params.cardId;
+      } else if (reqType === HEAL_REQUEST) {
+        st.localVars[HEAL_KEY] = params.choice === true;
+      }
+    },
   );
 
   // ── before-hook:禁出牌目标不能使用/打出手牌 ──
@@ -313,14 +311,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       }
     }
   });
-
-  return () => {
-    unloaders.forEach((u) => u());
-    unloadSuppression();
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '义绝',
     style: 'danger',
@@ -359,8 +352,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       cards: [],
     },
   });
-
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

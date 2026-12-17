@@ -26,7 +26,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── confirm respond:周瑜本人回应是否发动英姿 ──
@@ -64,7 +64,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '英姿', title: '是否发动英姿?(额外摸一张牌)' });

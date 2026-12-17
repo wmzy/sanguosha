@@ -31,7 +31,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:吕蒙二选一(摸两张牌 / 回复1点体力)──
@@ -94,17 +94,15 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: '攻心' });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '勤学',
     title: '勤学:摸两张牌,还是回复1点体力?',
     confirmLabel: '摸两张牌',
     cancelLabel: '回复1点体力',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

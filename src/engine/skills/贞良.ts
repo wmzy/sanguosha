@@ -74,7 +74,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:阴确认 / 阴选目标(单 action 按 requestType 分支)──
@@ -260,10 +260,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await syncStateView(ctx.state, ownerId);
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: SKILL_ID,
     style: 'danger',
@@ -308,8 +307,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -13,7 +13,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '仁王盾', description: '防具:黑色杀对你无效', isLocked: true };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerBeforeHook(
     state,
@@ -34,5 +34,4 @@ export function onInit(skill: Skill, state: GameState): () => void {
       }
     },
   );
-  return () => {};
 }

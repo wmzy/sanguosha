@@ -48,7 +48,7 @@ export function allSlotsAbolished(state: GameState, player: number): boolean {
   return EQUIP_SLOTS.every((s) => vars[ABOLISH_PREFIX + s]);
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx: AtomAfterContext) => {
@@ -90,12 +90,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: '怀柔' });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 觉醒技,被动触发,无主动 action
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

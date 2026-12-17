@@ -8,6 +8,7 @@ import { applyAtom } from '../../core/apply';
 import { defaultPlayActive } from '../../rules/action-active';
 import { firstTarget, requireHandCard, requireRequestType } from '../../util/skillRuntime';
 import type { CardEffect, GameState, ResolveCtx } from '../../types';
+import { QIUTAO_SAVED_KEY } from '../../rules/vars-keys';
 
 /** 桃的牌特有校验：目标必须已受伤 */
 function canUsePeach(
@@ -41,7 +42,7 @@ export async function playRescueCard(
     from: { zone: '手牌', player: ownerId },
     to: { zone: '弃牌堆' },
   });
-  state.localVars['求桃/已救'] = true;
+  state.localVars[QIUTAO_SAVED_KEY] = true;
 }
 
 /** 桃使用阶段激活条件：默认出牌条件 + 自己已受伤（满血不可出桃）。 */

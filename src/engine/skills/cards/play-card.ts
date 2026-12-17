@@ -21,6 +21,7 @@ import { frameCards } from '../../core/frame';
 import { registerAction } from '../../core/skill';
 import { getAllCardEffects } from '../../skills/cards';
 import { runUseFlow } from './use-card';
+import { DIXIAO_RESPONDED_KEY } from '../../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -100,15 +101,14 @@ export async function consumePlayedSlashes(state: GameState): Promise<string[]> 
  *  牌移动（手牌→处理区→弃牌堆）由 runUseFlow 内部完成。
  *  resolve 中设下层帧（被抵消牌的帧）cancelled=true。
  *  其他 kind：按原样走 effect.respond.execute。 */
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloads: Array<() => void> = [];
 
   for (const [cardName, effect] of getAllCardEffects()) {
     if (!effect.respond) continue;
     if (effect.target.kind === 'effect') {
       // effect kind（闪/无懈）：走 runUseFlow + 询问抵消标记 RESPONDED_KEY
-      const u = registerAction(
+      registerAction(
         state,
         cardName,
         ownerId,
@@ -120,13 +120,12 @@ export function onInit(skill: Skill, state: GameState): () => void {
           // pending slot 由 dispatch resolve，询问抵消 循环检测 RESPONDED_KEY=false → 退出
           if (!cardId) return;
           // 标记本次询问已 respond（询问抵消 循环据此决定是否开新窗口）
-          s.localVars['抵消/已回应'] = true;
+          s.localVars[DIXIAO_RESPONDED_KEY] = true;
           await runUseFlow(s, ownerId, cardId, [ownerId], cardName);
         },
       );
-      if (u) unloads.push(u);
     } else {
-      const u = registerAction(
+      registerAction(
         state,
         cardName,
         ownerId,
@@ -134,17 +133,14 @@ export function onInit(skill: Skill, state: GameState): () => void {
         (s: GameState, p: Record<string, Json>) => effect.respond!.validate(s, ownerId, p),
         (s: GameState, p: Record<string, Json>) => effect.respond!.execute(s, ownerId, p),
       );
-      if (u) unloads.push(u);
     }
   }
-
-  return () => unloads.forEach((u) => u());
 }
 
 /** 打出牌的 UI：按卡名注册 respond action 的 UI 配置（从 CardEffect.respond 驱动）。
  *  有 respond 字段的牌（闪/桃/酒/无懈可击 等）注册一个 respond action。
  *  skillIdOverride=卡名（与 onInit 按卡名注册的 engine action 对齐）。 */
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   for (const [cardName, effect] of getAllCardEffects()) {
     if (!effect.respond) continue;
     api.defineAction(

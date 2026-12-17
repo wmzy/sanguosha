@@ -18,9 +18,14 @@ import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { startTurn } from '../flows/turn';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
-import { isAwakened, markAwakened, clearPerTurnState } from '../rules/vars-keys';
+import {
+  isAwakened,
+  markAwakened,
+  clearPerTurnState,
+  ZAOXIAN_AWAKENED_KEY,
+} from '../rules/vars-keys';
 
-const AWAKENED_KEY = '凿险/awakened';
+const AWAKENED_KEY = ZAOXIAN_AWAKENED_KEY;
 const EXTRA_TURN_KEY = '凿险/extraTurn'; // localVars:本回合结束时应启动额外回合
 const TIAN_PREFIX = '屯田/田:';
 
@@ -46,7 +51,7 @@ export function createZaoxianSkill(opts: ZaoxianOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ── 阶段开始(准备) after hook:检查觉醒条件 ──
@@ -117,12 +122,10 @@ export function createZaoxianSkill(opts: ZaoxianOptions) {
         );
       }
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, _api: FrontendAPI): void {
+    onMount(_skill: Skill, _api: FrontendAPI) {
       // 觉醒技无主动 action;前端通过 view.marks 展示田数量。
-      return;
     },
   };
 }

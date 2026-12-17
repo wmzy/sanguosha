@@ -3,9 +3,8 @@
 // bootstrap 在函数体内调用 ./dispatch;dispatch 不反向依赖本模块,无循环依赖。
 import type { Card, GameState } from '../types';
 import { createGameState } from '../types';
-import { setSkillInstanceUnload } from './skill';
-// unloadSkillInstance 已迁至 skills/lifecycle.ts（可直接访问 skillLoaders/cardEffectMap）
-import { unloadSkillInstance } from '../skills/lifecycle';
+// 实例生命周期(含注册作用域)在 skills/lifecycle.ts（可直接访问 skillLoaders/cardEffectMap）
+import { runSkillInit, unloadSkillInstance } from '../skills/lifecycle';
 import { createStandardDeck } from './deck';
 import { SYSTEM_OWNER } from './notify';
 import { dispatch } from './dispatch';
@@ -35,8 +34,9 @@ export function resolveGameMode(state: GameState): GameMode {
 
 /** 装载 state 当前模式规则包并(默认)跑 onInit:resolveGameMode + loadRuleset +
  *  onInit 三连原在 checkGameOver/bootstrap/registerSkillsFromState 重复 → 收敛单点。
- *  - onInit 注册系统规则全局 hooks(添加/移除技能/弃置/濒死检查)+ 每座次 选将/弃牌
- *    respond action;checkGameOver 只做只读判定,传 { onInit: false } 跳过。
+ *  - onInit 注册引擎级全局 hooks(系统规则:添加/移除技能/弃置/濒死检查 + 卡牌结算:
+ *    酒增伤/延时锦囊判定/连环传导)+ 每座次 选将/弃牌 respond action;
+ *    checkGameOver 只做只读判定,传 { onInit: false } 跳过。
  *  - bootstrap 的模式取 gameConfig 优先:调用方先把 gameConfig.mode 持久化进
  *    state.config 再调本函数(注入 使用牌/打出牌 的差异保留在各调用点)。 */
 async function loadCurrentRuleset(
@@ -117,14 +117,9 @@ export async function bootstrap(state: GameState, gameConfig: GameConfig): Promi
   // state-bound 注册表幂等:先卸载旧实例(await import 之后、onInit 之前),避免
   // 重入时因微任务交织导致重复注册。
   unloadSkillInstance(state, '开局', SYSTEM_OWNER);
-  const off开局 = 开局mod.onInit(syntheticSkill, state);
-  // 登记实例 unload,使 unloadSkillInstance 能正确清理 开局:系统
-  setSkillInstanceUnload(
-    state,
-    '开局',
-    SYSTEM_OWNER,
-    typeof off开局 === 'function' ? off开局 : () => {},
-  );
+  // 在实例注册作用域内跑 onInit:注册类 API 自动记入 开局:系统 的卸载清单,
+  // unloadSkillInstance 据此逆序清理(含 onInit 返回的非注册类清理)。
+  runSkillInit(state, '开局', SYSTEM_OWNER, 开局mod, syntheticSkill);
 
   // 3. dispatch 开局 start(dispatch 返回 boolean:validate 拒绝返回 false,开局失败通过后续 state 检查暴露)
   // 规则包(按 gameConfig.mode 动态加载,默认身份局):注册系统规则全局 hooks
@@ -135,8 +130,6 @@ export async function bootstrap(state: GameState, gameConfig: GameConfig): Promi
   const mode = gameConfig.mode ?? resolveGameMode(state);
   state.config = { ...state.config, mode };
   await loadCurrentRuleset(state);
-  // 酒增伤/延时锦囊判定/连环传导 全局 hooks 由 使用牌 skill 的 onInit 注册
-  // (首次实例化时注册,后续座次跳过)
   // dispatch 后 await settle:等开局 execute 挂起(选将 slot 创建)再返回。
   // 正常对局保证 broadcastNewState 时选将 pending 已就绪;restore 保证重放前 slot 已建。
   const { settle } = await dispatch(state, {
@@ -154,7 +147,7 @@ export async function bootstrap(state: GameState, gameConfig: GameConfig): Promi
 export async function registerSkillsFromState(state: GameState): Promise<void> {
   // 注入统一卡牌入口技能（使用牌/打出牌）到每个玩家的 skills 数组开头（若缺失）。
   // 放开头保证先于角色技能实例化，让 界乱击/界火计 等覆盖能生效（后注册覆盖先注册）。
-  // unloadSkillInstance 已通过 cardNameChecker 跳过卡名同名技能的前缀清理，
+  // unloadSkillInstance 已通过 hasCardEffect 跳过卡名同名技能的前缀清理，
   // 不会误删使用牌按卡名注册的 use action。
   for (const p of state.players) {
     p.skills = [
@@ -167,7 +160,6 @@ export async function registerSkillsFromState(state: GameState): Promise<void> {
   await registerSkills(state);
   // 注册规则包全局 hooks + 为每个玩家注册选将/弃牌 respond action(与 bootstrap 一致)。
   // 模式取 state.config(测试构造的 state 未走 create 时缺省身份局)。
+  // 规则包 onInit 幂等(先卸载 系统规则 实例再注册),与 registerSkills 的先后顺序无关。
   await loadCurrentRuleset(state);
-  // 酒增伤/延时锦囊判定/连环传导 全局 hooks 由 使用牌 skill 的 onInit 注册
-  // (registerSkills 内部按座次逐个实例化,首次实例化的座次负责注册)
 }

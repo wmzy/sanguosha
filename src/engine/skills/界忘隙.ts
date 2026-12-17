@@ -46,7 +46,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 忘隙/confirm 与 忘隙/pick 两种询问
@@ -175,7 +175,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

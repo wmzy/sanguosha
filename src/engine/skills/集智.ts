@@ -30,7 +30,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── confirm respond:黄月英本人回应是否摸牌 ──
@@ -68,7 +68,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

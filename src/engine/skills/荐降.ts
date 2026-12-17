@@ -54,7 +54,7 @@ function minHandPlayers(state: GameState): number[] {
   return candidates;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 confirm / choose 两种询问
@@ -133,12 +133,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: '荐降', title: '荐降', confirmLabel: '确认', cancelLabel: '取消' });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

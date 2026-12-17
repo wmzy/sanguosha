@@ -60,7 +60,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── use action:发动界国色 ──────────────────────────────────
@@ -193,7 +193,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
 // ── 选项①:方片牌当乐不思蜀使用 ──
@@ -302,7 +301,7 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
   await applyAtom(st, { type: '移除延时锦囊', player: trickTarget, trickName: TRICK_NAME });
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '界国色',
     title: '界国色:选一项后摸一张牌',
@@ -324,7 +323,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

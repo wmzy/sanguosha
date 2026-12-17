@@ -14,7 +14,12 @@ import {
   buildView,
   checkGameOver,
   restore,
+  switchClock,
+  isIdle,
+  whenIdle,
+  diffRestoredState,
   type GameConfig,
+  type PendingSlotProjection,
 } from '../engine/index';
 import { eventsForViewer } from '../engine/view/events-for-viewer';
 import { getPendingDeadline } from '../engine/view/buildView';
@@ -132,6 +137,9 @@ export class GameSession {
    *  也让重放日志顺序与真实处理顺序一致。 */
   private commandChain: Promise<HandleActionResult> = Promise.resolve({ accepted: true });
   private actionLog: ActionLogEntry[] = [];
+  /** 稳定点快照脏标记与合并等待(见 persistAsync):非稳定点收到的持久化请求合并到下一次稳定点。 */
+  private persistDirty = false;
+  private persistOnIdle: Promise<void> | null = null;
   private room: Room;
   private debug: boolean;
   /** playerId → 游戏座次下标(引擎玩家下标);与 room.playerNames(playerId→昵称)同名不同义,故更名区分。 */
@@ -252,6 +260,7 @@ export class GameSession {
     state: GameState,
     actionLog: ActionLogEntry[] = [],
     botSeats?: number[],
+    snapshot?: { atMs: number; pending: PendingSlotProjection[] },
   ): Promise<void> {
     this.lastActivityAt = Date.now();
     // 恢复 botFill 补位座次(旧快照无此字段时为空)。
@@ -269,24 +278,49 @@ export class GameSession {
       state.players.map((p) => p.name),
     );
     const fresh = create(config);
+    // 本局 seed 从创建起就落在 state.rngSeed 上(与 startGame 同一不变量:洗牌前它也持有
+    // 本局 seed,初始化洗牌 只是写回同值)。否则洗牌前取到的快照(选将阶段)重放时拿到
+    // seed=0,抽身份/选将候选与落盘快照分叉。
+    fresh.rngSeed = config.seed;
     // 注入虚拟时钟:重放期间超时按 actionLog 时间戳确定性推导,不依赖真实系统时间。
     // startedAt 归零对齐 VirtualClock(相对时间从 0 起)。
     fresh.clock = new VirtualClock();
     fresh.startedAt = fresh.clock.now();
     await bootstrap(fresh, config);
-    await restore(fresh, config, actionLog);
+    // 新格式记录带快照元信息:重放推进到快照时刻(until),停在快照时刻仍开着的询问上,
+    // 并用快照的 pending 投影校正存活 slot 的剩余时长;旧记录无 snapshot → 保持旧行为。
+    await restore(
+      fresh,
+      config,
+      actionLog,
+      snapshot ? { until: snapshot.atMs, pending: snapshot.pending } : undefined,
+    );
+    // 恢复座次轮转偏移:与 startGame 一致(同 seed 派生),保证重连后视角不错位。
+    // 须在摘要比对前赋值:seatRotation 属于被比对的状态字段。
+    fresh.seatRotation = offset;
+    // 快照校验:重放结果与落盘快照的首个差异字段(路径形如 players[2].hand[0] /
+    // pending[0].deadline / actionLog[3].timestamp)。非严格模式只记 error(对局仍以重放
+    // 结果继续,不因一次分歧丢房间);SGS_RESTORE_STRICT=1 时抛错(测试/排障用)。
+    if (snapshot) {
+      const diff = diffRestoredState({ state, pending: snapshot.pending, actionLog }, fresh);
+      if (diff !== null) {
+        const message = `房间 ${this.room.id} 重放结果与快照不一致: ${diff}`;
+        if (process.env.SGS_RESTORE_STRICT === '1') throw new Error(message);
+        this.logger.error(message);
+      }
+    }
     // 重放完成后再开不变量检查:旧快照若已带历史漂移,不应在恢复阶段把房间变成
     // 「永远恢复失败」;恢复成功后的实时对局仍受护栏保护。
     fresh.assertInvariants = true;
-    // 重放完成:切回真实时钟,继续正常对局(超时由真实 setTimeout 驱动)。
-    fresh.clock = new RealClock();
+    // 重放完成:切回真实时钟。switchClock 重定基 startedAt(相对时间连续:日志时间戳
+    // 不跳成 epoch 量纲、挂机判定不误触发)并把存活 pending slot 的定时器重挂到真实
+    // 定时器(否则定时器还挂在已丢弃的 VirtualClock 上,出牌窗口无人回应永远不超时)。
+    switchClock(fresh, new RealClock());
     this.state = fresh;
-    // 恢复座次轮转偏移:与 startGame 一致(同 seed 派生),保证重连后视角不错位。
-    this.state.seatRotation = offset;
     this.actionLog = fresh.actionLog;
     this.attachStateListener();
 
-    // 恢复局:若本局含服务端补位 bot,立即让 AI 继续接手。
+    // 恢复局:若本局含服务端补位 bot,立即让 AI 接手。
     this.scheduleBotTick();
 
     // 从 room.seats 恢复 playerId → 座次下标映射,使重启后玩家可重连(遍历语义见 syncSeatMappings)
@@ -295,6 +329,10 @@ export class GameSession {
     // onStateChange 在选将完成后捕获)。startedAt 用恢复时刻近似。
     // 恢复 = 新一局起点(epoch 变化):journal 重新开始,裁剪水位归零
     this.beginNewRound();
+    // 事件/历史时间轴与 actionLog 相对时间同源:startedAt 是重定基后的 epoch
+    // (恢复时刻 - 已进行时长),取它而不是 Date.now(),否则历史里的开局时刻与
+    // 日志时间戳差出整局已进行的时长。
+    this.gameStartedAt = this.state.startedAt;
     this.maybeCaptureReplayBaseline();
   }
 
@@ -348,6 +386,11 @@ export class GameSession {
     // 的昵称(与 playerId↔座次映射一致)。
     const config = this.buildGameConfig(count, this.sessionSeed);
     this.state = create(config);
+    // 本局 seed 从创建起就落在 state.rngSeed 上:rngSeed 是「当前 RNG 状态」,开局即持有
+    // 本局 seed(初始化洗牌 随后写回同值;此前是 0)。保证洗牌前(选将阶段)落盘的快照
+    // 重放时能从快照拿到正确 seed——否则 buildGameConfig 用 0 重建,抽身份/选将候选分叉,
+    // 且 computeSeatRotation 也会算出与对局不同的座次偏移。
+    this.state.rngSeed = config.seed;
     // 牌唯一归属不变量:服务端对局默认开启(护栏「同一张牌同时出现在多个区」)。
     // 开销 O(牌区引用数)(一局约百张),远小于一次 atom 执行的其余成本。
     this.state.assertInvariants = true;
@@ -497,7 +540,7 @@ export class GameSession {
    * 这是纯显示偏好,不调 dispatch、不写 actionLog、不触发 seq 变化 ——
    * 直接 mutate hand 顺序后,仅向该玩家发送新的 initialView,并持久化最新顺序。
    *
-   * 重放确定性由盲选 action 在 actionLog 里 splice 的"设置手牌顺序"条目保证
+   * 重放确定性由选牌面板打开时追加进 actionLog 的"设置手牌顺序"条目保证
    * (过河拆桥/顺手牵羊盲选时会快照顺序),state 快照也会随 persistAsync 保存最新顺序。
    * 即使重启丢失了 state 快照,下次有人盲选时顺序仍会从 actionLog 恢复。
    */
@@ -1204,6 +1247,12 @@ export class GameSession {
     }
   }
 
+  /** 持久化快照(异步 debounce 落盘)。
+   *
+   *  快照只允许落在稳定点(无 active run):执行链中途的 state(某个结算做了一半、
+   *  父链 await 之间)按 actionLog 重放永远到不了,落盘后重启的快照校验必然报分歧。
+   *  故捕获时先判 isIdle:非稳定点只置脏标记,合并等 whenIdle 后补落盘一次
+   *  (届时以最新 state 为准)。saveRoom(..., immediate=true) 直写路径不受此门控。 */
   private persistAsync(): void {
     if (!this.state) return;
     // 无在线玩家的房间(如启动恢复的僵尸房间)不持久化:
@@ -1211,6 +1260,16 @@ export class GameSession {
     // 导致 restorePersistedRooms 的过期检查永远失效,房间删不掉。
     if (this.room.players.size === 0) return;
     const state = this.state;
+    if (!isIdle(state)) {
+      this.persistDirty = true;
+      // 单槽合并:只有在途的 whenIdle 补写没有再排一次,归零后由它统一补一次
+      this.persistOnIdle ??= whenIdle(state).then(() => {
+        this.persistOnIdle = null;
+        if (this.persistDirty) this.persistAsync();
+      });
+      return;
+    }
+    this.persistDirty = false;
     void saveRoom(
       this.room.id,
       {

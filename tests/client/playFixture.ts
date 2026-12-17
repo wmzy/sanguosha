@@ -18,6 +18,10 @@ export function makePlay(over: Partial<PlayInteractionResult> = {}): PlayInterac
     selectedKillTarget: null,
     selectedMultiTargets: [],
     selectedForDiscard: [],
+    // ─── 索引派生 ───
+    activeSkillKeys: [],
+    canPlayHandCard: () => false,
+    handCardPlayability: () => 'blocked',
     // ─── 转化模式 ───
     transformMode: null,
     transformWrapperName: null,

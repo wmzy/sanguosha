@@ -23,6 +23,21 @@ export type { DispatchResult } from './dispatch';
 // 本模块与 restore.ts 互为循环依赖(restore 重放需调 dispatch):双方均只在函数体内
 // 互调,无顶层求值,ESM 活绑定安全。导出签名不变,import 方零改动。
 export { restore } from './restore';
+export type { RestoreOptions } from './restore';
+// 换时钟(相对时间连续 + 存活 slot 定时器重挂)/ 稳定点查询。
+export { switchClock } from './clock';
+export { isIdle } from './run-tracker';
+// 重放校验:状态摘要 / 首个差异路径 / pending slot 纯数据投影。
+export {
+  projectPendingSlots,
+  projectState,
+  digestState,
+  digestActionLog,
+  firstStateDiff,
+  firstActionLogDiff,
+  diffRestoredState,
+} from './state-digest';
+export type { PendingSlotProjection } from './state-digest';
 
 /**
  * 稳定点(测试/AI 等待用):等价于旧的「等到 execute 挂起或跑完」,但不轮询。

@@ -26,8 +26,7 @@ const handLimitRegistry = createProviderRegistry<HandLimitProvider>();
 
 /**
  * 注册一个手牌上限覆盖提供者(技能 onInit 时调用,与 registerAction/registerSlashQuotaProvider 同构)。
- * 返回取消注册函数——技能 onInit 应将其并入返回的 unload,由 setSkillInstanceUnload
- * 统一管理,卸载技能实例时自动清理。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  */
 export function registerHandLimitProvider(
   state: GameState,

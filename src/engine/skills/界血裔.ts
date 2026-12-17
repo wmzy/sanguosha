@@ -87,15 +87,15 @@ function countQunAlive(state: GameState): number {
   return n;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 手牌上限覆盖提供者:默认公式 + 裔数 ──
-  //   永久常驻:随技能实例注册/卸载(走 setSkillInstanceUnload 统一清理)。
+  //   永久常驻:随技能实例注册/卸载(注册作用域自动记账、随实例统一清理)。
   //   返回 health + bonus + 裔数(动态:裔变动后立即反映)。
   //   主公技:仅主公(ownerId===0)时生效;非主公座次时 provider 仍注册但不覆盖
   //   (内部判断 ownerId===0)。
-  const unloadProvider = registerHandLimitProvider(state, ownerId, (st, player) => {
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     if (player !== ownerId) return undefined;
     if (ownerId !== 0) return undefined; // 主公技:仅主公
     const p = st.players[player];
@@ -106,7 +106,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ── 游戏开始初始化(化身/界巧变先例):'回合开始' after-hook,首次触发加 X 枚裔 ──
   //   主公技:仅 ownerId===0(主公)时触发。
-  const unloadInitHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -130,7 +130,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   主公技:仅 ownerId===0(主公)时触发。
   //   流程:'阶段开始'(player=ownerId, phase='出牌') after-hook → 若裔>0,
   //   请求回应 confirm 询问 → 确认 → 去 1 裔 + 摸 1 牌。
-  const unloadPhaseHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -171,18 +171,11 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     mismatchError: '当前不是血裔询问',
     wrongTypeError: '当前不是血裔询问',
   });
-
-  return () => {
-    unloadProvider();
-    unloadInitHook();
-    unloadPhaseHook();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 主公技:无主动 use action 声明;仅 confirm 询问响应由 respond action 处理。
   // 前端不渲染独立按钮——触发时机由"出牌阶段开始"被动询问驱动。
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

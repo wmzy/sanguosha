@@ -321,12 +321,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   registerTianxiangWiring(skill, state, STANDARD_VARIANT);
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   mountTianxiangRespondAction(api, '天香', '是否发动天香?');
 }
 

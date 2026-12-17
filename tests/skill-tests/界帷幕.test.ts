@@ -75,7 +75,7 @@ describe('界帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(became).toBe(false); // 帷幕 cancel
+    expect(became).toBeNull(); // 帷幕 cancel
   });
 
   // ─── 2. 黑色过河拆桥弃置贾诩的牌 → 弃置被 cancel(标版沿用)──
@@ -109,7 +109,7 @@ describe('界帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(discarded).toBe(false); // 帷幕 cancel
+    expect(discarded).toBeNull(); // 帷幕 cancel
     expect(harness.state.players[1].hand).toContain('t2');
   });
 
@@ -137,7 +137,7 @@ describe('界帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(became).toBe(true); // 红色锦囊不拦截
+    expect(became).not.toBeNull(); // 红色锦囊不拦截
   });
 
   // ─── 4. 界版新增:贾诩回合内受到非黑色锦囊伤害 → 防止 + 摸 2×伤害值张牌 ──

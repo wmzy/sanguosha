@@ -34,7 +34,6 @@ const OPTIONS: HujiaOptions = {
   lordOnly: true,
   passiveDraw: true,
   declareAltFirst: true,
-  unloadAll: true,
 };
 
 export const { createSkill, onInit, onMount } = createHujiaSkill(OPTIONS);

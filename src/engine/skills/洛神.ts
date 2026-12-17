@@ -21,6 +21,7 @@ import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { LUOSHEN_CONFIRMED_KEY } from '../rules/vars-keys';
 
 /** 洛神族(被动技)差异参数 */
 export interface LuoshenOptions {
@@ -35,8 +36,8 @@ export interface LuoshenOptions {
   mountLabel: string;
   /** 界版:获得判定牌后回调(记入豁免牌列表,本回合不计入手牌上限)。 */
   onJudgeCardGained?: (state: GameState, cardId: string) => void;
-  /** 界版附加初始化(手牌上限豁免 provider),返回 unloader。 */
-  extraInit?: (state: GameState, ownerId: number) => () => void;
+  /** 界版附加初始化(手牌上限豁免 provider);在 onInit 注册作用域内执行,provider 注册自动记入卸载清单。 */
+  extraInit?: (state: GameState, ownerId: number) => void;
 }
 
 /** 洛神族共享实现:标版洛神与界洛神的判定主循环逐字一致;
@@ -52,7 +53,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // respond:被询问"是否发动洛神/是否继续"时回应,设 localVars 标记结果
@@ -68,7 +69,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
         },
         async (state, params) => {
           // 两个询问共用 confirmed 标记:发动 confirm + 继续 continue
-          state.localVars['洛神/confirmed'] = params.choice === true || params.confirmed === true;
+          state.localVars[LUOSHEN_CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
         },
       );
 
@@ -88,10 +89,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
       });
 
       // 界版附加初始化(手牌上限豁免 provider)
-      const unloaders: Array<() => void> = [];
-      if (opts.extraInit) {
-        unloaders.push(opts.extraInit(state, ownerId));
-      }
+      opts.extraInit?.(state, ownerId);
 
       // 阶段开始(准备) after-hook:洛神主循环
       registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
@@ -104,7 +102,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
 
         // 询问是否发动洛神
         const start = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
-          confirmedKey: '洛神/confirmed',
+          confirmedKey: LUOSHEN_CONFIRMED_KEY,
           title: '是否发动洛神?',
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -141,7 +139,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
           // defaultChoice=true:超时(未设 localVars)应按「继续」处理,
           // 故仅在玩家明确选择停止(confirmed===false)时退出,与 制霸 defaultChoice=true 模式一致。
           keepGoing = await askConfirm(ctx.state, opts.continueRt, ownerId, {
-            confirmedKey: '洛神/confirmed',
+            confirmedKey: LUOSHEN_CONFIRMED_KEY,
             title: '判定为黑色,是否继续洛神?',
             confirmLabel: '继续',
             cancelLabel: '停止',
@@ -149,15 +147,11 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
             timeout: 10,
           });
         }
-        delete ctx.state.localVars['洛神/confirmed'];
+        delete ctx.state.localVars[LUOSHEN_CONFIRMED_KEY];
       });
-
-      return () => {
-        for (const u of unloaders) u();
-      };
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: opts.mountLabel,
         title: '是否发动洛神?',

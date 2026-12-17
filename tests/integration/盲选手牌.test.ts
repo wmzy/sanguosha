@@ -1,9 +1,9 @@
 // tests/integration/盲选手牌.test.ts
-// 集成测试:过河拆桥/顺手牵羊的选牌面板(pickTargetCard) + 设置手牌顺序 splice 确定性。
+// 集成测试:过河拆桥/顺手牵羊的选牌面板(pickTargetCard) + 设置手牌顺序快照确定性。
 //
 // 覆盖:
 //   1. 盲选第 N 张 → 正确取 hand[N]
-//   2. actionLog 在 use 条目前 splice 了"设置手牌顺序"条目
+//   2. actionLog 在面板打开时追加"设置手牌顺序"条目(按时间线排在 use 之后、respond 之前)
 //   3. 盲选超时 → defaultChoice 兜底
 //   4. 选装备区明牌(zone=equipment)
 //   5. 选判定区明牌(zone=judge)
@@ -106,9 +106,9 @@ describe('选牌面板(pickTargetCard)', () => {
   });
 
   // ─────────────────────────────────────────────────────────────
-  // 2. actionLog splice 了"设置手牌顺序",排在 use 之前
+  // 2. actionLog 追加了"设置手牌顺序",按时间线排在 use 之后、respond 之前
   // ─────────────────────────────────────────────────────────────
-  it('盲选后 actionLog 含设置手牌顺序条目,且排在 use 之前', async () => {
+  it('盲选后 actionLog 含设置手牌顺序条目,按时间线排在 use 之后、respond 之前', async () => {
     await harness.setup(buildState({ p2Hand: ['v1', 'v2', 'v3'] }));
     const P1 = harness.player('P1');
 
@@ -120,12 +120,21 @@ describe('选牌面板(pickTargetCard)', () => {
     const useIdx = log.findIndex(
       (e) => e.message.skillId === '过河拆桥' && e.message.actionType === 'use',
     );
-    expect(useIdx).toBeGreaterThan(0);
-    const prev = log[useIdx - 1];
-    expect(prev.message.skillId).toBe('系统规则');
-    expect(prev.message.actionType).toBe('设置手牌顺序');
-    expect(prev.message.params.target).toBe(1);
-    expect(prev.message.params.order).toEqual(['v1', 'v2', 'v3']);
+    expect(useIdx).toBeGreaterThanOrEqual(0);
+    const respondIdx = log.findIndex(
+      (e) => e.message.skillId === '过河拆桥' && e.message.actionType === 'respond',
+    );
+    expect(respondIdx).toBeGreaterThan(useIdx);
+    // 顺序快照在面板打开时刻追加:restore 按时间戳重放,它恰在盲选 respond 之前生效
+    const orderIdx = log.findIndex((e) => e.message.actionType === '设置手牌顺序');
+    expect(orderIdx).toBeGreaterThan(useIdx);
+    expect(orderIdx).toBeLessThan(respondIdx);
+    const entry = log[orderIdx];
+    expect(entry.message.skillId).toBe('系统规则');
+    expect(entry.message.params.target).toBe(1);
+    expect(entry.message.params.order).toEqual(['v1', 'v2', 'v3']);
+    expect(entry.timestamp).toBeGreaterThanOrEqual(log[useIdx].timestamp);
+    expect(entry.timestamp).toBeLessThanOrEqual(log[respondIdx].timestamp);
   });
 
   // ─────────────────────────────────────────────────────────────

@@ -61,7 +61,7 @@ const OPTIONS: DimengOptions = {
       st.localVars[PENDING_OWNER_KEY] = ownerId;
     }
   },
-  extraInit: (state, skillId, ownerId) => [
+  extraInit: (state, skillId, ownerId) => {
     // ── 阶段结束(出牌) before-hook:出牌阶段结束时,鲁肃弃 X 张牌 ──
     registerBeforeHook(state, skillId, ownerId, '阶段结束', async (ctx): Promise<void> => {
       const atom = ctx.atom;
@@ -88,8 +88,8 @@ const OPTIONS: DimengOptions = {
         actualDiscard,
         `缔盟:出牌阶段结束,弃置 ${actualDiscard} 张牌`,
       );
-    }),
-  ],
+    });
+  },
 };
 
 export const { createSkill, onInit, onMount } = createDimengSkill(OPTIONS);

@@ -46,7 +46,7 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // respond:玩家在发动询问(chooseRt)下的选择(choice=true=发动)
@@ -120,10 +120,9 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
       });
     });
 
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     defineConfirmAction(api, 'respond', {
       label: SKILL_ID,
       title: '是否发动奸雄?',

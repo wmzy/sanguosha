@@ -52,9 +52,6 @@ import { GameViewProvider, type GameViewCtxValue } from './GameViewCtx';
 import {
   canShowCancelSelectionButton,
   canShowEndTurnButton,
-  findUseActionForCard,
-  hasUseEntry,
-  isActiveAction,
   selectedTargetNamesOf,
   targetConstraintCard,
   usedCardNameOf,
@@ -304,6 +301,9 @@ export function GameViewComponentImpl({
     selectedKillTarget,
     selectedMultiTargets,
     selectedForDiscard,
+    activeSkillKeys,
+    canPlayHandCard,
+    handCardPlayability,
     transformMode,
     transformWrapperName,
     activeDistribute,
@@ -347,29 +347,12 @@ export function GameViewComponentImpl({
   // 按钮;广播型 pending 仍在,其他座次照常显示)。
 
   // ─── 手牌可选性判定(渲染循环与数字键快捷键共用)───
-  // 与点击置灰严格同源:自由出牌 canPlay(无 use 入口/未激活的牌置灰)、respond 回应
-  // isAwaiting(候选集外的牌置灰)、弃牌 canDiscardClick(整手牌可选)。
-  // 数字键 1-9 复用这三个判定,保证「点击置灰的牌数字键也无效果」。
+  // 与点击置灰严格同源:自由出牌 canPlay、respond 回应 isAwaiting(候选集外的牌置灰)、
+  // 弃牌 canDiscardClick(整手牌可选)。数字键 1-9 复用这三个判定,保证「点击置灰的牌
+  // 数字键也无效果」。canPlayHandCard / handCardPlayability 由 usePlayInteraction 从
+  // 动作索引派生(与无头枚举同一份产出:索引有主出牌条目才可点;技能 action 异步注册
+  // 间隙乐观放行,避免手牌全灰闪烁),GameView 只负责分发与置灰文案。
   const canDiscardClick = isDiscardPhase && isPerspectiveAwaiting && canOperate;
-  // canPlay 要求该牌有主动 use 入口,且(若有匹配的 use action)当前激活。
-  // 闪/无懈可击等 timing='生效前' 的纯回应牌无主动 use 入口(hasUseEntry=false),
-  // 在出牌阶段不可选——与 enumeratePlayActions 的 `if (!action) continue` 对齐。
-  // useAction 为 undefined 时(如 useSkillActions 异步注册间隙/视角切换)乐观放行,
-  // 避免手牌全灰闪烁;hasUseEntry 基于 CardEffect 注册表给出稳定判定。
-  const canPlayHandCardImpl = useCallback(
-    (card: Card) => {
-      const useAction = findUseActionForCard(skillActions, card);
-      return (
-        isMyTurn &&
-        canOperate &&
-        hasUseEntry(card) &&
-        (!useAction || isActiveAction(useAction, { view, perspectiveIdx }))
-      );
-    },
-    [isMyTurn, canOperate, skillActions, view, perspectiveIdx],
-  );
-  // 引用恒定:依赖里有 view(每条 WS 消息都是新对象)→ 供 HandArea 的 memo comparator 比较。
-  const canPlayHandCard = useEventCallback(canPlayHandCardImpl);
   // 回应候选与无头枚举共用 respondCandidates(经 usePlayInteraction 派生):
   // 投影层 candidates(权威,可能含装备区牌)优先,否则 cardFilter 过滤手牌。
   const respondCandidateIdSet = useMemo(
@@ -383,19 +366,22 @@ export function GameViewComponentImpl({
   const isRespondableCard = useEventCallback(isRespondableCardImpl);
 
   // ─── 不可用手牌的原因提示(出牌阶段置灰卡的 hover 说明,与 canPlayHandCard 同源)───
-  // 只在「出牌阶段本应可出却置灰」时给原因;其他窗口(回应/弃牌/别人回合)的置灰属正常模式。
+  // 纯展示文案:可点性由索引(cardPlayabilityOf)判定,这里只把「为什么不可点」翻译成
+  // 玩家看得懂的说明;其他窗口(回应/弃牌/别人回合)的置灰属正常模式,不给原因。
   const handDisabledReasonImpl = useCallback(
     (card: Card): string | null => {
       if (canPlayHandCard(card)) return null;
       if (!isMyTurn || view.phase !== '出牌' || pending) return null;
-      if (!hasUseEntry(card)) return '仅用于响应，出牌阶段不能主动使用';
-      const useAction = findUseActionForCard(skillActions, card);
-      if (useAction && isActiveAction(useAction, { view, perspectiveIdx })) return null;
+      const playability = handCardPlayability(card);
+      // 纯回应牌(闪/无懈可击):本来就没有主动 use 入口
+      if (playability === 'respond-only') return '仅用于响应，出牌阶段不能主动使用';
+      // playable / registering:置灰只因 canOperate=false(回放只读),无需提示
+      if (playability !== 'blocked') return null;
       if (card.name === '杀') {
         const max = viewSlashMax(view, perspectiveIdx);
         const used = viewSlashUsed(view, perspectiveIdx);
         if (Number.isFinite(max) && used >= max) return `本回合杀次数已用完（${used}/${max}）`;
-        return '本回合不能使用杀（次数已尽或被限制）';
+        return '当前没有合法目标或受到限制（攻击范围/出杀限制）';
       }
       if (card.name === '桃') {
         const me = view.players[perspectiveIdx];
@@ -406,7 +392,7 @@ export function GameViewComponentImpl({
       }
       return '当前不满足使用条件（阶段/次数/目标限制）';
     },
-    [canPlayHandCard, isMyTurn, view, pending, skillActions, perspectiveIdx],
+    [canPlayHandCard, handCardPlayability, isMyTurn, view, pending, perspectiveIdx],
   );
   const handDisabledReason = useEventCallback(handDisabledReasonImpl);
 
@@ -908,6 +894,7 @@ export function GameViewComponentImpl({
           <div className={styles.bottomLayout}>
             <EquipColumn
               onSkillAction={handleSkillAction}
+              activeSkillKeys={activeSkillKeys}
               distCandidateEquipIds={activeDistribute ? new Set(activeDistribute.cardIds) : null}
               distSelectedEquipIds={distSelected}
               isDistributeActive={isDistributeActive}
@@ -955,6 +942,7 @@ export function GameViewComponentImpl({
               <DevProfiler id="PlayerCardLarge">
                 <PlayerCardLarge
                   viewer={view.viewer}
+                  activeSkillKeys={activeSkillKeys}
                   damageFlashIndices={anim.damageFlashIndices}
                   healFlashIndices={anim.healFlashIndices}
                   hpChange={anim.hpChangeNumbers.get(perspectiveIdx)}

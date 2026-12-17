@@ -37,6 +37,7 @@ import {
   registerConfirmRespond,
   registerPhaseStartHook,
 } from '../util/skillRuntime';
+import { JIEJIUSHI_FLIP_BACK_KEY, JIUSHI_FLIP_CHOICE_KEY } from '../rules/vars-keys';
 
 const _SKILL_ID = '界落英';
 const DISPLAY_NAME = '落英';
@@ -145,15 +146,15 @@ async function recordGainAndMaybeFlipBack(
   if (newCount < self.maxHealth) return;
 
   // 询问是否翻回正面
-  const flip = await askConfirm(state, '界酒诗/flipBack', ownerId, {
-    confirmedKey: '酒诗/flipChoice',
+  const flip = await askConfirm(state, JIEJIUSHI_FLIP_BACK_KEY, ownerId, {
+    confirmedKey: JIUSHI_FLIP_CHOICE_KEY,
     title: `酒诗:回合外累计获得 ${newCount} 张"落英"牌(≥体力上限 ${self.maxHealth}),是否翻至正面?`,
     confirmLabel: '翻至正面',
     cancelLabel: '保持背面',
     defaultChoice: false,
     timeout: 10,
   });
-  delete state.localVars['酒诗/flipChoice'];
+  delete state.localVars[JIUSHI_FLIP_CHOICE_KEY];
   if (!flip) return;
 
   // 翻回正面:清除所有 '/翻面' 后缀标签 + 补发「翻面后」(faceDown=false) 时机。
@@ -163,7 +164,7 @@ async function recordGainAndMaybeFlipBack(
   await flipFaceUpAll(state, ownerId);
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:玩家在「落英/choose」询问下的选择 ──
@@ -212,7 +213,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     delete self.vars[OUTSIDE_GAIN_COUNT_KEY];
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

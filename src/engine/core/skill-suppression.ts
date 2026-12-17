@@ -31,11 +31,7 @@ import { isSkillLocked } from './skill';
  *  ownerId 为 hook 归属者(被压制的玩家),skillId 为 hook 来源技能 loader key。
  *  注册时传入的 ownerId 是发动压制的技能 owner(如界马超),仅用于生命周期管理。
  */
-export type SuppressionProvider = (
-  state: GameState,
-  ownerId: number,
-  skillId: string,
-) => boolean;
+export type SuppressionProvider = (state: GameState, ownerId: number, skillId: string) => boolean;
 
 // ─── state-bound 注册表(WeakMap 外挂,样板见 rules/provider-registry.ts) ───
 // provider 注册到全局桶(ownerId=undefined,不按 owner 分桶,原因见文件头注释)。
@@ -44,7 +40,7 @@ const suppressionRegistry = createProviderRegistry<SuppressionProvider>();
 
 /**
  * 注册一个非锁定技失效判定器(技能 onInit 时调用,与 registerSlashBlocker 同构)。
- * 返回的取消注册函数应并入 onInit 返回的 unload,由 setSkillInstanceUnload 统一清理。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  * provider 加入全局集合(不按 owner 桶化,原因见文件头注释),生命周期由技能实例卸载管理。
  */
 export function registerSuppressionProvider(
@@ -61,11 +57,7 @@ export function registerSuppressionProvider(
  *   - 其余情况查 provider 集合,任一返回 true 即压制。
  * 无法解析技能模块时保守不压制(避免误吞未知技能)。
  */
-export function isHookSuppressed(
-  state: GameState,
-  ownerId: number,
-  skillId: string,
-): boolean {
+export function isHookSuppressed(state: GameState, ownerId: number, skillId: string): boolean {
   if (ownerId < 0) return false; // TARGET_SYSTEM / TARGET_BROADCAST
   // 锁定技/防具/武器(isLocked=true)永不压制——从实例化时写入的元数据查。
   if (isSkillLocked(state, skillId)) return false;

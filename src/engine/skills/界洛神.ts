@@ -22,7 +22,11 @@ import type { SkillModule } from '../types';
 import { getHealthValue } from '../types';
 import { createLuoshenSkill, type LuoshenOptions } from './洛神';
 import { registerHandLimitProvider } from '../rules/hand-limit';
-import { getHandLimitBonus } from '../rules/vars-keys';
+import {
+  getHandLimitBonus,
+  JIELUOSHEN_CONFIRM_KEY,
+  JIELUOSHEN_CONTINUE_KEY,
+} from '../rules/vars-keys';
 
 /** turn.vars key:本回合经洛神获得的判定牌 id 列表(随「回合结束」自动清空) */
 const EXEMPT_VAR = '界洛神/豁免牌';
@@ -36,8 +40,8 @@ function readExemptList(state: GameState): string[] {
 const OPTIONS: LuoshenOptions = {
   name: '界洛神',
   description: '准备阶段判定:黑色获得判定牌并重复;以此法获得的牌本回合不计入手牌上限',
-  confirmRt: '界洛神/confirm',
-  continueRt: '界洛神/continue',
+  confirmRt: JIELUOSHEN_CONFIRM_KEY,
+  continueRt: JIELUOSHEN_CONTINUE_KEY,
   mountLabel: '界洛神',
   // 记入豁免牌:本回合不计入手牌上限
   onJudgeCardGained: (state, cardId) => {
@@ -51,7 +55,7 @@ const OPTIONS: LuoshenOptions = {
   // 覆盖型提供者:返回 默认公式(体力+加成) + 仍在手牌中的豁免牌数。
   // 无豁免牌时返回 undefined,交回默认公式/其他提供者(取最宽松)。
   // 弃牌阶段(回合管理.ts)与弃牌超时(请求回应.ts)统一经 handLimit() 读取,自动生效。
-  extraInit: (state, ownerId) =>
+  extraInit: (state, ownerId) => {
     registerHandLimitProvider(state, ownerId, (st, player) => {
       if (player !== ownerId) return undefined;
       const exempt = readExemptList(st);
@@ -62,7 +66,8 @@ const OPTIONS: LuoshenOptions = {
       const bonus = getHandLimitBonus(st.turn.vars, player) ?? 0;
       const health = getHealthValue(st.players[player]);
       return health + bonus + inHand;
-    }),
+    });
+  },
 };
 
 export const { createSkill, onInit, onMount } = createLuoshenSkill(OPTIONS);

@@ -68,7 +68,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 游戏开始初始化(化身/界巧变/界矢北先例):'回合开始' after-hook,首次触发加 3 枚橘 ──
@@ -84,7 +84,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   });
 
   // ── 橘免伤:before-hook on 受到伤害时,目标有橘 → 移除 1 枚橘 + cancel(完全防止) ──
-  //   cancel 语义:编排函数跳到 伤害结算结束时,目标不扣体力(完全防止)。
+  //   cancel 语义:编排函数跳到 伤害结算结束后,目标不扣体力(完全防止)。
   //   检查 atom.target(不限 ownerId):遗礼给的橘同样保护其他角色。
   registerBeforeHook(
     state,
@@ -122,12 +122,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技——无主动 action 声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

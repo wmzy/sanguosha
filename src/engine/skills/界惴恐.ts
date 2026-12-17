@@ -80,42 +80,39 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── respond:owner 处理 confirm + 自己的拼点牌 ──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, ownerId, [CONFIRM_RT, OWNER_CARD_RT], {
-          wrongTypeError: '当前不需要回应',
-          mismatchError: '当前不是惴恐询问',
-        });
-        if (check.error) return check.error;
-        const rt = check.requestType;
-        if (rt === CONFIRM_RT) return null;
-        if (rt === OWNER_CARD_RT) {
-          const cardId = params.cardId as string | undefined;
-          if (typeof cardId !== 'string') return '请选择一张拼点牌';
-          if (!st.players[ownerId]?.hand.includes(cardId)) return '拼点牌不在你的手牌中';
-          return null;
-        }
-        return '当前不是惴恐询问';
-      },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, ownerId);
-        if (rt === CONFIRM_RT) {
-          st.localVars[CONFIRM_KEY] = params.choice === true;
-        } else if (rt === OWNER_CARD_RT) {
-          st.localVars[OWNER_CARD_KEY] = params.cardId;
-        }
-      },
-    ),
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'respond',
+    (st: GameState, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, ownerId, [CONFIRM_RT, OWNER_CARD_RT], {
+        wrongTypeError: '当前不需要回应',
+        mismatchError: '当前不是惴恐询问',
+      });
+      if (check.error) return check.error;
+      const rt = check.requestType;
+      if (rt === CONFIRM_RT) return null;
+      if (rt === OWNER_CARD_RT) {
+        const cardId = params.cardId as string | undefined;
+        if (typeof cardId !== 'string') return '请选择一张拼点牌';
+        if (!st.players[ownerId]?.hand.includes(cardId)) return '拼点牌不在你的手牌中';
+        return null;
+      }
+      return '当前不是惴恐询问';
+    },
+    async (st: GameState, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, ownerId);
+      if (rt === CONFIRM_RT) {
+        st.localVars[CONFIRM_KEY] = params.choice === true;
+      } else if (rt === OWNER_CARD_RT) {
+        st.localVars[OWNER_CARD_KEY] = params.cardId;
+      }
+    },
   );
 
   // ── respond:目标拼点牌。为所有非 owner 座次注册(validate 严格校验 requestType) ──
@@ -123,30 +120,28 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   for (const p of state.players) {
     if (p.index === ownerId) continue;
     const pid = p.index;
-    unloaders.push(
-      registerAction(
-        state,
-        skill.id,
-        pid,
-        'respond',
-        (st: GameState, params: Record<string, Json>): string | null => {
-          const check = requireRequestType(st, pid, [TARGET_CARD_RT], {
-            wrongTypeError: '当前不需要回应',
-            mismatchError: '当前不是惴恐拼点询问',
-          });
-          if (check.error) return check.error;
-          const cardId = params.cardId as string | undefined;
-          if (typeof cardId !== 'string') return '请选择一张拼点牌';
-          if (!st.players[pid]?.hand.includes(cardId)) return '拼点牌不在你的手牌中';
-          return null;
-        },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const rt = currentRequestType(st, pid);
-          if (rt === TARGET_CARD_RT) {
-            st.localVars[TARGET_CARD_KEY] = params.cardId;
-          }
-        },
-      ),
+    registerAction(
+      state,
+      skill.id,
+      pid,
+      'respond',
+      (st: GameState, params: Record<string, Json>): string | null => {
+        const check = requireRequestType(st, pid, [TARGET_CARD_RT], {
+          wrongTypeError: '当前不需要回应',
+          mismatchError: '当前不是惴恐拼点询问',
+        });
+        if (check.error) return check.error;
+        const cardId = params.cardId as string | undefined;
+        if (typeof cardId !== 'string') return '请选择一张拼点牌';
+        if (!st.players[pid]?.hand.includes(cardId)) return '拼点牌不在你的手牌中';
+        return null;
+      },
+      async (st: GameState, params: Record<string, Json>): Promise<void> => {
+        const rt = currentRequestType(st, pid);
+        if (rt === TARGET_CARD_RT) {
+          st.localVars[TARGET_CARD_KEY] = params.cardId;
+        }
+      },
     );
   }
 
@@ -155,123 +150,117 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 必须挂「成为目标」而非「指定目标」:runUseFlow 声明阶段对 指定目标 的 applyAtom 返回值
   // 不检查(cancel 无效),只有 成为目标 cancel 才会把目标计入 skippedTargets、跳过结算
   // (与空城/帷幕同构)。
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '成为目标',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        const source = atom.source;
-        const target = atom.target;
-        if (typeof source !== 'number' || typeof target !== 'number') return;
-        if (source === target) return; // 对自己用牌(桃/酒)允许
-        if (!ctx.state.players[source]?.vars[RESTRICTED_KEY]) return;
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '成为目标',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      const source = atom.source;
+      const target = atom.target;
+      if (typeof source !== 'number' || typeof target !== 'number') return;
+      if (source === target) return; // 对自己用牌(桃/酒)允许
+      if (!ctx.state.players[source]?.vars[RESTRICTED_KEY]) return;
+      return { kind: 'cancel' };
+    },
   );
 
   // ── 回合开始 after-hook:惴恐主逻辑 ──
-  unloaders.push(
-    registerAfterHook(
-      state,
-      skill.id,
-      ownerId,
-      '回合开始',
-      async (ctx): Promise<void> => {
-        const st = ctx.state;
-        const atom = ctx.atom;
-        const turnPlayer = atom.player;
-        if (typeof turnPlayer !== 'number') return;
-        if (turnPlayer === ownerId) return; // 自己回合不触发
-        const self = st.players[ownerId];
-        if (!self?.alive) return;
-        // 已受伤
-        if (self.health >= self.maxHealth) return;
-        // 对方存活
-        const target = st.players[turnPlayer];
-        if (!target?.alive) return;
-        // 自己有手牌(拼点需要)
-        if (self.hand.length === 0) return;
-        // 对方有手牌(拼点双方都需手牌;提前校验避免 confirm 后白问)
-        if (target.hand.length === 0) return;
+  registerAfterHook(
+    state,
+    skill.id,
+    ownerId,
+    '回合开始',
+    async (ctx): Promise<void> => {
+      const st = ctx.state;
+      const atom = ctx.atom;
+      const turnPlayer = atom.player;
+      if (typeof turnPlayer !== 'number') return;
+      if (turnPlayer === ownerId) return; // 自己回合不触发
+      const self = st.players[ownerId];
+      if (!self?.alive) return;
+      // 已受伤
+      if (self.health >= self.maxHealth) return;
+      // 对方存活
+      const target = st.players[turnPlayer];
+      if (!target?.alive) return;
+      // 自己有手牌(拼点需要)
+      if (self.hand.length === 0) return;
+      // 对方有手牌(拼点双方都需手牌;提前校验避免 confirm 后白问)
+      if (target.hand.length === 0) return;
 
-        // 1) confirm:是否发动惴恐
-        const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-          confirmedKey: CONFIRM_KEY,
-          title: `惴恐:是否与 ${target.name} 拼点?`,
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
-          timeout: 15,
-        });
-        if (!confirmed) return;
-        delete st.localVars[CONFIRM_KEY];
+      // 1) confirm:是否发动惴恐
+      const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+        confirmedKey: CONFIRM_KEY,
+        title: `惴恐:是否与 ${target.name} 拼点?`,
+        confirmLabel: '发动',
+        cancelLabel: '不发动',
+        defaultChoice: false,
+        timeout: 15,
+      });
+      if (!confirmed) return;
+      delete st.localVars[CONFIRM_KEY];
 
-        // confirm 后再次校验(target 可能在此期间失去手牌)
-        if (target.hand.length === 0) return;
+      // confirm 后再次校验(target 可能在此期间失去手牌)
+      if (target.hand.length === 0) return;
 
-        // 2) owner 选拼点牌(询问封装于 flows/rank.askRankCard)
-        const ownerCardId = await askRankCard(st, {
-          requestType: OWNER_CARD_RT,
-          answerKey: OWNER_CARD_KEY,
-          target: ownerId,
-          title: '惴恐:选择一张拼点牌',
-          timeout: 20,
-        });
-        if (!ownerCardId) return;
+      // 2) owner 选拼点牌(询问封装于 flows/rank.askRankCard)
+      const ownerCardId = await askRankCard(st, {
+        requestType: OWNER_CARD_RT,
+        answerKey: OWNER_CARD_KEY,
+        target: ownerId,
+        title: '惴恐:选择一张拼点牌',
+        timeout: 20,
+      });
+      if (!ownerCardId) return;
 
-        // 3) 目标选拼点牌(超时兜底 hand[0],由 askRankCard 的 fallbackCard 落实:
-        //    回应牌无效时回落目标第一张手牌,兜底仍无效返回 undefined)
-        const targetCardId = await askRankCard(st, {
-          requestType: TARGET_CARD_RT,
-          answerKey: TARGET_CARD_KEY,
-          target: turnPlayer,
-          title: `惴恐:与 ${self.name} 拼点,请出一张手牌`,
-          timeout: 20,
-          fallbackCard: target.hand[0],
-        });
-        if (!targetCardId) return;
+      // 3) 目标选拼点牌(超时兜底 hand[0],由 askRankCard 的 fallbackCard 落实:
+      //    回应牌无效时回落目标第一张手牌,兜底仍无效返回 undefined)
+      const targetCardId = await askRankCard(st, {
+        requestType: TARGET_CARD_RT,
+        answerKey: TARGET_CARD_KEY,
+        target: turnPlayer,
+        title: `惴恐:与 ${self.name} 拼点,请出一张手牌`,
+        timeout: 20,
+        fallbackCard: target.hand[0],
+      });
+      if (!targetCardId) return;
 
-        // 4) 拼点两步化(扣置→亮出→后→弃牌堆)。两张拼点牌由 runRankCompareFlow
-        //    的 拼点扣置 统一同时扣置(面朝下),不再预先移入处理区。
-        const result = await runRankCompareFlow(
-          st,
-          ownerId,
-          turnPlayer,
-          ownerCardId,
-          targetCardId,
-        );
+      // 4) 拼点两步化(扣置→亮出→后→弃牌堆)。两张拼点牌由 runRankCompareFlow
+      //    的 拼点扣置 统一同时扣置(面朝下),不再预先移入处理区。
+      const result = await runRankCompareFlow(
+        st,
+        ownerId,
+        turnPlayer,
+        ownerCardId,
+        targetCardId,
+      );
 
-        // 5) 结算
-        const ownerWins = result === '赢';
-        if (ownerWins) {
-          // owner 赢:目标本回合不能对除其以外角色用牌
-          await setPlayerVarUsage(st, turnPlayer, RESTRICTED_KEY, true);
-        } else {
-          // owner 没赢:获得其拼点牌(从弃牌堆移到 owner 手牌)
-          //   runRankCompareFlow 已把两张牌移入弃牌堆,此处从弃牌堆取回 targetCardId。
-          //   牌可能已被「拼点后」钩子(纵适/酣战)从弃牌堆取走 → 校验后再移动,
-          //   否则 移动牌 apply 的 from 过滤为空却仍 push 入手牌,导致同一张牌重复存在于两个手牌中。
-          //   (与 界纵适/酣战 的 discardPile.includes 守卫同构。)
-          if (st.zones.discardPile.includes(targetCardId)) {
-            await applyAtom(st, {
-              type: '移动牌',
-              cardId: targetCardId,
-              from: { zone: '弃牌堆' },
-              to: { zone: '手牌', player: ownerId },
-            });
-          }
-          // 其视为对 owner 使用一张杀(牌已被取走不影响虚拟杀结算)
-          await runVirtualSlash(st, turnPlayer, ownerId, { prefix: SKILL_ID });
+      // 5) 结算
+      const ownerWins = result === '赢';
+      if (ownerWins) {
+        // owner 赢:目标本回合不能对除其以外角色用牌
+        await setPlayerVarUsage(st, turnPlayer, RESTRICTED_KEY, true);
+      } else {
+        // owner 没赢:获得其拼点牌(从弃牌堆移到 owner 手牌)
+        //   runRankCompareFlow 已把两张牌移入弃牌堆,此处从弃牌堆取回 targetCardId。
+        //   牌可能已被「拼点后」钩子(纵适/酣战)从弃牌堆取走 → 校验后再移动,
+        //   否则 移动牌 apply 的 from 过滤为空却仍 push 入手牌,导致同一张牌重复存在于两个手牌中。
+        //   (与 界纵适/酣战 的 discardPile.includes 守卫同构。)
+        if (st.zones.discardPile.includes(targetCardId)) {
+          await applyAtom(st, {
+            type: '移动牌',
+            cardId: targetCardId,
+            from: { zone: '弃牌堆' },
+            to: { zone: '手牌', player: ownerId },
+          });
         }
-      },
-    ),
+        // 其视为对 owner 使用一张杀(牌已被取走不影响虚拟杀结算)
+        await runVirtualSlash(st, turnPlayer, ownerId, { prefix: SKILL_ID });
+      }
+    },
   );
-
-  return () => unloaders.forEach((fn) => fn());
 }
 
 export const onMount = makeConfirmMount('respond', {

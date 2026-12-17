@@ -114,9 +114,8 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   };
 }
 
-export function onMount(_skill: Skill, _api: unknown): void {
+export function onMount(_skill: Skill, _api: unknown) {
   // 锁定技:无主动 action
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

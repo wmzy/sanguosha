@@ -10,10 +10,10 @@ import { cx } from '@linaria/core';
 import * as styles from './gameViewStyles';
 import type { EquipSlot, GameView } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
-import { activeActionSignature, isActiveAction } from '../../gameview/gameViewHelpers';
 import { EQUIPMENT_SKILL_NAMES, EQUIP_SLOT_ICON } from './gameViewConstants';
 import { getEquipCardImage } from '../assets/imageAssets';
-import { shallowSetEqual } from '../utils/memo';
+import { shallowArrayEqual, shallowSetEqual } from '../utils/memo';
+import { skillAnyVariantActive } from '../hooks/usePlayInteraction/actionIndex';
 import { getSkillDescription } from '../../engine/skills/lifecycle';
 import { useSkillDescReady } from '../hooks/useSkillDescReady';
 import { useHoverTooltip } from '../hooks/useHoverTooltip';
@@ -31,6 +31,9 @@ const EMPTY_SLOT_LABEL: Record<EquipSlot, string> = {
 export interface EquipColumnProps {
   /** 点击装备技能按钮 */
   onSkillAction: (action: SkillActionDef) => void;
+  /** 技能按钮激活键(`skillId:actionType#变体下标`,由动作索引派生,内容可比)。
+   *  装备区「⚡ 可发动」的唯一判据:引擎不接受的动作没有键 → 无 ⚡。 */
+  activeSkillKeys: readonly string[];
   /** distribute(制衡/仁德)激活时可作为候选的装备 cardId 集合 */
   distCandidateEquipIds?: Set<string> | null;
   /** distribute 已选中的装备 cardId 集合 */
@@ -63,6 +66,7 @@ export function EquipColumnImpl({
   view,
   canOperate,
   skillActions,
+  activeSkillKeys,
   onSkillAction,
   distCandidateEquipIds,
   distSelectedEquipIds,
@@ -80,10 +84,13 @@ export function EquipColumnImpl({
   // 的回应选中分支)。
   const inRespondPick = respondCandidateEquipIds != null;
   const equipSkillActions = equipSkillActionsOf(skillActions);
-  const actionCtx = { view, perspectiveIdx };
+  // ⚡ = 索引里有该装备技能的动作条目(枚举器已按 activeWhen / 合法目标 / 代价牌过滤);
+  // 组件不再调 isActiveAction 二次判定。
   const activeSkillByEquipName = new Map<string, SkillActionDef>();
   for (const a of equipSkillActions) {
-    if (canOperate && isActiveAction(a, actionCtx)) activeSkillByEquipName.set(a.skillId, a);
+    if (canOperate && skillAnyVariantActive(activeSkillKeys, a)) {
+      activeSkillByEquipName.set(a.skillId, a);
+    }
   }
 
   const renderSlot = (slot: EquipSlot) => {
@@ -230,8 +237,8 @@ function EquipItem({
   );
 }
 
-/** 装备技能 action 子集:impl 与 memo comparator 共用,避免过滤口径漂移
- *  (comparator 比较的集合 ≠ 实际渲染的集合 = 陈旧 ⚡/点击态)。 */
+/** 装备技能 action 子集(只保留 EQUIPMENT_SKILL_NAMES):impl 渲染与激活键查询共用
+ *  这一份过滤,避免「渲染的技能集 ≠ ⚡ 判定的技能集」。 */
 function equipSkillActionsOf(actions: readonly SkillActionDef[]): SkillActionDef[] {
   return actions.filter((a) => EQUIPMENT_SKILL_NAMES.has(a.skillId));
 }
@@ -268,13 +275,9 @@ function equipColumnPropsEqual(prev: EquipColumnImplProps, next: EquipColumnImpl
     ) &&
     prev.selectedRespondEquipId === next.selectedRespondEquipId;
   if (!fieldsEqual) return false;
-  // 「⚡ 可发动」来自 isActiveAction(activeWhen 可读 ctx.view 任意部分,如手牌内容/他方
-  // 存活/currentPlayerIndex/turnUsage)→ 逐字段枚举必然漏,故比较派生激活态签名。
-  const actions = equipSkillActionsOf(next.skillActions);
-  return (
-    activeActionSignature(actions, prev.view, prev.perspectiveIdx) ===
-    activeActionSignature(actions, next.view, next.perspectiveIdx)
-  );
+  // 「⚡ 可发动」来自父组件从动作索引派生的 activeSkillKeys(内容可比的数组):装备技能
+  // 的激活态依赖 activeWhen / 合法目标 / 代价牌,逐字段枚举 view 必然漏 → 比较键集合。
+  return shallowArrayEqual(prev.activeSkillKeys, next.activeSkillKeys);
 }
 
 const EquipColumnMemo = memo(EquipColumnImpl, equipColumnPropsEqual);

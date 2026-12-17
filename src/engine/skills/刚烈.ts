@@ -36,13 +36,13 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:伤害来源二选一(弃两张手牌 / 受 1 点伤害)──
   // 注册到每个座次:来源可能是任意玩家,dispatch 按 (skillId, ownerId, actionType) 查。
   // 各座次用独立闭包绑定 seatId;以 skillId='刚烈' 隔离,不与其他技能 respond 冲突。
-  const unloaders = registerRespondForAllSeats(
+  registerRespondForAllSeats(
     state,
     skill.id,
     (st: GameState, seatId: number, _params: Record<string, Json>) => {
@@ -121,10 +121,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     // 受到 1 点伤害(来源为夏侯惇本人)
     await runDamageFlow(ctx.state, ownerId, sourceIdx, 1);
   });
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
 export const onMount = makeConfirmMount('respond', {

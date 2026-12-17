@@ -44,21 +44,27 @@ import {
   askShensuKillTarget,
   runShensuVirtualSlash,
 } from './神速';
+import {
+  JIESHENSU_TARGET_KEY,
+  SHENSU_CONFIRMED_KEY,
+  SHENSU_EQUIP_CARD_KEY,
+  SHENSU_TARGET_KEY,
+} from '../rules/vars-keys';
 
 // 请求类型(requestType)——保持 神速/ 前缀(界版键名约定)
 const OPT1_RT = '界神速/opt1'; // 选项1 confirm
 const OPT2_RT = '界神速/opt2'; // 选项2 confirm
 const OPT3_RT = '界神速/opt3'; // 选项3 confirm
-const TARGET_RT = '界神速/target'; // 虚拟杀目标
+const TARGET_RT = JIESHENSU_TARGET_KEY; // 虚拟杀目标
 const EQUIP_RT = '界神速/equip'; // 选项2 选弃装备
 
 // 标签(与标版共用的 '神速/' 前缀标签从 ./神速 import;此为界版独有)
 const SKIP_DISCARD_TAG = '神速/跳过弃牌';
 
 // localVars 键
-const CONFIRMED_KEY = '神速/confirmed';
-const TARGET_KEY = '神速/target';
-const EQUIP_KEY = '神速/equipCardId';
+const CONFIRMED_KEY = SHENSU_CONFIRMED_KEY;
+const TARGET_KEY = SHENSU_TARGET_KEY;
+const EQUIP_KEY = SHENSU_EQUIP_CARD_KEY;
 
 // per-turn 标记(后缀 /usedThisTurn 由 回合结束 atom 自动清理)
 const USED_KEY = '神速/usedThisTurn';
@@ -75,7 +81,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理所有 神速 相关的 confirm/target/equip 询问
@@ -218,7 +224,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //    加/去标签均不补发「翻面后」,emitFaceUpEvent:false 保持事件序列)──
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '神速', { emitFaceUpEvent: false });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

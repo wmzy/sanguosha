@@ -24,11 +24,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── recast:重铸(弃此牌,摸一张)──
-  const recastUnload = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -41,13 +41,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       await recastCard(state, ownerId, cardId);
     },
   );
-
-  return () => {
-    recastUnload();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('recast', {
     label: '铁索连环·重铸',
     style: 'primary',

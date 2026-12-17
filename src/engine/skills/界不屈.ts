@@ -44,25 +44,20 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 陷入濒死 after-hook:与标版逐字相同,共享 registerBuquDyingHook(定义于 不屈.ts) ──
-  const unloadHook = registerBuquDyingHook(state, skill.id, ownerId);
+  registerBuquDyingHook(state, skill.id, ownerId);
 
   // ── 手牌上限覆盖提供者:有创牌时手牌上限=创牌数量 ──
-  // 永久常驻:随技能实例注册/卸载(走 setSkillInstanceUnload 统一清理)。
+  // 永久常驻:随技能实例注册/卸载(注册作用域自动记账、随实例统一清理)。
   // 创牌列表为空时不覆盖,回退到默认公式(health+bonus)。
-  const unloadProvider = registerHandLimitProvider(state, ownerId, (st, player) => {
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     if (player !== ownerId) return undefined;
     const list = (st.players[player]?.vars[WOUND_KEY] as string[] | undefined) ?? [];
     return list.length > 0 ? list.length : undefined;
   });
-
-  return () => {
-    unloadHook();
-    unloadProvider();
-  };
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

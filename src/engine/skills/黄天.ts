@@ -60,7 +60,7 @@ export function createHuangtianSkill(opts: HuangtianOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ── 为每个群势力盟友(非张角)注册 use action ──
@@ -110,10 +110,9 @@ export function createHuangtianSkill(opts: HuangtianOptions) {
         );
       }
 
-      return () => {};
     },
 
-    onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+    onMount(skill: Skill, api: FrontendAPI) {
       const ownerId = skill.ownerId;
       // 盟友的主动交牌 action。势力(群)与主公检查由后端 validate 处理
       // (GameView 不暴露 faction,activeWhen 仅做能力范围内的 UI 过滤)。

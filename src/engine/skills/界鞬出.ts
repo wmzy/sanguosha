@@ -21,8 +21,12 @@
 import type { GameState, SkillModule } from '../types';
 import { createJianchuSkill, type JianchuOptions } from './鞬出';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
+import {
+  JIEJIANCHU_CONFIRM_KEY,
+  JIEJIANCHU_DODGE_BLOCKED_KEY,
+} from '../rules/vars-keys';
 
-const TAG = '界鞬出/禁闪';
+const TAG = JIEJIANCHU_DODGE_BLOCKED_KEY;
 const CONFIRM = '界鞬出/confirmed';
 const PICK = '界鞬出/选牌'; // 选牌询问的 requestType
 /** target→杀cardId 映射:目标选了基本牌,应"获得此杀"(成为目标 + 移动牌 hook 消费) */
@@ -34,7 +38,7 @@ const OPTIONS: JianchuOptions = {
   description:
     '使用杀指定目标后,可弃其一张牌:基本牌则其获得此杀;非基本牌则其不能抵消此杀且本回合出杀次数+1',
   tag: TAG,
-  confirmRt: '界鞬出/confirm',
+  confirmRt: JIEJIANCHU_CONFIRM_KEY,
   confirmedKey: CONFIRM,
   pickRt: PICK,
   pickTitle:
@@ -54,12 +58,13 @@ const OPTIONS: JianchuOptions = {
   // ── 额外出杀提供者:返回本回合已累计的"非基本→+1"加成次数(叠加型) ──
   // 与 registerAction/registerBeforeHook 同构:state-bound 注册,随 unload 清理。
   // 加成值存于 turn.vars,回合结束自动清零(天然满足"本回合"语义)。
-  extraInit: (state: GameState, ownerId: number) =>
+  extraInit: (state: GameState, ownerId: number) => {
     registerSlashExtraProvider(state, ownerId, (st, player) => {
       if (player !== ownerId) return 0;
       const bonus = st.turn.vars[QUOTA_BONUS];
       return typeof bonus === 'number' ? bonus : 0;
-    }),
+    });
+  },
 };
 
 export const { createSkill, onInit, onMount } = createJianchuSkill(OPTIONS);

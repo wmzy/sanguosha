@@ -12,18 +12,17 @@ import { HpBeadColumn } from './HpBeadColumn';
 import type { GameView, Json } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
 import {
-  activeActionSignature,
-  isActiveAction,
   isFreePlayWindow,
   skillActionVariants,
   hasBlockingPending,
   triggerableActionsOf,
 } from '../../gameview/gameViewHelpers';
+import { skillVariantKey } from '../hooks/usePlayInteraction/actionIndex';
 import { getSkillDescription } from '../../engine/skills/lifecycle';
 import { useSkillDescReady } from '../hooks/useSkillDescReady';
 import type { HpChangeNumber } from '../hooks/useAnimationState';
 import { SkillTag } from './SkillTooltip';
-import { playerVisibleEqual } from '../utils/memo';
+import { playerVisibleEqual, shallowArrayEqual } from '../utils/memo';
 import { displaySkillName, visibleSkillsOf } from '../utils/skillDisplay';
 import {
   getCharacterCardVisuals,
@@ -38,6 +37,9 @@ import { useGameView } from './GameViewCtx';
 export interface PlayerCardLargeProps {
   /** viewer 座次(用于显示「我」徽章) */
   viewer: number;
+  /** 技能按钮激活键(`skillId:actionType#变体下标`,由动作索引派生,内容可比)。
+   *  按钮可点的唯一判据:引擎不接受的动作/变体没有键 → 不渲染可点按钮。 */
+  activeSkillKeys: readonly string[];
   /** 动画状态(体力闪烁) */
   damageFlashIndices: Map<number, number>;
   /** 回血动画状态(绿色闪烁) */
@@ -75,6 +77,7 @@ export function PlayerCardLargeImpl({
   perspectiveIdx,
   viewer,
   view,
+  activeSkillKeys,
   damageFlashIndices,
   healFlashIndices,
   hpChange,
@@ -103,10 +106,11 @@ export function PlayerCardLargeImpl({
   // 各有独立枚举器)。
   // 过滤本体与 memo comparator 共用 triggerableActionsOf(白名单只有一处)
   const triggerableActions = triggerableActionsOf(skillActions);
-  // 技能按钮显隐:由 action 声明的 activeWhen 决定(缺省=出牌阶段+自己回合+无 pending)。
-  // canOperate(debug 可操作性开关)作为外层闸门;激活时机不再硬编码在组件里。
-  const actionCtx = { view, perspectiveIdx };
-  const isSkillActive = (a: SkillActionDef) => canOperate && isActiveAction(a, actionCtx);
+  // 技能按钮显隐:由动作索引派生。激活 = 索引里有该「技能×变体」的条目(枚举器已按
+  // activeWhen / 合法目标 / 代价牌三重过滤),不再在组件里调 isActiveAction 二次判定。
+  // canOperate(debug 可操作性开关)作为外层闸门。
+  const isVariantActive = (a: SkillActionDef, variantIndex: number) =>
+    canOperate && activeSkillKeys.includes(skillVariantKey(a, variantIndex));
   // 「原则上可操作」场景:自由出牌窗口(自己回合+出牌阶段+无阻塞 pending),与
   // defaultPlayActive 缺省条件集一致。该窗口内 btn 存在但不激活(限一次已用/activeWhen
   // 不满足)→ 渲染置灰禁用按钮而非被动标签,让玩家能区分「已用/条件不满足」与「技能不存在」;
@@ -219,31 +223,61 @@ export function PlayerCardLargeImpl({
             // 一个 action)时,变体自身无 label 的(useCard/useCardAndTarget 类恒空)用
             // action 自己的 label(或 actionType)作变体名,保证按钮可区分、key 唯一。
             const variants = btns.flatMap((a) =>
-              skillActionVariants(a).map((v) => ({
+              skillActionVariants(a).map((v, variantIndex) => ({
                 ...v,
                 action: a,
+                variantIndex,
                 label: v.label || (btns.length > 1 ? a.label || a.actionType : ''),
               })),
             );
-            const activeVariants = variants.filter((v) => isSkillActive(v.action));
+            const activeVariants = variants.filter((v) => isVariantActive(v.action, v.variantIndex));
             if (activeVariants.length > 0) {
-              return activeVariants.map((v) => (
-                <SkillTag
-                  key={v.label ? `${s}:${v.label}` : s}
-                  as="button"
-                  name={display}
-                  description={v.description ?? (v.label ? `${desc ?? ''}(${v.label})` : desc)}
-                  className={cx(styles.skillBtn, skillBtnVariant(v.action.style))}
-                  onClick={() => onSkillAction(v.action, v.params)}
-                >
-                  {v.label
-                    ? // label 已含展示名前缀(界矫诏 '矫诏·杀')时不重复拼接
-                      v.label.startsWith(display)
-                      ? v.label
-                      : `${display}·${v.label}`
-                    : undefined}
-                </SkillTag>
-              ));
+              const inactiveVariants = variants.filter(
+                (v) => !isVariantActive(v.action, v.variantIndex),
+              );
+              const descOf = (label: string, own?: string) =>
+                own ?? (label ? `${desc ?? ''}(${label})` : desc);
+              return [
+                ...activeVariants.map((v) => (
+                  <SkillTag
+                    key={v.label ? `${s}:${v.label}` : s}
+                    as="button"
+                    name={display}
+                    description={descOf(v.label, v.description)}
+                    className={cx(styles.skillBtn, skillBtnVariant(v.action.style))}
+                    onClick={() => onSkillAction(v.action, v.params)}
+                  >
+                    {v.label
+                      ? // label 已含展示名前缀(界矫诏 '矫诏·杀')时不重复拼接
+                        v.label.startsWith(display)
+                        ? v.label
+                        : `${display}·${v.label}`
+                      : undefined}
+                  </SkillTag>
+                )),
+                // 索引里没有条目的变体 = 引擎此刻不接受(无合法目标 / 缺少代价牌 / 该方向
+                // 未激活):不渲染可点按钮,仅置灰并给出原因(如强袭无武器时的「弃一张武器牌」)。
+                // 全部变体不可用时落到下方单个置灰技能按钮。
+                ...(inFreePlayWindow
+                  ? inactiveVariants.map((v) => (
+                      <SkillTag
+                        key={`${v.label ? `${s}:${v.label}` : s}:off`}
+                        as="button"
+                        name={display}
+                        description={descOf(v.label, v.description)}
+                        className={cx(styles.skillBtn, styles.skillBtnDisabled)}
+                        disabled
+                        title="当前不可发动（无合法目标或缺少代价牌）"
+                      >
+                        {v.label
+                          ? v.label.startsWith(display)
+                            ? v.label
+                            : `${display}·${v.label}`
+                          : undefined}
+                      </SkillTag>
+                    ))
+                  : []),
+              ];
             }
             if (btn && inFreePlayWindow) {
               // 细分禁用原因:限一次技能已发动(turnUsage 投影) vs 其他条件不满足
@@ -298,7 +332,7 @@ type Player = GameView['players'][number];
  *  共享的 playerVisibleEqual 不比较 turnUsage:该对象由 projectPlayer 用
  *  Object.fromEntries 每条消息重建,引用比较必然失败;而座位卡不读 turnUsage,
  *  塞进共享函数只会无谓压低座位卡命中率。此处只比技能自身的标记——技能集合由
- *  playerVisibleEqual 保证相同,其余 turnUsage 键由激活态签名覆盖。 */
+ *  playerVisibleEqual 保证相同,其余 turnUsage 键由 activeSkillKeys 覆盖。 */
 function usedThisTurnEqual(a: Player, b: Player): boolean {
   const aUsage = a.turnUsage;
   const bUsage = b.turnUsage;
@@ -342,12 +376,11 @@ function playerCardLargePropsEqual(
   if (!fieldsEqual) return false;
   // 以下两项比较「派生状态」:比逐字段贵,故放在所有廉价比较之后短路。
   // - usedThisTurn:禁用按钮 title 的唯一输入(turnUsage 不在 playerVisibleEqual 内)
-  // - 激活态签名:activeWhen 可读 view 任意部分,逐字段枚举必然漏
-  const actions = triggerableActionsOf(next.skillActions);
+  // - activeSkillKeys:激活态由父组件从动作索引派生(内容可比的数组),与 activeWhen 的
+  //   读取面无关——逐字段枚举 view 必然漏,比较键集合天然覆盖新增的 activeWhen。
   return (
     usedThisTurnEqual(prevP, nextP) &&
-    activeActionSignature(actions, prev.view, prev.perspectiveIdx) ===
-      activeActionSignature(actions, next.view, next.perspectiveIdx)
+    shallowArrayEqual(prev.activeSkillKeys, next.activeSkillKeys)
   );
 }
 

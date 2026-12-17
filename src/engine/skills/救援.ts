@@ -22,6 +22,7 @@
 import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
+import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -33,7 +34,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   registerAfterHook(state, skill.id, ownerId, '回复体力', async (ctx) => {
@@ -46,7 +47,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     const source = atom.source;
     if (typeof source !== 'number' || source === ownerId) return;
     // 仅当前处于濒死求桃救援场景(桃/酒/急救.respond 设置,runDyingFlow 延迟清除)
-    if (ctx.state.localVars['求桃/已救'] !== true) return;
+    if (ctx.state.localVars[QIUTAO_SAVED_KEY] !== true) return;
     // 救援者须为吴势力
     const rescuer = ctx.state.players[source];
     if (!rescuer?.alive) return;
@@ -56,7 +57,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await applyAtom(ctx.state, { type: '回复体力', target: ownerId, amount: 1 });
   });
 
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

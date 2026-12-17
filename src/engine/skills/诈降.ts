@@ -18,7 +18,7 @@
 //   濒死求桃——黄盖可借诈降摸到的桃自救(OL 经典连招)。
 //
 // turn-scoped:turn.vars / turnUsage 在回合结束 atom 自动清空,效果仅本回合。
-// provider 随技能实例生命周期注册/卸载(返回的 unload 由 setSkillInstanceUnload 清理)。
+// provider 随技能实例生命周期注册/卸载(onInit 注册作用域自动记账,卸载实例时清理)。
 import type { FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook, registerAfterHook } from '../core/skill';
@@ -45,12 +45,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── 额外出杀提供者:诈降激活后本回合杀次数 +1(额度叠加,额定 1 + 额外 1 = 2) ───
   //   官方"限制次数+1"是额度叠加,非"无限"(诸葛连弩/呕哮式 ∞ 由无限提供者返回 true)。
-  const unloadProvider = registerSlashExtraProvider(
+  registerSlashExtraProvider(
     state,
     ownerId,
     (st: GameState, player: number) => (st.turn.vars[ACTIVE_VAR] === player ? 1 : 0),
@@ -58,7 +58,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ─── 距离豁免器:诈降激活后,红色杀无距离限制 ──────────────────────
   //   通过 distance provider 实现,避免污染 杀.ts/distance.ts。
-  const unloadRangeExemptor = registerAttackRangeExemptor(
+  registerAttackRangeExemptor(
     state,
     ownerId,
     (st, from, to, cardId) => {
@@ -72,7 +72,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ─── before-hook on '询问闪':诈降激活时,红色杀不能被抵消 ───────────
   //    owner 发起的红色杀 → cancel 询问闪 → 杀.execute 检测处理区无闪 → 直接造成伤害
   //    (同 烈弓/界鞬出 的 cancel 询问闪 强制命中模式)。
-  const unloadBanDodge = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -111,17 +111,11 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   });
 
   // provider/exemptor/hook 是 WeakMap 注册表,需显式卸载;hooks 随 state-bound 注册表自动清理。
-  return () => {
-    unloadProvider();
-    unloadRangeExemptor();
-    unloadBanDodge();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技无主动 action。红色杀增益(无距离/不可抵消/+1次)均由本技能自行注册的
   // provider/exemptor/before-hook 实现,杀技能完全不感知诈降。
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

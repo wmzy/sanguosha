@@ -12,7 +12,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '装备', description: '装备到对应栏位' };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerAction(
     state,
@@ -62,10 +62,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       await popFrame(state);
     },
   );
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '装备',
     style: 'default',

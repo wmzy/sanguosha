@@ -19,8 +19,9 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import { BENGHUAI_CHOICE_KEY } from '../rules/vars-keys';
 
-const CHOICE_KEY = '崩坏/choice'; // 'maxHealth' | 'health'
+const CHOICE_KEY = BENGHUAI_CHOICE_KEY; // 'maxHealth' | 'health'
 
 /** 崩坏族(锁定技)差异参数 */
 export interface BenghuaiOptions {
@@ -45,7 +46,7 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ── respond:董卓回应崩坏选择(确认=减体力上限,取消=减体力) ──
@@ -114,10 +115,9 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
         }
       });
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: '崩坏',
         title: '崩坏:减1点体力上限,还是减1点体力?',

@@ -3,7 +3,7 @@
 //   2. 与你进行【决斗】的角色每次需连续打出两张【杀】
 //
 // 实现方式(杀部分):在「询问闪」after-hook 中处理。
-//   闪 skill 的 生效前 after-hook 发出 询问闪 → 目标 respond(出闪,设置标记+移牌) →
+//   杀的结算询问抵消时发出 询问闪 → 目标 respond(出闪,设置标记+移牌) →
 //   询问闪 resolve → 无双的 询问闪 after-hook 检测到标记被设置 →
 //   第一次: 清除标记 + drain闪 + 追加第二次询问闪。
 //   第二次: 放行(标记保持设置)。
@@ -44,7 +44,7 @@ function duelKillCountKey(duelCardId: string, target: number): string {
   return `无双/duelCount/${duelCardId}/${target}`;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 询问闪 after-hook:无双杀的目标出闪后,拦截第一次 ──
@@ -118,7 +118,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     delete ctx.state.localVars[countKey];
   });
 
-  return () => {};
 }
 
 /** 从结算帧栈顶部找到杀的 cardId */

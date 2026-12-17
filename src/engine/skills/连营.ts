@@ -75,7 +75,7 @@ export function createLianyingSkill(opts: LianyingOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // 触发:手牌归零 → 版本各自结算。调用方已保证本次 atom 确实移走了陆逊的手牌;
@@ -229,10 +229,9 @@ export function createLianyingSkill(opts: LianyingOptions) {
       await maybeTrigger(ctx, lost);
     });
 
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     defineConfirmAction(api, 'respond', opts.mount);
   }
 

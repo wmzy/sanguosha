@@ -57,11 +57,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 摸牌 before hook:摸牌阶段多摸 X 张(锁定技,直接 modify) ──
-  const unloadDraw = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -78,7 +78,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   );
 
   // ── 弃牌阶段开始 after hook:强制弃置 X 张牌 ──
-  const unloadDiscardHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -111,7 +111,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   );
 
   // ── respond:玩家选择弃置的牌(写 localVars,实际弃置由 after-hook 统一执行) ──
-  const unloadRespond = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -139,15 +139,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       st.localVars[DISCARD_CHOICE] = params.cardIds;
     },
   );
-
-  return () => {
-    unloadDraw();
-    unloadDiscardHook();
-    unloadRespond();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '庸肆',
     style: 'primary',

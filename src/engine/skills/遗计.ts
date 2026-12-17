@@ -17,9 +17,10 @@ import { peekTopN } from '../core/deck';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType } from '../util/skillRuntime';
+import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
 
 const DISTRIBUTE_RT = '遗计/distribute';
-const ALLOC_KEY = '遗计/allocation';
+const ALLOC_KEY = IJI_ALLOCATION_KEY;
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
 
@@ -32,7 +33,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理遗计分配询问。allocation 可为空(放弃发动);非空需覆盖牌堆顶两张。
@@ -127,10 +128,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '遗计',
     style: 'primary',

@@ -85,7 +85,7 @@ export async function askTyrannyJudgeAfterDamage(
   });
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:董卓回应是否发动暴虐判定 ──
@@ -120,7 +120,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await applyAtom(ctx.state, { type: '回复体力', target: ownerId, amount: 1 });
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

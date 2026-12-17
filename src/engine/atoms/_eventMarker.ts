@@ -1,7 +1,7 @@
 // src/engine/atoms/_eventMarker.ts
 // 事件标记型 atom 的共享工厂(下划线开头 = atoms 目录内部工具,不对外导出业务概念)。
 //
-// 指定目标/成为目标/指定目标后/成为目标后/生效前/生效时/打出牌时/声明打出时 八个
+// 指定目标/成为目标/指定目标后/成为目标后/生效时/打出牌时/声明打出时 七个
 // 事件标记 atom 形状一致(五件套样板):
 //   - validate:仅校验玩家存在(纯标记语义,不校验存活/数值——编排函数前置保证);
 //   - apply:无副作用(只为 before/after hook 提供注册点;hook 语义因 atom 而异——
@@ -14,7 +14,7 @@
 //   - applyView:no-op(实质变更由编排函数/后续实质 atom 负责)。
 // 本工厂统一产出该五件套;三个共享 payload 构造器按事件族收敛(目标关系族/打出族/
 // 生效结算族)。与 _timing.ts 的 makeTimingAtom 区分:那边是 damage/judge/life/rank/
-// statechange/move/death 七族「时机」atom(可带 afterApply 回写通道),这边是
+// statechange/death 六族「时机」atom(可带 afterApply 回写通道),这边是
 // 「事件标记」atom(无状态回写,差异仅在 payload 形状与通知策略)。
 import type { AtomDefinition, AtomEffect, GameState, ViewEvent } from '../types';
 import { broadcast, hookSilentView } from './_helpers';
@@ -61,7 +61,7 @@ export function playEventView(
   };
 }
 
-/** 生效结算时机事件(生效前/生效时)的广播 payload 构造器:
+/** 生效结算时机事件(生效时)的广播 payload 构造器:
  *  cardId 必填(牌已确定),不携带 cardName。 */
 export function resolveTimingView(
   type: string,
@@ -81,7 +81,7 @@ export type EventMarkerViewMode =
   /** 无条件广播——事件本身是可见事件流的一部分(目标关系/打出播报),hook 有无不影响。 */
   | 'always'
   /** 无 before-hook 时静默(hookSilentView)——atom 仅为 hook 注册点,无人注册时
-   *  整个 atom 在视图上 no-op(生效前/生效时 的噪声抑制)。 */
+   *  整个 atom 在视图上 no-op(生效时 的噪声抑制)。 */
   | 'silentWithoutHook';
 
 /** makeEventMarkerAtom 的配置。 */

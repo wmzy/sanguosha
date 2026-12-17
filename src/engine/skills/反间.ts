@@ -39,7 +39,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── use action:出牌阶段对一名其他存活角色使用 ──────────────
@@ -121,7 +121,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── respond:目标选花色(注册到每个座次,目标可能是任意玩家)──
   // dispatch 按 (skillId, ownerId, actionType) 查;各座次用独立闭包绑定 seatId,
   // 以 skillId='反间' 隔离,不与其他技能 respond 冲突。
-  const unloaders = registerRespondForAllSeats(
+  registerRespondForAllSeats(
     state,
     skill.id,
     (st: GameState, seatId: number, params: Record<string, Json>) => {
@@ -139,13 +139,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       st.localVars[SUIT_KEY] = params.suit;
     },
   );
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '反间',
     style: 'danger',
@@ -167,8 +163,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       title: '反间:选择一种花色(猜对则不受伤害，猜错受1点伤害)',
     },
   });
-
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

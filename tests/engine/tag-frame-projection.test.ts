@@ -95,7 +95,7 @@ describe('标签与结算帧真实 atom 增量投影', () => {
     const projection = trackProjection(state);
     await applyAtom(state, { type: '加标签', player: 1, tag });
     projection.flush();
-    expect(await applyAtom(state, { type: '阶段开始', player: 1, phase })).toBe(false);
+    expect(await applyAtom(state, { type: '阶段开始', player: 1, phase })).toBeNull();
     projection.flush();
     expect(state.players[1].tags).toEqual([]);
     expect(state.atomHistory.some((entry) => entry.kind === 'atom' && entry.atom.type === '去标签')).toBe(true);

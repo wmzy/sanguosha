@@ -81,8 +81,8 @@ export interface JianchuOptions {
   onBlock?: (state: GameState, ownerId: number, target: number) => Promise<void>;
   /** onMount 确认弹窗标题 */
   mountTitle: string;
-  /** 界版附加初始化(出杀上限 provider),返回 unloader。 */
-  extraInit?: (state: GameState, ownerId: number) => () => void;
+  /** 界版附加初始化(出杀上限 provider)。 */
+  extraInit?: (state: GameState, ownerId: number) => void;
 }
 
 /** 鞬出族共享实现:标版鞬出与界鞬出的四段式骨架逐字一致,差异全部经 opts 注入。 */
@@ -97,68 +97,63 @@ export function createJianchuSkill(opts: JianchuOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
-      const unloaders: Array<() => void> = [];
-      if (opts.extraInit) {
-        unloaders.push(opts.extraInit(state, ownerId));
-      }
+      opts.extraInit?.(state, ownerId);
 
       // ── respond:被询问时回应(庞德确认 / 目标选牌)──
       // 庞德确认只发生在 ownerId 座次,但目标可能是任意玩家——dispatch 按
       // (skillId, ownerId, actionType) 精确查 action,故把 respond 注册到每个座次
       // (以技能 id 隔离,不与他技冲突)。
-      unloaders.push(
-        ...registerRespondForAllSeats(
-          state,
-          skill.id,
-          (st: GameState, seat: number, params: Record<string, Json>): string | null => {
-            const check = requireRequestType(st, seat, [opts.confirmRt, opts.pickRt], {
-              mismatchError: opts.respondFallbackError,
-              wrongTypeError: '当前不是请求回应',
-            });
-            if (check.error) return check.error;
-            const requestType = check.requestType;
-            if (requestType === opts.confirmRt) return null; // 庞德确认:任意 choice
-            if (requestType === opts.pickRt) {
-              // 目标自选弃牌:校验所选牌在目标自己的区域内
-              const me = st.players[seat];
-              if (!me) return '玩家不存在';
-              const zoneError = validatePickZoneParams(params, ['equipment', 'hand']);
-              if (zoneError) return zoneError;
-              // 形状之外的归属/边界校验:牌必须真在目标自己的区域内
-              if (params.zone === 'equipment') {
-                const cardId = params.cardId;
-                if (typeof cardId !== 'string' || !Object.values(me.equipment).includes(cardId)) {
-                  return '该牌不在你的装备区';
-                }
+      registerRespondForAllSeats(
+        state,
+        skill.id,
+        (st: GameState, seat: number, params: Record<string, Json>): string | null => {
+          const check = requireRequestType(st, seat, [opts.confirmRt, opts.pickRt], {
+            mismatchError: opts.respondFallbackError,
+            wrongTypeError: '当前不是请求回应',
+          });
+          if (check.error) return check.error;
+          const requestType = check.requestType;
+          if (requestType === opts.confirmRt) return null; // 庞德确认:任意 choice
+          if (requestType === opts.pickRt) {
+            // 目标自选弃牌:校验所选牌在目标自己的区域内
+            const me = st.players[seat];
+            if (!me) return '玩家不存在';
+            const zoneError = validatePickZoneParams(params, ['equipment', 'hand']);
+            if (zoneError) return zoneError;
+            // 形状之外的归属/边界校验:牌必须真在目标自己的区域内
+            if (params.zone === 'equipment') {
+              const cardId = params.cardId;
+              if (typeof cardId !== 'string' || !Object.values(me.equipment).includes(cardId)) {
+                return '该牌不在你的装备区';
               }
-              if (params.zone === 'hand') {
-                const handIndex = params.handIndex;
-                if (
-                  typeof handIndex !== 'number' ||
-                  handIndex < 0 ||
-                  handIndex >= me.hand.length
-                ) {
-                  return 'handIndex 越界';
-                }
+            }
+            if (params.zone === 'hand') {
+              const handIndex = params.handIndex;
+              if (
+                typeof handIndex !== 'number' ||
+                handIndex < 0 ||
+                handIndex >= me.hand.length
+              ) {
+                return 'handIndex 越界';
               }
-              return null;
             }
-            return opts.respondFallbackError;
-          },
-          async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
-            const requestType = currentRequestType(st, seat);
-            if (requestType === opts.confirmRt) {
-              st.localVars[opts.confirmedKey] =
-                params.choice === true || params.confirmed === true;
-            } else if (requestType === opts.pickRt) {
-              // 目标自选弃牌结果(由 askTargetToDiscard 读取;键 = requestType 字面量)
-              writePickResult(st, params, opts.pickRt);
-            }
-          },
-        ),
+            return null;
+          }
+          return opts.respondFallbackError;
+        },
+        async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
+          const requestType = currentRequestType(st, seat);
+          if (requestType === opts.confirmRt) {
+            st.localVars[opts.confirmedKey] =
+              params.choice === true || params.confirmed === true;
+          } else if (requestType === opts.pickRt) {
+            // 目标自选弃牌结果(由 askTargetToDiscard 读取;键 = requestType 字面量)
+            writePickResult(st, params, opts.pickRt);
+          }
+        },
       );
 
       // ── 指定目标 after:自己出杀指定目标 → 询问是否发动 → 目标选牌弃置 ──
@@ -243,13 +238,9 @@ export function createJianchuSkill(opts: JianchuOptions) {
 
       // ── 询问闪 before:目标有禁闪标签 → 去标签 + cancel(强制命中)──
       registerDodgeBlockHook(state, skill.id, ownerId, opts.tag);
-
-      return () => {
-        unloaders.forEach((u) => u());
-      };
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: '鞬出',
         title: opts.mountTitle,

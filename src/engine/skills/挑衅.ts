@@ -121,7 +121,7 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState): void {
       const ownerId = skill.ownerId;
 
       // ─── use action:姜维主动发动挑衅 ──────────────────────────
@@ -210,7 +210,7 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
       //   出杀(被挑衅者座次 ≠ ownerId):选一张杀 + 指定目标(固定=姜维)
       //   选牌(姜维座次 = ownerId):选弃哪张牌(装备明选/手牌盲选)
       //   参照 乱武/借刀杀人:被问询者可能任意座次,须逐座次注册 respond 才能被 dispatch 路由。
-      const unloaders = registerRespondForAllSeats(
+      registerRespondForAllSeats(
         state,
         skill.id,
         (st: GameState, seat: number, params: Record<string, Json>): string | null => {
@@ -281,13 +281,9 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
           }
         },
       );
-
-      return () => {
-        for (const u of unloaders) u();
-      };
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): (() => void) | undefined {
+    onMount(_skill: Skill, api: FrontendAPI) {
       api.defineAction('use', {
         label: '挑衅',
         style: 'danger',
@@ -325,7 +321,6 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
           handCount: 0,
         },
       });
-      return undefined;
     },
   };
 }

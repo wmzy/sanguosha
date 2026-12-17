@@ -12,7 +12,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerBeforeHook(
     state,
@@ -32,5 +32,4 @@ export function onInit(skill: Skill, state: GameState): () => void {
       return { kind: 'modify', atom: { ...ctx.atom, amount: baseAmount - 1 } as typeof ctx.atom };
     },
   );
-  return () => {};
 }

@@ -38,7 +38,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 造成伤害 after-hook:潜心觉醒主逻辑 ──
@@ -72,12 +72,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
     });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 觉醒技,被动触发,无主动 action
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

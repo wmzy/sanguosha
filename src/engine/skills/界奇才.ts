@@ -24,9 +24,10 @@
 //       之前就地过滤 prompt.equipment 中的防具/宝物 → 前端不展示、不可选。
 import type { Skill, GameState, SkillModule } from '../types';
 import { registerBeforeHook } from '../core/skill';
+import { QICAI_NO_DISTANCE_LIMIT_KEY } from '../rules/vars-keys';
 
 /** 奇才横切标签:持有者使用锦囊牌时忽略距离限制(由 顺手牵羊 validate 消费) */
-export const QICAI_TAG = '奇才/无距离限制';
+export const QICAI_TAG = QICAI_NO_DISTANCE_LIMIT_KEY;
 
 /** 奇才横切标签:其他角色不能弃置持有者装备区的防具(由 过河拆桥 选牌消费) */
 export const QICAI_ARMOR_TAG = '奇才/防具保护';
@@ -57,7 +58,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 界刚烈/界旋风 等)目标为 owner 时,在 toViewEvents 前就地过滤 prompt.equipment 中的
   // 防具/宝物 → 前端不展示、不可选、超时 fallback 也不命中。
   // obtain 模式(顺手牵羊/反馈/征荣 等)不拦截 → 仍可获得装备。
-  const unloadHook = registerBeforeHook(state, skill.id, ownerId, '请求回应', async (ctx) => {
+  registerBeforeHook(state, skill.id, ownerId, '请求回应', async (ctx) => {
     const atom = ctx.atom as {
       requestType?: string;
       prompt?: {
@@ -85,7 +86,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   });
 
   return () => {
-    unloadHook();
     const p = state.players[ownerId];
     if (p)
       p.tags = p.tags.filter(

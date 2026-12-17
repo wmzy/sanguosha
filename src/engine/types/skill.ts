@@ -54,7 +54,7 @@ export interface SettlementFrame {
   cards: string[];
   /** 本帧对应的牌是否被抵消（闪抵消杀 / 无懈可击抵消锦囊）。
    *  抵消牌（闪/无懈）走 runUseFlow → resolve 时设下层帧(stack[length-2]).cancelled=true。
-   *  runSettlementPhase 在「生效前」后检查此字段：cancelled → 发被抵消 atom → 跳过 resolve。
+   *  runSettlementPhase 在询问抵消之后、效果生效之前检查此字段：cancelled → 发被抵消 atom → 跳过 resolve。
    *  多目标锦囊每个目标结算开始时重置为 false（per-target 独立抵消）。 */
   cancelled: boolean;
 }
@@ -78,8 +78,8 @@ export interface PendingSlot {
   /** 超时定时器是否已触发(已被 fireTimeout 接管)。dispatch 据 this 丢弃竞态中的用户 action */
   isTimeout: boolean;
   /** 是否已 pause(dispatch 启动 respond execute 前调用)。
- *  buildView 跳过 paused slot——因 respond execute 内部可能创建新 pending slot,
- *  旧 slot 仍在 pendingSlots 但已不再代表当前问询。 */
+   *  buildView 跳过 paused slot——因 respond execute 内部可能创建新 pending slot,
+   *  旧 slot 仍在 pendingSlots 但已不再代表当前问询。 */
   isPaused: boolean;
   /** 取消超时定时器(不触发)。dispatch 走用户 action 路径前调用,让 respond execute 独占推进 */
   pause: () => void;
@@ -90,8 +90,12 @@ export interface PendingSlot {
   releaseClaim?: () => void;
   /** 内部:由引擎创建 pending 时挂上,供 fireTimeout 立即触发 onTimeout(绕过真实 setTimeout) */
   _fireTimeoutNow?: () => Promise<void>;
+  /** 把超时定时器按剩余时长(deadline − 当前相对时间)重挂到 state.clock 当前的时间源。
+   *  由 switchClock 在换时钟后调用(core/clock.ts);已超时/已 resolve/已 pause 的 slot 不重挂。
+   *  apply.ts 创建的 slot 恒有;测试手搭的字面量 slot 不持有真实定时器,故可缺省。 */
+  reschedule?: () => void;
   /** 广播型 pending 中已放弃回应的玩家集合(skip 机制)。
-  *  全员 skip 时提前触发超时,不必等真实定时器。仅广播型 slot 使用。 */
+   *  全员 skip 时提前触发超时,不必等真实定时器。仅广播型 slot 使用。 */
   skippedPlayers?: Set<number>;
 }
 
@@ -152,15 +156,23 @@ export interface AtomHookEntry {
 
 /**
  * 旧 BackendAPI(给 onInit 传闭包)已删除。
- * 新版 onInit 签名:`(skill: Skill, ownerId: number) => (() => void) | void`。
- * ownerId 是座次下标(与 PlayerState.index 一致)。
- * skill 内部直接 import { registerAction, registerBeforeHook, registerAfterHook } from '../skill'
- * 并调用,ownerId 由 onInit 第二参数注入。
+ * 新版 onInit 签名:`(skill: Skill, state: GameState) => (() => void) | void`。
+ * ownerId 从 skill.ownerId 取(座次下标,与 PlayerState.index 一致);
+ * skill 内部直接 import { registerAction, registerBeforeHook, registerAfterHook } from '../core/skill'
+ * 并调用。
+ *
+ * onInit 由 lifecycle 在「注册作用域」内执行(runInRegistrationScope):这些注册类 API
+ * (action / before·after hook / 判定改判 / 替代回应声明 / provider 注册表)返回的注销闭包
+ * 自动记入该技能实例的卸载清单——包括为其它座次或 ownerId=-1 注册的条目;
+ * unloadSkillInstance 逆序执行全部闭包。故 onInit 无需(也不应)返回「调用各注销闭包」的 unloader。
+ * 返回值只用于「非注册类清理」(取消外部订阅、清定时器等):返回的函数同样追加进卸载清单。
  */
 export interface SkillModule {
   createSkill: (id: string, ownerId: number) => Skill;
   onInit?: (skill: Skill, state: GameState) => (() => void) | void;
-  onMount?: (skill: Skill, api: FrontendAPI) => (() => void) | void;
+  /** 声明前端 UI。返回值不被消费(前端 skillActionRegistry 与服务端 bot 都直接调用后丢弃),
+   *  api.defineAction 本身也不需要注销——返回 void。 */
+  onMount?: (skill: Skill, api: FrontendAPI) => void;
 }
 
 export interface FrontendAPI {

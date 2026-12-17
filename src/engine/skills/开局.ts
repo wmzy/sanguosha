@@ -3,7 +3,7 @@
 import type { ActionEntry, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { createRng } from '../util/rng';
-import { registerActionEntry, unregisterActionEntry } from '../core/skill';
+import { registerActionEntry } from '../core/skill';
 import { instantiateSkill } from './lifecycle';
 
 import { getCharacterBaseId, isLord } from '../data/character-meta';
@@ -109,7 +109,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(_skill: Skill, state: GameState): () => void {
+export function onInit(_skill: Skill, state: GameState) {
   const entry: ActionEntry = {
     skillId: '开局',
     ownerId: SYSTEM_OWNER,
@@ -249,7 +249,6 @@ export function onInit(_skill: Skill, state: GameState): () => void {
     },
   };
   registerActionEntry(state, entry);
-  return () => unregisterActionEntry(state, '开局', SYSTEM_OWNER, 'start');
 }
 
 // module_开局 不再走 SkillModule.onInit 路径 —— bootstrap() 直接调顶层 onInit。

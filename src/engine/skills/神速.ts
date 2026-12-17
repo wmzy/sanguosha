@@ -39,6 +39,11 @@ import {
 import { equipmentCardIds } from '../util/player-query';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { skipPhase } from '../rules/skip-phase';
+import {
+  SHENSU_CONFIRMED_KEY,
+  SHENSU_EQUIP_CARD_KEY,
+  SHENSU_TARGET_KEY,
+} from '../rules/vars-keys';
 
 const OPT1_TRIGGER_RT = '神速/opt1-trigger';
 const OPT1_TARGET_RT = '神速/opt1-target';
@@ -123,7 +128,7 @@ export async function askShensuConfirm(
   title: string,
 ): Promise<boolean> {
   return askConfirm(state, requestType, ownerId, {
-    confirmedKey: '神速/confirmed',
+    confirmedKey: SHENSU_CONFIRMED_KEY,
     title,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -141,7 +146,7 @@ export async function askShensuKillTarget(
   requestType: string,
   label: string,
 ): Promise<number | undefined> {
-  delete state.localVars['神速/target'];
+  delete state.localVars[SHENSU_TARGET_KEY];
   await applyAtom(state, {
     type: '请求回应',
     requestType,
@@ -155,8 +160,8 @@ export async function askShensuKillTarget(
     },
     timeout: 15,
   });
-  const t = state.localVars['神速/target'] as number | undefined;
-  delete state.localVars['神速/target'];
+  const t = state.localVars[SHENSU_TARGET_KEY] as number | undefined;
+  delete state.localVars[SHENSU_TARGET_KEY];
   return t;
 }
 
@@ -173,7 +178,7 @@ export async function runShensuVirtualSlash(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理所有 神速 相关的 trigger/target/equip 询问
@@ -200,13 +205,13 @@ export function onInit(skill: Skill, state: GameState): () => void {
     async (s, params) => {
       const rt = currentRequestType(s, ownerId) ?? '';
       if (rt === OPT1_TRIGGER_RT || rt === OPT2_TRIGGER_RT || rt === OPT3_TRIGGER_RT) {
-        s.localVars['神速/confirmed'] = params.choice === true;
+        s.localVars[SHENSU_CONFIRMED_KEY] = params.choice === true;
       } else if (rt === OPT1_TARGET_RT || rt === OPT2_TARGET_RT || rt === OPT3_TARGET_RT) {
         const t = firstTarget(params);
-        if (typeof t === 'number') s.localVars['神速/target'] = t;
+        if (typeof t === 'number') s.localVars[SHENSU_TARGET_KEY] = t;
       } else if (rt === OPT2_EQUIP_RT) {
         // 兼容 distribute/select 的 cardIds 数组与单 cardId
-        s.localVars['神速/equipCardId'] = firstCardId(params) ?? null;
+        s.localVars[SHENSU_EQUIP_CARD_KEY] = firstCardId(params) ?? null;
       }
     },
   );
@@ -268,7 +273,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
       }
 
       // 选要弃的装备牌(用 distribute/select 从装备区选 1 张)
-      delete ctx.state.localVars['神速/equipCardId'];
+      delete ctx.state.localVars[SHENSU_EQUIP_CARD_KEY];
       await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: OPT2_EQUIP_RT,
@@ -283,8 +288,8 @@ export function onInit(skill: Skill, state: GameState): () => void {
         },
         timeout: 15,
       });
-      const equipCardId = ctx.state.localVars['神速/equipCardId'] as string | undefined;
-      delete ctx.state.localVars['神速/equipCardId'];
+      const equipCardId = ctx.state.localVars[SHENSU_EQUIP_CARD_KEY] as string | undefined;
+      delete ctx.state.localVars[SHENSU_EQUIP_CARD_KEY];
       if (!equipCardId || !Object.values(self.equipment).includes(equipCardId)) {
         return; // 无效选择 → 出牌阶段正常进行
       }
@@ -352,7 +357,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // 神速族历史上加/去标签均用裸 atom(不补发「翻面后」),emitFaceUpEvent:false 保持事件序列
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '神速', { emitFaceUpEvent: false });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '神速', title: '是否发动神速?', style: 'default' });

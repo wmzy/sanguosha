@@ -15,6 +15,7 @@
 //   成功(真牌/无人质疑)分支牌留在弃牌堆(即"已使用"),假牌分支牌被质疑者取走(弃牌堆-1)。
 import type { AtomDefinition, ViewEventSplit, ViewEvent, Card } from '../types';
 import { pushToDiscardPile, removeCardFromHand, requirePlayer, viewPlayer } from './_helpers';
+import { GUHUO_DECLARED_KEY, GUHUO_WITHHELD_KEY } from '../rules/vars-keys';
 
 export const 扣牌: AtomDefinition<{
   player: number;
@@ -36,8 +37,8 @@ export const 扣牌: AtomDefinition<{
     p.hand = p.hand.filter((id) => id !== atom.cardId);
     pushToDiscardPile(state, atom.cardId);
     // 记录扣牌与声明,供蛊惑后续阶段读取
-    state.localVars['蛊惑/扣牌'] = atom.cardId;
-    state.localVars['蛊惑/声明'] = atom.declaredName;
+    state.localVars[GUHUO_WITHHELD_KEY] = atom.cardId;
+    state.localVars[GUHUO_DECLARED_KEY] = atom.declaredName;
   },
   effect: { sound: 'flip', animation: 'flip', duration: 800 },
   toViewEvents(state, atom): ViewEventSplit {

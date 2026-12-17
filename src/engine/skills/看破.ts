@@ -104,14 +104,13 @@ const OPTIONS: TransformActionOptions = createKanpoOptions({
   includeEquipment: false,
 });
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   // transform action:把黑色手牌转化为影子"无懈可击"。
   // 作为 preceding 在 无懈可击.respond 之前执行。
   registerTransformAction(state, skill.id, skill.ownerId, OPTIONS);
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   mountTransformAction(api, skill.id, OPTIONS);
 }
 

@@ -20,11 +20,12 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { currentRequestType, requireRequestType, askConfirm, askChooseTarget, defineConfirmAction, firstTarget } from '../util/skillRuntime';
+import { JIEMING_CONFIRMED_KEY, JIEMING_TARGET_KEY } from '../rules/vars-keys';
 
 const CONFIRM_RT = '节命/confirm';
-const TARGET_RT = '节命/target';
-const CONFIRMED_KEY = '节命/confirmed';
-const TARGET_KEY = '节命/target';
+const TARGET_RT = JIEMING_TARGET_KEY;
+const CONFIRMED_KEY = JIEMING_CONFIRMED_KEY;
+const TARGET_KEY = JIEMING_TARGET_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -35,7 +36,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:荀彧回应节命的确认 + 目标选择 ──
@@ -107,10 +108,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: '节命', title: '是否发动节命?' });
 }
 

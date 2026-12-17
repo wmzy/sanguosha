@@ -42,6 +42,7 @@ import {
 import { runUseFlow } from './cards/use-card';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { JIEJIUSHI_FLIP_BACK_KEY, JIUSHI_FLIP_CHOICE_KEY } from '../rules/vars-keys';
 
 const SKILL_ID = '界酒诗';
 const DISPLAY_NAME = '酒诗';
@@ -52,8 +53,8 @@ const USE_CONFIRM_KEY = '酒诗/useConfirmed';
 const DAMAGE_FLIP_RT = '界酒诗/damageFlip';
 const DAMAGE_FLIP_KEY = '酒诗/damageFlipChoice';
 /** 共享给界落英 的翻回询问 localVars 键 */
-export const FLIP_BACK_RT = '界酒诗/flipBack';
-export const FLIP_BACK_KEY = '酒诗/flipChoice';
+export const FLIP_BACK_RT = JIEJIUSHI_FLIP_BACK_KEY;
+export const FLIP_BACK_KEY = JIUSHI_FLIP_CHOICE_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -91,7 +92,7 @@ async function virtualWine(state: GameState, source: number): Promise<void> {
   delete state.cardMap[cardId];
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动界酒诗(翻至背面 + 视为酒) ──────────────────────
@@ -173,10 +174,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await flipBackToFaceUp(ctx.state, ownerId);
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: DISPLAY_NAME,
     title: '是否发动酒诗?(翻至背面,视为使用一张酒)',
@@ -191,7 +191,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     },
   });
   defineConfirmAction(api, 'respond', { label: DISPLAY_NAME, title: '酒诗', confirmLabel: '确认', cancelLabel: '取消', style: 'default' });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

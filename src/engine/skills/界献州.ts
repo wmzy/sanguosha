@@ -82,7 +82,7 @@ function equippedCardIds(state: GameState, playerId: number): string[] {
   return ids;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── use action:owner 发动献州 ──────────────────────────
@@ -196,57 +196,50 @@ export function onInit(skill: Skill, state: GameState): () => void {
   );
 
   // ── respond:target 选择 option / damageTargets(注册到每个座次)──
-  const unloaders: Array<() => void> = [];
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, seatId, [OPTION_RT, TARGETS_RT], {
-          mismatchError: '当前不是献州询问',
-        });
-        if (check.error) return check.error;
-        const rt = check.requestType;
-        if (rt === OPTION_RT) {
-          // confirm:接受 choice/confirmed 布尔
-          return null;
-        }
-        // TARGETS_RT:校验 targets
-        const raw = params.targets;
-        if (!Array.isArray(raw)) return '需要 targets 数组';
-        const targets = raw as number[];
-        const X = st.localVars[COUNT_KEY] as number;
-        if (typeof X !== 'number') return '询问状态异常';
-        if (targets.length > X) return `至多选 ${X} 名目标`;
-        // 不重复
-        const unique = new Set(targets);
-        if (unique.size !== targets.length) return '不能选重复目标';
-        const targetPlayer = seatId;
-        for (const t of targets) {
-          if (typeof t !== 'number') return '目标必须是数字';
-          if (t === targetPlayer) return '不能选自己';
-          if (!st.players[t]?.alive) return '目标已死亡';
-          if (!inAttackRange(st, targetPlayer, t)) return '目标不在你的攻击范围内';
-        }
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, seatId, [OPTION_RT, TARGETS_RT], {
+        mismatchError: '当前不是献州询问',
+      });
+      if (check.error) return check.error;
+      const rt = check.requestType;
+      if (rt === OPTION_RT) {
+        // confirm:接受 choice/confirmed 布尔
         return null;
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>) => {
-        const rt = currentRequestType(st, seatId);
-        if (rt === OPTION_RT) {
-          st.localVars[OPTION_KEY] = params.choice === true || params.confirmed === true;
-        } else if (rt === TARGETS_RT) {
-          st.localVars[TARGETS_KEY] = params.targets;
-        }
-      },
-    ),
+      }
+      // TARGETS_RT:校验 targets
+      const raw = params.targets;
+      if (!Array.isArray(raw)) return '需要 targets 数组';
+      const targets = raw as number[];
+      const X = st.localVars[COUNT_KEY] as number;
+      if (typeof X !== 'number') return '询问状态异常';
+      if (targets.length > X) return `至多选 ${X} 名目标`;
+      // 不重复
+      const unique = new Set(targets);
+      if (unique.size !== targets.length) return '不能选重复目标';
+      const targetPlayer = seatId;
+      for (const t of targets) {
+        if (typeof t !== 'number') return '目标必须是数字';
+        if (t === targetPlayer) return '不能选自己';
+        if (!st.players[t]?.alive) return '目标已死亡';
+        if (!inAttackRange(st, targetPlayer, t)) return '目标不在你的攻击范围内';
+      }
+      return null;
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>) => {
+      const rt = currentRequestType(st, seatId);
+      if (rt === OPTION_RT) {
+        st.localVars[OPTION_KEY] = params.choice === true || params.confirmed === true;
+      } else if (rt === TARGETS_RT) {
+        st.localVars[TARGETS_KEY] = params.targets;
+      }
+    },
   );
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'danger',
@@ -276,8 +269,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '令其回血',
     cancelLabel: '造伤',
   });
-
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

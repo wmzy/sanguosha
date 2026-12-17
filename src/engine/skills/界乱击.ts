@@ -74,7 +74,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── transform action:两张同花色手牌 → 影子"万箭齐发"(作为 preceding) ───
@@ -135,10 +135,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
       }
 
       // 走标准万箭齐发使用结算流程(runUseFlow):保留全部声明阶段与结算阶段时机 atom
-      // (指定目标→成为目标→成为目标后→检测有效性→生效前→无懈→生效时→生效后→
-      //   询问闪+伤害→使用结算结束时)及其 before/after hook,与标版万箭齐发.use 完全一致。
+      // (指定目标→成为目标→成为目标后→检测有效性→无懈→生效时→生效后[询问闪+伤害])
+      // 及其 before/after hook,与标版万箭齐发.use 完全一致。
       // 与标版唯一差异:targets 已预先排除"少选"的 1 名。
-      // (此前手写逐目标循环漏掉了 检测有效性/成为目标/生效前 等 atom,导致空城/谦逊等
+      // (此前手写逐目标循环漏掉了 检测有效性/成为目标 等 atom,导致空城/谦逊等
       //   "不能成为目标"锁定技对界袁绍的万箭齐发失效。)
       await runUseFlow(state, from, cardId, targets, '万箭齐发', {
         onSettle: chargeOnSettle(state, from, cardId),
@@ -173,10 +173,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:界乱击是多卡转化技(同标版乱击)。transform 把选中两张同花色手牌包装成 CardWrapper。
   // 前端通过 prompt.cardFilter.min/max (2..2) 识别多卡选牌,进入多选转化模式,
   // 提交 preceding params.cardIds=[id1,id2]。主 action skillId 由 transform.name='万箭齐发' 决定,
@@ -193,7 +192,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       max: 1,
     },
   });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

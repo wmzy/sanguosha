@@ -39,7 +39,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerAction(
     state,
@@ -73,10 +73,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       await popFrame(state);
     },
   );
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   void skill;
   api.defineAction('use', {
     label: DISPLAY_NAME,
@@ -96,7 +95,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       return activeCheck(ctx) && hasCard && (me?.health ?? 0) > 0;
     },
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

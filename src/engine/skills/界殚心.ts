@@ -45,7 +45,7 @@ function modCount(state: GameState, ownerId: number): number {
   return typeof v === 'number' ? v : 0;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:玩家在「殚心/confirm」询问下的选择(choice=true/false)
@@ -84,10 +84,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     ctx.state.players[ownerId].vars[MOD_COUNT_KEY] = nextCount;
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -95,7 +94,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '发动',
     cancelLabel: '不发动',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -199,7 +199,7 @@ export function registerTunTianLossHooks(
 
   // ── 给予 after:邓艾给他人牌(求援/好施等给予路径,回合外失去牌) ──
   //   给予 atom(手牌→手牌)是「失去牌」的独立路径(连营亦挂此 hook)。
-  //   与 获得/移动牌/弃置 互不重叠(给予.afterApply 只发 移动到目标区域后,不发这三者)。
+  //   与 获得/移动牌/弃置 互不重叠(给予 atom 自带 apply,不发这三者)。
   registerAfterHook(state, skillId, ownerId, '给予', async (ctx) => {
     const atom = ctx.atom;
     if (atom.type !== '给予') return;
@@ -209,7 +209,7 @@ export function registerTunTianLossHooks(
   });
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   const title = (lossAtomType: string) =>
     `是否发动屯田?(回合外因${lossAtomType}失去牌,判定可能获得田)`;
@@ -232,7 +232,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await triggerTunTianOutOfTurn(ctx, ownerId, CONFIRM_RT, title('弃置'));
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

@@ -46,11 +46,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:张绣本人回应给牌询问 ──
-  const unloadAction = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -92,7 +92,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 成为目标 after-hook:张绣成为多目标锦囊的目标时触发 ──
-  const unloadHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -156,16 +156,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       await applyAtom(st, { type: '摸牌', player: ownerId, count: drawCount });
     },
   );
-
-  return () => {
-    unloadAction();
-    unloadHook();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动技:无主动 action,无前端按钮(由 after-hook 被动触发)
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

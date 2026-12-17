@@ -53,7 +53,7 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | void {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ── confirm respond:貂蝉本人回应是否发动闭月 ──
@@ -96,13 +96,10 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
         },
       );
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', { label: opts.name, title: opts.mountTitle });
-
-      return () => {};
     },
   };
 }

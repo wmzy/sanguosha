@@ -4,7 +4,7 @@
 // 弃牌+alive=false 的实质变化,以及奖惩(反贼摸3/忠臣弃牌)。
 //
 // 验证点(对齐 docs/architecture/出牌流程重设计.md 模块 B 验收):
-//   1. 正常死亡:5 时机(亮身份牌前/亮身份牌/死亡时/系统处理牌/死亡后)依次发出,
+//   1. 正常死亡:4 时机(亮身份牌/死亡时/系统处理牌/死亡后)依次发出,
 //      alive=false、手牌+装备入弃牌堆。
 //   2. killer 透传:死亡时/死亡后 的 atom 携带 killer。
 //   3. 奖惩·反贼死:killer 摸3张(在系统处理牌之后、死亡后之前)。
@@ -71,7 +71,7 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
   });
 
   // ── 时机顺序 + 实质变化 ─────────────────────────────────────
-  it('正常死亡:5 时机依次发出,alive=false + 手牌/装备入弃牌堆', async () => {
+  it('正常死亡:4 时机依次发出,alive=false + 手牌/装备入弃牌堆', async () => {
     state.players[0].hand = ['c1', 'c2'];
     state.players[0].equipment = { 武器: 'w1' };
     state.cardMap.c1 = { id: 'c1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
@@ -81,7 +81,6 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
     await runDeathFlow(state, 0, 1);
 
     expect(atomTypes(state)).toEqual([
-      '亮身份牌前',
       '亮身份牌',
       '死亡时',
       '系统处理牌',
@@ -149,7 +148,7 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
 
     // 摸牌 atom 在 系统处理牌 之后、死亡后 之前
     const types = atomTypes(state);
-    expect(types).toEqual(['亮身份牌前', '亮身份牌', '死亡时', '系统处理牌', '摸牌', '死亡后']);
+    expect(types).toEqual(['亮身份牌', '死亡时', '系统处理牌', '摸牌', '死亡后']);
     // killer 摸了 3 张
     expect(state.players[1].hand.length).toBe(3);
     expect(state.players[1].hand).toEqual(['dk2', 'dk1', 'dk0']);
@@ -184,7 +183,7 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
     await runDeathFlow(state, 0); // killer=undefined
 
     // 无摸牌 atom,牌堆未动
-    expect(atomTypes(state)).toEqual(['亮身份牌前', '亮身份牌', '死亡时', '系统处理牌', '死亡后']);
+    expect(atomTypes(state)).toEqual(['亮身份牌', '死亡时', '系统处理牌', '死亡后']);
     expect(state.zones.deck.length).toBe(3);
     // P1(killer不存在)手牌不变
     expect(state.players[1].hand).toEqual([]);
@@ -201,7 +200,7 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
 
     await runDeathFlow(state, 0, 0); // 自杀
 
-    expect(atomTypes(state)).toEqual(['亮身份牌前', '亮身份牌', '死亡时', '系统处理牌', '死亡后']);
+    expect(atomTypes(state)).toEqual(['亮身份牌', '死亡时', '系统处理牌', '死亡后']);
     expect(state.zones.deck.length).toBe(3);
   });
 
@@ -217,7 +216,7 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
 
     await runDeathFlow(state, 0, 1);
 
-    expect(atomTypes(state)).toEqual(['亮身份牌前', '亮身份牌', '死亡时', '系统处理牌', '死亡后']);
+    expect(atomTypes(state)).toEqual(['亮身份牌', '死亡时', '系统处理牌', '死亡后']);
     expect(state.players[1].hand).toEqual([]);
   });
 

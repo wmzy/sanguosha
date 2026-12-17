@@ -34,7 +34,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   const title = (lossAtomType: string) => `是否发动屯田?(因${lossAtomType}失去牌,判定可能获得田)`;
 
@@ -66,7 +66,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

@@ -7,13 +7,17 @@ import { validateUseCard } from '../../core/skill';
 import { alivePlayersClockwiseFrom } from '../../util/player-query';
 import { hasNoDistanceLimit } from './_distanceOne';
 import { getCardEffect } from '.';
+import {
+  WANGLIE_PLAY_BLOCKED_KEY,
+  YIJUE_PLAY_BLOCKED_KEY,
+} from '../../rules/vars-keys';
 
 export function isCardBanned(state: GameState, ownerId: number, _cardName: string): boolean {
   const player = state.players[ownerId];
   if (!player) return false;
-  if (player.tags.includes('义绝/禁出牌')) return true;
+  if (player.tags.includes(YIJUE_PLAY_BLOCKED_KEY)) return true;
   // 往烈(陈到):发动不可响应后本阶段不能再使用牌(turn-scoped,回合结束自动清空)
-  if (state.turn.vars['往烈/禁出牌'] === ownerId) return true;
+  if (state.turn.vars[WANGLIE_PLAY_BLOCKED_KEY] === ownerId) return true;
   return false;
 }
 

@@ -7,7 +7,12 @@
 // 注册表为 state-bound(WeakMap 外挂),随 state 自动隔离/GC,与 slash-quota/hand-limit 同构。
 
 import type { GameState } from '../types';
-import { aliveSeatOrdinal, applyDistanceMods, ringSeatDistance, withinAttackRange } from './distance-core';
+import {
+  aliveSeatOrdinal,
+  applyDistanceMods,
+  ringSeatDistance,
+  withinAttackRange,
+} from './distance-core';
 import { createProviderRegistry } from './provider-registry';
 import { getDistanceAttackMod, getDistanceDefenseMod, getDistanceAttackRange } from './vars-keys';
 
@@ -22,7 +27,12 @@ import { getDistanceAttackMod, getDistanceDefenseMod, getDistanceAttackRange } f
  * 扩展点:registerDistanceExemptor 注册的豁免器命中时返回 1(视为无距离限制)。
  * 用于"特定条件下用牌无距离限制"类效果(界陷阵拼点赢后对其用牌无距离等)。
  */
-export function effectiveDistance(state: GameState, from: number, to: number, cardId?: string): number {
+export function effectiveDistance(
+  state: GameState,
+  from: number,
+  to: number,
+  cardId?: string,
+): number {
   // 豁免器命中视为距离 1(可被所有距离检查放行)。
   if (isDistanceExempted(state, from, to, cardId)) return 1;
   const alive = state.players.filter((p) => p.alive);
@@ -97,7 +107,7 @@ const distanceExemptorRegistry = createProviderRegistry<DistanceExemptor>();
 
 /**
  * 注册一个攻击范围豁免器(技能 onInit 时调用)。
- * 返回的取消注册函数应并入 onInit 返回的 unload,由 setSkillInstanceUnload 统一清理。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  *
  * view 侧投影:凡调用本函数的技能必须同步登记到 rules/viewDistance.ts 的
  * VIEW_DISTANCE_EXEMPTIONS(kinds 含 'attackRange'),两侧技能名集合由
@@ -130,7 +140,7 @@ export function isAttackRangeExempted(
 
 /**
  * 注册一个通用距离豁免器(技能 onInit 时调用)。
- * 返回的取消注册函数应并入 onInit 返回的 unload,由 setSkillInstanceUnload 统一清理。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  *
  * view 侧投影:凡调用本函数的技能必须同步登记到 rules/viewDistance.ts 的
  * VIEW_DISTANCE_EXEMPTIONS(kinds 含 'distance'),两侧技能名集合由
@@ -153,6 +163,11 @@ export function registerDistanceExemptor(
 
 /** 该 from→to 是否被任一通用距离豁免器放行(任一返回 true 即视为距离 1)。
  *  cardId 可选:已知当前使用牌时传入,供 per-card 距离豁免(成略:同花色牌无距离)。 */
-export function isDistanceExempted(state: GameState, from: number, to: number, cardId?: string): boolean {
+export function isDistanceExempted(
+  state: GameState,
+  from: number,
+  to: number,
+  cardId?: string,
+): boolean {
   return distanceExemptorRegistry.someOf(state, from, (fn) => fn(state, from, to, cardId));
 }

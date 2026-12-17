@@ -38,8 +38,9 @@ import {
   registerDamageBonusHook,
   defineConfirmAction,
 } from '../util/skillRuntime';
+import { JIELUOYI_BONUS_KEY } from '../rules/vars-keys';
 
-const BONUS_TAG = '界裸衣/bonus';
+const BONUS_TAG = JIELUOYI_BONUS_KEY;
 /** 询问①:是否发动界裸衣(亮牌+增伤) */
 const ACTIVATE_RT = '界裸衣/activate';
 /** 询问②:是否跳过摸牌阶段获得匹配牌 */
@@ -68,7 +69,7 @@ function isTakeable(
   return false;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 activate 与 skip 两类 confirm 询问 ──
@@ -218,12 +219,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: '界裸衣', title: '是否发动界裸衣?' });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

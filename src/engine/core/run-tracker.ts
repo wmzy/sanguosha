@@ -92,6 +92,11 @@ export async function whenIdleSince(state: GameState, idleCount: number): Promis
   }
 }
 
+/** 当前是否处于稳定点(无 active run:所有流程都已完成或挂在 slot 上)。 */
+export function isIdle(state: GameState): boolean {
+  return tracker(state).active === 0;
+}
+
 /** 稳定点:无 active run 时立即 resolve,否则等归零。 */
 export function whenIdle(state: GameState): Promise<void> {
   const t = tracker(state);

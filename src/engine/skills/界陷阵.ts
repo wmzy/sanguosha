@@ -79,12 +79,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── 无限出杀提供者:拼点赢后本回合 ∞(对其使用牌无次数限制)──
   //   严格规则下"仅对 winTarget 无次数",slash-quota 不感知 target,简化为全局 ∞。
-  const unloadProvider = registerSlashUnlimitedProvider(
+  registerSlashUnlimitedProvider(
     state,
     ownerId,
     (st: GameState, player: number) =>
@@ -93,7 +93,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ─── 通用距离豁免器:拼点赢后对其用牌无距离(覆盖杀 + distance-based 锦囊) ──
   //   通过 distance.registerDistanceExemptor 注册,避免污染 杀.ts/distance.ts。
-  const unloadDistExemptor = registerDistanceExemptor(
+  registerDistanceExemptor(
     state,
     ownerId,
     (st, from, to) => st.turn.vars[WIN_VAR] === to && from === ownerId,
@@ -107,7 +107,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   覆盖型 provider:返回 默认公式(体力+加成) + 手牌中【杀】牌数量。
   //   把杀牌占用的名额加回上限,等价于杀牌不占上限。仅在 owner 处于 lost 状态时生效。
   //   (镜像 界将驰 选项① 思路)
-  const unloadHandLimit = registerHandLimitProvider(state, ownerId, (st, player) => {
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     if (player !== ownerId) return undefined;
     if (typeof st.turn.vars[LOST_VAR] !== 'number') return undefined;
     const p = st.players[player];
@@ -196,15 +196,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       return { kind: 'cancel' };
     },
   );
-
-  return () => {
-    unloadProvider();
-    unloadHandLimit();
-    unloadDistExemptor();
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineRankUseAction(api, {
     label: DISPLAY_NAME,
     style: 'danger',
@@ -229,7 +223,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       return (p.handCount ?? 0) > 0;
     },
   });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

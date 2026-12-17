@@ -24,10 +24,15 @@ import {
   jushouDiscardOrEquip,
   registerJushouDiscardRespond,
 } from './据守';
+import {
+  JIEJUSHOU_DISCARDED_KEY,
+  JUSHOU_FLIPPED_KEY,
+  JUSHOU_USED_THIS_TURN_KEY,
+} from '../rules/vars-keys';
 
-const SKIP_TAG = '据守/翻面';
-const USED_KEY = '据守/usedThisTurn';
-const DISCARD_RT = '界据守/弃牌';
+const SKIP_TAG = JUSHOU_FLIPPED_KEY;
+const USED_KEY = JUSHOU_USED_THIS_TURN_KEY;
+const DISCARD_RT = JIEJUSHOU_DISCARDED_KEY;
 const DISCARD_PROMPT_TITLE = '界据守:选择一张手牌弃置(装备牌将改为使用)';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -39,7 +44,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动界据守 ────────────────────────────────
@@ -73,10 +78,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
   //    阶段结束(准备) before-hook 主动推进回合) ────────────────
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '据守');
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '界据守',
     title: '是否发动据守?(翻面摸四张,然后弃置一张手牌)',
@@ -90,7 +94,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       return true;
     },
   });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

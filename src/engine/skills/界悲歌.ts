@@ -68,7 +68,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界蔡文姬在「发动确认」或「弃牌选择」两个询问下共用 ──
@@ -188,10 +188,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── 翻面跳过 hooks(共用 face-down 通用版;界悲歌翻的是伤害来源 → scope 'any')──
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '界悲歌', { scope: 'any' });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '悲歌',
     style: 'primary',

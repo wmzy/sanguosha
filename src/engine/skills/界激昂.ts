@@ -60,7 +60,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界孙策回应是否发动激昂(第一段 confirm / 第二段 recycle confirm)──
@@ -140,7 +140,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

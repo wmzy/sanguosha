@@ -165,7 +165,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理"选技能"/"选化身牌"/标版"是否切换"/界版"选择行动"/"移除数量" ──
@@ -269,7 +269,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await offerTurnAction(ctx.state, ownerId);
   });
 
-  return () => {};
 }
 
 /**
@@ -557,7 +556,7 @@ async function askSelectSkill(
   return selected;
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   // 化身的 respond(选技能 / 选化身牌 / 是否更换 / 选择行动)由 pending 驱动,无主动按钮。
   defineConfirmAction(api, 'respond', {
     label: '化身',
@@ -565,7 +564,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确定',
     cancelLabel: '取消',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

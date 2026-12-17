@@ -173,7 +173,7 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // respond:处理 confirm 与 arrange 两种询问。
@@ -264,7 +264,6 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
         }
       });
 
-      return () => {};
     },
 
     onMount: makeConfirmMount('respond', {

@@ -148,7 +148,7 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
   await pickAndDiscard(state, ownerId, 2);
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:旋风本人对各询问的回应。按 requestType 分支写 localVars。
@@ -251,7 +251,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await triggerXuanfeng(ctx.state, ownerId);
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

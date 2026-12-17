@@ -2,14 +2,14 @@
 // 供 GameResultOverlay 结算面板展示。纯函数 + 一个增量累计 hook。
 //
 // 事件口径(以 src/engine 实际 toViewEvents 调研为准,不臆造字段):
-//   - '扣减体力'   { target, amount }      —— runDamageFlow/runLoseLifeFlow 的实质扣血
+//   - '扣减体力'   { target, amount }      —— runDamageFlow 与 失去体力 路径的实质扣血
 //                                            atom,必发事件。承伤按此累计(真实扣血量,
 //                                            含失去体力流程的扣减;伤害被防止时无此事件)。
 //   - '指定目标'/'成为目标'/'指定目标后' { source, target } —— 必发事件,用于把随后
 //     的扣减体力归因到来源座次(伤害时机 atom 带 source 但无 hook 时会被抑制,不可依赖)。
 //   - '伤害结算开始时'/'造成伤害时'/'受到伤害时' { source, target, amount } —— 仅在挂
 //     了 before-hook(藤甲/奸雄等)时才下发,出现时同样作为归因依据;扣减之后的时机
-//     (造成伤害后/伤害结算结束时/伤害结算结束后)不参与归因,避免残留到无关扣减。
+//     (造成伤害后/伤害结算结束后)不参与归因,避免残留到无关扣减。
 //   - '被抵消' { source, target } —— 目标闪避/无懈抵消,清除待归因,防止把之后的
 //     自失体力误记到旧攻击者头上。
 //   - '回合开始' { player, round } —— turns 计数。

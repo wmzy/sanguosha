@@ -72,12 +72,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── use action:出牌阶段弃牌(代价)+ 后续分步询问 ──────────────
-  const useUnload = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -283,68 +282,61 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       await popFrame(st);
     },
   );
-  unloaders.push(useUnload);
 
   // ── respond action:每个座次注册,处理所有飞军请求类型 ──
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(
-          st,
-          seatId,
-          [OPTION_RT, TARGET_RT, GIVE_RT, DISCARD_EQUIP_RT],
-          { mismatchError: '当前不是飞军询问' },
-        );
-        if (check.error) return check.error;
-        const rt = check.requestType;
-        if (rt === OPTION_RT) {
-          if (params.option !== 'hand' && params.option !== 'equip') return '请选择一项';
-          return null;
-        }
-        if (rt === TARGET_RT) {
-          const t = firstTarget(params);
-          if (typeof t !== 'number') return '请选择目标';
-          return null;
-        }
-        if (rt === GIVE_RT) {
-          const cardId = params.cardId as string | undefined;
-          if (!cardId) return '请选择一张手牌';
-          if (!st.players[seatId].hand.includes(cardId)) return '牌不在手牌中';
-          return null;
-        }
-        if (rt === DISCARD_EQUIP_RT) {
-          const cardId = params.cardId as string | undefined;
-          if (!cardId) return '请选择一张装备';
-          if (!Object.values(st.players[seatId].equipment).includes(cardId))
-            return '牌不在装备区';
-          return null;
-        }
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(
+        st,
+        seatId,
+        [OPTION_RT, TARGET_RT, GIVE_RT, DISCARD_EQUIP_RT],
+        { mismatchError: '当前不是飞军询问' },
+      );
+      if (check.error) return check.error;
+      const rt = check.requestType;
+      if (rt === OPTION_RT) {
+        if (params.option !== 'hand' && params.option !== 'equip') return '请选择一项';
         return null;
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seatId);
-        if (rt === OPTION_RT) {
-          st.localVars[OPTION_KEY] = params.option;
-        } else if (rt === TARGET_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-        } else if (rt === GIVE_RT) {
-          st.localVars[GIVE_KEY] = params.cardId;
-        } else if (rt === DISCARD_EQUIP_RT) {
-          st.localVars[DISCARD_EQUIP_KEY] = params.cardId;
-        }
-      },
-    ),
+      }
+      if (rt === TARGET_RT) {
+        const t = firstTarget(params);
+        if (typeof t !== 'number') return '请选择目标';
+        return null;
+      }
+      if (rt === GIVE_RT) {
+        const cardId = params.cardId as string | undefined;
+        if (!cardId) return '请选择一张手牌';
+        if (!st.players[seatId].hand.includes(cardId)) return '牌不在手牌中';
+        return null;
+      }
+      if (rt === DISCARD_EQUIP_RT) {
+        const cardId = params.cardId as string | undefined;
+        if (!cardId) return '请选择一张装备';
+        if (!Object.values(st.players[seatId].equipment).includes(cardId))
+          return '牌不在装备区';
+        return null;
+      }
+      return null;
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, seatId);
+      if (rt === OPTION_RT) {
+        st.localVars[OPTION_KEY] = params.option;
+      } else if (rt === TARGET_RT) {
+        const t = firstTarget(params);
+        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
+      } else if (rt === GIVE_RT) {
+        st.localVars[GIVE_KEY] = params.cardId;
+      } else if (rt === DISCARD_EQUIP_RT) {
+        st.localVars[DISCARD_EQUIP_KEY] = params.cardId;
+      }
+    },
   );
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '飞军',
     style: 'primary',
@@ -381,8 +373,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       options: [],
     },
   });
-
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

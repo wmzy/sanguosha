@@ -22,21 +22,16 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // before-hook:无手牌时不能成为 杀/决斗 的目标(与标版空城共用)
-  const unregBefore = registerKongchengGuard(state, skill.id, ownerId);
+  registerKongchengGuard(state, skill.id, ownerId);
 
   // 杀被闪抵消后摸一张牌(与界张飞咆哮同款:武将技形态,不传 weaponName)
-  const unregAfter = registerOnOwnSlashDodged(state, skill.id, ownerId, async (ctx) => {
+  registerOnOwnSlashDodged(state, skill.id, ownerId, async (ctx) => {
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
   });
-
-  return () => {
-    unregBefore();
-    unregAfter();
-  };
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

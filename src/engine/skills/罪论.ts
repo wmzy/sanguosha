@@ -51,7 +51,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 跟踪①:本回合造成过伤害 ──
@@ -256,12 +256,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: SKILL_ID, title: '是否发动罪论?' });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

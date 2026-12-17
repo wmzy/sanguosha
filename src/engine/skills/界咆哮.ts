@@ -27,22 +27,17 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 无限出杀 + view 投影一体注册(投影键 '杀/unlimited/界咆哮')
-  const unregUnlimited = registerAlwaysUnlimitedWithProjection(state, skill.id, ownerId);
+  registerAlwaysUnlimitedWithProjection(state, skill.id, ownerId);
 
   // 杀被闪抵消后摸一张牌(无次数限制,每次被闪都摸)。
   // 「自己使用的杀被闪抵消」前导守卫(仅杀生效/来源为自己)收敛于 registerOnOwnSlashDodged。
-  const unregHook = registerOnOwnSlashDodged(state, skill.id, ownerId, async (ctx) => {
+  registerOnOwnSlashDodged(state, skill.id, ownerId, async (ctx) => {
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
   });
-
-  return () => {
-    unregUnlimited();
-    unregHook();
-  };
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

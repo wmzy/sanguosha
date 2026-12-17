@@ -55,11 +55,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:孙坚本人回应(confirm / hpCount / 多选目标)──
-  const unloadAction = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -106,7 +106,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 阶段开始(回合结束) after-hook:孙坚的结束阶段 ──
-  const unloadEndHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -204,7 +204,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 造成伤害 before-hook:目标有「烈」→ 移去1枚「烈」+ 防止此伤害 ──
-  const unloadDmgHook = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -223,17 +223,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       return { kind: 'cancel' };
     },
   );
-
-  return () => {
-    unloadAction();
-    unloadEndHook();
-    unloadDmgHook();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 限定技:无主动 action(由 after-hook 被动触发);无主动 prompt
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

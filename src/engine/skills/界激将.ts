@@ -36,6 +36,7 @@ import {
   mountJijiangActions,
   type JijiangRespondOptions,
 } from './激将';
+import { JIEJIJIANG_SLASHED_KEY } from '../rules/vars-keys';
 
 // localVars keys(界激将新增被动触发)
 const REQUEST_TYPE = '界激将/drawChoice';
@@ -43,7 +44,7 @@ const CONFIRMED_VAR = '界激将/confirmed';
 // 每回合限一次标记:存 state.turn.vars(回合结束 atom 清空 turn.vars → 自动复位)
 const PER_TURN_VAR = '界激将/triggered';
 // use(代使用)路径的 localVars 键 / requestType 常量(对齐 标激将/乱武 风格)
-const USE_REQUEST_TYPE = '界激将/出杀';
+const USE_REQUEST_TYPE = JIEJIJIANG_SLASHED_KEY;
 const USE_CHOICE_VAR = '界激将/出杀选择';
 const USE_KILL_TARGET_VAR = '界激将/killTarget';
 // 代打出路径 localVars 键:主公被询问杀时,记录替主公打出杀的蜀角色座次
@@ -85,51 +86,46 @@ async function offerLordDraw(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
-  const offs: Array<() => void> = [];
-  offs.push(declareAlternativeResponse(state, ownerId, '询问杀'));
+  declareAlternativeResponse(state, ownerId, '询问杀');
 
   // ── use:主动激将(沿用标激将机制) ──
-  offs.push(
-    registerJijiangUseAction(state, skill, {
-      displayName: '界激将',
-      requestType: USE_REQUEST_TYPE,
-      choiceVar: USE_CHOICE_VAR,
-      killTargetVar: USE_KILL_TARGET_VAR,
-      useError: '现在不能使用界激将',
-    }),
-  );
+  registerJijiangUseAction(state, skill, {
+    displayName: '界激将',
+    requestType: USE_REQUEST_TYPE,
+    choiceVar: USE_CHOICE_VAR,
+    killTargetVar: USE_KILL_TARGET_VAR,
+    useError: '现在不能使用界激将',
+  });
 
   // ── 指定目标 after hook:蜀角色回合外用杀 → 询问是否令主公摸1张 ──
-  offs.push(
-    registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx): Promise<void> => {
-      // 主公技:仅刘备为主公(座次 0)时生效
-      if (ownerId !== 0) return;
-      const atom = ctx.atom;
-      const sourceIdx = atom.source;
-      if (typeof sourceIdx !== 'number') return;
-      // 必须是其他蜀势力角色(非主公刘备本人)
-      if (sourceIdx === ownerId) return;
-      const source = ctx.state.players[sourceIdx];
-      if (!source?.alive) return;
-      if (source.faction !== '蜀') return;
-      // 必须是 杀(检测 cardMap,兼容武圣等转化后的杀卡)
-      const cardId = atom.cardId;
-      if (!cardId) return;
-      const card = ctx.state.cardMap[cardId];
-      if (card?.name !== '杀') return;
-      // 必须是该蜀角色"回合外"(当前回合不是其本人回合)
-      if (ctx.state.currentPlayerIndex === sourceIdx) return;
-      // 主公需存活(否则无人摸牌)
-      const lord = ctx.state.players[ownerId];
-      if (!lord?.alive) return;
-      // 每回合限一次(本回合已触发过则跳过)
-      if (ctx.state.turn.vars[PER_TURN_VAR] === true) return;
+  registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx): Promise<void> => {
+    // 主公技:仅刘备为主公(座次 0)时生效
+    if (ownerId !== 0) return;
+    const atom = ctx.atom;
+    const sourceIdx = atom.source;
+    if (typeof sourceIdx !== 'number') return;
+    // 必须是其他蜀势力角色(非主公刘备本人)
+    if (sourceIdx === ownerId) return;
+    const source = ctx.state.players[sourceIdx];
+    if (!source?.alive) return;
+    if (source.faction !== '蜀') return;
+    // 必须是 杀(检测 cardMap,兼容武圣等转化后的杀卡)
+    const cardId = atom.cardId;
+    if (!cardId) return;
+    const card = ctx.state.cardMap[cardId];
+    if (card?.name !== '杀') return;
+    // 必须是该蜀角色"回合外"(当前回合不是其本人回合)
+    if (ctx.state.currentPlayerIndex === sourceIdx) return;
+    // 主公需存活(否则无人摸牌)
+    const lord = ctx.state.players[ownerId];
+    if (!lord?.alive) return;
+    // 每回合限一次(本回合已触发过则跳过)
+    if (ctx.state.turn.vars[PER_TURN_VAR] === true) return;
 
-      await offerLordDraw(ctx.state, ownerId, sourceIdx, lord.name);
-    }),
-  );
+    await offerLordDraw(ctx.state, ownerId, sourceIdx, lord.name);
+  });
 
   // ── 询问杀 after hook:蜀角色回合外「打出」杀(南蛮入侵/决斗)→ 询问是否令主公摸1张 ──
   //   使用杀走 runUseFlow→「指定目标」(由上面的 hook 覆盖);打出杀(被询问后把杀移入
@@ -142,40 +138,38 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   · 须确认确实打出了一张杀(处理区有杀——调用方的 consumePlayedSlashes 在本 after-hook
   //     之后才清理,故 frameCards 仍含杀)。
   //   · 与「指定目标」hook 共享 PER_TURN_VAR,同一回合只摸一次。
-  offs.push(
-    registerAfterHook(state, skill.id, ownerId, '询问杀', async (ctx): Promise<void> => {
-      if (ownerId !== 0) return;
-      const atom = ctx.atom;
-      const askedIdx = atom.target;
-      if (typeof askedIdx !== 'number') return;
-      // 确定触发者(打出方):
-      //   askedIdx !== ownerId → 蜀角色本人直接打出;
-      //   askedIdx === ownerId → 代打出(主公被询问杀),替打蜀角色经 SUBSTITUTE_PLAYER_VAR 传递。
-      let triggerIdx: number;
-      if (askedIdx === ownerId) {
-        const sub = ctx.state.localVars[SUBSTITUTE_PLAYER_VAR] as number | undefined;
-        delete ctx.state.localVars[SUBSTITUTE_PLAYER_VAR];
-        if (typeof sub !== 'number') return; // 主公自己打出/无人替打
-        triggerIdx = sub;
-      } else {
-        triggerIdx = askedIdx;
-      }
-      const trigger = ctx.state.players[triggerIdx];
-      if (!trigger?.alive) return;
-      if (trigger.faction !== '蜀') return;
-      // 必须是该蜀角色"回合外"
-      if (ctx.state.currentPlayerIndex === triggerIdx) return;
-      // 必须实际打出了一张杀(询问杀 resolve 后杀牌仍在处理区)
-      const playedKill = frameCards(ctx.state).some((id) => ctx.state.cardMap[id]?.name === '杀');
-      if (!playedKill) return;
-      const lord = ctx.state.players[ownerId];
-      if (!lord?.alive) return;
-      // 每回合限一次(与「指定目标」hook 共享 PER_TURN_VAR)
-      if (ctx.state.turn.vars[PER_TURN_VAR] === true) return;
+  registerAfterHook(state, skill.id, ownerId, '询问杀', async (ctx): Promise<void> => {
+    if (ownerId !== 0) return;
+    const atom = ctx.atom;
+    const askedIdx = atom.target;
+    if (typeof askedIdx !== 'number') return;
+    // 确定触发者(打出方):
+    //   askedIdx !== ownerId → 蜀角色本人直接打出;
+    //   askedIdx === ownerId → 代打出(主公被询问杀),替打蜀角色经 SUBSTITUTE_PLAYER_VAR 传递。
+    let triggerIdx: number;
+    if (askedIdx === ownerId) {
+      const sub = ctx.state.localVars[SUBSTITUTE_PLAYER_VAR] as number | undefined;
+      delete ctx.state.localVars[SUBSTITUTE_PLAYER_VAR];
+      if (typeof sub !== 'number') return; // 主公自己打出/无人替打
+      triggerIdx = sub;
+    } else {
+      triggerIdx = askedIdx;
+    }
+    const trigger = ctx.state.players[triggerIdx];
+    if (!trigger?.alive) return;
+    if (trigger.faction !== '蜀') return;
+    // 必须是该蜀角色"回合外"
+    if (ctx.state.currentPlayerIndex === triggerIdx) return;
+    // 必须实际打出了一张杀(询问杀 resolve 后杀牌仍在处理区)
+    const playedKill = frameCards(ctx.state).some((id) => ctx.state.cardMap[id]?.name === '杀');
+    if (!playedKill) return;
+    const lord = ctx.state.players[ownerId];
+    if (!lord?.alive) return;
+    // 每回合限一次(与「指定目标」hook 共享 PER_TURN_VAR)
+    if (ctx.state.turn.vars[PER_TURN_VAR] === true) return;
 
-      await offerLordDraw(ctx.state, ownerId, triggerIdx, lord.name);
-    }),
-  );
+    await offerLordDraw(ctx.state, ownerId, triggerIdx, lord.name);
+  });
 
   // ── respond:注册到全座次,按 pending 内容分支 ────────────────
   //   atom.type==='询问杀'(主公 seat):响应型代打出(杀/respondKill 逐个询问,杀留处理区);
@@ -200,15 +194,11 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       st.localVars[CONFIRMED_VAR] = params.choice === true || params.confirmed === true;
     },
   };
-  offs.push(...registerJijiangRespondActions(state, skill, respondOptions));
-
-  return () => {
-    for (const off of offs) off();
-  };
+  registerJijiangRespondActions(state, skill, respondOptions);
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
-  return mountJijiangActions(skill, api, {
+export function onMount(skill: Skill, api: FrontendAPI) {
+  mountJijiangActions(skill, api, {
     label: '界激将',
     useTitle: '界激将：选择一名蜀势力角色出杀',
     respondTitle: '界激将:令蜀势力角色替你打出杀?',

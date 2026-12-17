@@ -175,8 +175,15 @@ async function awaitPendingResolution(
 /**
  * 应用一个 atom:走完整 pipeline(before hooks → validate → apply → emit event → after hooks → pending)。
  * 等待型 atom 的 Promise 会挂起直到回应/超时。
+ *
+ * 返回**折叠后真正被应用的 atom**:before hook 的 modify 已逐个叠加,调用方直接从返回值读终值
+ * (如伤害时机的 amount/source),不经 state 中转。被 before hook cancel 时返回 null——atom 没有
+ * 进入 validate/apply/after,调用方按「未应用」处理。
+ *
+ * 泛型 A 的依据:hook 的 modify 约定为 `{ ...ctx.atom, <字段>: 新值 }`(只改字段不改 type),
+ * 故折叠结果仍是 A。
  */
-export async function applyAtom(state: GameState, atom: Atom): Promise<boolean> {
+export async function applyAtom<A extends Atom>(state: GameState, atom: A): Promise<A | null> {
   state.atomStack.push(atom);
   let stackClosed = false;
   const closeStack = () => {
@@ -194,7 +201,7 @@ export async function applyAtom(state: GameState, atom: Atom): Promise<boolean> 
     //    pendingSlot 全部同步落盘」的时序契约(tests/headless/lord-skill-gate 的
     //    `void applyAtom` + 立即 buildView 依赖它;markOncePerTurn 的 fire-and-forget
     //    投影 atom 同理)。hook 的 `await h.handler` 只在真正有 hook 时才挂起。
-    let current = atom;
+    let current: Atom = atom;
     let cancelled = false;
     const hooks = sortHooksCounterclockwise(getBeforeHooks(state, atom.type), state);
     for (const h of hooks) {
@@ -224,7 +231,7 @@ export async function applyAtom(state: GameState, atom: Atom): Promise<boolean> 
       // cancel 非静默:推 notify 事件让前端感知(技能可据此显示"伤害被取消"/"目标无效")
       pushNotify(state, { skillId: '', eventType: 'atomCancelled', data: { atomType: atom.type } });
       notifyStateChange(state);
-      return false; // 被 before hook cancel(如仁王盾:目标无效)
+      return null; // 被 before hook cancel(如仁王盾:目标无效)
     }
 
     const def = getAtomDef(current.type);
@@ -258,7 +265,7 @@ export async function applyAtom(state: GameState, atom: Atom): Promise<boolean> 
       // 正常完成路径(等待型 atom):受 state.assertInvariants 开关保护,护栏牌重复 bug。
       // cancel/validate 失败路径不检查(状态已回滚)。
       if (state.assertInvariants) assertCardInvariants(state);
-      return true;
+      return current as A;
     }
 
     // 非等待型 atom:push 后立即广播。必须在 after hooks 之前——after hooks 内
@@ -281,7 +288,7 @@ export async function applyAtom(state: GameState, atom: Atom): Promise<boolean> 
     closeStack();
     // 正常完成路径(非等待型 atom):受 state.assertInvariants 开关保护,护栏「同一张牌出现在多个区」的重复 bug。
     if (state.assertInvariants) assertCardInvariants(state);
-    return true;
+    return current as A;
   } finally {
     closeStack();
   }
@@ -312,6 +319,8 @@ function createAndAwaitSlot(
     let timedOut = false;
     let paused = false;
     let claimed = false;
+    // 超时定时器句柄;schedule/fireTimeoutNow 定义后赋值(此前不可能触发 cancel)。
+    let cancelTimer: () => void;
     const safeResolve = () => {
       if (resolveCalled) return;
       resolveCalled = true;
@@ -352,6 +361,18 @@ function createAndAwaitSlot(
       releaseClaim() {
         if (!resolveCalled && !timedOut && !paused) claimed = false;
       },
+      // 换时钟(switchClock)后把定时器重挂到新时间源:剩余时长按 deadline 推导,
+      // 已过期的按 0 延时立即触发。与 fireTimeoutNow 的前置条件保持一致:
+      //   · timedOut / resolveCalled:结局已定,定时器已取消,重挂会让已消亡的 slot 再次触发超时;
+      //   · paused:dispatch 已让 respond execute 独占推进,定时器被显式取消;
+      //   · claimed:claim 只存在于 dispatch 同步校验段内(其间无 await),稳定点上不会出现;
+      //     若在此期间触发,fireTimeoutNow 会直接返回并白白消耗掉这次超时,故同样不重挂。
+      reschedule() {
+        if (timedOut || resolveCalled || paused || claimed) return;
+        cancelTimer();
+        const remaining = Math.max(0, slot.deadline - (state.clock.now() - state.startedAt));
+        cancelTimer = state.clock.schedule(remaining, fireTimeoutNow);
+      },
     };
     const fireTimeoutNow = async (): Promise<void> => {
       if (state.pendingSlots.get(target) !== slot) return;
@@ -380,7 +401,7 @@ function createAndAwaitSlot(
       }
     };
     slot._fireTimeoutNow = fireTimeoutNow;
-    const cancelTimer = state.clock.schedule(timeoutMs, fireTimeoutNow);
+    cancelTimer = state.clock.schedule(timeoutMs, fireTimeoutNow);
 
     // 存入 pendingSlots Map(按 target 索引)。不同 target 的 slot 共存,各自独立 resolve。
     state.pendingSlots.set(target, slot);

@@ -14,12 +14,14 @@
 
 import type { SkillModule, Skill, GameState } from '../types';
 import {
-  setSkillInstanceUnload,
-  getSkillInstanceUnload,
-  deleteSkillInstanceUnload,
   unregisterActionsForInstance,
   setSkillLocked,
 } from '../core/skill';
+import {
+  runInRegistrationScope,
+  addRegistrationUnload,
+  runRegistrationUnloads,
+} from '../core/registration-scope';
 import { importSkillModuleById } from './loaders';
 import { hasSkillModule } from './registry';
 import { hasCardEffect } from './cards';
@@ -106,18 +108,34 @@ export async function getSkillDescriptionAsync(id: string): Promise<string | und
 // ─── 实例生命周期 ──────────────────────────────────────────
 
 export function unloadSkillInstance(state: GameState, skillId: string, ownerId: number): void {
-  const unload = getSkillInstanceUnload(state, skillId, ownerId);
-  if (unload) {
-    unload();
-    deleteSkillInstanceUnload(state, skillId, ownerId);
-  }
-  // 按前缀清理残留 action/hook。但跳过卡名同名技能（如铁索连环）：
-  // 使用牌/打出牌 按卡名注册 use/respond action（skillId=卡名），
-  // 若此处按前缀清理会误删这些由 使用牌 注册的 action。
-  // 卡名同名技能的 action 清理由其自身 unload 函数精确处理。
+  // 1. 实例卸载清单(逆序):onInit 注册作用域内自动记账的注销闭包 + onInit 返回的非注册类清理。
+  //    注册作用域自动记账覆盖跨座次注册的条目(实例 A 为座次 B 注册、ownerId=-1 的全局条目)——
+  //    那类条目按 (skillId, ownerId) 前缀扫描够不着。
+  runRegistrationUnloads(state, skillId, ownerId);
+  // 2. 前缀扫描兜底:运行期(如 hook 体内)注册的同座次条目——它们发生在 onInit 作用域之外。
+  //    但跳过卡名同名技能（如铁索连环）：使用牌/打出牌 按卡名注册 use/respond action
+  //    （skillId=卡名），若此处按前缀清理会误删这些由 使用牌 注册的 action。
+  //    卡名同名技能的 action 清理由 使用牌 实例自己的卸载清单精确处理。
   if (!hasCardEffect(skillId)) {
     unregisterActionsForInstance(state, skillId, ownerId);
   }
+}
+
+/**
+ * 在 (skillId, ownerId) 实例的注册作用域内同步跑 module.onInit:
+ * 注册类 API 自动记入该实例的卸载清单;onInit 返回的函数(非注册类清理)也追加进清单。
+ * instantiateSkill 与 core/create.ts 的 bootstrap(开局 技能)共用。
+ */
+export function runSkillInit(
+  state: GameState,
+  skillId: string,
+  ownerId: number,
+  module: SkillModule,
+  skill: Skill,
+): void {
+  if (!module.onInit) return;
+  const cleanup = runInRegistrationScope(state, skillId, ownerId, () => module.onInit!(skill, state));
+  if (typeof cleanup === 'function') addRegistrationUnload(state, skillId, ownerId, cleanup);
 }
 
 export async function registerSkillsFromState(state: GameState): Promise<void> {
@@ -150,15 +168,7 @@ export async function instantiateSkill(
   unloadSkillInstance(state, skillId, ownerId);
   const module = await getSkillModule(skillId);
   const skill = module.createSkill(skillId, ownerId);
-  if (module.onInit) {
-    const unload = module.onInit(skill, state);
-    setSkillInstanceUnload(
-      state,
-      skillId,
-      ownerId,
-      typeof unload === 'function' ? unload : () => {},
-    );
-  }
+  runSkillInit(state, skillId, ownerId, module, skill);
   // 写入 isLocked 元数据供 skill-suppression 查询。
   setSkillLocked(state, skillId, skill.isLocked ?? false);
   return skill;

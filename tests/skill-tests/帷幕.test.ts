@@ -74,7 +74,7 @@ describe('帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(became).toBe(false); // 帷幕 cancel → 贾诩不是合法目标
+    expect(became).toBeNull(); // 帷幕 cancel → 贾诩不是合法目标
   });
 
   // ─── 2. 黑色顺手牵羊 → 获得被 cancel ─────────────────
@@ -109,7 +109,7 @@ describe('帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(got).toBe(false); // 帷幕 cancel
+    expect(got).toBeNull(); // 帷幕 cancel
     expect(harness.state.players[1].hand).toContain('t1'); // 贾诩牌未被取走
     expect(harness.state.players[0].hand).not.toContain('t1');
   });
@@ -144,7 +144,7 @@ describe('帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(discarded).toBe(false); // 帷幕 cancel
+    expect(discarded).toBeNull(); // 帷幕 cancel
     expect(harness.state.players[1].hand).toContain('t2'); // 贾诩牌未被弃
   });
 
@@ -172,7 +172,7 @@ describe('帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(chained).toBe(false); // 帷幕 cancel
+    expect(chained).toBeNull(); // 帷幕 cancel
     expect(harness.state.players[1].marks.find((m) => m.id === 'chained')).toBeUndefined(); // 贾诩未被横置
   });
 
@@ -243,7 +243,7 @@ describe('帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(became).toBe(true); // 红色锦囊,帷幕不拦截
+    expect(became).not.toBeNull(); // 红色锦囊,帷幕不拦截
   });
 
   it('负面:红色顺手牵羊获得贾诩的牌 → 正常获得', async () => {
@@ -276,7 +276,7 @@ describe('帷幕', () => {
     await harness.waitForStable();
     await popFrame(harness.state);
 
-    expect(got).toBe(true); // 红色锦囊正常获得
+    expect(got).not.toBeNull(); // 红色锦囊正常获得
     expect(harness.state.players[0].hand).toContain('t3');
     expect(harness.state.players[1].hand).not.toContain('t3');
   });

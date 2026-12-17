@@ -23,7 +23,7 @@ const trickBlockerRegistry = createProviderRegistry<TrickBlocker>();
 
 /**
  * 注册一个普通锦囊牌阻断器(技能 onInit 时调用,与 registerSlashBlocker 同构)。
- * 返回取消注册函数——必须并入 onInit 返回的 unload,在卸载技能实例时自动清理。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  * ownerId 仅用于注册表生命周期管理;查询(isTrickBlocked)遍历所有阻断器。
  */
 export function registerTrickBlocker(

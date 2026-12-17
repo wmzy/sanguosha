@@ -16,11 +16,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '方天画戟', description: '武器:最后一张手牌为杀时可指定最多3个目标', isLocked: true };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 注册杀目标数提供者:装备方天画戟 + 最后一张手牌时允许最多 3 目标。
-  // 返回取消注册函数,由 setSkillInstanceUnload 在卸载技能实例(换装/弃装)时自动清理。
-  return registerSlashTargetProvider(state, ownerId, (st, _p, _cardId) => {
+  // 返回取消注册函数,由 onInit 注册作用域自动记账,卸载技能实例(换装/弃装)时自动清理。
+  registerSlashTargetProvider(state, ownerId, (st, _p, _cardId) => {
     // 动态校核装备仍在(陷阱#8):装备可能同帧内被换下,按当前装备槽实时判定
     if (!equippedWeaponIs(st, ownerId, '方天画戟')) return 0;
     // 最后一张手牌:手牌仅此一张(这张杀即唯一手牌)。

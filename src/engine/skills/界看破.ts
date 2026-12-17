@@ -35,6 +35,7 @@ import {
 } from '../util/skillRuntime';
 import { nullifyRespondValidate } from './cards/无懈可击';
 import { createKanpoOptions } from './看破';
+import { DIXIAO_RESPONDED_KEY } from '../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -54,7 +55,7 @@ const OPTIONS = createKanpoOptions({
   includeEquipment: true,
 });
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── transform action:黑色牌(手牌或装备)→ 影子无懈 ─────────────
@@ -75,17 +76,16 @@ export function onInit(skill: Skill, state: GameState): () => void {
     async (state: GameState, params: Record<string, Json>) => {
       const cardId = params.cardId as string;
       // 标记本次询问已 respond（询问抵消 循环据此决定是否退出）
-      state.localVars['抵消/已回应'] = true;
+      state.localVars[DIXIAO_RESPONDED_KEY] = true;
       // 官方:"你的【无懈可击】不能被响应"——涵盖本座次所有来源的无懈
       // (界看破转化或实际无懈牌),故一律 skipCancelQuery=true,不开反无懈窗口。
       await runUseFlow(state, ownerId, cardId, [ownerId], '无懈可击', { skipCancelQuery: true });
     },
   );
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:界看破是转化技,defineAction 声明黑牌(手牌+装备)。
   // 前端 UI 流程:无懈可击窗口期间 → 选黑牌 → 点界看破按钮 →
   // 提交 preceding=[界看破.transform] + 主 action=无懈可击.respond(影子cardId)。

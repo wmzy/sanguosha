@@ -30,9 +30,10 @@ import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import { TIEQI_CONFIRMED_KEY, TIEQI_TARGET_KEY } from '../rules/vars-keys';
 
-const CONFIRM = '铁骑/confirmed';
-const TARGET_VAR = '铁骑/target';
+const CONFIRM = TIEQI_CONFIRMED_KEY;
+const TARGET_VAR = TIEQI_TARGET_KEY;
 const TAG = '铁骑/禁闪';
 
 /** 「询问闪」before-hook 的共享注册(去标签 + cancel 强制命中):目标带指定禁闪
@@ -73,8 +74,8 @@ export interface TieqiOptions {
   confirmRt: string;
   /** 发动询问文案 */
   confirmTitle: string;
-  /** respond 注册(标:单座次 confirm;界:全座次 confirm + 弃同花色)。返回 unloaders。 */
-  registerRespond: (state: GameState, skillId: string, ownerId: number) => Array<() => void>;
+  /** respond 注册(标:单座次 confirm;界:全座次 confirm + 弃同花色)。 */
+  registerRespond: (state: GameState, skillId: string, ownerId: number) => void;
   /** 发动后、判定前的附加效果(界版:给目标加非锁定技失效标签)。 */
   onConfirmed?: (state: GameState, target: number) => Promise<void>;
   /** 判定牌生效后的技能效果(标:红色→加禁闪标签;界:记录花色供询问闪消费)。 */
@@ -82,7 +83,7 @@ export interface TieqiOptions {
   /** 标版:禁闪标签 → 注册 询问闪 before-hook(去标签 + cancel 强制命中)。 */
   dodgeBlockTag?: string;
   /** 界版附加初始化(抑制 provider + 弃同花色免闪询问闪 hook + 回合结束清标签)。 */
-  extraInit?: (state: GameState, skillId: string, ownerId: number) => Array<() => void>;
+  extraInit?: (state: GameState, skillId: string, ownerId: number) => void;
 }
 
 /** 铁骑族共享实现:标版铁骑与界铁骑的 指定目标→询问→判定→读判定牌 骨架逐字一致,
@@ -98,11 +99,10 @@ export function createTieqiSkill(opts: TieqiOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState): void {
       const ownerId = skill.ownerId;
 
-      const unloaders: Array<() => void> = [];
-      unloaders.push(...opts.registerRespond(state, skill.id, ownerId));
+      opts.registerRespond(state, skill.id, ownerId);
 
       // ── 指定目标 after:自己出杀指定目标 → 询问是否发动 → 判定 ──
       registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
@@ -163,16 +163,10 @@ export function createTieqiSkill(opts: TieqiOptions) {
         registerDodgeBlockHook(state, skill.id, ownerId, opts.dodgeBlockTag);
       }
 
-      if (opts.extraInit) {
-        unloaders.push(...opts.extraInit(state, skill.id, ownerId));
-      }
-
-      return () => {
-        for (const u of unloaders) u();
-      };
+      opts.extraInit?.(state, skill.id, ownerId);
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: '铁骑',
         title: '是否发动铁骑判定？',
@@ -221,8 +215,8 @@ export interface LiegongOptions {
     targetPlayer: PlayerState,
     target: number,
   ) => Promise<void>;
-  /** 界版附加初始化(攻击范围豁免器 + 造成伤害加伤 hook)。返回 unloaders。 */
-  extraInit?: (state: GameState, skillId: string, ownerId: number) => Array<() => void>;
+  /** 界版附加初始化(攻击范围豁免器 + 造成伤害加伤 hook)。 */
+  extraInit?: (state: GameState, skillId: string, ownerId: number) => void;
 }
 
 /** 烈弓族共享实现:标版烈弓与界烈弓的「指定目标守卫 → 询问发动 → 标签应用」骨架
@@ -238,10 +232,8 @@ export function createLiegongSkill(opts: LiegongOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState): void {
       const ownerId = skill.ownerId;
-
-      const unloaders: Array<() => void> = [];
 
       // respond:被询问"是否发动"时回应,设 localVars 标记结果
       registerConfirmRespond(state, skill.id, ownerId, opts.confirmRt, opts.confirmKey, {
@@ -282,16 +274,10 @@ export function createLiegongSkill(opts: LiegongOptions) {
       // ── 询问闪 before:目标有禁闪标签 → 去标签 + cancel(强制命中)──
       registerDodgeBlockHook(state, skill.id, ownerId, opts.dodgeBlockTag);
 
-      if (opts.extraInit) {
-        unloaders.push(...opts.extraInit(state, skill.id, ownerId));
-      }
-
-      return () => {
-        for (const u of unloaders) u();
-      };
+      opts.extraInit?.(state, skill.id, ownerId);
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: opts.name,
         title: opts.mountTitle ?? opts.confirmTitle,
@@ -308,11 +294,10 @@ const OPTIONS: TieqiOptions = {
   confirmTitle: '是否发动铁骑判定?',
   // respond:被询问"是否发动铁骑"时回应,设 localVars 标记结果
   registerRespond: (state, skillId, ownerId) => {
-    const u = registerConfirmRespond(state, skillId, ownerId, '铁骑/confirm', CONFIRM, {
+    registerConfirmRespond(state, skillId, ownerId, '铁骑/confirm', CONFIRM, {
       mismatchError: '当前不是铁骑确认',
       wrongTypeError: '当前不是请求回应',
     });
-    return [u];
   },
   // 判定牌生效后:红色 → 给目标加禁闪标签(询问闪 before hook 消费)
   onJudgeCard: async (state, target, judgeCard) => {

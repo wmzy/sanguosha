@@ -73,82 +73,67 @@ async function cleanupIfNoDying(state: GameState): Promise<void> {
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── ⓪ 非锁定技失效 provider:持有 SUPPRESSION_TAG 的玩家,其非锁定技 hook 被压制 ──
   //   通过 skill-suppression 扩展点注册,避免引擎核心硬编码技能名/标签。
-  unloaders.push(
-    registerSuppressionProvider(
-      state,
-      (st, targetOwnerId, _skillId) =>
-        st.players[targetOwnerId]?.tags.includes(SUPPRESSION_TAG) === true,
-    ),
+  registerSuppressionProvider(
+    state,
+    (st, targetOwnerId, _skillId) =>
+      st.players[targetOwnerId]?.tags.includes(SUPPRESSION_TAG) === true,
   );
 
   // ── ① 桃 限制(标版完杀沿用)──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '请求回应',
-      async (ctx): Promise<HookResult | void> => {
-        // 其余角色:不能使用桃 → 跳过对该角色的问询
-        if (peachAskShouldCancel(ctx.state, ownerId, ctx.atom)) return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '请求回应',
+    async (ctx): Promise<HookResult | void> => {
+      // 其余角色:不能使用桃 → 跳过对该角色的问询
+      if (peachAskShouldCancel(ctx.state, ownerId, ctx.atom)) return { kind: 'cancel' };
+    },
   );
 
   // ── ② 非锁定技失效:陷入濒死 before-hook,贾诩回合内为他人加 tag ──
   //    before-hook 保证在 陷入濒死的 after-hooks(界曹冲仁心/界吴国太补益等救援技)前 tag 就位
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '陷入濒死',
-      async (ctx): Promise<HookResult | void> => {
-        // 仅在贾诩回合内生效
-        if (ctx.state.currentPlayerIndex !== ownerId) return;
-        const atom = ctx.atom;
-        if (typeof atom.target !== 'number') return;
-        // 为"非贾诩且非濒死者"的存活玩家加 tag(若未持有)
-        // 濒死者(health<=0)本人不压制——覆盖嵌套濒死(濒死结算中死亡触发型
-        // 技能又致他人濒死)场景:所有濒死者均应豁免,而非仅当前 atom.target。
-        for (let i = 0; i < ctx.state.players.length; i++) {
-          if (i === ownerId) continue;
-          const p = ctx.state.players[i];
-          if (!p?.alive) continue;
-          if (p.health <= 0) continue; // 濒死者(含嵌套濒死)本人不压制
-          if (!p.tags.includes(SUPPRESSION_TAG)) {
-            await applyAtom(ctx.state, { type: '加标签', player: i, tag: SUPPRESSION_TAG });
-          }
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '陷入濒死',
+    async (ctx): Promise<HookResult | void> => {
+      // 仅在贾诩回合内生效
+      if (ctx.state.currentPlayerIndex !== ownerId) return;
+      const atom = ctx.atom;
+      if (typeof atom.target !== 'number') return;
+      // 为"非贾诩且非濒死者"的存活玩家加 tag(若未持有)
+      // 濒死者(health<=0)本人不压制——覆盖嵌套濒死(濒死结算中死亡触发型
+      // 技能又致他人濒死)场景:所有濒死者均应豁免,而非仅当前 atom.target。
+      for (let i = 0; i < ctx.state.players.length; i++) {
+        if (i === ownerId) continue;
+        const p = ctx.state.players[i];
+        if (!p?.alive) continue;
+        if (p.health <= 0) continue; // 濒死者(含嵌套濒死)本人不压制
+        if (!p.tags.includes(SUPPRESSION_TAG)) {
+          await applyAtom(ctx.state, { type: '加标签', player: i, tag: SUPPRESSION_TAG });
         }
-        return; // pass:不阻止陷入濒死 atom 本身
-      },
-    ),
+      }
+      return; // pass:不阻止陷入濒死 atom 本身
+    },
   );
 
   // ── ③ cleanup:死亡后 after-hook(目标死亡 → 濒死结束)──
   // 模块 B:击杀拆分为 runDeathFlow,濒死退出时点改为「死亡后」(系统处理牌+奖惩之后)。
-  unloaders.push(
-    registerAfterHook(state, skill.id, ownerId, '死亡后', async (_ctx) => {
-      await cleanupIfNoDying(state);
-    }),
-  );
+  registerAfterHook(state, skill.id, ownerId, '死亡后', async (_ctx) => {
+    await cleanupIfNoDying(state);
+  });
 
   // ── ④ cleanup:回复体力 after-hook(救援成功 / 不屈救活 → 濒死结束)──
-  unloaders.push(
-    registerAfterHook(state, skill.id, ownerId, '回复体力', async (_ctx) => {
-      await cleanupIfNoDying(state);
-    }),
-  );
-
-  return () => {
-    for (const u of unloaders) u();
-  };
+  registerAfterHook(state, skill.id, ownerId, '回复体力', async (_ctx) => {
+    await cleanupIfNoDying(state);
+  });
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

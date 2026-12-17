@@ -46,7 +46,7 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
       return skill;
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | void {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
       // respond:被询问"是否发动"时回应,设 localVars 标记结果
       registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
@@ -109,10 +109,9 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
           }
         },
       );
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: opts.name,
         title: `是否发动${opts.name}？`,

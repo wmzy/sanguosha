@@ -20,11 +20,16 @@
 import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { isAwakened, markAwakened } from '../rules/vars-keys';
+import {
+  isAwakened,
+  markAwakened,
+  ZHIJI_CHOICE_KEY,
+  ZHIJI_AWAKENED_KEY,
+} from '../rules/vars-keys';
 import { defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
 
-const CHOICE_KEY = '志继/choice';
-const AWAKENED_KEY = '志继/awakened';
+const CHOICE_KEY = ZHIJI_CHOICE_KEY;
+const AWAKENED_KEY = ZHIJI_AWAKENED_KEY;
 
 /** 志继族(觉醒技)差异参数 */
 export interface ZhijiOptions {
@@ -97,7 +102,7 @@ export function createZhijiSkill(opts: ZhijiOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ── respond:姜维二选一(摸两张牌 / 回复1点体力)──
@@ -117,17 +122,15 @@ export function createZhijiSkill(opts: ZhijiOptions) {
         await awakenZhiji(ctx.state, ownerId, opts.chooseRt);
       });
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): (() => void) | undefined {
+    onMount(_skill: Skill, api: FrontendAPI) {
       defineConfirmAction(api, 'respond', {
         label: '志继',
         title: '志继:摸两张牌,还是回复1点体力?',
         confirmLabel: '摸两张牌',
         cancelLabel: '回复1点体力',
       });
-      return undefined;
     },
   };
 }

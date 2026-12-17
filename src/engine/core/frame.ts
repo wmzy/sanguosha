@@ -68,7 +68,7 @@ export function emptyFrame(): SettlementFrame {
 
 // ── 抵消状态（结算帧 cancelled 字段操作）──
 // 闪/无懈走 runUseFlow → resolve 通过「设置帧抵消」atom 更新下层帧。
-// runSettlementPhase 在「生效前」后检查此字段：cancelled → 发出被抵消 atom → 跳过 resolve。
+// runSettlementPhase 在询问抵消之后、效果生效之前检查此字段：cancelled → 发出被抵消 atom → 跳过 resolve。
 // 无双/肉林/贯石斧等武器技在 hook 中读写此字段。
 
 /** 取栈顶帧的 cancelled 状态。 */

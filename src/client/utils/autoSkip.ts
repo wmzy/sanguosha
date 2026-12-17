@@ -21,8 +21,12 @@
 import type { GameView, PendingView } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
 import type { PendingRespondInfo } from '../../gameview/pendingRespond';
-import { getPendingRequestType, respondCandidates } from '../../gameview/pendingRespond';
-import { isActiveAction } from '../../gameview/gameViewHelpers';
+import { getPendingRequestType } from '../../gameview/pendingRespond';
+import {
+  appendRespondActions,
+  enumerateAvailableActions,
+} from '../../gameview/availableActions';
+import type { AvailableAction } from '../../gameview/types';
 
 // ─── 类型 ────────────────────────────────────────────────────
 
@@ -113,14 +117,14 @@ export function decideAutoSkip(input: AutoSkipInput): AutoSkipDecision {
  * 计算当前 viewer 是否能响应 pending(前端视角,含转化技)。
  *
  * - 非 useCard 类 prompt(confirm/choosePlayer/useCardAndTarget/...):总有操作按钮 → true
- * - useCard 卡牌回应型:共享候选集非空 OR 有激活的转化技 transform action。
- *   候选判据与浏览器选牌/无头枚举共用 respondCandidates(单一口径):投影层
- *   candidates(权威,可能含装备区牌)优先,否则 cardFilter 过滤手牌。
- *   修复:旧实现 hand.some(cardFilter) 只认手牌——界鬼才只持可换判定牌的装备时
- *   误判无法响应而代发 skip(空手牌时立即跳过,装备候选 UI 闪现即被跳)。
- *
- * 转化技(看破黑牌转无懈)通过 action.activeWhen 判断——其内部已检查
- * "无懈窗口 + 手牌有黑牌",故无需在此维护技能名单。
+ * - useCard 卡牌回应型:与浏览器动作索引 / 无头 AI 同一份产出——用无头枚举器判定
+ *   「是否存在非 skip 的可操作 action」:
+ *   · 字面/装备候选(杀/闪/无懈/求桃/贯石斧…)→ appendRespondActions 产出 category
+ *     'respond'/'distribute' 条目(候选口径与浏览器选牌共用 respondCandidates);
+ *   · 转化技(看破黑牌转无懈/武圣转杀)→ enumerateAvailableActions 的 transform 条目
+ *     (actionType='respond',列出即引擎接受)。与浏览器按钮显示同一判据。
+ *   不再自行组合「候选非空 OR isActiveAction(transform)」——旧口径下 activeWhen 通过
+ *   但目标契约不可满足/原料不足的转化技会被当成「能响应」,导致永远等不到可提交动作。
  */
 export function computeCanRespondForView(
   view: GameView,
@@ -132,14 +136,13 @@ export function computeCanRespondForView(
   if (!pending) return false;
   // 非 useCard 类型:总有操作按钮(确认/选目标/选牌等)
   if (pending.prompt?.type !== 'useCard') return true;
-  // useCard 卡牌回应型
-  const hand = view.players[viewer]?.hand ?? [];
-  // 字面/装备候选匹配(共享候选集)
-  if (respondCandidates(pendingRespondInfo, hand, view.cardMap).length > 0) return true;
-  // 转化技 transform action(看破/武圣 等):activeWhen 判断激活
-  const ctx = { view, perspectiveIdx: viewer };
-  return skillActions.some(
-    (a) => a.actionType === 'transform' && isActiveAction(a, ctx),
+  // useCard 卡牌回应型:枚举可直接提交的回应动作(含转化技)
+  const actions: AvailableAction[] = [];
+  appendRespondActions(view, skillActions, actions, viewer, { respondInfo: pendingRespondInfo });
+  if (actions.some((a) => a.category !== 'skip')) return true;
+  // 转化技的回应条目由主枚举器产出(appendRespondActions 只管字面/装备候选)
+  return enumerateAvailableActions(view, viewer, skillActions).some(
+    (a) => a.category === 'transform' && a.message.actionType === 'respond',
   );
 }
 

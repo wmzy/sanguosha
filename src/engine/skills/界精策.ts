@@ -119,7 +119,7 @@ function syncHandLimitBonus(state: GameState, ownerId: number): void {
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:被询问「是否摸X张」时回应,写 localVars 标记结果 ──
@@ -178,12 +178,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: X });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动技:无主动 action / 无询问 prompt 由前端固定控件渲染,前端不渲染交互控件。
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

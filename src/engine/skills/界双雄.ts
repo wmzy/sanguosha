@@ -121,7 +121,7 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
   },
 };
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理发动确认(ACTIVATE_RT)+ 选弃牌(PICK_RT)两类询问 ──
@@ -285,10 +285,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 五件套由 skillRuntime 转化技工厂统一实现(弃置牌颜色谓词维度)。
   registerTransformAction(state, skill.id, ownerId, TRANSFORM_OPTIONS);
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     title: '是否发动双雄?',
@@ -299,7 +298,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
   // cardFilter 放宽为任意手牌(颜色匹配由后端 validate 兜底),
   // activeWhen 仅在已发动双雄且存在异色手牌时激活按钮。
   mountTransformAction(api, skill.id, TRANSFORM_OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

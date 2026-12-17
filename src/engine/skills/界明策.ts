@@ -77,110 +77,107 @@ async function drawBoth(state: GameState, owner: number, target: number): Promis
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── use action(陈宫主动发动明策)──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'use',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const playError = engineCanPlayNowReason(st, ownerId);
-        if (playError) return playError;
-        if (usedThisTurn(st, ownerId, SKILL_ID)) return '本回合已使用过明策';
-        const self = st.players[ownerId];
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'use',
+    (st: GameState, params: Record<string, Json>): string | null => {
+      const playError = engineCanPlayNowReason(st, ownerId);
+      if (playError) return playError;
+      if (usedThisTurn(st, ownerId, SKILL_ID)) return '本回合已使用过明策';
+      const self = st.players[ownerId];
 
-        // cardId:要给出的杀或装备牌
-        const cardId = params.cardId as string | undefined;
-        if (typeof cardId !== 'string') return '需要选择一张牌';
-        const card = st.cardMap[cardId];
-        if (!isSlashCard(card) && !isEquipmentCard(card)) {
-          return '只能给出杀或装备牌';
-        }
-        // cardId 来源:手牌或自己的装备区
-        if (!ownsCard(self, cardId)) return '牌不在你的手牌或装备区';
+      // cardId:要给出的杀或装备牌
+      const cardId = params.cardId as string | undefined;
+      if (typeof cardId !== 'string') return '需要选择一张牌';
+      const card = st.cardMap[cardId];
+      if (!isSlashCard(card) && !isEquipmentCard(card)) {
+        return '只能给出杀或装备牌';
+      }
+      // cardId 来源:手牌或自己的装备区
+      if (!ownsCard(self, cardId)) return '牌不在你的手牌或装备区';
 
-        // targets:两名不同的其他存活角色 [target, killTarget]
-        // target = 被给牌者;killTarget = 选项 1 中被杀的目标(可为 owner 自己)
-        const targets = params.targets as number[] | undefined;
-        if (!Array.isArray(targets) || targets.length !== 2) {
-          return '需要选择给牌目标与可能的杀目标';
-        }
-        const [target, killTarget] = targets;
-        if (target === ownerId) return '给牌目标不能是自己';
-        if (!st.players[target]?.alive) return '给牌目标不合法';
-        // killTarget 允许是 owner 自己("另一名角色"含陈宫);但必须与 target 不同
-        // (官方 FAQ:选项 1 中杀的目标是"另一名角色",即不同于被给牌者 target)
-        if (killTarget === target) return '杀目标不能与给牌目标相同';
-        if (!st.players[killTarget]?.alive) return '杀目标不合法';
+      // targets:两名不同的其他存活角色 [target, killTarget]
+      // target = 被给牌者;killTarget = 选项 1 中被杀的目标(可为 owner 自己)
+      const targets = params.targets as number[] | undefined;
+      if (!Array.isArray(targets) || targets.length !== 2) {
+        return '需要选择给牌目标与可能的杀目标';
+      }
+      const [target, killTarget] = targets;
+      if (target === ownerId) return '给牌目标不能是自己';
+      if (!st.players[target]?.alive) return '给牌目标不合法';
+      // killTarget 允许是 owner 自己("另一名角色"含陈宫);但必须与 target 不同
+      // (官方 FAQ:选项 1 中杀的目标是"另一名角色",即不同于被给牌者 target)
+      if (killTarget === target) return '杀目标不能与给牌目标相同';
+      if (!st.players[killTarget]?.alive) return '杀目标不合法';
 
-        return null;
-      },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const from = ownerId;
-        const cardId = params.cardId as string;
-        const [target, killTarget] = params.targets as [number, number];
+      return null;
+    },
+    async (st: GameState, params: Record<string, Json>): Promise<void> => {
+      const from = ownerId;
+      const cardId = params.cardId as string;
+      const [target, killTarget] = params.targets as [number, number];
 
-        // 限一次:同步设 vars + 回合用量 atom 投影 view(防 dispatch 重入)
-        await markOncePerTurn(st, from, SKILL_ID);
+      // 限一次:同步设 vars + 回合用量 atom 投影 view(防 dispatch 重入)
+      await markOncePerTurn(st, from, SKILL_ID);
 
-        await pushFrame(st, SKILL_ID, from, { ...params });
-        try {
-          // 1) 给牌:从 owner(手牌或装备区)移到 target 手牌
-          //    装备区装备先卸下(回手),再移动牌;手牌直接移动
-          const inEquip = Object.values(st.players[from].equipment).includes(cardId);
-          if (inEquip) {
-            // 找到对应槽位并卸下
-            const slot = (Object.entries(st.players[from].equipment)).find(([, id]) => id === cardId)?.[0];
-            if (slot) {
-              await applyAtom(st, {
-                type: '卸下',
-                player: from,
-                slot: slot as '武器' | '防具' | '进攻马' | '防御马',
-              });
-            }
+      await pushFrame(st, SKILL_ID, from, { ...params });
+      try {
+        // 1) 给牌:从 owner(手牌或装备区)移到 target 手牌
+        //    装备区装备先卸下(回手),再移动牌;手牌直接移动
+        const inEquip = Object.values(st.players[from].equipment).includes(cardId);
+        if (inEquip) {
+          // 找到对应槽位并卸下
+          const slot = (Object.entries(st.players[from].equipment)).find(([, id]) => id === cardId)?.[0];
+          if (slot) {
+            await applyAtom(st, {
+              type: '卸下',
+              player: from,
+              slot: slot as '武器' | '防具' | '进攻马' | '防御马',
+            });
           }
-          await applyAtom(st, {
-            type: '移动牌',
-            cardId,
-            from: { zone: '手牌', player: from },
-            to: { zone: '手牌', player: target },
-          });
+        }
+        await applyAtom(st, {
+          type: '移动牌',
+          cardId,
+          from: { zone: '手牌', player: from },
+          to: { zone: '手牌', player: target },
+        });
 
-          // target 死亡检测(给牌本身不会致死,但极端防御性检查)
-          if (!st.players[target]?.alive) return;
+        // target 死亡检测(给牌本身不会致死,但极端防御性检查)
+        if (!st.players[target]?.alive) return;
 
-          // 2) 询问 target 选择:confirm=选项①出杀,cancel/超时=选项②摸牌
-          const choseSlash = await askConfirm(st, CHOICE_RT, target, {
-            confirmedKey: CHOICE_KEY,
-            title: `明策:选择一项(确认=对 ${killTarget + 1} 号视为使用一张杀,若造成伤害再各摸一张;取消=你与陈宫各摸一张)`,
-            confirmLabel: '①视为出杀',
-            cancelLabel: '②双方各摸一张',
-            defaultChoice: false, // 超时默认选项②摸牌
-            timeout: 20,
-          });
-          delete st.localVars[CHOICE_KEY];
+        // 2) 询问 target 选择:confirm=选项①出杀,cancel/超时=选项②摸牌
+        const choseSlash = await askConfirm(st, CHOICE_RT, target, {
+          confirmedKey: CHOICE_KEY,
+          title: `明策:选择一项(确认=对 ${killTarget + 1} 号视为使用一张杀,若造成伤害再各摸一张;取消=你与陈宫各摸一张)`,
+          confirmLabel: '①视为出杀',
+          cancelLabel: '②双方各摸一张',
+          defaultChoice: false, // 超时默认选项②摸牌
+          timeout: 20,
+        });
+        delete st.localVars[CHOICE_KEY];
 
-          if (choseSlash) {
-            // 选项 ①:target 视为对 killTarget 使用一张杀
-            const dealtDamage = await runVirtualSlash(st, target, killTarget, { prefix: '明策' });
-            // 若造成伤害,执行另一项(选项②:双方各摸 1)
-            if (dealtDamage) {
-              await drawBoth(st, from, target);
-            }
-          } else {
-            // 选项 ②:owner 与 target 各摸一张
+        if (choseSlash) {
+          // 选项 ①:target 视为对 killTarget 使用一张杀
+          const dealtDamage = await runVirtualSlash(st, target, killTarget, { prefix: '明策' });
+          // 若造成伤害,执行另一项(选项②:双方各摸 1)
+          if (dealtDamage) {
             await drawBoth(st, from, target);
           }
-        } finally {
-          await popFrame(st);
+        } else {
+          // 选项 ②:owner 与 target 各摸一张
+          await drawBoth(st, from, target);
         }
-      },
-    ),
+      } finally {
+        await popFrame(st);
+      }
+    },
   );
 
   // ── respond:target 响应选项询问(CHOICE_RT)──
@@ -189,19 +186,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //    confirm → choice=true(选项①);cancel/超时 → choice=false(选项②))
   for (const pl of state.players) {
     const seat = pl.index;
-    unloaders.push(
-      registerConfirmRespond(state, skill.id, seat, CHOICE_RT, CHOICE_KEY, {
-        mismatchError: '当前不是明策询问',
-      }),
-    );
+    registerConfirmRespond(state, skill.id, seat, CHOICE_RT, CHOICE_KEY, {
+      mismatchError: '当前不是明策询问',
+    });
   }
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -236,7 +227,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
     },
     activeWhen: (ctx) => defaultPlayActive(ctx) && activeUnlessUsedThisTurn(SKILL_ID)(ctx),
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

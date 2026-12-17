@@ -2,21 +2,28 @@
 // memo comparator 的「派生状态」覆盖:handler 稳定化后 comparator 首次真正命中,
 // 任何未比较的渲染输入都会表现为陈旧 UI(而不是仅在父组件重渲染时浪费一次 render)。
 //
-// 两个缺口(审计结论):
+// 两个输入(审计结论):
 //   1. PlayerCardLarge:技能按钮禁用文案读 players[perspectiveIdx].turnUsage['<技能>/usedThisTurn'],
 //      而共享的 playerVisibleEqual 不比较 turnUsage(座位卡不读该字段,故不能塞进共享函数)。
-//   2. PlayerCardLarge / EquipColumn:按钮「可发动」来自 isActiveAction(action.activeWhen),
+//   2. PlayerCardLarge / EquipColumn:按钮「可发动」由父组件从动作索引派生的
+//      activeSkillKeys(引擎是否接受该动作/变体)决定——枚举器在算索引时跑 activeWhen,
 //      activeWhen 可读 ctx.view 任意部分(全仓 143 处 activeWhen 里 49 处读 ctx.view.players),
-//      逐字段枚举必然漏 → 必须比较派生激活态。
+//      逐字段枚举必然漏 → comparator 必须比较键集合内容(而不是回调引用)。
 //
-// 断言方式:渲染真实组件 + 换新 view 重渲染,只断言玩家可见的 DOM 变化。
+// 断言方式:渲染真实组件 + 换新 view 重渲染(父组件用 buildActionIndex + skillActivationKeysOf
+// 重算激活键,模拟 GameView/usePlayInteraction 的派生),只断言玩家可见的 DOM 变化。
 // comparator 误判「未变」→ impl 被跳过 → DOM 陈旧 → 下面的断言失败。
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PlayerCardLarge } from '@/components/PlayerCardLarge';
 import { EquipColumn } from '@/components/EquipColumn';
 import { GameViewProvider, type GameViewCtxValue } from '@/components/GameViewCtx';
 import { EQUIPMENT_SKILL_NAMES } from '@/components/gameViewConstants';
+import {
+  buildActionIndex,
+  skillActivationKeysOf,
+} from '@/hooks/usePlayInteraction/actionIndex';
+import * as skillDisplay from '@/utils/skillDisplay';
 import type { SkillActionDef } from '@/skillActionRegistry';
 import type { Card, GameView } from '@engine/types';
 
@@ -84,6 +91,19 @@ function makeCtx(view: GameView, skillActions: SkillActionDef[]): GameViewCtxVal
   };
 }
 
+/** 父组件(GameView/usePlayInteraction)对给定 view 重算激活键:真实跑一次动作索引。 */
+function activeKeysOf(view: GameView, skillActions: SkillActionDef[]): string[] {
+  const index = buildActionIndex({
+    view,
+    seatIndex: 0,
+    hand: view.players[0]?.hand ?? [],
+    skillActions,
+    pending: view.pending,
+    pendingRespondInfo: null,
+  });
+  return skillActivationKeysOf(index, skillActions);
+}
+
 /** confirm 型技能 action(基础可渲染类型),激活态由 activeWhen 决定。 */
 function confirmAction(
   skillId: string,
@@ -99,10 +119,14 @@ function confirmAction(
   };
 }
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('PlayerCardLarge memo comparator · 命中率(handler 稳定化后不再恒失配)', () => {
   it('语义等价的 view 重建被 memo 拦截;激活态翻转才重渲染', () => {
-    // 计数探针:impl 每次渲染对每个 triggerable action 调一次 isActiveAction;
-    // comparator 每次比较调两次(prev 签名 + next 签名)。两者差 = impl 是否被跳过。
+    // 父组件每渲染一次都会重算索引(activeWhen 调用计数证明重算确实发生);
+    // impl 是否被 memo 跳过用 visibleSkillsOf(impl 每次渲染调一次)计数。
     let activeCalls = 0;
     const actions = [
       confirmAction(SKILL, (ctx) => {
@@ -117,6 +141,7 @@ describe('PlayerCardLarge memo comparator · 命中率(handler 稳定化后不�
       <GameViewProvider value={makeCtx(view, actions)}>
         <PlayerCardLarge
           viewer={0}
+          activeSkillKeys={activeKeysOf(view, actions)}
           damageFlashIndices={noFlashes}
           healFlashIndices={noFlashes}
           isPerspectiveTurn
@@ -125,9 +150,12 @@ describe('PlayerCardLarge memo comparator · 命中率(handler 稳定化后不�
       </GameViewProvider>
     );
 
+    const renderSpy = vi.spyOn(skillDisplay, 'visibleSkillsOf');
     const { rerender } = render(ui(view1));
+    expect(renderSpy).toHaveBeenCalledTimes(1);
 
-    // WS 全量重建:view/players/player 全是新引用、内容不变 → comparator 应判「相等」
+    // WS 全量重建:view/players/player 全是新引用、内容不变 → 父组件重算索引
+    // (activeWhen 被再调),但激活键内容相同 → comparator 判「相等」→ impl 不重渲染。
     const rebuilt: GameView = {
       ...view1,
       players: view1.players.map((p) => ({
@@ -136,12 +164,12 @@ describe('PlayerCardLarge memo comparator · 命中率(handler 稳定化后不�
         marks: [...p.marks],
       })),
     };
-    const before = activeCalls;
+    const beforeActive = activeCalls;
     rerender(ui(rebuilt));
-    // 2 = 仅 comparator 的两次签名求值;impl 未渲染(命中)
-    expect(activeCalls - before).toBe(2);
+    expect(activeCalls).toBeGreaterThan(beforeActive);
+    expect(renderSpy).toHaveBeenCalledTimes(1);
 
-    const beforeFlip = activeCalls;
+    // 激活态翻转(他方阵亡 → 索引产出条目)才重渲染并更新按钮。
     rerender(
       ui(
         makeView({
@@ -152,8 +180,8 @@ describe('PlayerCardLarge memo comparator · 命中率(handler 稳定化后不�
         }),
       ),
     );
-    // 3 = comparator 两次 + impl 渲染一次(未命中并重渲染)
-    expect(activeCalls - beforeFlip).toBe(3);
+    expect(renderSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: SKILL }).disabled).toBe(false);
   });
 });
 
@@ -169,6 +197,7 @@ describe('PlayerCardLarge memo comparator · turnUsage(每回合限一次)', () 
       <GameViewProvider value={makeCtx(view, actions)}>
         <PlayerCardLarge
           viewer={0}
+          activeSkillKeys={activeKeysOf(view, actions)}
           damageFlashIndices={noFlashes}
           healFlashIndices={noFlashes}
           isPerspectiveTurn
@@ -210,6 +239,7 @@ describe('PlayerCardLarge memo comparator · activeWhen 派生激活态', () => 
       <GameViewProvider value={makeCtx(view, actions)}>
         <PlayerCardLarge
           viewer={0}
+          activeSkillKeys={activeKeysOf(view, actions)}
           damageFlashIndices={noFlashes}
           healFlashIndices={noFlashes}
           isPerspectiveTurn
@@ -245,7 +275,7 @@ describe('EquipColumn memo comparator · activeWhen 派生激活态', () => {
 
     const ui = (view: GameView) => (
       <GameViewProvider value={makeCtx(view, actions)}>
-        <EquipColumn onSkillAction={noopSkillAction} />
+        <EquipColumn onSkillAction={noopSkillAction} activeSkillKeys={activeKeysOf(view, actions)} />
       </GameViewProvider>
     );
 

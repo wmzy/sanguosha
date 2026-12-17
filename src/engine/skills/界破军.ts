@@ -50,11 +50,12 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { totalCardCount, isSlashCardById, ownedCardIds, equipmentCardIds } from '../util/player-query';
+import { JIEPOJUN_REMOVED_KEY } from '../rules/vars-keys';
 
 const SKILL_ID = '界破军';
 const DISPLAY_NAME = '破军';
 /** target.vars 键:被破军移出的牌列表(per-target) */
-const EXILE_VARS_KEY = '界破军/移出';
+const EXILE_VARS_KEY = JIEPOJUN_REMOVED_KEY;
 /** target.vars 键:移出发生时所在的回合主(player 座次)。
  *  破军规则"直到回合结束"指移出所在回合结束;移出可能发生在他人回合
  *  (借刀杀人/乱武 逼徐盛出杀,source 仍为徐盛),故须按移出回合归还,
@@ -83,7 +84,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:统一处理两种询问(发动/选牌) ──
@@ -263,10 +264,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -274,7 +274,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '发动',
     cancelLabel: '不发动',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

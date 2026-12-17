@@ -13,7 +13,7 @@
 //   - 有人 respond 且抵消牌生效 → frame.cancelled=true → 退出
 //   - 有人 respond 但抵消牌被反抵消 → frame.cancelled=false → 继续循环（close-reopen）
 //
-// 典型用法（runSettlementPhase 的「生效前」后）：
+// 典型用法（runSettlementPhase 的询问抵消）：
 //   const cancellable = effect.cancelledBy ?? (card?.type === '锦囊牌' ? { cardName:'无懈可击', broadcast:true } : undefined);
 //   if (cancellable) await 询问抵消(state, cancellable, source, target);
 //
@@ -24,8 +24,9 @@ import { applyAtom } from '../core/apply';
 import { setFrameCancelled } from '../core/frame';
 import { discardProcessingCard } from '../core/processing-zone';
 import type { CancellableBy } from '../types';
+import { DIXIAO_RESPONDED_KEY } from '../rules/vars-keys';
 
-const RESPONDED_KEY = '抵消/已回应';
+const RESPONDED_KEY = DIXIAO_RESPONDED_KEY;
 
 /**
  * 询问抵消并返回栈顶帧是否被抵消。

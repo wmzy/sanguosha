@@ -24,7 +24,7 @@
 import type { Card, GameState, HookResult, Skill } from '../types';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerDistanceExemptor } from '../rules/distance';
-import { WANGLIE_FIRST_VIEW_KEY } from '../rules/vars-keys';
+import { WANGLIE_FIRST_VIEW_KEY, WANGLIE_PLAY_BLOCKED_KEY } from '../rules/vars-keys';
 import { projectTurnUsage } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
@@ -37,7 +37,7 @@ const FIRST_USED_VAR = '往烈/首张已用';
  *  故在出牌阶段开始投影 true、首张牌用出后投影 false。 */
 const FIRST_VIEW_VAR = WANGLIE_FIRST_VIEW_KEY;
 /** turn.vars:发动不可响应后,本阶段不能再使用牌(值为被禁玩家座次)。 */
-const BAN_VAR = '往烈/禁出牌';
+const BAN_VAR = WANGLIE_PLAY_BLOCKED_KEY;
 /** localVars:当前不可响应的牌 id(使用结算结束后清除)。 */
 const UNRESPONDABLE_VAR = '往烈/不可响应';
 /** 询问 requestType:是否发动往烈。 */
@@ -66,13 +66,13 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── ① 距离豁免器:首张牌无距离限制 ──────────────────────
   //   owner 出牌阶段且首张牌尚未使用时,from→to 视为距离 1。
   //   registerDistanceExemptor 覆盖 effectiveDistance(杀+顺手牵羊+兵粮寸断)。
-  const unloadDistExemptor = registerDistanceExemptor(
+  registerDistanceExemptor(
     state,
     ownerId,
     (st, from, _to) => {
@@ -85,7 +85,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ─── respond:玩家在 往烈/choose 询问下的选择 ────────────
-  const unloadRespond = registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, CHOICE_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, CHOICE_KEY, {
     mismatchError: '当前不是往烈选择',
   });
 
@@ -136,7 +136,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ─── before-hook on 询问闪:不可响应的杀 → cancel 询问闪 ──
   //   镜像诈降红杀不可抵消:cancel 询问闪 → 目标无法出闪 → 杀直接命中。
-  const unloadBanDodge = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -152,7 +152,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ─── before-hook on 请求回应(无懈可击):不可响应的锦囊 → cancel ──
   //   cancel 请求回应 → RESPONDED_KEY 保持 false → promptCancel 循环退出
   //   → 无人可出无懈 → 锦囊不被抵消。
-  const unloadBanNullify = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -176,13 +176,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       delete ctx.state.localVars[UNRESPONDABLE_VAR];
     }
   });
-
-  return () => {
-    unloadDistExemptor();
-    unloadRespond();
-    unloadBanDodge();
-    unloadBanNullify();
-  };
 }
 
 export const onMount = makeConfirmMount('respond', {

@@ -24,7 +24,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 摸牌前:owner 摸牌改为从牌堆底摸(modify fromBottom=true)。
   registerBeforeHook(state, skill.id, ownerId, '摸牌', async (ctx) => {
@@ -33,7 +33,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     if (ctx.atom.fromBottom) return;
     return { kind: 'modify', atom: { ...ctx.atom, fromBottom: true } };
   });
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

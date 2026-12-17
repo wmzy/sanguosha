@@ -112,7 +112,7 @@ async function run雷击Flow(state: GameState, ownerId: number, triggerDesc: str
   // 其他花色 → 无效果
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── respond:处理两种询问(判定 yes/no + 选伤害目标) ───────
@@ -190,10 +190,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: DISPLAY_NAME,
     style: 'danger',

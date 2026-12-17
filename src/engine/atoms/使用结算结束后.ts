@@ -9,8 +9,6 @@
 // 移动牌 atom 完成(装备牌已装备、不在处理区;虚拟使用无实体牌,均自动跳过)。
 // 本 atom 仅提供 before/after hook 注册点,after-hook 供奔袭①等技能挂载(Ⅱ)。
 //
-// 与 使用结算结束时 的区别:使用结算结束时 是逐目标时机(携带 target),
-// 使用结算结束后 是所有目标结算完毕后的整体时机(无 target,携带 source+cardId)。
 import type { AtomDefinition, ViewEventSplit, ViewEvent } from '../types';
 import { broadcast, requirePlayer } from './_helpers';
 import { getBeforeHooks, getAfterHooks } from '../core/skill';

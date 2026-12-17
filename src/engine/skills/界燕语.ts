@@ -83,7 +83,7 @@ function hasMaleAlive(state: GameState): boolean {
   return state.players.some((p) => p.alive && getGender(p.character) === '男');
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── recycle:出牌阶段,弃一张手牌中的【杀】,摸一张牌(重铸;共享工厂见 连环.ts) ──
@@ -198,10 +198,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await applyAtom(st, { type: '摸牌', player: target, count: 2 });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('recycle', {
     label: `${DISPLAY_NAME}·重铸`,
     style: 'primary',
@@ -218,7 +217,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '发动',
     cancelLabel: '不发动',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

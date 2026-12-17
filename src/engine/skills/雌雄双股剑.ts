@@ -39,16 +39,15 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   const SKILL_ID = skill.id;
 
   // ── respond action:注册到全座次(owner confirm + target 选择均可能由不同座次回应)
   //   按 pending slot 的 requestType 分流,非本技能询问一律拒绝(无副作用)。
-  const unloaders: Array<() => void> = [];
   for (const p of state.players) {
     const pid = p.index;
-    const unloader = registerAction(
+    registerAction(
       state,
       SKILL_ID,
       pid,
@@ -82,11 +81,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
         }
       },
     );
-    unloaders.push(unloader);
   }
 
   // ── 指定目标 after-hook:性别校核 + owner confirm + target 选择 ──
-  const hookUnloader = registerAfterHook(
+  registerAfterHook(
     state,
     SKILL_ID,
     ownerId,
@@ -160,14 +158,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       }
     },
   );
-  unloaders.push(hookUnloader);
-
-  return () => {
-    for (const fn of unloaders) fn();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: '雌雄双股剑', title: '雌雄双股剑:是否发动?', style: 'default' });
 }
 

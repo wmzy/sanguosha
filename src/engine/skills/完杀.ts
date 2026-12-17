@@ -49,7 +49,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerBeforeHook(
     state,
@@ -61,7 +61,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       if (peachAskShouldCancel(ctx.state, ownerId, ctx.atom)) return { kind: 'cancel' };
     },
   );
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

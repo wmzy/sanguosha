@@ -63,7 +63,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:确认是否获得新化身牌 ──
@@ -118,7 +118,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     player.vars[POOL_KEY] = pool;
   });
 
-  return () => {};
 }
 
 /**
@@ -133,7 +132,7 @@ function drawNew化身CardSnapshot(state: GameState, ownerId: number): string | 
   return available.length > 0 ? available[0] : null;
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '新生',
     title: '新生:是否获得一张新的化身牌?',
@@ -141,7 +140,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     cancelLabel: '不获得',
     style: 'passive',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

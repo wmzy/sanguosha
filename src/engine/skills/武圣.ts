@@ -87,36 +87,31 @@ export function createWushengSkill(opts: WushengOptions) {
     return { id, ownerId, name: opts.name, description: opts.description };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState): void {
     const ownerId = skill.ownerId;
     // transform action:把红色牌(标版手牌;界版含装备区)转化为影子"杀"
     // (新建 Card 实体,shadowOf 指向原卡)。
     // 作为 preceding 在 杀.use(出牌阶段)/ 杀.respond(被询问杀)之前执行。
-    const unloadTransform = registerTransformAction(state, skill.id, ownerId, OPTIONS);
+    registerTransformAction(state, skill.id, ownerId, OPTIONS);
     // 声明替代回应:被询问杀(南蛮入侵/决斗 等)时,可用武圣把红色牌当杀打出。
     // 与龙胆/倾国同构:声明后 询问杀 的可用性检测不再 skip,建立回应窗口。
-    const unloadAlt = declareAlternativeResponse(state, ownerId, '询问杀');
+    declareAlternativeResponse(state, ownerId, '询问杀');
     // ─── 距离豁免器(界版):官方"你使用的方片【杀】无距离限制"(被动增益,
     //     任何方片杀生效,含物理方片杀与武圣/丈八转化出的方片杀)。
     //     通过 distance provider 实现,避免污染 杀.ts。 ─────────────────────
-    const unloadRangeExemptor = opts.diamondSlashNoDistanceLimit
-      ? registerAttackRangeExemptor(state, ownerId, (_st, _from, _to, cardId) => {
-          if (!cardId) return false;
-          const card = _st.cardMap[cardId];
-          return card?.suit === '♦';
-        // 第 4 参为契约测试的归属声明:此豁免只可能由界武圣实例启用
-        // (diamondSlashNoDistanceLimit 仅界版传入);未来别的技能启用该标志时,
-        // view-distance-sync 契约测试会因归属不匹配而失败,提醒同步登记表。
-        }, '界武圣')
-      : undefined;
-    return () => {
-      unloadAlt();
-      unloadRangeExemptor?.();
-      unloadTransform();
-    };
+    if (opts.diamondSlashNoDistanceLimit) {
+      registerAttackRangeExemptor(state, ownerId, (_st, _from, _to, cardId) => {
+        if (!cardId) return false;
+        const card = _st.cardMap[cardId];
+        return card?.suit === '♦';
+      // 第 4 参为契约测试的归属声明:此豁免只可能由界武圣实例启用
+      // (diamondSlashNoDistanceLimit 仅界版传入);未来别的技能启用该标志时,
+      // view-distance-sync 契约测试会因归属不匹配而失败,提醒同步登记表。
+      }, '界武圣');
+    }
   }
 
-  function onMount(skill: Skill, api: FrontendAPI): void {
+  function onMount(skill: Skill, api: FrontendAPI) {
     // 前端:武圣是转化技,defineAction 声明红牌+目标。
     // 前端 UI 流程(出杀):选红牌 → 选目标 → 点武圣按钮 → 提交 preceding=[武圣.transform] + 杀.use。
     // 前端 UI 流程(打出):被询问杀时(南蛮/决斗),选红牌 → 点武圣按钮 → preceding + 杀.respond。

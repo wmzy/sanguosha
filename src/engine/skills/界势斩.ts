@@ -54,7 +54,7 @@ function usesThisTurn(state: GameState, ownerId: number): number {
   return typeof v === 'number' ? v : 0;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   registerAction(
@@ -100,10 +100,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'danger',
@@ -129,7 +128,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       return (typeof used === 'number' ? used : 0) < MAX_USES;
     },
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -22,7 +22,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:玩家在「天妒/choose」询问下的选择
@@ -63,7 +63,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     });
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

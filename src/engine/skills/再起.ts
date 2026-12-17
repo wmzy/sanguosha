@@ -37,7 +37,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 trigger(confirm) 询问
@@ -140,10 +140,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     { requireCurrentPlayer: true },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '再起',
     title: '是否发动再起?',

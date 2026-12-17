@@ -32,8 +32,8 @@ const targetRegistry = createProviderRegistry<SlashTargetProvider>();
 
 /**
  * 注册一个杀目标数提供者(技能 onInit 时调用,与 registerAction 同构)。
- * 返回取消注册函数——应并入 onInit 返回的 unload,由 setSkillInstanceUnload
- * 在卸载技能实例时自动清理(装备被换下/弃置时随实例销毁)。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单
+ * (装备被换下/弃置时随实例卸载自动清理)。
  */
 export function registerSlashTargetProvider(
   state: GameState,
@@ -49,11 +49,7 @@ export function registerSlashTargetProvider(
  *
  * cardId 可选:传入时提供者可做 per-card 决策(疠火判火杀);缺省时仅问无卡牌上下文的提供者。
  */
-export function slashTargetMax(
-  state: GameState,
-  player: number,
-  cardId?: string,
-): number {
+export function slashTargetMax(state: GameState, player: number, cardId?: string): number {
   let max = 1;
   targetRegistry.forEachOf(state, player, (provider) => {
     const v = provider(state, player, cardId);

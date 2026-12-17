@@ -67,19 +67,17 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   // transform action:把黑色牌(手牌/装备)转化为影子"过河拆桥"。
   // 作为 preceding 在 过河拆桥.use 之前执行。过河拆桥.validate 读 cardMap[影子id] 看到"过河拆桥"。
   registerTransformAction(state, skill.id, skill.ownerId, OPTIONS);
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:奇袭是转化技,defineAction 声明黑牌 + 目标。
   // 前端 UI 流程:选黑牌 → 选目标 → 点奇袭按钮 →
   // 提交 preceding=[奇袭.transform] + 主 action=过河拆桥.use。
   mountTransformAction(api, skill.id, OPTIONS);
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -80,7 +80,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // respond:处理 trigger(confirm)、discard(useCard)、chooseTarget(choosePlayer) 三类询问。
@@ -331,7 +331,6 @@ export function createFangquanSkill(opts: FangquanOptions) {
       },
     );
 
-    return () => {};
   }
 
   const onMount = makeConfirmMount('respond', {

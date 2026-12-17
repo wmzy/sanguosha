@@ -57,7 +57,7 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): () => void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
     opts.extraInit?.(state, skill.id, ownerId);
 
@@ -110,10 +110,9 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
       },
     );
 
-    return () => {};
   }
 
-  function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+  function onMount(skill: Skill, api: FrontendAPI) {
     api.defineAction('use', {
       label: opts.skillId,
       style: 'danger',

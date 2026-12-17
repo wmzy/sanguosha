@@ -1,10 +1,10 @@
 // src/engine/atoms/death-timing.ts
-// 死亡编排时机 atom 定义(对齐 出牌流程重设计.md 模块 B / death.md 5 时机):
-//   - 亮身份牌前 / 亮身份牌 / 死亡时 / 系统处理牌 / 死亡后
-//   由 src/engine/death-flow.ts 的编排函数 runDeathFlow 在角色死亡时依次发出。
+// 死亡编排时机 atom 定义(对齐 出牌流程重设计.md 模块 B / death.md):
+//   - 亮身份牌 / 死亡时 / 系统处理牌 / 死亡后
+//   由 src/engine/flows/death.ts 的编排函数 runDeathFlow 在角色死亡时依次发出。
 //
 // 分工:
-//   - 亮身份牌前 / 死亡时 / 死亡后:事件标记型(validate 恒通过、apply 无副作用,
+//   - 死亡时 / 死亡后:事件标记型(validate 恒通过、apply 无副作用,
 //     只提供 before/after hook 注册点)。死亡时/死亡后 携带 killer(致死来源)供技能读取。
 //   - 亮身份牌:实质 view 操作——apply 在 state 上无字段可改(PlayerState 无 identityHidden),
 //     身份揭示纯走 view 层(toViewEvents 携带 identity,applyView 在 GameView 上揭示)。
@@ -32,17 +32,7 @@ function deathTimingView(type: string, atom: DeathTimingAtom): ViewEvent {
   return { type, player: atom.player, killer: atom.killer };
 }
 
-// ── 时机1:亮身份牌前(焚心·转移身份) ─────────────────────────
-// 纯标记,before-hook 可改写身份(焚心)。无 after-hook 技能。
-// 与 死亡时/死亡后 不同:此时机不携带 killer(纯身份揭示前置点)。
-export const 亮身份牌前: AtomDefinition<{ player: number }> = makeTimingAtom(
-  '亮身份牌前',
-  validateDeathTiming,
-  (type, atom) => ({ type, player: atom.player }),
-);
-
-
-// ── 时机2:亮身份牌(揭示阵亡者身份) ──────────────────────────
+// ── 时机1:亮身份牌(揭示阵亡者身份) ──────────────────────────
 // apply 在 state 上无字段可改(PlayerState 无 identityHidden);身份揭示纯走 view 层。
 // toViewEvents 携带阵亡者 identity(死亡即公开,所有视角可见),applyView 在 GameView 上揭示。
 export const 亮身份牌: AtomDefinition<{ player: number }> = {
@@ -72,7 +62,7 @@ export const 亮身份牌: AtomDefinition<{ player: number }> = {
 };
 
 
-// ── 时机3:死亡时(行殇/断肠/界节命——在系统处理牌之前) ────────
+// ── 时机2:死亡时(行殇/断肠/界节命——在系统处理牌之前) ────────
 // 纯标记,after-hook 触发死亡时技能。断肠在此移除凶手技能(系统处理牌弃牌之前)。
 // killer 供技能读取(断肠移除凶手技能;行殇/界节命不依赖 killer)。
 export const 死亡时: AtomDefinition<DeathTimingAtom> = makeTimingAtom(
@@ -82,7 +72,7 @@ export const 死亡时: AtomDefinition<DeathTimingAtom> = makeTimingAtom(
 );
 
 
-// ── 时机4:系统处理牌(弃手牌+装备入弃牌堆 + alive=false) ──────
+// ── 时机3:系统处理牌(弃手牌+装备入弃牌堆 + alive=false) ──────
 // 实质 atom:弃手牌+装备入弃牌堆 + alive=false。
 // toViewEvents/applyView 负责弃牌堆计数 + alive=false + hand 清空,不含身份揭示
 // (身份揭示由 亮身份牌 时机负责)。
@@ -167,7 +157,7 @@ export const 系统处理牌: AtomDefinition<{ player: number }> = {
 };
 
 
-// ── 时机5:死亡后(功獒/界完杀 cleanup) ───────────────────────
+// ── 时机4:死亡后(功獒/界完杀 cleanup) ───────────────────────
 // 纯标记,after-hook 触发死亡后技能(在系统处理牌与奖惩之后)。
 export const 死亡后: AtomDefinition<DeathTimingAtom> = makeTimingAtom(
   '死亡后',
@@ -177,17 +167,15 @@ export const 死亡后: AtomDefinition<DeathTimingAtom> = makeTimingAtom(
 
 
 // ── 濒死编排时机(对齐 出牌流程重设计.md 模块 C / neardeath.md) ────
-// 进入濒死状态时 / 新的濒死状态时:事件标记型,validate 恒通过、apply 无副作用,
+// 进入濒死状态时:事件标记型,validate 恒通过、apply 无副作用,
 // 只提供 before/after hook 注册点。由 系统规则.runDyingFlow 在濒死流程中发出。
 //
 // 与 陷入濒死 的分工://   - 陷入濒死(保留):濒死开始的系统通知。不屈/涅槃/伏枥/仁心等救援技 after-hook 挂此。
 //   - 进入濒死状态时(新增):补益/随势① 独立时机。在陷入濒死 + 不屈检查之后、求桃循环之前发出。
 //     补益等"其他角色可能直接回血化解"的技能挂此。
-//   - 新的濒死状态时(新增):被救仍濒死(回复体力后 health 仍 <= 0)时触发,
-//     随后 runDyingFlow 重置响应起点为当前响应者、重新逆时针。新一轮求桃中可能再次触发。
 //
-// 噪声抑制:无 before hook 时静默(与亮身份牌前/死亡时/死亡后一致)。
-// 注意:这两个 atom 用 target 字段(与 陷入濒死 一致),而非 death-timing 的 player 字段。
+// 噪声抑制:无 before hook 时静默(与死亡时/死亡后一致)。
+// 注意:该 atom 用 target 字段(与 陷入濒死 一致),而非 death-timing 的 player 字段。
 
 /** 校验 target 存在(纯标记,不校验存活/濒死——编排函数前置保证)。 */
 function validateDyingTiming(state: GameState, atom: { target: number }): string | null {
@@ -197,14 +185,6 @@ function validateDyingTiming(state: GameState, atom: { target: number }): string
 // ── 进入濒死状态时(补益/随势①)─────────────────────────────
 export const 进入濒死状态时: AtomDefinition<{ target: number }> = makeTimingAtom(
   '进入濒死状态时',
-  validateDyingTiming,
-  (type, atom) => ({ type, target: atom.target }),
-);
-
-
-// ── 新的濒死状态时(被救仍濒死,重置响应起点)──────────────
-export const 新的濒死状态时: AtomDefinition<{ target: number }> = makeTimingAtom(
-  '新的濒死状态时',
   validateDyingTiming,
   (type, atom) => ({ type, target: atom.target }),
 );

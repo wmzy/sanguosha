@@ -45,7 +45,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理涯角的三步询问(confirm / target / discard) ──
@@ -168,7 +168,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     delete ctx.state.localVars[TARGET_KEY];
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

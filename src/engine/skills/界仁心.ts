@@ -73,7 +73,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 确认发动 + 选装备牌 两种询问 ──
@@ -190,15 +190,13 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── 翻面:下一回合跳过(共用 face-down 通用版 hook 对,机制同据守/放逐/神速)──
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '仁心');
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     title: '是否发动仁心?',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

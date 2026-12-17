@@ -63,7 +63,7 @@ function isBlackSlash(state: GameState, cardId: string | undefined): boolean {
   return card.color === '黑';
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── ① 检测有效性 before-hook:高体力角色黑杀对自己无效 ──
@@ -107,12 +107,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技,无主动 action 需声明
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

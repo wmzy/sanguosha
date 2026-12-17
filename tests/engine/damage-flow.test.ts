@@ -4,9 +4,9 @@
 // 与 state.players[].health 的实质变化。
 //
 // 验证点(对齐 docs/architecture/出牌流程重设计.md 模块 A 验收):
-//   1. 正常伤害:7 时机 + 扣减体力子流程(模块 M 四时机)依次发出,health 下降。
+//   1. 正常伤害:6 时机 + 扣减体力子流程(模块 M 两时机)依次发出,health 下降。
 //   2. before-hook modify amount:造成伤害时 modify → 后续时机与扣减量携带新值。
-//   3. 受到伤害时 cancel → 跳到伤害结算结束时,不执行 造成/受到伤害后、不扣血。
+//   3. 受到伤害时 cancel → 跳到伤害结算结束后,不执行 造成/受到伤害后、不扣血。
 //   4. 伤害结算开始时 cancel → 跳过整个伤害流程。
 //   5. 不迁移调用方:现有 造成伤害 atom 未被修改,仍可独立 apply。
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -61,21 +61,18 @@ describe('模块 A1:伤害编排函数 runDamageFlow', () => {
   });
 
   // ── 时机顺序 ───────────────────────────────────────────────
-  it('正常伤害:7 时机 + 扣减体力子流程依次发出,health 下降', async () => {
+  it('正常伤害:6 时机 + 扣减体力子流程依次发出,health 下降', async () => {
     // source=1(攻击方) 对 target=0 造成 2 点伤害
     await runDamageFlow(state, 1, 0, 2);
     expect(atomTypes(state)).toEqual([
       '伤害结算开始时',
       '造成伤害时',
       '受到伤害时',
-      // 扣减体力子流程(模块 M 四时机)
-      '扣减体力前',
-      '扣减体力时',
+      // 扣减体力子流程(模块 M 两时机)
       '扣减体力',
       '扣减体力后',
       '造成伤害后',
       '受到伤害后',
-      '伤害结算结束时',
       '伤害结算结束后',
     ]);
     expect(state.players[0].health).toBe(2);
@@ -83,16 +80,15 @@ describe('模块 A1:伤害编排函数 runDamageFlow', () => {
     expect(state.players[1].health).toBe(4);
   });
 
-  it('伤害值=0 时防止全部伤害,跳过扣减/造成/受到伤害后,直接进入伤害结算结束时', async () => {
+  it('伤害值=0 时防止全部伤害,跳过扣减/造成/受到伤害后,直接进入伤害结算结束后', async () => {
     // 文档 damage.md:伤害减为0即防止全部点数的伤害,视为来源未造成过伤害、
-    // 目标角色也未受到过伤害,在此技能结算完毕后直接进入"伤害结算结束时"。
+    // 目标角色也未受到过伤害,在此技能结算完毕后直接进入"伤害结算结束后"。
     await runDamageFlow(state, 1, 0, 0);
     expect(atomTypes(state)).toEqual([
       '伤害结算开始时',
       '造成伤害时',
       '受到伤害时',
       // amount=0 → 防止全部伤害:跳过扣减子流程、造成伤害后、受到伤害后
-      '伤害结算结束时',
       '伤害结算结束后',
     ]);
     // 未受到伤害,体力不变
@@ -159,29 +155,28 @@ describe('模块 A1:伤害编排函数 runDamageFlow', () => {
   });
 
   // ── cancel 语义 ────────────────────────────────────────────
-  it('受到伤害时 cancel → 跳到伤害结算结束时,不扣血、不触发 造成/受到伤害后', async () => {
+  it('受到伤害时 cancel → 跳到伤害结算结束后,不扣血、不触发 造成/受到伤害后', async () => {
     // 模拟寒冰剑/仁王盾:受到伤害时 cancel(完全防止)
     registerBeforeHook(state, 'mockPrevent', 0, '受到伤害时', async () => {
       return { kind: 'cancel' };
     });
     await runDamageFlow(state, 1, 0, 2);
-    // cancel 的 atom(受到伤害时)不进 atomHistory,直接跳到结算结束时
+    // cancel 的 atom(受到伤害时)不进 atomHistory,直接跳到结算结束后
     expect(atomTypes(state)).toEqual([
       '伤害结算开始时',
       '造成伤害时',
-      '伤害结算结束时',
       '伤害结算结束后',
     ]);
     // 不扣血
     expect(state.players[0].health).toBe(4);
-    // 结束时/结束后 amount=0
-    const end = findAtom<Extract<Atom, { type: '伤害结算结束时' }>>(state, '伤害结算结束时');
+    // 结束后 amount=0
+    const end = findAtom<Extract<Atom, { type: '伤害结算结束后' }>>(state, '伤害结算结束后');
     expect(end.amount).toBe(0);
   });
 
   it('受到伤害时 modify 折叠为 0 → 防止全部伤害,跳过 造成/受到伤害后', async () => {
     // 回归 damage.md:伤害减为0即防止全部点数的伤害,视为来源未造成过伤害、
-    // 目标角色也未受到过伤害,直接进入"伤害结算结束时"。
+    // 目标角色也未受到过伤害,直接进入"伤害结算结束后"。
     // 模拟名士/藤甲减伤:受到伤害时把 amount modify 为 0(非 cancel)。
     registerBeforeHook(state, 'mockReduceToZero', 0, '受到伤害时', async (ctx) => {
       const a = ctx.atom;
@@ -189,18 +184,17 @@ describe('模块 A1:伤害编排函数 runDamageFlow', () => {
     });
     await runDamageFlow(state, 1, 0, 1);
     // 受到伤害时 atom 正常执行(进 history),但 amount=0 → 防止全部伤害,
-    // 跳过 扣减/造成伤害后/受到伤害后,直接进入 伤害结算结束时/后。
+    // 跳过 扣减/造成伤害后/受到伤害后,直接进入 伤害结算结束后。
     expect(atomTypes(state)).toEqual([
       '伤害结算开始时',
       '造成伤害时',
       '受到伤害时',
-      '伤害结算结束时',
       '伤害结算结束后',
     ]);
     // 未受到伤害,体力不变
     expect(state.players[0].health).toBe(4);
-    // 结束时/结束后 amount=0
-    const end = findAtom<Extract<Atom, { type: '伤害结算结束时' }>>(state, '伤害结算结束时');
+    // 结束后 amount=0
+    const end = findAtom<Extract<Atom, { type: '伤害结算结束后' }>>(state, '伤害结算结束后');
     expect(end.amount).toBe(0);
   });
 

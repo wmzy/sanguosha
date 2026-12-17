@@ -52,122 +52,105 @@ function frameIsBlackTrick(state: GameState): boolean {
   return cardId !== undefined && isBlackTrick(state.cardMap[cardId]);
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── ① 回合内防伤 + 摸 2×(界版新增,必须先注册)──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '受到伤害时',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        if (atom.target !== ownerId) return;
-        // 仅在贾诩自己回合内生效
-        if (ctx.state.currentPlayerIndex !== ownerId) return;
-        const amount = typeof atom.amount === 'number' ? atom.amount : 0;
-        if (amount <= 0) return;
-        // 防止伤害 → 摸 2×伤害值张牌
-        await applyAtom(ctx.state, {
-          type: '摸牌',
-          player: ownerId,
-          count: amount * 2,
-        });
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '受到伤害时',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.target !== ownerId) return;
+      // 仅在贾诩自己回合内生效
+      if (ctx.state.currentPlayerIndex !== ownerId) return;
+      const amount = typeof atom.amount === 'number' ? atom.amount : 0;
+      if (amount <= 0) return;
+      // 防止伤害 → 摸 2×伤害值张牌
+      await applyAtom(ctx.state, {
+        type: '摸牌',
+        player: ownerId,
+        count: amount * 2,
+      });
+      return { kind: 'cancel' };
+    },
   );
 
   // ── ② 黑色锦囊:决斗等"成为目标"(标版沿用)──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '成为目标',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        if (atom.target !== ownerId) return;
-        if (!atom.cardId) return; // 无 cardId(如离间虚拟决斗)不拦截
-        if (!isBlackTrick(ctx.state.cardMap[atom.cardId])) return;
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '成为目标',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.target !== ownerId) return;
+      if (!atom.cardId) return; // 无 cardId(如离间虚拟决斗)不拦截
+      if (!isBlackTrick(ctx.state.cardMap[atom.cardId])) return;
+      return { kind: 'cancel' };
+    },
   );
 
   // ── ③ 黑色锦囊:别人从贾诩处获得牌(如顺手牵羊)──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '获得',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        if (atom.from !== ownerId) return; // 别人从贾诩处获得
-        if (atom.player === ownerId) return; // 自己获得自己不算
-        if (!frameIsBlackTrick(ctx.state)) return; // 只拦截黑色锦囊结算帧
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '获得',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.from !== ownerId) return; // 别人从贾诩处获得
+      if (atom.player === ownerId) return; // 自己获得自己不算
+      if (!frameIsBlackTrick(ctx.state)) return; // 只拦截黑色锦囊结算帧
+      return { kind: 'cancel' };
+    },
   );
 
   // ── ④ 黑色锦囊:弃置贾诩的牌(如过河拆桥)──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '弃置',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        if (atom.player !== ownerId) return;
-        if (!frameIsBlackTrick(ctx.state)) return;
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '弃置',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.player !== ownerId) return;
+      if (!frameIsBlackTrick(ctx.state)) return;
+      return { kind: 'cancel' };
+    },
   );
 
   // ── ⑤ 黑色锦囊:对贾诩设横置(如铁索连环)──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '设横置',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        if (atom.player !== ownerId) return;
-        if (!frameIsBlackTrick(ctx.state)) return;
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '设横置',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.player !== ownerId) return;
+      if (!frameIsBlackTrick(ctx.state)) return;
+      return { kind: 'cancel' };
+    },
   );
 
   // ── ⑥ 黑色锦囊:AOE/火攻等造成伤害(target=贾诩 + 黑色锦囊 cardId)──
   // 注:贾诩回合内的所有伤害已被 ① 拦截,这里仅在他人回合对贾诩造成黑色锦囊伤害时生效
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '受到伤害时',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        if (atom.target !== ownerId) return;
-        if (!atom.cardId) return; // 无来源卡的伤害不拦截
-        if (!isBlackTrick(ctx.state.cardMap[atom.cardId])) return; // 非 black-trick 不拦截
-        return { kind: 'cancel' };
-      },
-    ),
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '受到伤害时',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.target !== ownerId) return;
+      if (!atom.cardId) return; // 无来源卡的伤害不拦截
+      if (!isBlackTrick(ctx.state.cardMap[atom.cardId])) return; // 非 black-trick 不拦截
+      return { kind: 'cancel' };
+    },
   );
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

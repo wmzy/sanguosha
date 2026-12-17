@@ -63,12 +63,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── 没赢效果提供者:trickBlocker(查询型,state-bound 注册表) ───
   // onInit 注册一次,谓词动态读 turn.vars;技能卸载时随 unload 清理。
-  const unloadBlocker = registerTrickBlocker(
+  registerTrickBlocker(
     state,
     ownerId,
     (st: GameState, player: number) => st.turn.vars[LOST_VAR] === player,
@@ -77,7 +77,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ─── 赢效果提供者:杀目标数 +1(winNext 生效时返回 2,与天义同构) ───
   // 后端 canUseSlash→slashTargetMax 权威放行;"下一张"消费语义由 移动牌 after-hook
   // 清 winNext 落实:打出第一张牌后 provider 归 0。
-  const unloadTargetProvider = registerSlashTargetProvider(
+  registerSlashTargetProvider(
     state,
     ownerId,
     (st: GameState, player: number) => (st.turn.vars[WIN_NEXT_VAR] === player ? 2 : 0),
@@ -124,14 +124,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       await projectTurnUsage(ctx.state, ownerId, SLASH_TARGET_TU, false);
     }
   });
-
-  return () => {
-    unloadBlocker();
-    unloadTargetProvider();
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineRankUseAction(api, {
     label: DISPLAY_NAME,
     style: 'primary',

@@ -61,7 +61,7 @@ function resolveParams(
   return null;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   registerAction(
     state,
@@ -107,10 +107,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       await popFrame(state);
     },
   );
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): () => void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '结姻',
     style: 'primary',
@@ -133,7 +132,6 @@ export function onMount(skill: Skill, api: FrontendAPI): () => void {
     },
     activeWhen: (ctx) => activeUnlessUsedThisTurn('结姻')(ctx),
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

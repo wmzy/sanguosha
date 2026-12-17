@@ -83,7 +83,7 @@ async function removeArmor(state: GameState, player: number, count: number): Pro
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 游戏开始初始化(化身/界巧变先例):'回合开始' after-hook,首次触发加 3 点护甲 ──
@@ -143,12 +143,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     self.vars[DAMAGE_COUNT_KEY] = count + 1;
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技——无主动 action 声明
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

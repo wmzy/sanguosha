@@ -59,7 +59,7 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
       return { id, ownerId, name: opts.name, description: opts.description };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // ─── respond:选替换牌(或拒绝) ──────────────────────
@@ -147,10 +147,9 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
         }
       });
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       api.defineAction('respond', {
         label: opts.name,
         style: 'primary',

@@ -33,7 +33,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:曹丕回应是否发动行殇 ──
@@ -110,7 +110,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
       // 不 cancel:让 系统处理牌 apply 正常执行(alive=false + hand/equip 已空,no-op card loop)
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '行殇', title: '是否发动行殇?' });

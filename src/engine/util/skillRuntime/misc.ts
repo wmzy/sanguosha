@@ -14,6 +14,7 @@ import type {
   Skill,
 } from '../../types';
 import { hasBlockingPending } from '../../core/skill';
+import { SLASH_RESPOND_KILL_KEY } from '../../rules/vars-keys';
 
 // ────────────────────────── 出牌时机四合一 ──────────────────────────
 
@@ -50,7 +51,7 @@ export function isAskedKillSlot(
   if (!atom) return false;
   return (
     atom.type === '询问杀' ||
-    (atom.type === '请求回应' && atom.requestType === '杀/respondKill')
+    (atom.type === '请求回应' && atom.requestType === SLASH_RESPOND_KILL_KEY)
   );
 }
 

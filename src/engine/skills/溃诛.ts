@@ -52,7 +52,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 弃置 afterHook:累计弃牌阶段弃置的牌数 ──
@@ -222,11 +222,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
-  return () => {};
+export function onMount(_skill: Skill, _api: FrontendAPI) {
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

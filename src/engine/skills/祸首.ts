@@ -32,7 +32,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── 效果A(1):孟获不被南蛮入侵询问出杀 ───
@@ -75,12 +75,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技:无可主动发动的 action,无需 defineAction
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount };

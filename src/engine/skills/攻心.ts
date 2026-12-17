@@ -43,7 +43,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:出牌阶段选一名有手牌的其他角色 ──────────────
@@ -193,10 +193,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '攻心',
     style: 'primary',
@@ -227,8 +226,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
       cards: [],
     },
   });
-
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

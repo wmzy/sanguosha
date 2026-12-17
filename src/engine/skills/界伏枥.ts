@@ -57,7 +57,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:廖化回应是否发动伏枥 ──
@@ -139,15 +139,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── 翻面:下一回合跳过(共用 face-down 通用版 hook 对,机制同据守/放逐)──
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '伏枥');
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     title: '是否发动伏枥?',
   });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

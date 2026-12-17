@@ -58,6 +58,33 @@ import {
   validateTargetSelection,
   type TargetSelection,
 } from '../engine/rules/target-selection';
+import type { PendingRespondInfo } from './pendingRespond';
+
+/** 动作产出点(索引分桶依据):主出牌 / 替代出法 / 转化 / 技能按钮与主动分配。
+ *  缺省 = appendRespondActions 产出的回应窗口动作(由调用方的独立数组分桶)。 */
+export type ActionKind = 'card' | 'alt' | 'transform' | 'skill';
+
+/** 枚举动作的进程内附注(**不进**可序列化的 AvailableAction):与该动作同一产出点
+ *  记录目标收尾所用的 TargetFilter / use 牌约束、回应动作对应的候选牌、prompt 变体
+ *  下标。消费方(浏览器动作索引)据此做「再点一个目标是否仍合法」这类派生,不必从
+ *  prompt 反推 filter 或按「牌名 = 技能名」猜测 use 牌——那正是旧浏览器实现里
+ *  与枚举器各持一份的判据。字段缺省 = 该动作不携带这类上下文(无目标型动作无
+ *  targetFilter,纯确认动作无 respondCard)。 */
+export interface ActionDetail {
+  /** 产出点;缺省 = 回应窗口动作 */
+  kind?: ActionKind;
+  /** 目标收尾(finalizeTargetContract)所用的目标过滤 */
+  targetFilter?: TargetFilter;
+  /** 目标约束的 use 牌(杀的动态目标上限随牌;代价牌/非使用牌为 undefined) */
+  card?: Card;
+  /** 该动作对应的候选牌(cardFilter 型逐牌 respond / useCardAndTarget 回应) */
+  respondCard?: Card;
+  /** prompt 变体下标(selectTarget.paramVariants 序 / chooseOption 选项序;其余恒 0) */
+  variantIndex?: number;
+}
+
+/** 产出点附注收集器(浏览器动作索引;无头/bot 不传)。 */
+export type ActionDetailSink = (action: AvailableAction, detail?: ActionDetail) => void;
 
 /** 计算 useCardAndTarget 的合法目标列表。
  *  默认排除自己；targetFilter.allowSelf=true（铁索连环含自己）时纳入自己。
@@ -185,6 +212,8 @@ function buildCardPlaySkeleton(
   /** 展开进 AvailableAction 的目标投影(targetSelection 契约 + 收尾后的
    *  minTarget/maxTarget,置于 bounds/slashMax 之后即为最终权威值)。 */
   targetProjection: Partial<Pick<AvailableAction, 'targetSelection' | 'minTarget' | 'maxTarget'>>;
+  /** 目标收尾上下文(需目标型才有):附注给进程内消费方,与 finalize 同一组 filter/card */
+  targetContext?: ActionDetail;
 } | null {
   const targetFilter = getTargetFilter(action.prompt);
   const rules = derivePlayRules(targetFilter, getSelfTarget(action.prompt));
@@ -203,18 +232,19 @@ function buildCardPlaySkeleton(
   // 目标收尾(原尾部 flatMap 下沉,算一次):需要目标的 useCardAndTarget/selectTarget
   // 型动作。use 牌约束:主出牌的 skillId===牌名 → 选中牌即使用牌(杀本体,动态上限
   // 生效);替代出法(义绝/断粮,skillId≠牌名)的选中牌是代价牌 → undefined。
+  let targetContext: ActionDetail | undefined;
   if (rules.needsTarget && targetFilter) {
-    const fin = finalizeTargetContract(
-      view,
-      seatIndex,
+    const cardConstraint = effectiveTargetCard(
+      card,
       targetFilter,
-      effectiveTargetCard(card, targetFilter, usedCardNameOfMessage(message, card)),
-      [],
+      usedCardNameOfMessage(message, card),
     );
+    const fin = finalizeTargetContract(view, seatIndex, targetFilter, cardConstraint, []);
     if (!fin) return null;
     message.params = { ...message.params, targets: fin.targets };
     targetProjection.targetSelection = fin.targetSelection;
     Object.assign(targetProjection, fin.projection);
+    targetContext = { targetFilter, card: cardConstraint };
   }
   return {
     message,
@@ -222,6 +252,7 @@ function buildCardPlaySkeleton(
     bounds: targetBoundsOf(action.prompt, rules),
     rules,
     targetProjection,
+    ...(targetContext ? { targetContext } : {}),
   };
 }
 
@@ -230,6 +261,7 @@ function enumeratePlayActions(
   view: GameView,
   seatIndex: number,
   skillActions: SkillActionDef[],
+  details?: ActionDetailSink,
 ): AvailableAction[] {
   const ctx: ActionContext = { view, perspectiveIdx: seatIndex };
   const me = view.players[seatIndex];
@@ -244,7 +276,7 @@ function enumeratePlayActions(
     const cardDesc = `${card.suit}${card.rank}`;
     // 杀受方天画戟(最后一张手牌)/天义/界疠火放宽目标数上限;其余牌默认 1。
     const slashMax = slashTargetMaxOf(view, seatIndex, card, skeleton.rules);
-    result.push({
+    const entry: AvailableAction = {
       description:
         skeleton.rules.needsTarget && !skeleton.rules.selfTarget
           ? slashMax && slashMax > 1
@@ -257,7 +289,9 @@ function enumeratePlayActions(
       ...skeleton.bounds,
       ...(slashMax !== undefined ? { maxTarget: slashMax } : {}),
       ...skeleton.targetProjection,
-    });
+    };
+    details?.(entry, { kind: 'card', ...skeleton.targetContext });
+    result.push(entry);
   }
   return result;
 }
@@ -291,6 +325,7 @@ function buildTransformRespondAction(
   materials: Card[],
   seatIndex: number,
   requestedName: string,
+  details?: ActionDetailSink,
 ): AvailableAction | null {
   const transform = action.transform;
   if (!transform) return null;
@@ -298,7 +333,7 @@ function buildTransformRespondAction(
   if (wrapperName !== requestedName) return null; // 产出牌名 = 请求牌名时可用
   const ids = materials.map((c) => c.id);
   const desc = materials.map((c) => `${c.suit}${c.rank}`).join('+');
-  return {
+  const entry: AvailableAction = {
     description: `${action.skillId}转化【${wrapperName}】(${desc})打出`,
     // 消息装配(影子 id/preceding/selfTarget)与浏览器 handleTransformPlay 共享
     // buildTransformSubmitMessage
@@ -313,6 +348,8 @@ function buildTransformRespondAction(
     validTargets: [],
     category: 'transform',
   };
+  details?.(entry, { kind: 'transform' });
+  return entry;
 }
 
 /** 转化·出牌路径(单卡/多卡两分支原手写的同管线合并):
@@ -335,6 +372,7 @@ function buildTransformUseAction(
   ctx: ActionContext,
   action: SkillActionDef,
   materials: Card[],
+  details?: ActionDetailSink,
 ): AvailableAction | null {
   const gate = resolveProducedAction(skillActions, action, materials[0], ctx);
   if (!gate) return null;
@@ -365,19 +403,20 @@ function buildTransformUseAction(
   // 「首张原料牌 + 产出牌名」(影子 id 不在 cardMap,以原料代位——与浏览器
   // targetConstraintCard 的转化分支同源),预填最小合法 targets + 契约。
   let targetProjection: Partial<Pick<AvailableAction, 'targetSelection' | 'minTarget' | 'maxTarget'>> = {};
+  let targetContext: ActionDetail | undefined;
   if (cardRules.needsTarget && cardTargetFilter) {
-    const fin = finalizeTargetContract(
-      view,
-      seatIndex,
+    const cardConstraint = effectiveTargetCard(
+      materials[0],
       cardTargetFilter,
-      effectiveTargetCard(materials[0], cardTargetFilter, usedCardNameOfMessage(message, undefined)),
-      [],
+      usedCardNameOfMessage(message, undefined),
     );
+    const fin = finalizeTargetContract(view, seatIndex, cardTargetFilter, cardConstraint, []);
     if (!fin) return null;
     message.params = { ...message.params, targets: fin.targets };
     targetProjection = { targetSelection: fin.targetSelection, ...fin.projection };
+    targetContext = { targetFilter: cardTargetFilter, card: cardConstraint };
   }
-  return {
+  const entry: AvailableAction = {
     description:
       wrapperName === '杀' && slashMax && slashMax > 1
         ? `${action.skillId}转化【${wrapperName}】(${desc}) (最多${slashMax}目标)`
@@ -389,6 +428,8 @@ function buildTransformUseAction(
     ...(slashMax !== undefined ? { maxTarget: slashMax } : {}),
     ...targetProjection,
   };
+  details?.(entry, { kind: 'transform', ...targetContext });
+  return entry;
 }
 
 /**
@@ -403,6 +444,7 @@ function enumerateTransformActions(
   view: GameView,
   seatIndex: number,
   skillActions: SkillActionDef[],
+  details?: ActionDetailSink,
 ): AvailableAction[] {
   const ctx: ActionContext = { view, perspectiveIdx: seatIndex };
   const me = view.players[seatIndex];
@@ -461,8 +503,8 @@ function enumerateTransformActions(
           if (!combosOk(c1, c2)) continue;
           const built =
             requestedName !== null
-              ? buildTransformRespondAction(action, [c1, c2], seatIndex, requestedName)
-              : buildTransformUseAction(view, seatIndex, skillActions, ctx, action, [c1, c2]);
+              ? buildTransformRespondAction(action, [c1, c2], seatIndex, requestedName, details)
+              : buildTransformUseAction(view, seatIndex, skillActions, ctx, action, [c1, c2], details);
           if (built) result.push(built);
         }
       }
@@ -473,8 +515,8 @@ function enumerateTransformActions(
     for (const card of matchingCards) {
       const built =
         requestedName !== null
-          ? buildTransformRespondAction(action, [card], seatIndex, requestedName)
-          : buildTransformUseAction(view, seatIndex, skillActions, ctx, action, [card]);
+          ? buildTransformRespondAction(action, [card], seatIndex, requestedName, details)
+          : buildTransformUseAction(view, seatIndex, skillActions, ctx, action, [card], details);
       if (built) result.push(built);
     }
   }
@@ -492,6 +534,7 @@ function enumerateDistributeActions(
   view: GameView,
   seatIndex: number,
   skillActions: SkillActionDef[],
+  details?: ActionDetailSink,
 ): AvailableAction[] {
   const ctx: ActionContext = { view, perspectiveIdx: seatIndex };
   const result: AvailableAction[] = [];
@@ -524,7 +567,7 @@ function enumerateDistributeActions(
       const picked = sourceIds.slice(0, Math.max(1, Math.min(minTotal, sourceIds.length)));
       if (picked.length === 0) continue; // 无牌可选:不生成必拒动作
       const sourceDesc = prompt.source === 'handAndEquip' ? '手牌或装备' : '手牌';
-      result.push({
+      const entry: AvailableAction = {
         description: `发动【${action.skillId}】（${sourceDesc}弃${picked.length}张换牌，可改 cardIds）`,
         message: {
           skillId: action.skillId,
@@ -535,7 +578,9 @@ function enumerateDistributeActions(
         },
         validTargets: [],
         category: 'distribute',
-      });
+      };
+      details?.(entry, { kind: 'skill' });
+      result.push(entry);
     } else {
       // allocate 模式(仁德):分配手牌给目标
       // 候选判定与浏览器 isTargetable/distribute 点座位共享 distributeAllocateCandidates
@@ -544,7 +589,7 @@ function enumerateDistributeActions(
       const perTarget = Math.max(1, prompt.minPerTarget ?? 1);
       const picked = sourceIds.slice(0, Math.max(1, Math.min(perTarget, sourceIds.length)));
       if (target === undefined || picked.length === 0) continue; // 无合法分配:不生成必拒动作
-      result.push({
+      const entry: AvailableAction = {
         description: `发动【${action.skillId}】（把${picked.length}张牌交给 P${target}，可改 allocation）`,
         message: {
           skillId: action.skillId,
@@ -555,7 +600,9 @@ function enumerateDistributeActions(
         },
         validTargets,
         category: 'distribute',
-      });
+      };
+      details?.(entry, { kind: 'skill' });
+      result.push(entry);
     }
   }
   return result;
@@ -569,6 +616,7 @@ function enumerateAltActions(
   view: GameView,
   seatIndex: number,
   skillActions: SkillActionDef[],
+  details?: ActionDetailSink,
 ): AvailableAction[] {
   const ctx: ActionContext = { view, perspectiveIdx: seatIndex };
   const me = view.players[seatIndex];
@@ -586,7 +634,7 @@ function enumerateAltActions(
       const skeleton = buildCardPlaySkeleton(view, seatIndex, action, card);
       if (!skeleton) continue;
       const cardDesc = `${card.suit}${card.rank}`;
-      result.push({
+      const entry: AvailableAction = {
         description:
           skeleton.bounds.minTarget && skeleton.bounds.minTarget > 1
             ? `${action.label}(${cardDesc}) 选择目标(需 ${skeleton.bounds.minTarget} 个)`
@@ -596,7 +644,9 @@ function enumerateAltActions(
         category: 'play',
         ...skeleton.bounds,
         ...skeleton.targetProjection,
-      });
+      };
+      details?.(entry, { kind: 'alt', ...skeleton.targetContext });
+      result.push(entry);
     }
   }
   return result;
@@ -640,12 +690,17 @@ function describeMultiSelectAction(
  *  但无匹配代价牌(强袭·弃武器 手上无武器)则整组跳过(该变体不可用)。 */
 function forEachVariantCostCard(
   variants: ReturnType<typeof expandActionVariants>,
-  fn: (variant: ReturnType<typeof expandActionVariants>[number], costCard: Card | undefined) => void,
+  fn: (
+    variant: ReturnType<typeof expandActionVariants>[number],
+    costCard: Card | undefined,
+    variantIndex: number,
+  ) => void,
 ): void {
-  for (const variant of variants) {
+  for (let variantIndex = 0; variantIndex < variants.length; variantIndex++) {
+    const variant = variants[variantIndex];
     const costCards: Array<Card | undefined> = variant.cardFilter ? variant.costCards : [undefined];
     if (variant.cardFilter && costCards.length === 0) continue; // 无代价牌 → 该变体不可用
-    for (const costCard of costCards) fn(variant, costCard);
+    for (const costCard of costCards) fn(variant, costCard, variantIndex);
   }
 }
 
@@ -671,6 +726,7 @@ function enumeratePromptActions(
   view: GameView,
   seatIndex: number,
   skillActions: SkillActionDef[],
+  details?: ActionDetailSink,
 ): AvailableAction[] {
   const ctx: ActionContext = { view, perspectiveIdx: seatIndex };
   const me = view.players[seatIndex];
@@ -691,23 +747,29 @@ function enumeratePromptActions(
     };
 
     if (prompt.type === 'confirm') {
-      result.push({
+      const entry: AvailableAction = {
         description: `发动【${action.label}】(${prompt.title})`,
         message: { ...base, params: {} },
         validTargets: [],
         category: 'play',
-      });
+      };
+      details?.(entry, { kind: 'skill' });
+      result.push(entry);
       continue;
     }
 
     if (prompt.type === 'chooseOption') {
-      for (const opt of prompt.options) {
-        result.push({
+      for (let optIndex = 0; optIndex < prompt.options.length; optIndex++) {
+        const opt = prompt.options[optIndex];
+        const entry: AvailableAction = {
           description: `发动【${action.label}】:${opt.label}`,
           message: { ...base, params: { option: opt.value } },
           validTargets: [],
           category: 'play',
-        });
+        };
+        // 变体下标 = 选项序(浏览器按钮按 skillActionVariants 的选项序逐变体查激活键)
+        details?.(entry, { kind: 'skill', variantIndex: optIndex });
+        result.push(entry);
       }
       continue;
     }
@@ -753,10 +815,10 @@ function enumeratePromptActions(
     if (multiMin > 1) {
       // max 缺省(或 ≤1 的无效声明)时镜像回填 min:语义为「恰好 min 个」
       const max = declaredMax > 1 ? declaredMax : multiMin;
-      forEachVariantCostCard(variants, (variant, costCard) => {
+      forEachVariantCostCard(variants, (variant, costCard, variantIndex) => {
         const suffix = variant.label ? `(${variant.label})` : '';
         const cardSuffix = costCard ? `(${costCard.suit}${costCard.rank})` : '';
-        result.push({
+        const entry: AvailableAction = {
           ...describeMultiSelectAction(
             {
               description: `发动【${action.label}】${suffix}${cardSuffix}(选 ${multiMin}${max > multiMin ? `-${max}` : ''} 个目标)`,
@@ -772,17 +834,19 @@ function enumeratePromptActions(
             { ...variant.params, ...(costCard ? { cardId: costCard.id } : {}), ...(fin ? { targets: fin.targets } : {}) },
           ),
           ...(fin ? { targetSelection: fin.targetSelection, ...fin.projection } : {}),
-        });
+        };
+        details?.(entry, { kind: 'skill', ...(fin ? { targetFilter } : {}), variantIndex });
+        result.push(entry);
       });
       continue;
     }
 
     for (const t of validTargets) {
       const targetName = view.players[t]?.name ?? `P${t}`;
-      forEachVariantCostCard(variants, (variant, costCard) => {
+      forEachVariantCostCard(variants, (variant, costCard, variantIndex) => {
         const suffix = variant.label ? `(${variant.label})` : '';
         const cardSuffix = costCard ? `(${costCard.suit}${costCard.rank})` : '';
-        result.push({
+        const entry: AvailableAction = {
           description: `发动【${action.label}】${suffix}${cardSuffix} → ${targetName}`,
           message: {
             ...base,
@@ -797,26 +861,30 @@ function enumeratePromptActions(
           category: 'play',
           // 契约投影(收尾已算:[t] 经上游候选筛选恒合法,targets 无需逐目标重算)
           ...(fin ? { targetSelection: fin.targetSelection, ...fin.projection } : {}),
-        });
+        };
+        details?.(entry, { kind: 'skill', ...(fin ? { targetFilter } : {}), variantIndex });
+        result.push(entry);
       });
     }
   }
   return result;
 }
 
-/** 主入口：枚举当前座次可执行的操作（出牌/转化/替代出牌/分配/技能按钮/结束出牌阶段）。 */
+/** 主入口：枚举当前座次可执行的操作（出牌/转化/替代出牌/分配/技能按钮/结束出牌阶段）。
+ *  @param details 进程内附注收集器(浏览器动作索引);无头/bot 不传。 */
 export function enumerateAvailableActions(
   view: GameView,
   seatIndex: number,
   skillActions: SkillActionDef[],
+  details?: ActionDetailSink,
 ): AvailableAction[] {
   if (!view) return [];
   const actions = [
-    ...enumeratePlayActions(view, seatIndex, skillActions),
-    ...enumerateTransformActions(view, seatIndex, skillActions),
-    ...enumerateAltActions(view, seatIndex, skillActions),
-    ...enumerateDistributeActions(view, seatIndex, skillActions),
-    ...enumeratePromptActions(view, seatIndex, skillActions),
+    ...enumeratePlayActions(view, seatIndex, skillActions, details),
+    ...enumerateTransformActions(view, seatIndex, skillActions, details),
+    ...enumerateAltActions(view, seatIndex, skillActions, details),
+    ...enumerateDistributeActions(view, seatIndex, skillActions, details),
+    ...enumeratePromptActions(view, seatIndex, skillActions, details),
   ];
   // 出牌阶段:当前玩家可主动结束回合(无阻塞 pending 时)——与 GameView 结束回合按钮
   // (canShowEndTurnButton)同一判据 isFreePlayWindow。
@@ -848,6 +916,17 @@ export function enumerateAvailableActions(
 
 // ─── pending 驱动的回应动作枚举(自 HeadlessGameClient 迁入) ───
 
+/** appendRespondActions 的选项(原 respondFallback 位置参数 + 新增两项)。 */
+export interface RespondEnumerateOptions {
+  /** 跨 owner 的 respond action 查找(浏览器全局 registry;服务端 bot 无) */
+  respondFallback?: RespondActionFallback;
+  /** 调用方已解析的 respond 信息(浏览器 usePendingState 的 memo 值)。
+   *  缺省(undefined)= 本函数自行 resolvePendingRespond;显式 null = 已解析为「无」 */
+  respondInfo?: PendingRespondInfo | null;
+  /** 动作附注收集(浏览器动作索引) */
+  details?: ActionDetailSink;
+}
+
 /** 枚举 pending 驱动的回应/弃牌/选牌/选将动作,追加到 out(HeadlessGameClient.getAvailableActions
  *  在 enumerateAvailableActions 之后调用)。纯函数:只依赖 view + skillActions + actionSeat,
  *  不依赖客户端实例传输状态。策略:
@@ -862,8 +941,9 @@ export function appendRespondActions(
   skillActions: SkillActionDef[],
   out: AvailableAction[],
   actionSeat: number,
-  respondFallback?: RespondActionFallback,
+  opts: RespondEnumerateOptions = {},
 ): void {
+  const { respondFallback, respondInfo, details } = opts;
   const ownerId = actionSeat;
   /** respond 消息骨架(本函数 ~17 处 actionType:'respond' 字面量收敛):
    *  ownerId 即本枚举视角,baseSeq 占位 0(发送层覆写真实序号)。 */
@@ -888,6 +968,12 @@ export function appendRespondActions(
   };
   if (!view.pending) return;
   const pending = view.pending;
+  /** respond 信息:调用方已解析(浏览器 usePendingState memo)时直接用,否则自行 resolve。
+   *  显式 null 视为「已解析为无」,不再走 resolve。 */
+  const resolveInfo = (): PendingRespondInfo | null =>
+    respondInfo !== undefined
+      ? respondInfo
+      : resolvePendingRespond(pending, skillActions, respondFallback);
   // 卡牌回应 silent 模式(target 有手牌但无匹配牌):target 不被询问。
   // 不为该 pending 生成任何 skip/respond action,让短延时 slot 自然超时
   // (否则 AI 会提前 skip 绕过延时,暴露"无匹配牌"信息)。广播型(target<0)永不为 silent。
@@ -1001,7 +1087,7 @@ export function appendRespondActions(
   // 但 skillId 由 resolvePendingRespond 推导(英魂/discard → '英魂'),不硬编码 系统规则。
   // 不生成 skip(弃牌是义务)。agent 须从手牌选足 min 张填入 cardIds。
   if (pending.mandatory === true && pending.prompt?.type === 'useCard') {
-    const minfo = resolvePendingRespond(pending, skillActions, respondFallback);
+    const minfo = resolveInfo();
     const minCount = pending.prompt.cardFilter.min;
     const me = view.players[ownerId];
     const candidates = pending.prompt.cardFilter.candidates;
@@ -1010,7 +1096,11 @@ export function appendRespondActions(
     return;
   }
   // 通用回应（出闪/出杀/确认发动等）
-  const info = resolvePendingRespond(pending, skillActions, respondFallback);
+  const resolvedInfo = resolveInfo();
+  // 被动 distribute prompt（遗计分配 等）不依赖 respond 信息的 skillId 推导:请求类型
+  // 缺失（如合成视图）时回退 系统规则——与浏览器 distribute 子 hook 的同一回退
+  // （activeDistribute 的 `pendingRespondInfo?.skillId ?? '系统规则'`）同源。
+  const info = resolvedInfo ?? (pending.prompt?.type === 'distribute' ? { skillId: '系统规则' } : null);
   if (info?.skillId) {
     // choosePlayer 类（突袭/激将/奋威 等）：用引擎注入的可序列化 candidates
     // （filter 跨进程序列化丢失，不能依赖）。单选逐候选生成独立 action；
@@ -1129,10 +1219,12 @@ export function appendRespondActions(
         }
       } else {
         // allocate 模式（遗计/界遗计 分配 等）：params.allocation 由 agent 补全。
+        // validTargets 与主动 distribute(仁德)同源(distributeAllocateCandidates:
+        // 存活 + allowSelf + targetFilter)——浏览器 isTargetable 的座位可选性由它驱动。
         out.push({
           description: `发动【${info.skillId}】（分配牌给目标，需填 allocation）`,
           message: respondMsg(info.skillId, { allocation: [] }),
-          validTargets: [],
+          validTargets: distributeAllocateCandidates(view, ownerId, distPrompt),
           category: 'distribute',
         });
       }
@@ -1167,14 +1259,22 @@ export function appendRespondActions(
           ? { targets: resolved.targets }
           : {};
         if (prompt.targetFilter.min > 0 && !resolved.targets) continue;
-        out.push({
+        const entry: AvailableAction = {
           description: `回应【${info.skillId}】(${card.suit}${card.rank})`,
           message: respondMsg(info.skillId, { cardId: card.id, ...targetParams }),
           validTargets: resolved.contract.candidates,
           targetSelection: resolved.contract,
           category: 'respond',
           ...targetProjectionOf(resolved.contract),
+        };
+        // 目标收尾上下文 = 本分支解析 targets 所用的同一组 filter/card(浏览器回应
+        // 目标点击据此判定,不再按 prompt.targetFilter + 选中牌自行拼装)。
+        details?.(entry, {
+          targetFilter: prompt.targetFilter,
+          card,
+          respondCard: card,
         });
+        out.push(entry);
       }
       pushOptionalSkip(info.skillId, candidates.length > 0);
       return;
@@ -1207,12 +1307,14 @@ export function appendRespondActions(
       const candidates = respondCandidates(info, me?.hand ?? [], view.cardMap);
       for (const card of candidates) {
         const rescueSkill = rescueSkillFor(info, card);
-        out.push({
+        const entry: AvailableAction = {
           description: `回应【${rescueSkill}】(${card.suit}${card.rank})`,
           message: respondMsg(rescueSkill, { cardId: card.id }),
           validTargets: [],
           category: 'respond',
-        });
+        };
+        details?.(entry, { respondCard: card });
+        out.push(entry);
       }
       // 没有可出的牌或策略性不出：提供 skip
       pushOptionalSkip(info.skillId, candidates.length > 0);

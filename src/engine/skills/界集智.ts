@@ -59,7 +59,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理界集智的两步询问(confirm / discard) ──
@@ -156,7 +156,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     ctx.state.turn.vars[bonusKey] = current + 1;
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

@@ -47,56 +47,53 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond(注册到所有玩家):owner 确认发动 / owner 选拼点牌 / 受害者 选拼点牌 ──
   // dispatch 按 (skillId, ownerId, actionType) 查;受害者可能是任意玩家。
-  const unloaders: Array<() => void> = [];
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, seatId, [CONFIRM_RT, OWNER_PD_RT, VICTIM_PD_RT], {
-          mismatchError: '当前不是烈刃回应',
-        });
-        if (check.error) return check.error;
-        const reqType = check.requestType;
-        if (reqType === CONFIRM_RT) {
-          // 仅祝融确认发动
-          if (seatId !== ownerId) return '只有祝融可以确认';
-          return null;
-        }
-        if (reqType === OWNER_PD_RT) {
-          // 仅祝融选自己的拼点牌
-          if (seatId !== ownerId) return '只有祝融可以选择拼点牌';
-          const cardId = params.cardId as string;
-          if (typeof cardId !== 'string') return '请选择一张拼点牌';
-          if (!st.players[seatId].hand.includes(cardId)) return '拼点牌不在手牌中';
-          return null;
-        }
-        if (reqType === VICTIM_PD_RT) {
-          // 受害者选拼点牌
-          const cardId = params.cardId as string;
-          if (typeof cardId !== 'string') return '请选择一张拼点牌';
-          if (!st.players[seatId].hand.includes(cardId)) return '拼点牌不在手牌中';
-          return null;
-        }
-        // requireRequestType 已保证 reqType ∈ 三者之一,此处不可达
-        return '当前不是烈刃回应';
-      },
-      async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-        const reqType = currentRequestType(st, seatId);
-        if (reqType === CONFIRM_RT) {
-          st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-        } else if (reqType === OWNER_PD_RT) {
-          st.localVars[OWNER_CARD_KEY] = params.cardId;
-        } else if (reqType === VICTIM_PD_RT) {
-          st.localVars[VICTIM_CARD_KEY] = params.cardId;
-        }
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, seatId, [CONFIRM_RT, OWNER_PD_RT, VICTIM_PD_RT], {
+        mismatchError: '当前不是烈刃回应',
+      });
+      if (check.error) return check.error;
+      const reqType = check.requestType;
+      if (reqType === CONFIRM_RT) {
+        // 仅祝融确认发动
+        if (seatId !== ownerId) return '只有祝融可以确认';
+        return null;
+      }
+      if (reqType === OWNER_PD_RT) {
+        // 仅祝融选自己的拼点牌
+        if (seatId !== ownerId) return '只有祝融可以选择拼点牌';
+        const cardId = params.cardId as string;
+        if (typeof cardId !== 'string') return '请选择一张拼点牌';
+        if (!st.players[seatId].hand.includes(cardId)) return '拼点牌不在手牌中';
+        return null;
+      }
+      if (reqType === VICTIM_PD_RT) {
+        // 受害者选拼点牌
+        const cardId = params.cardId as string;
+        if (typeof cardId !== 'string') return '请选择一张拼点牌';
+        if (!st.players[seatId].hand.includes(cardId)) return '拼点牌不在手牌中';
+        return null;
+      }
+      // requireRequestType 已保证 reqType ∈ 三者之一,此处不可达
+      return '当前不是烈刃回应';
+    },
+    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+      const reqType = currentRequestType(st, seatId);
+      if (reqType === CONFIRM_RT) {
+        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
+      } else if (reqType === OWNER_PD_RT) {
+        st.localVars[OWNER_CARD_KEY] = params.cardId;
+      } else if (reqType === VICTIM_PD_RT) {
+        st.localVars[VICTIM_CARD_KEY] = params.cardId;
+      }
+    },
   );
 
   // ── 造成伤害 after-hook:烈刃主逻辑 ──
@@ -189,19 +186,14 @@ export function onInit(skill: Skill, state: GameState): () => void {
       }
     }
   });
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '烈刃',
     title: '是否发动烈刃?',
     style: 'danger',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

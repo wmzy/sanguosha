@@ -151,52 +151,46 @@ function extractGainEvent(
   return null;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  // per-seat respond action 以 seatId(非技能 owner)为 key 注册,
-  // unloadSkillInstance 的前缀清理(`skillId:ownerId:`)覆盖不到这些座次,
-  // 故显式捕获卸载函数,随技能实例卸载时一并清掉(与 刚烈/反间 一致)。
-  const unloaders: Array<() => void> = [];
 
   // ── 所有座次统一注册一个 respond(同 (skillId, ownerId, actionType) 只能一个 entry)──
   //    · 法正座次:confirm A / confirm B(法正是否发动)
   //    · 所有座次(含法正):来源选交牌/失体力 + 选红牌(每个座次都可能成为来源)──
   //    多座次广播注册经 registerRespondForAllSeats 统一封装。
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (s: GameState, seatId: number): string | null => {
-        const check = requireRequestType(
-          s,
-          seatId,
-          [RT_A_CONFIRM, RT_B_CONFIRM, RT_B_SOURCE, RT_B_CARD],
-          { mismatchError: '当前不是恩怨询问' },
-        );
-        if (check.error) return check.error;
-        const rt = check.requestType;
-        // 法正本人的 aConfirm/bConfirm 仅法正座次回应;来源询问任何座次都可能
-        const isOwner = seatId === ownerId;
-        const ownerRTs = [RT_A_CONFIRM, RT_B_CONFIRM];
-        // check.error 已守卫,此处 rt 必为 string(类型上 string|null 需显式收窄)
-        if (rt !== null && !isOwner && ownerRTs.includes(rt)) return '当前不是恩怨询问';
-        return null;
-      },
-      async (s: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(s, seatId);
-        if (rt === RT_A_CONFIRM) {
-          s.localVars[A_CONFIRM_KEY] = params.choice === true;
-        } else if (rt === RT_B_CONFIRM) {
-          s.localVars[B_CONFIRM_KEY] = params.choice === true;
-        } else if (rt === RT_B_SOURCE) {
-          // choice=true → 选项 1(交红色手牌);choice=false → 选项 2(失去 1 体力)
-          s.localVars[B_SOURCE_CHOICE_KEY] = params.choice === true ? 'card' : 'lose';
-        } else if (rt === RT_B_CARD) {
-          const cardId = typeof params.cardId === 'string' ? params.cardId : '';
-          s.localVars[B_CARD_KEY] = cardId;
-        }
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (s: GameState, seatId: number): string | null => {
+      const check = requireRequestType(
+        s,
+        seatId,
+        [RT_A_CONFIRM, RT_B_CONFIRM, RT_B_SOURCE, RT_B_CARD],
+        { mismatchError: '当前不是恩怨询问' },
+      );
+      if (check.error) return check.error;
+      const rt = check.requestType;
+      // 法正本人的 aConfirm/bConfirm 仅法正座次回应;来源询问任何座次都可能
+      const isOwner = seatId === ownerId;
+      const ownerRTs = [RT_A_CONFIRM, RT_B_CONFIRM];
+      // check.error 已守卫,此处 rt 必为 string(类型上 string|null 需显式收窄)
+      if (rt !== null && !isOwner && ownerRTs.includes(rt)) return '当前不是恩怨询问';
+      return null;
+    },
+    async (s: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(s, seatId);
+      if (rt === RT_A_CONFIRM) {
+        s.localVars[A_CONFIRM_KEY] = params.choice === true;
+      } else if (rt === RT_B_CONFIRM) {
+        s.localVars[B_CONFIRM_KEY] = params.choice === true;
+      } else if (rt === RT_B_SOURCE) {
+        // choice=true → 选项 1(交红色手牌);choice=false → 选项 2(失去 1 体力)
+        s.localVars[B_SOURCE_CHOICE_KEY] = params.choice === true ? 'card' : 'lose';
+      } else if (rt === RT_B_CARD) {
+        const cardId = typeof params.cardId === 'string' ? params.cardId : '';
+        s.localVars[B_CARD_KEY] = cardId;
+      }
+    },
   );
 
   // ── effect A: 获得牌后 hook(获得/给予/移动牌) ──
@@ -312,13 +306,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       await popFrame(ctx.state);
     }
   });
-
-  return () => {
-    unloaders.forEach((fn) => fn());
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'default',
@@ -326,7 +316,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '发动',
     cancelLabel: '不发动',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

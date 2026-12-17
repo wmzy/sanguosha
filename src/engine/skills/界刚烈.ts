@@ -38,12 +38,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 选牌 respond:界夏侯惇从来源区域(手牌/装备/判定)选一张牌弃置 ──
   // 注册在界夏侯惇座次(弃牌发起方);dispatch 按 (skillId, ownerId, actionType) 查。
-  const u = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -118,13 +118,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       title: '界刚烈:选择弃置来源的一张牌',
     });
   });
-
-  return () => {
-    u();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   // 实际 prompt(target/equipment/judge/handCount)由运行时 请求回应 atom 提供,
   // 此处仅声明 action 元数据(label/style)供前端按钮渲染与 harness 路由。
   api.defineAction('respond', {

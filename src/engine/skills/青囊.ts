@@ -24,7 +24,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   registerAction(
@@ -65,10 +65,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '青囊',
     style: 'primary',
@@ -89,5 +88,4 @@ export function onMount(skill: Skill, api: FrontendAPI): void {
     },
     activeWhen: (ctx) => activeUnlessUsedThisTurn('青囊')(ctx),
   });
-  return;
 }

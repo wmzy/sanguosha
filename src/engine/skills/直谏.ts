@@ -51,7 +51,7 @@ export function createZhijianSkill(opts: ZhijianOptions) {
       };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       registerAction(
@@ -118,10 +118,9 @@ export function createZhijianSkill(opts: ZhijianOptions) {
         },
       );
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): (() => void) | undefined {
+    onMount(_skill: Skill, api: FrontendAPI) {
       api.defineAction('use', {
         label: opts.mountLabel,
         style: 'primary',
@@ -140,7 +139,6 @@ export function createZhijianSkill(opts: ZhijianOptions) {
           },
         },
       });
-      return () => {};
     },
   };
 }

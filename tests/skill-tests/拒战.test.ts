@@ -166,7 +166,7 @@ describe('拒战', () => {
       target: 0,
       cardId: 's1',
     });
-    expect(r1).toBe(false);
+    expect(r1).toBeNull();
     // source(1) → P2(2):非禁制 → 允许
     const r2 = await applyAtom(harness.state, {
       type: '成为目标',
@@ -174,7 +174,7 @@ describe('拒战', () => {
       target: 2,
       cardId: 's1',
     });
-    expect(r2).toBe(true);
+    expect(r2).not.toBeNull();
     // P2(2) → owner(0):非禁制 → 允许
     const r3 = await applyAtom(harness.state, {
       type: '成为目标',
@@ -182,7 +182,7 @@ describe('拒战', () => {
       target: 0,
       cardId: 's1',
     });
-    expect(r3).toBe(true);
+    expect(r3).not.toBeNull();
     // source 对自己用牌(桃/酒)允许:source===target
     const r4 = await applyAtom(harness.state, {
       type: '成为目标',
@@ -190,7 +190,7 @@ describe('拒战', () => {
       target: 1,
       cardId: 's1',
     });
-    expect(r4).toBe(true);
+    expect(r4).not.toBeNull();
   });
 
   // ─── 3. 阳拒绝发动 ─────────────────────────────────────
@@ -237,7 +237,7 @@ describe('拒战', () => {
       target: 0,
       cardId: 's1',
     });
-    expect(r).toBe(true);
+    expect(r).not.toBeNull();
   });
 
   // ─── 4. 阳仅在阳态 ────────────────────────────────────
@@ -383,7 +383,7 @@ describe('拒战', () => {
       target: 1,
       cardId: 's1',
     });
-    expect(r1).toBe(false);
+    expect(r1).toBeNull();
     // owner(0) → P2(2):非禁制 → 允许
     const r2 = await applyAtom(harness.state, {
       type: '成为目标',
@@ -391,7 +391,7 @@ describe('拒战', () => {
       target: 2,
       cardId: 's1',
     });
-    expect(r2).toBe(true);
+    expect(r2).not.toBeNull();
   });
 
   // ─── 7. 阴拒绝发动 ─────────────────────────────────────
@@ -443,7 +443,7 @@ describe('拒战', () => {
       target: 1,
       cardId: 's1',
     });
-    expect(r).toBe(true);
+    expect(r).not.toBeNull();
   });
 
   // ─── 8. 阴仅在阴态 + 目标无牌不触发 ────────────────────

@@ -39,7 +39,7 @@ function getKillCardId(state: GameState): string {
   return (frame?.params?.cardId as string) ?? '';
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 新模型:闪走 runUseFlow,闪牌自动移入弃牌堆;闪 resolve 设杀帧 cancelled=true。
@@ -71,7 +71,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     delete ctx.state.localVars[countKey];
   });
 
-  return () => {};
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

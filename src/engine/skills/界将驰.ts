@@ -84,18 +84,18 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 选项1:杀次数-1 → 阻断出杀(默认 1→0,等效"次数变 0") ──
-  const unloadBlocker = registerSlashBlocker(
+  registerSlashBlocker(
     state,
     ownerId,
     (st: GameState, player: number) => st.turn.vars[CHOICE1_VAR] === player,
   );
 
   // ── 选项2:杀额定=2(quotaProvider 返回 2,覆盖型 max(基础1,2)=2) ──
-  const unloadProvider = registerSlashQuotaProvider(
+  registerSlashQuotaProvider(
     state,
     ownerId,
     (st: GameState, player: number) => (st.turn.vars[CHOICE2_VAR] === player ? 2 : 0),
@@ -103,7 +103,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ── 选项2:杀无距离限制(本回合全局,所有杀生效) ──
   //   通过 distance.registerAttackRangeExemptor 注册 predicate,避免污染 杀.ts/distance.ts。
-  const unloadRangeExemptor = registerAttackRangeExemptor(
+  registerAttackRangeExemptor(
     state,
     ownerId,
     (st, from, _to, _cardId) => st.turn.vars[CHOICE2_VAR] === from,
@@ -113,7 +113,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   覆盖型 provider:返回 默认公式(体力+加成) + 手牌中【杀】牌数量。
   //   把杀牌占用的名额加回上限,等价于杀牌不占上限。
   //   (镜像 界洛神 思路,但本技豁免全部杀牌,不限特定 id)
-  const unloadHandLimit = registerHandLimitProvider(state, ownerId, (st, player) => {
+  registerHandLimitProvider(state, ownerId, (st, player) => {
     if (st.turn.vars[CHOICE1_VAR] !== player) return undefined;
     const p = st.players[player];
     if (!p) return undefined;
@@ -249,18 +249,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     await projectTurnUsage(ctx.state, ownerId, CHOICE2_VAR, true);
     await projectSlashExtra(ctx.state, ownerId, '界将驰', 1);
   });
-
-  return () => {
-    unloadBlocker();
-    unloadProvider();
-    unloadRangeExemptor();
-    unloadHandLimit();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 触发技无主动 action;玩家通过 请求回应 询问选择
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

@@ -141,7 +141,7 @@ export async function downgradeStaleNormalRooms(): Promise<void> {
   }
 }
 
-async function restorePersistedRooms(): Promise<void> {
+export async function restorePersistedRooms(): Promise<void> {
   const roomIds = await listPersistedRooms();
   log.info(`启动恢复：发现 ${roomIds.length} 个持久化房间`);
   // skill 注册表是 state-bound(WeakMap 外挂),每个房间的 state 自带独立注册表,
@@ -160,12 +160,10 @@ async function restorePersistedRooms(): Promise<void> {
       }
       await restoreOnePersistedRoom(roomId, persisted, now);
     } catch (err) {
-      log.info(`房间 ${roomId} 恢复失败: ${err},删除`);
-      // 非法 roomId(磁盘上手工放置的越界文件名)会让 deletePersistedRoom 直接
-      // 拒绝抛错;不能让它中断整个恢复循环,剩余房间照常恢复。
-      await deletePersistedRoom(roomId).catch((e) =>
-        log.err(`删除残留持久化文件失败: ${roomId}`, e),
-      );
+      // 单房间恢复失败(重放被拒条目/摘要严格模式抛错等)不中断其余房间的恢复;
+      // 保留持久化文件供排查(不再删除)——恢复失败说明重放与记录不一致,
+      // 是待定位的分歧现场,下一次启动会再次报同一错误。
+      log.err(`房间 ${roomId} 恢复失败，保留持久化文件供排查`, err);
     }
   }
 }
@@ -256,7 +254,16 @@ async function restoreOnePersistedRoom(
   }
   // 新建分支已由 createRoomShell 注册进 roomList(等价于原 addRoom)。
   const session = new GameSession(room, persisted.debug);
-  await session.restoreState(state, persisted.actionLog, persisted.botSeats);
+  // 新格式记录带快照元信息(快照时刻 + 当时 pending 投影):重放推进到快照时刻并做摘要校验;
+  // 旧记录无 snapshotAtMs → 不比对、保持旧恢复行为。
+  await session.restoreState(
+    state,
+    persisted.actionLog,
+    persisted.botSeats,
+    persisted.snapshotAtMs !== undefined
+      ? { atMs: persisted.snapshotAtMs, pending: persisted.pending ?? [] }
+      : undefined,
+  );
   gameSessions.set(roomId, session);
   log.info(
     `恢复房间 ${roomId}（${state.players.length} 名玩家，${persisted.actionLog.length} 步操作）`,

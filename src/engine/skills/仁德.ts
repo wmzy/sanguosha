@@ -81,7 +81,7 @@ export function createRendeSkill(opts: RendeOptions) {
     };
   }
 
-  function onInit(skill: Skill, state: GameState): (() => void) | void {
+  function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
     registerAction(
       state,
@@ -162,10 +162,9 @@ export function createRendeSkill(opts: RendeOptions) {
       },
     );
     opts.extraInit?.(state, skill.id, ownerId);
-    return () => {};
   }
 
-  function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+  function onMount(_skill: Skill, api: FrontendAPI) {
     api.defineAction('use', {
       label: opts.skillName,
       style: 'primary',
@@ -182,7 +181,6 @@ export function createRendeSkill(opts: RendeOptions) {
       },
     });
     opts.extraMount?.(api);
-    return () => {};
   }
 
   return { createSkill, onInit, onMount };

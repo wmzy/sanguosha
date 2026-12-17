@@ -64,7 +64,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 阶段开始(回合结束) after-hook:phasePlayer 是自己或上家 ──
@@ -197,12 +197,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 直言为阶段触发技(由 阶段开始 hook 被动触发),无主动 action 按钮需要声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

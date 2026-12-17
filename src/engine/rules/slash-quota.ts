@@ -27,7 +27,16 @@ import type { GameState } from '../types';
 import { registerAfterHook } from '../core/skill';
 import { createProviderRegistry } from './provider-registry';
 import { setTurnUsage, projectTurnUsage } from './turn-usage';
-import { getSlashQuotaUsed, getSlashExtraUsed, slashQuotaUsedKey, slashExtraUsedKey, slashExtraKey, slashUnlimitedKey, slashBlockedKey, SLASH_USED_COUNT_KEY } from './vars-keys';
+import {
+  getSlashQuotaUsed,
+  getSlashExtraUsed,
+  slashQuotaUsedKey,
+  slashExtraUsedKey,
+  slashExtraKey,
+  slashUnlimitedKey,
+  slashBlockedKey,
+  SLASH_USED_COUNT_KEY,
+} from './vars-keys';
 
 /**
  * 额定上限提供者:返回该来源设定的额定上限值。
@@ -76,8 +85,7 @@ const exemptorRegistry = createProviderRegistry<SlashExemptor>();
 
 /**
  * 注册一个额定上限提供者(技能 onInit 时调用,与 registerAction 同构)。
- * 返回取消注册函数——技能 onInit 应将其并入返回的 unload,由 setSkillInstanceUnload
- * 统一管理,卸载技能实例时自动清理。
+ * 返回取消注册函数;在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  */
 export function registerSlashQuotaProvider(
   state: GameState,
@@ -89,7 +97,7 @@ export function registerSlashQuotaProvider(
 
 /**
  * 注册一个额外次数提供者(技能 onInit 时调用)。
- * 返回取消注册函数——应并入 onInit 返回的 unload。
+ * 返回取消注册函数;onInit 内调用时自动记入该实例的卸载清单。
  */
 export function registerSlashExtraProvider(
   state: GameState,
@@ -101,7 +109,7 @@ export function registerSlashExtraProvider(
 
 /**
  * 注册一个无限出杀提供者(技能 onInit 时调用)。返回 true 则该玩家本回合出杀无上限。
- * 返回取消注册函数——应并入 onInit 返回的 unload。
+ * 返回取消注册函数;onInit 内调用时自动记入该实例的卸载清单。
  */
 export function registerSlashUnlimitedProvider(
   state: GameState,
@@ -164,8 +172,8 @@ export function slashUsed(state: GameState, player = state.currentPlayerIndex): 
 }
 
 /**
- * 注册一个出杀阻断器(技能 onInit 时调用)。返回取消注册函数——
- * 必须并入 onInit 返回的 unload,由 setSkillInstanceUnload 在卸载技能实例时自动清理。
+ * 注册一个出杀阻断器(技能 onInit 时调用)。返回取消注册函数;
+ * 在技能 onInit 的注册作用域内调用时自动记入该实例的卸载清单。
  */
 export function registerSlashBlocker(
   state: GameState,
@@ -182,7 +190,7 @@ export function isSlashBlocked(state: GameState, player: number): boolean {
 
 /**
  * 注册一个出杀豁免器(技能 onInit 时调用,与 registerSlashBlocker 同构)。
- * 返回的取消注册函数应并入 onInit 返回的 unload。
+ * 返回取消注册函数;onInit 内调用时自动记入该实例的卸载清单。
  */
 export function registerSlashExemptor(
   state: GameState,
@@ -208,23 +216,24 @@ export function isSlashExempted(
  *  无限出杀(诸葛连弩/咆哮)始终放行。
  *  否则按文档两层 OR 判断:quotaUsed < quotaMax || extraUsed < extraMax
  *  (即"不能出杀" = 额定达上限 AND 额外达上限)。 */
-export function canSlash(
-  state: GameState,
-  player: number,
-  cardId?: string,
-): boolean {
+export function canSlash(state: GameState, player: number, cardId?: string): boolean {
   if (isSlashBlocked(state, player)) return false;
   if (cardId !== undefined && isSlashExempted(state, player, cardId)) return true;
   if (isSlashUnlimited(state, player)) return true;
-  return slashQuotaUsed(state, player) < slashQuotaMax(state, player)
-    || slashExtraUsed(state, player) < slashExtraMax(state, player);
+  return (
+    slashQuotaUsed(state, player) < slashQuotaMax(state, player) ||
+    slashExtraUsed(state, player) < slashExtraMax(state, player)
+  );
 }
 
 /** 记录一次出杀(已用次数 +1)。
  *  无限出杀(诸葛连弩/咆哮)时始终计入 quotaUsed(不计入 extraUsed),
  *  即使超过 quotaMax 也不动 extraUsed——文档规定无限出杀的杀只计入额定次数。
  *  否则优先扣额定,额定满后扣额外。在杀 use 的 execute 末尾调用。 */
-export async function incSlashUsed(state: GameState, player = state.currentPlayerIndex): Promise<void> {
+export async function incSlashUsed(
+  state: GameState,
+  player = state.currentPlayerIndex,
+): Promise<void> {
   const quota = slashQuotaUsed(state, player);
   const extra = slashExtraUsed(state, player);
   if (isSlashUnlimited(state, player) || quota < slashQuotaMax(state, player)) {
@@ -288,7 +297,7 @@ export async function projectSlashBlocked(
  *      【杀】从 availableActions 消失。
  * skillId 既是 hook 注册 key 又是投影来源字符串(= 技能名;视图键前缀
  * '杀/unlimited/' 由 slashUnlimitedKey 内拼,CLAUDE.md view 投影契约)。
- * 返回取消注册函数——应并入 onInit 返回的 unload。
+ * 返回取消注册函数;onInit 内调用时自动记入该实例的卸载清单。
  */
 export function registerAlwaysUnlimitedWithProjection(
   state: GameState,

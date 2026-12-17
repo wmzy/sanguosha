@@ -26,7 +26,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:曹丕回应是否发动颂威 ──
@@ -70,7 +70,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

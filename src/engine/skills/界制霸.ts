@@ -76,9 +76,8 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ════════════════════════════════════════════════════════════════
   // 方向 A:盟友(其他吴势力角色)在自己出牌阶段主动发起拼点(同标制霸)
@@ -99,12 +98,12 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     takeTitle: '制霸:对方拼点没赢,是否获得两张拼点牌?',
     respCardLordOnly: false,
   };
-  unloaders.push(...registerZhibaAllyRankUse(state, rankOpts));
+  registerZhibaAllyRankUse(state, rankOpts);
 
   // ════════════════════════════════════════════════════════════════
   // 方向 B:孙策在自己出牌阶段主动发起拼点(界新增)
   // ════════════════════════════════════════════════════════════════
-  const uLord = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -183,7 +182,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       }
     },
   );
-  unloaders.push(uLord);
 
   // ════════════════════════════════════════════════════════════════
   // respond(注册到所有玩家):拒绝 / 选拼点牌 / 获得确认(共享工厂)
@@ -191,14 +189,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 界版差异:选拼点牌 RESP_CARD_RT 兼服务方向B(被拼点方由请求 target 决定,
   // 可为孙策或目标盟友)→ rankOpts.respCardLordOnly=false。
   // ════════════════════════════════════════════════════════════════
-  unloaders.push(...registerZhibaRankRespond(state, rankOpts));
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
+  registerZhibaRankRespond(state, rankOpts);
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   const ownerId = skill.ownerId;
   // 同一 defineAction('use') 同时服务两个方向(各座次按自身注册的 use action 查此配置):
   //   方向 B:孙策(主公)出牌阶段主动发起拼点。必须声明 use,否则方向 B 无 UI 入口不可达
@@ -245,7 +239,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

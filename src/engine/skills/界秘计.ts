@@ -63,7 +63,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:单一 action 按 requestType 分支(只 owner 触发,无需跨座次) ──
@@ -153,7 +153,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
 /**
@@ -251,9 +250,8 @@ async function runMijiOnce(
   }
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动触发(结束阶段),无主动 action 按钮;询问 UI 由通用 confirm 渲染。
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

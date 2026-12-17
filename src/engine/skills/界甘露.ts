@@ -126,7 +126,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:吴国太主动发动甘露 ──
@@ -272,17 +272,15 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: DISPLAY_NAME,
     title: '甘露',
     description: '令两名角色交换装备区里的牌(若装备数差>已损失体力值,须弃等量牌)',
     activeWhen: (ctx) => activeUnlessUsedThisTurn(SKILL_NAME)(ctx),
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

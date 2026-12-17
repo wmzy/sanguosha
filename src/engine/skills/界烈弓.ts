@@ -34,16 +34,17 @@ import { registerBeforeHook } from '../core/skill';
 import { registerAttackRangeExemptor, effectiveDistance } from '../rules/distance';
 import { getCardValue } from '../flows/rank';
 import { createLiegongSkill, type LiegongOptions } from './铁骑';
+import { JIELIEGONG_CONFIRMED_KEY, JIELIEGONG_CONFIRM_KEY } from '../rules/vars-keys';
 
 const TAG_BLOCK = '界烈弓/禁闪';
 const TAG_BONUS = '界烈弓/加伤';
-const CONFIRM = '界烈弓/confirmed';
+const CONFIRM = JIELIEGONG_CONFIRMED_KEY;
 
 const OPTIONS: LiegongOptions = {
   name: '界烈弓',
   description:
     '你的杀攻击范围为此杀点数;指定目标后,若其手牌数不大于你,其不能抵消;若其体力值不小于你,伤害+1',
-  confirmRt: '界烈弓/confirm',
+  confirmRt: JIELIEGONG_CONFIRM_KEY,
   confirmKey: CONFIRM,
   confirmTitle: '是否发动烈弓?',
   mismatchError: '当前不是界烈弓确认',
@@ -79,7 +80,7 @@ const OPTIONS: LiegongOptions = {
     //   官方语义:effectiveRange = max(武器范围, 杀点数)。
     //   predicate 自行计算 effectiveDistance 与 点数比较,命中则放行(返回 true)。
     //   通过 distance provider 实现,避免污染 杀.ts/distance.ts。
-    const unloadRangeExemptor = registerAttackRangeExemptor(
+    registerAttackRangeExemptor(
       state,
       ownerId,
       (st, from, to, cardId) => {
@@ -118,8 +119,6 @@ const OPTIONS: LiegongOptions = {
         };
       },
     );
-
-    return [unloadRangeExemptor];
   },
 };
 

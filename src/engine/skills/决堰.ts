@@ -85,11 +85,11 @@ function canAbolishGroup(state: GameState, player: number, group: string): boole
   return slots.some((s) => !state.players[player]?.vars[ABOLISH_PREFIX + s]);
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:废除一个装备栏并获得本回合效果 ──
-  const unloadUse = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -160,13 +160,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 武器栏效果:杀限制次数+3(slashExtraProvider,本回合由 turn.vars 驱动) ──
-  const unloadExtra = registerSlashExtraProvider(state, ownerId, (st, player) => {
+  registerSlashExtraProvider(state, ownerId, (st, player) => {
     if (player !== ownerId) return 0;
     return st.turn.vars[TURN_WEAPON] ? 3 : 0;
   });
 
   // ── 坐骑栏效果:使用牌无距离限制(distanceExemptor,本回合由 turn.vars 驱动) ──
-  const unloadDist = registerDistanceExemptor(state, ownerId, (st, from, _to) => {
+  registerDistanceExemptor(state, ownerId, (st, from, _to) => {
     if (from !== ownerId) return false;
     return !!st.turn.vars[TURN_MOUNT];
   });
@@ -174,7 +174,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── 回合结束:移除本回合由宝物栏获得的"集智" ──
   //   回合结束 after-hook 在 apply(已清 turn.vars)之后触发;
   //   JIZHI_TEMP 用无自动清理后缀的 player.vars key, survives 清理。
-  const unloadTurnEnd = registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
+  registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
     const atom = ctx.atom as { type: string; player?: number };
     if (atom.type !== '回合结束') return;
     if (atom.player !== ownerId) return;
@@ -185,16 +185,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       await applyAtom(ctx.state, { type: '移除技能', player: ownerId, skillId: '集智' });
     }
   });
-
-  return () => {
-    unloadUse();
-    unloadExtra();
-    unloadDist();
-    unloadTurnEnd();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '决堰',
     style: 'primary',
@@ -210,7 +203,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       ],
     },
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

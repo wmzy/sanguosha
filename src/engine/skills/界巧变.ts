@@ -108,7 +108,7 @@ function appendHistory(state: GameState, player: number, handCount: number): voi
   state.players[player].vars[HISTORY_KEY] = [...history, handCount];
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界张郃本人对界巧变各询问的回应(标/界共用处理 + 界版 mode 询问) ──
@@ -252,7 +252,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     appendHistory(st, ownerId, current);
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

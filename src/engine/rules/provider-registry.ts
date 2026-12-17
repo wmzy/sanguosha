@@ -6,8 +6,9 @@
 // 收敛到本工厂后,各模块只保留类型声明与查询函数。
 //
 // 模式(与 registerAction / registerBeforeHook 同构):
-//   - 技能 onInit 调 register(state, ownerId, provider),返回取消注册函数,
-//     并入 onInit 返回的 unload,由 setSkillInstanceUnload 在卸载技能实例时清理。
+//   - 技能 onInit 调 register(state, ownerId, provider),返回取消注册函数。
+//     在 onInit 注册作用域内调用时自动记入该技能实例的卸载清单(unloadSkillInstance
+//     逆序清理);运行期调用需自行保存取消函数。
 //   - 注册表外挂在 GameState 上(WeakMap),随 state 自动隔离与 GC,
 //     无模块级全局状态泄漏。
 //   - 每次注册分配自增 id:同一函数引用重复注册互不冲突、逐次注销互不影响
@@ -20,6 +21,7 @@
 // 注:与 ./registry.ts(模式名 → 规则包 loader 的规则包注册表)无关,二者仅同名不同物。
 
 import type { GameState } from '../types';
+import { trackRegistration } from '../core/registration-scope';
 
 /** ownerId(undefined = 全局桶) → (注册 id → provider) */
 interface ProviderBuckets<T> {
@@ -33,11 +35,7 @@ export interface ProviderRegistry<T> {
   /** 注册 provider 到 owner 桶(ownerId 省略 = 全局桶),返回取消注册函数。 */
   register(state: GameState, ownerId: number | undefined, provider: T): () => void;
   /** 按注册顺序遍历 owner 桶(或全局桶)的 provider;桶不存在时静默跳过。 */
-  forEachOf(
-    state: GameState,
-    ownerId: number | undefined,
-    visit: (provider: T) => void,
-  ): void;
+  forEachOf(state: GameState, ownerId: number | undefined, visit: (provider: T) => void): void;
   /** owner 桶(或全局桶)中是否有 provider 令 predicate 为 true(短路)。 */
   someOf(
     state: GameState,
@@ -72,12 +70,14 @@ export function createProviderRegistry<T>(): ProviderRegistry<T> {
         reg.buckets.set(ownerId, bucket);
       }
       bucket.set(id, provider);
-      return () => {
+      const unload = () => {
         const b = reg.buckets.get(ownerId);
         if (!b) return;
         b.delete(id);
         if (b.size === 0) reg.buckets.delete(ownerId);
       };
+      trackRegistration(state, unload);
+      return unload;
     },
     forEachOf(state, ownerId, visit) {
       const bucket = registries.get(state)?.buckets.get(ownerId);

@@ -186,6 +186,11 @@ export interface GameState {
    *  assertCardInvariants,护栏「同一张牌出现在多个区」的重复 bug。
    *  默认关闭(undefined),不影响现有对局与全量测试性能。 */
   assertInvariants?: boolean;
+
+  /** 重放标记:restore() 重放 actionLog 期间为 true,重放结束清除。重放中「原局已记入日志的
+   *  副作用」不得再生成一次——目前用于 appendHandOrderEntry:选牌面板重执行时不再追加手牌
+   *  顺序快照,顺序只来自被重放的「设置手牌顺序」条目。对局中恒为 undefined。 */
+  replaying?: boolean;
   seq: number;
   startedAt: number;
   actionLog: ActionLogEntry[];

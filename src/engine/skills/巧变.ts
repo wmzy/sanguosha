@@ -336,7 +336,7 @@ export function handleQiaobianRespond(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:张郃本人对巧变各询问的回应 ──
@@ -408,7 +408,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

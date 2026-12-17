@@ -62,14 +62,13 @@ export interface HaoshiDrawOptions {
  *   - after hook:ACTIVE 标记存在且手牌 > 5 时,把一半(向下取整)手牌交给除自己外
  *     手牌最少的存活角色(并列则询问选择),完成后调用 opts.afterGive(如有)。
  *
- * @returns 每个 hook 的 unloader 列表(标版历史行为不持有 unloader,调用方可忽略)。
  */
 export function registerHaoshiDrawHooks(
   state: GameState,
   skillId: string,
   ownerId: number,
   opts: HaoshiDrawOptions,
-): Array<() => void> {
+): void {
   const { prefix } = opts;
   const CONFIRM_RT = `${prefix}/confirm`;
   const CHOOSE_TARGET_RT = `${prefix}/target`;
@@ -79,113 +78,105 @@ export function registerHaoshiDrawHooks(
   const TARGET_KEY = `${prefix}/chosenTarget`;
   const GIVE_KEY = `${prefix}/giveCards`;
 
-  const unloaders: Array<() => void> = [];
-
   // ── 摸牌 before hook:摸牌阶段询问,发动则额外摸两张 ──
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skillId,
-      ownerId,
-      '摸牌',
-      async (ctx): Promise<HookResult | void> => {
-        const atom = ctx.atom;
-        // 仅自己回合的摸牌阶段(排除无中生有/遗计/苦肉等其他摸牌)
-        if (!isOwnDrawPhaseDraw(ctx, ownerId)) return;
-        if (usedThisTurn(ctx.state, ownerId, prefix)) return; // 本回合已发动
+  registerBeforeHook(
+    state,
+    skillId,
+    ownerId,
+    '摸牌',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      // 仅自己回合的摸牌阶段(排除无中生有/遗计/苦肉等其他摸牌)
+      if (!isOwnDrawPhaseDraw(ctx, ownerId)) return;
+      if (usedThisTurn(ctx.state, ownerId, prefix)) return; // 本回合已发动
 
-        // 询问是否发动
-        const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-          confirmedKey: CONFIRMED_KEY,
-          title: '是否发动好施?(额外摸两张牌)',
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
-          timeout: 15,
-        });
-        if (!confirmed) return;
+      // 询问是否发动
+      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+        confirmedKey: CONFIRMED_KEY,
+        title: '是否发动好施?(额外摸两张牌)',
+        confirmLabel: '发动',
+        cancelLabel: '不发动',
+        defaultChoice: false,
+        timeout: 15,
+      });
+      if (!confirmed) return;
 
-        // 发动:限一次标记 + ACTIVE 标记(防 dispatch 重入)
-        await markOncePerTurn(ctx.state, ownerId, prefix);
-        ctx.state.localVars[ACTIVE_KEY] = true;
+      // 发动:限一次标记 + ACTIVE 标记(防 dispatch 重入)
+      await markOncePerTurn(ctx.state, ownerId, prefix);
+      ctx.state.localVars[ACTIVE_KEY] = true;
 
-        const count = atom.count ?? 2;
-        return { kind: 'modify', atom: { ...ctx.atom, count: count + 2 } as typeof ctx.atom };
-      },
-    ),
+      const count = atom.count ?? 2;
+      return { kind: 'modify', atom: { ...ctx.atom, count: count + 2 } as typeof ctx.atom };
+    },
   );
 
   // ── 摸牌 after hook:若手牌 > 5,给牌给手牌最少的角色 ──
-  unloaders.push(
-    registerAfterHook(
-      state,
-      skillId,
-      ownerId,
-      '摸牌',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.player !== ownerId) return;
-        if (!ctx.state.localVars[ACTIVE_KEY]) return;
-        delete ctx.state.localVars[ACTIVE_KEY];
+  registerAfterHook(
+    state,
+    skillId,
+    ownerId,
+    '摸牌',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.player !== ownerId) return;
+      if (!ctx.state.localVars[ACTIVE_KEY]) return;
+      delete ctx.state.localVars[ACTIVE_KEY];
 
-        const st = ctx.state;
-        const self = st.players[ownerId];
-        if (!self?.alive) return;
-        const handCount = self.hand.length;
-        if (handCount <= 5) return; // 不超过五张,无需给牌
+      const st = ctx.state;
+      const self = st.players[ownerId];
+      if (!self?.alive) return;
+      const handCount = self.hand.length;
+      if (handCount <= 5) return; // 不超过五张,无需给牌
 
-        const giveCount = Math.floor(handCount / 2);
+      const giveCount = Math.floor(handCount / 2);
 
-        // 找除自己外手牌最少的存活角色
-        let minCount = Infinity;
-        const candidates: number[] = [];
-        for (const p of st.players) {
-          if (p.index === ownerId || !p.alive) continue;
-          if (p.hand.length < minCount) {
-            minCount = p.hand.length;
-            candidates.length = 0;
-            candidates.push(p.index);
-          } else if (p.hand.length === minCount) {
-            candidates.push(p.index);
-          }
+      // 找除自己外手牌最少的存活角色
+      let minCount = Infinity;
+      const candidates: number[] = [];
+      for (const p of st.players) {
+        if (p.index === ownerId || !p.alive) continue;
+        if (p.hand.length < minCount) {
+          minCount = p.hand.length;
+          candidates.length = 0;
+          candidates.push(p.index);
+        } else if (p.hand.length === minCount) {
+          candidates.push(p.index);
         }
-        if (candidates.length === 0) return;
+      }
+      if (candidates.length === 0) return;
 
-        let target: number;
-        if (candidates.length === 1) {
-          target = candidates[0];
-        } else {
-          // 并列:询问选择
-          const chosen = await askChooseTarget(st, CHOOSE_TARGET_RT, ownerId, {
-            title: '好施:选择手牌最少的角色(给予手牌)',
-            filter: (_view: GameView, t: number) => candidates.includes(t),
-            timeout: 15,
-            resultKey: TARGET_KEY,
-          });
-          if (typeof chosen !== 'number') return;
-          target = chosen;
-        }
-
-        // 询问选择 giveCount 张牌给出(强制型给牌:「分半给最少者」是效果必要部分,
-        // 前端走多选弃牌式 UI 提交 {cardIds};
-        // 超时/空回应由 askMandatoryCardChoice 兜底手牌前 N 张,不放弃给牌义务)
-        const giveCards = await askMandatoryCardChoice(st, GIVE_RT, ownerId, {
-          resultKey: GIVE_KEY,
-          count: giveCount,
-          title: `好施:选择 ${giveCount} 张牌交给 ${st.players[target].name}`,
-          timeout: 30,
+      let target: number;
+      if (candidates.length === 1) {
+        target = candidates[0];
+      } else {
+        // 并列:询问选择
+        const chosen = await askChooseTarget(st, CHOOSE_TARGET_RT, ownerId, {
+          title: '好施:选择手牌最少的角色(给予手牌)',
+          filter: (_view: GameView, t: number) => candidates.includes(t),
+          timeout: 15,
+          resultKey: TARGET_KEY,
         });
-        if (giveCards.length > 0) {
-          for (const cardId of giveCards) {
-            await applyAtom(st, { type: '给予', cardId, from: ownerId, to: target });
-          }
-          opts.afterGive?.(st, target);
-        }
-      },
-    ),
-  );
+        if (typeof chosen !== 'number') return;
+        target = chosen;
+      }
 
-  return unloaders;
+      // 询问选择 giveCount 张牌给出(强制型给牌:「分半给最少者」是效果必要部分,
+      // 前端走多选弃牌式 UI 提交 {cardIds};
+      // 超时/空回应由 askMandatoryCardChoice 兜底手牌前 N 张,不放弃给牌义务)
+      const giveCards = await askMandatoryCardChoice(st, GIVE_RT, ownerId, {
+        resultKey: GIVE_KEY,
+        count: giveCount,
+        title: `好施:选择 ${giveCount} 张牌交给 ${st.players[target].name}`,
+        timeout: 30,
+      });
+      if (giveCards.length > 0) {
+        for (const cardId of giveCards) {
+          await applyAtom(st, { type: '给予', cardId, from: ownerId, to: target });
+        }
+        opts.afterGive?.(st, target);
+      }
+    },
+  );
 }
 
 /**
@@ -252,7 +243,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm/target/give 三种询问(三分支为标/界共享实现)──
@@ -275,17 +266,15 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 标版历史行为:不持有 unloader(保持原卸载语义不变)。
   registerHaoshiDrawHooks(state, skill.id, ownerId, { prefix: PREFIX });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: '好施',
     title: '好施',
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

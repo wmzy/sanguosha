@@ -23,10 +23,11 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { registerSuppressionProvider } from '../core/skill-suppression';
 import { createTieqiSkill, type TieqiOptions } from './铁骑';
 import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { JIETIEQI_CONFIRM_KEY, TIEQI_CONFIRMED_KEY } from '../rules/vars-keys';
 
 /** 标签:目标本回合非锁定技失效(index.runBeforeHooks/runAfterHooks 读取) */
 export const SUPPRESSION_TAG = '界铁骑/非锁定技失效';
-const CONFIRM = '铁骑/confirmed';
+const CONFIRM = TIEQI_CONFIRMED_KEY;
 /** 判定花色按目标隔离存储(多目标杀时各目标的铁骑效果互不干扰) */
 const suitKey = (target: number) => `界铁骑/suit/${target}`;
 const DISCARD_CARD = '铁骑/discardCard';
@@ -36,7 +37,7 @@ const OPTIONS: TieqiOptions = {
   name: '界铁骑',
   description:
     '使用杀指定目标后,可令其本回合非锁定技失效并判定;除非其弃一张与判定结果同花色的牌,否则不能抵消此杀',
-  confirmRt: '界铁骑/confirm',
+  confirmRt: JIETIEQI_CONFIRM_KEY,
   confirmTitle: '是否发动铁骑(令目标本回合非锁定技失效并判定)?',
 
   // respond:同一 action 处理两种 requestType ——
@@ -44,49 +45,45 @@ const OPTIONS: TieqiOptions = {
   //   '界铁骑/discard':目标玩家弃同花色手牌的免闪代价
   // 为所有玩家注册:同一玩家可能在不同时机收到不同 requestType(参考界烈弓模式)。
   registerRespond: (state, skillId, _ownerId) => {
-    const unloaders: Array<() => void> = [];
     for (const p of state.players) {
       const pid = p.index;
-      unloaders.push(
-        registerAction(
-          state,
-          skillId,
-          pid,
-          'respond',
-          (st: GameState, params: Record<string, unknown>): string | null => {
-            const check = requireRequestType(st, pid, ['界铁骑/confirm', DISCARD_REQUEST], {
-              mismatchError: '当前不是铁骑回应',
-              wrongTypeError: '当前不是请求回应',
-            });
-            if (check.error) return check.error;
-            if (check.requestType === '界铁骑/confirm') {
-              return null; // 确认型:无需额外校验
-            }
-            if (check.requestType === DISCARD_REQUEST) {
-              const cardId = params.cardId as string | undefined;
-              if (typeof cardId !== 'string') return '请选择一张手牌弃置';
-              if (!st.players[pid].hand.includes(cardId)) return '牌不在手牌中';
-              // 花色校验:必须与判定花色相同(后端兜底)
-              const suit = st.localVars[suitKey(pid)] as string | undefined;
-              const card = st.cardMap[cardId];
-              if (!suit || !card) return '无法校验花色';
-              if (card.suit !== suit) return '花色与判定结果不符';
-              return null;
-            }
-            return '当前不是铁骑回应';
-          },
-          async (st: GameState, params: Record<string, unknown>) => {
-            const reqType = currentRequestType(st, pid);
-            if (reqType === '界铁骑/confirm') {
-              st.localVars[CONFIRM] = params.choice === true || params.confirmed === true;
-            } else if (reqType === DISCARD_REQUEST) {
-              st.localVars[DISCARD_CARD] = params.cardId as string;
-            }
-          },
-        ),
+      registerAction(
+        state,
+        skillId,
+        pid,
+        'respond',
+        (st: GameState, params: Record<string, unknown>): string | null => {
+          const check = requireRequestType(st, pid, [JIETIEQI_CONFIRM_KEY, DISCARD_REQUEST], {
+            mismatchError: '当前不是铁骑回应',
+            wrongTypeError: '当前不是请求回应',
+          });
+          if (check.error) return check.error;
+          if (check.requestType === JIETIEQI_CONFIRM_KEY) {
+            return null; // 确认型:无需额外校验
+          }
+          if (check.requestType === DISCARD_REQUEST) {
+            const cardId = params.cardId as string | undefined;
+            if (typeof cardId !== 'string') return '请选择一张手牌弃置';
+            if (!st.players[pid].hand.includes(cardId)) return '牌不在手牌中';
+            // 花色校验:必须与判定花色相同(后端兜底)
+            const suit = st.localVars[suitKey(pid)] as string | undefined;
+            const card = st.cardMap[cardId];
+            if (!suit || !card) return '无法校验花色';
+            if (card.suit !== suit) return '花色与判定结果不符';
+            return null;
+          }
+          return '当前不是铁骑回应';
+        },
+        async (st: GameState, params: Record<string, unknown>) => {
+          const reqType = currentRequestType(st, pid);
+          if (reqType === JIETIEQI_CONFIRM_KEY) {
+            st.localVars[CONFIRM] = params.choice === true || params.confirmed === true;
+          } else if (reqType === DISCARD_REQUEST) {
+            st.localVars[DISCARD_CARD] = params.cardId as string;
+          }
+        },
       );
     }
-    return unloaders;
   },
 
   // 发动后:给目标加非锁定技失效标签(回合结束 after hook 清)
@@ -103,92 +100,82 @@ const OPTIONS: TieqiOptions = {
   },
 
   extraInit: (state, skillId, ownerId) => {
-    const unloaders: Array<() => void> = [];
-
     // ── 非锁定技失效 provider:目标持有 SUPPRESSION_TAG 时,其非锁定技 hook 被压制 ──
     //   通过 skill-suppression 扩展点注册,避免引擎核心硬编码技能名/标签。
-    unloaders.push(
-      registerSuppressionProvider(
-        state,
-        (st, targetOwnerId, _skillId) =>
-          st.players[targetOwnerId]?.tags.includes(SUPPRESSION_TAG) === true,
-      ),
+    registerSuppressionProvider(
+      state,
+      (st, targetOwnerId, _skillId) =>
+        st.players[targetOwnerId]?.tags.includes(SUPPRESSION_TAG) === true,
     );
 
     // ── 询问闪 before:令目标弃一张同花色手牌,否则 cancel 询问闪(强制命中) ──
-    unloaders.push(
-      registerBeforeHook(
-        state,
-        skillId,
-        ownerId,
-        '询问闪',
-        async (ctx): Promise<HookResult | void> => {
-          const atom = ctx.atom;
-          if (atom.source !== ownerId) return;
-          const target = atom.target;
-          if (target === undefined) return;
+    registerBeforeHook(
+      state,
+      skillId,
+      ownerId,
+      '询问闪',
+      async (ctx): Promise<HookResult | void> => {
+        const atom = ctx.atom;
+        if (atom.source !== ownerId) return;
+        const target = atom.target;
+        if (target === undefined) return;
 
-          // 仅对由阶段2(判定)写入的目标花色生效(按目标隔离,多目标杀互不干扰)
-          const sKey = suitKey(target);
-          const suit = ctx.state.localVars[sKey] as string | undefined;
-          if (suit === undefined) return;
+        // 仅对由阶段2(判定)写入的目标花色生效(按目标隔离,多目标杀互不干扰)
+        const sKey = suitKey(target);
+        const suit = ctx.state.localVars[sKey] as string | undefined;
+        if (suit === undefined) return;
 
-          const player = ctx.state.players[target];
-          if (!player?.alive) return;
+        const player = ctx.state.players[target];
+        if (!player?.alive) return;
 
-          // 无手牌 / 无同花色牌 → 直接 cancel(强制命中)
-          const hasMatching = player.hand.some((id) => ctx.state.cardMap[id]?.suit === suit);
-          if (!hasMatching) {
-            // 清费本次杀的 localVars
-            delete ctx.state.localVars[sKey];
-            return { kind: 'cancel' };
-          }
-
-          // 请求目标弃一张同花色手牌(sKey 仍需保留供 respond validate 校验)
-          delete ctx.state.localVars[DISCARD_CARD];
-          await applyAtom(ctx.state, {
-            type: '请求回应',
-            requestType: DISCARD_REQUEST,
-            target,
-            prompt: {
-              type: 'useCard',
-              title: `界铁骑:弃置一张${suit}花色手牌,否则不能出闪抵消此杀`,
-              cardFilter: { filter: (c) => c.suit === suit, min: 1, max: 1 },
-            },
-            timeout: 15,
-          });
-
-          // 弃牌询问结束后才清 Localvars(下次杀不再复用)
+        // 无手牌 / 无同花色牌 → 直接 cancel(强制命中)
+        const hasMatching = player.hand.some((id) => ctx.state.cardMap[id]?.suit === suit);
+        if (!hasMatching) {
+          // 清费本次杀的 localVars
           delete ctx.state.localVars[sKey];
-
-          const discardCardId = ctx.state.localVars[DISCARD_CARD] as string | undefined;
-          delete ctx.state.localVars[DISCARD_CARD];
-
-          if (discardCardId && player.hand.includes(discardCardId)) {
-            // 弃了同花色牌 → 正常询问闪(目标仍可出闪抵消)
-            await applyAtom(ctx.state, { type: '弃置', player: target, cardIds: [discardCardId] });
-            return; // pass → 询问闪正常执行
-          }
-          // 没弃/超时 → 强制命中
           return { kind: 'cancel' };
-        },
-      ),
+        }
+
+        // 请求目标弃一张同花色手牌(sKey 仍需保留供 respond validate 校验)
+        delete ctx.state.localVars[DISCARD_CARD];
+        await applyAtom(ctx.state, {
+          type: '请求回应',
+          requestType: DISCARD_REQUEST,
+          target,
+          prompt: {
+            type: 'useCard',
+            title: `界铁骑:弃置一张${suit}花色手牌,否则不能出闪抵消此杀`,
+            cardFilter: { filter: (c) => c.suit === suit, min: 1, max: 1 },
+          },
+          timeout: 15,
+        });
+
+        // 弃牌询问结束后才清 Localvars(下次杀不再复用)
+        delete ctx.state.localVars[sKey];
+
+        const discardCardId = ctx.state.localVars[DISCARD_CARD] as string | undefined;
+        delete ctx.state.localVars[DISCARD_CARD];
+
+        if (discardCardId && player.hand.includes(discardCardId)) {
+          // 弃了同花色牌 → 正常询问闪(目标仍可出闪抵消)
+          await applyAtom(ctx.state, { type: '弃置', player: target, cardIds: [discardCardId] });
+          return; // pass → 询问闪正常执行
+        }
+        // 没弃/超时 → 强制命中
+        return { kind: 'cancel' };
+      },
     );
 
     // ── 回合结束 after:界马超回合结束时清除目标的非锁定技失效标签 ──
-    unloaders.push(
-      registerAfterHook(state, skillId, ownerId, '回合结束', async (ctx) => {
-        const atom = ctx.atom;
-        if (atom.player !== ownerId) return; // 仅自己回合结束
-        for (const p of ctx.state.players) {
-          if (p.tags.includes(SUPPRESSION_TAG)) {
-            await applyAtom(ctx.state, { type: '去标签', player: p.index, tag: SUPPRESSION_TAG });
-          }
+    registerAfterHook(state, skillId, ownerId, '回合结束', async (ctx) => {
+      const atom = ctx.atom;
+      if (atom.player !== ownerId) return; // 仅自己回合结束
+      for (const p of ctx.state.players) {
+        if (p.tags.includes(SUPPRESSION_TAG)) {
+          await applyAtom(ctx.state, { type: '去标签', player: p.index, tag: SUPPRESSION_TAG });
         }
-      }),
-    );
-
-    return unloaders;
+      }
+    });
   },
 };
 

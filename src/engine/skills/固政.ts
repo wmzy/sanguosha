@@ -164,7 +164,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 弃置 afterHook:记录弃牌阶段弃置的牌 ──
@@ -244,12 +244,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 固政为被动技,无主动 action 按钮需要声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

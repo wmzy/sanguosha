@@ -197,7 +197,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:贞烈三个 requestType 共用一个 action ──────────
@@ -324,12 +324,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', { label: DISPLAY_NAME, title: '是否发动贞烈?', style: 'danger' });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

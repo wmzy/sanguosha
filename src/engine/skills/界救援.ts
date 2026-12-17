@@ -47,7 +47,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // before-hook:其他吴角色在其回合内回复体力时,拦截并询问是否改为孙权回血。
@@ -98,20 +98,14 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 为所有其他吴势力角色注册 respond(回应"是否改为孙权回血"询问)。
   // 选择权在回复者(其他吴角色),respond 须注册到其座次,否则其 dispatch 找不到 action
   // (默认 respond 只注册在 owner=孙权 座次)。同护驾为魏势力角色注册 respond 的模式。
-  const offs: Array<() => void> = [];
   for (const p of state.players) {
     const pid = p.index;
     if (pid === ownerId) continue;
     if (p.faction !== '吴') continue;
-    const off = registerConfirmRespond(state, skill.id, pid, REQUEST_TYPE, CONFIRMED_VAR, {
+    registerConfirmRespond(state, skill.id, pid, REQUEST_TYPE, CONFIRMED_VAR, {
       mismatchError: '当前不是界救援询问',
     });
-    offs.push(off);
   }
-
-  return () => {
-    for (const off of offs) off();
-  };
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

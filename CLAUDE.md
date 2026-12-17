@@ -309,6 +309,45 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   `OverlaysLayer`/`CenterActionBar`/`HandArea`/`AwaitingPrompt`/`SeatArcLayout`）：无关事件拦截
   90/90、impl render 合计 118 → 24。详见 `docs/superpowers/plans/2026-11-29-gameview-context-memo.md`
   与 `docs/superpowers/reviews/2026-11-30-gameview-context-memo-review.md`。
+- **技能注册作用域自动记账，`onInit` 不返回 unloader**：`instantiateSkill` 在 `runInRegistrationScope`
+  （`core/registration-scope.ts`，只依赖 types 的叶子模块——provider 注册表也要用它，不能经 `core/skill.ts`
+  绕成环）内同步跑 `onInit`；期间所有注册类 API（`registerAction`/`registerActionEntry`/`registerBeforeHook`/
+  `registerAfterHook`/判定改判/`declareAlternativeResponse`/`rules/provider-registry.ts` 的 provider 注册，以及
+  封装它们的 skillRuntime helper）返回的注销闭包自动记入该实例的卸载清单，`unloadSkillInstance` 逆序执行，
+  再用 `unregisterActionsForInstance` 前缀扫描兜底运行期（hook 体内）的注册（卡名同名技能跳过）。
+  - `onInit` 不要返回「调用各注销闭包」的 unloader；返回值只用于**非注册类清理**（清 tags/vars、还原被
+    改性的牌、恢复被覆盖的 action）。`onMount` 返回 void（前端 `api.defineAction` 不需要注销）。
+  - 每局一份的全局 hook（系统规则 hooks、`registerGlobalCardHooks` 的酒增伤/延时锦囊判定/连环传导、
+    每座次系统 respond action）注册在规则包 `onInit`（`rules/身份局.ts`，系统身份 `系统规则:系统` 的作用域
+    内，先卸载再注册保证幂等），不要挂在某个座次的技能实例上。
+- **actionLog 是时间线，restore 按时间戳重放**：日志条目只追加，不得插到已有条目之前。盲选面板打开时
+  由 `appendHandOrderEntry`（`flows/pick-card-panel.ts`）追加「设置手牌顺序」快照；`restore` 按时间戳稳定
+  排序后重放，该快照恰在盲选 respond 之前生效。重放期间 `state.replaying` 置位，`appendHandOrderEntry`
+  不再追加（顺序只来自日志）。重放中被引擎拒绝的条目**立即抛错**（带条目下标/动作/原因），不得静默跳过。
+- **换时间源与恢复的时间连续性**：引擎内一切时间都是相对毫秒 `clock.now() - startedAt`。换时钟必须走
+  `switchClock(state, next)`（`core/clock.ts`：重定基 `startedAt` + 存活 slot `reschedule()`）；只给
+  `state.clock` 赋新值会让定时器死在旧时钟上、相对时间跳成 epoch（挂机误判、窗口永不超时）。持久化只在
+  稳定点落盘（`GameSession.persistAsync` 用 `isIdle`/`whenIdle`），wrapper 带 `snapshotAtMs` 与 pending
+  投影；`restore(..., { until, pending })` 把虚拟时钟逐定时事件推进到快照时刻，快照时刻仍开着的询问保持
+  开着；恢复后 `diffRestoredState` 比对摘要（不一致记 error，`SGS_RESTORE_STRICT=1` 抛错）。
+  `startGame`/`restoreState` 在 `create` 后立即写 `state.rngSeed`——洗牌前落的盘要能按同一 seed 重建。
+- **`applyAtom` 返回折叠后的 atom**：`applyAtom<A extends Atom>(state, atom): Promise<A | null>`——返回
+  before hook 的 modify 逐个叠加后**真正被应用**的 atom，被 cancel 时返回 `null`。需要读 hook 修正后的终值
+  （伤害时机的 amount/source，见 `flows/damage.ts`）直接用返回值，不要经 `state.localVars` 中继。
+  hook 的 modify 约定为 `{ ...ctx.atom, <字段>: 新值 }`（只改字段不改 type）。
+- **纯时机标记必须有消费者**：`makeTimingAtom` / 静默型 `makeEventMarkerAtom` 产出的标记在无 hook 时不产生
+  视图事件，没有消费者就是纯开销（每次 emission 跑一遍管线 + history + seq）。新增时机标记必须至少有一处
+  `register{Before,After}Hook` 消费者，由 `tests/engine/timing-atom-consumers.test.ts` 守住。有视图负载的
+  事件标记（`选择目标时`/`生效后`/`当作`/`拼点亮出` 等）不在此列。
+- **浏览器合法性判据来自动作索引**：`src/gameview/availableActions.ts` 的 `enumerateAvailableActions` /
+  `appendRespondActions` 是无头客户端、AI、bot 与浏览器的同一份枚举。浏览器经
+  `src/client/hooks/usePlayInteraction/actionIndex.ts` 建索引（memo 键 = view/座次/手牌/技能声明/pending），
+  手牌可点、技能按钮与变体激活（`activeSkillKeys`，内容可比）、目标可选、能否提交、回应候选一律从索引派生；
+  组件与工具不要再直接用 `isActiveAction`/`activeWhen` 判激活（会漂移出「按钮亮了但引擎必拒」）。
+  新增 prompt 类型或动作形态时扩展枚举器（同时修复 AI），不要在 hook 或组件里补第二份策略。
+- **跨模块业务 vars 键声明在 `rules/vars-keys.ts`**：被 ≥2 个模块读写的键（技能 ↔ 引擎原子/流程/视图，或
+  标 ↔ 界）必须用 `vars-keys.ts` 的常量，禁止在别处再写同值字面量（`turnUsage-projection-meta.test.ts`
+  守住常量值唯一）；只在本技能内部使用的键仍按「技能名/属性」就近写。
 
 ## 测试
 

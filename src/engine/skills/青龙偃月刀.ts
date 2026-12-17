@@ -47,7 +47,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 单一 respond action,按当前 pending 的 requestType 分流(confirm / useKill)
   registerAction(
@@ -142,7 +142,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     { weaponName: '青龙偃月刀' },
   );
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

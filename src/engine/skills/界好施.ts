@@ -88,143 +88,130 @@ async function triggerPassiveGive(
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── respond action:注册到每个座次 ──
   // 鲁肃(ownerId)处理 confirm/target/give(标/界共享分支);所有座次处理 passiveGive
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st: GameState, seat: number, _params: Record<string, Json>): string | null => {
-        const slot = st.pendingSlots.get(seat);
-        if (!slot) return '当前不需要回应';
-        const atom = slot.atom as Record<string, unknown>;
-        if (atom['type'] !== '请求回应') return '当前不需要回应';
-        const rt = atom['requestType'] as string;
-        if (!rt?.startsWith(`${PREFIX}/`)) return '当前不是界好施询问';
-        return null;
-      },
-      async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seat);
-        if (applyHaoshiDrawRespond(st, seat, rt, params, PREFIX, true)) return;
-        if (rt === PASSIVE_GIVE_RT) {
-          // 客户端契约:useCard 型 pending(min=max=1)只发 {cardId}
-          const cardId = firstCardId(params);
-          if (cardId !== undefined) st.localVars[PASSIVE_CARD_KEY] = cardId;
-        }
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, seat: number, _params: Record<string, Json>): string | null => {
+      const slot = st.pendingSlots.get(seat);
+      if (!slot) return '当前不需要回应';
+      const atom = slot.atom as Record<string, unknown>;
+      if (atom['type'] !== '请求回应') return '当前不需要回应';
+      const rt = atom['requestType'] as string;
+      if (!rt?.startsWith(`${PREFIX}/`)) return '当前不是界好施询问';
+      return null;
+    },
+    async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
+      const rt = currentRequestType(st, seat);
+      if (applyHaoshiDrawRespond(st, seat, rt, params, PREFIX, true)) return;
+      if (rt === PASSIVE_GIVE_RT) {
+        // 客户端契约:useCard 型 pending(min=max=1)只发 {cardId}
+        const cardId = firstCardId(params);
+        if (cardId !== undefined) st.localVars[PASSIVE_CARD_KEY] = cardId;
+      }
+    },
   );
 
   // ── 摸牌 before/after hooks:发动 +2 摸、>5 分半给最少者(标/界共享实现)──
-  unloaders.push(
-    ...registerHaoshiDrawHooks(state, skill.id, ownerId, {
-      prefix: PREFIX,
-      afterGive: (st, target) => {
-        // ★ 界版新增:激活跨回合被动(直到鲁肃下回合开始)
-        st.localVars[PASSIVE_ACTIVE_KEY] = true;
-        st.localVars[RECIPIENT_KEY] = target;
-      },
-    }),
-  );
+  registerHaoshiDrawHooks(state, skill.id, ownerId, {
+    prefix: PREFIX,
+    afterGive: (st, target) => {
+      // ★ 界版新增:激活跨回合被动(直到鲁肃下回合开始)
+      st.localVars[PASSIVE_ACTIVE_KEY] = true;
+      st.localVars[RECIPIENT_KEY] = target;
+    },
+  });
 
   // ── 回合开始 after hook:鲁肃下回合开始时清除被动 ──
-  unloaders.push(
-    registerAfterHook(
-      state,
-      skill.id,
-      ownerId,
-      '回合开始',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.player !== ownerId) return;
-        delete ctx.state.localVars[PASSIVE_ACTIVE_KEY];
-        delete ctx.state.localVars[RECIPIENT_KEY];
-      },
-    ),
+  registerAfterHook(
+    state,
+    skill.id,
+    ownerId,
+    '回合开始',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.player !== ownerId) return;
+      delete ctx.state.localVars[PASSIVE_ACTIVE_KEY];
+      delete ctx.state.localVars[RECIPIENT_KEY];
+    },
   );
 
   // ── 成为目标 after hook:鲁肃被杀指定时,触发被动 ──
-  unloaders.push(
-    registerAfterHook(
-      state,
-      skill.id,
-      ownerId,
-      '成为目标',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.target !== ownerId) return;
-        const st = ctx.state;
-        if (!st.localVars[PASSIVE_ACTIVE_KEY]) return;
-        const recipient = st.localVars[RECIPIENT_KEY] as number | undefined;
-        if (typeof recipient !== 'number') return;
-        if (!st.players[recipient]?.alive) return;
-        if (st.players[recipient].hand.length === 0) return;
+  registerAfterHook(
+    state,
+    skill.id,
+    ownerId,
+    '成为目标',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.target !== ownerId) return;
+      const st = ctx.state;
+      if (!st.localVars[PASSIVE_ACTIVE_KEY]) return;
+      const recipient = st.localVars[RECIPIENT_KEY] as number | undefined;
+      if (typeof recipient !== 'number') return;
+      if (!st.players[recipient]?.alive) return;
+      if (st.players[recipient].hand.length === 0) return;
 
-        // 仅杀触发(普通锦囊由请求回应 before hook 处理)
-        const cardId = atom.cardId;
-        if (!cardId) return;
-        const card = st.cardMap[cardId];
-        if (!card?.name.includes('杀')) return;
+      // 仅杀触发(普通锦囊由请求回应 before hook 处理)
+      const cardId = atom.cardId;
+      if (!cardId) return;
+      const card = st.cardMap[cardId];
+      if (!card?.name.includes('杀')) return;
 
-        // 防重入:同一张杀只触发一次
-        const processedKey = `${PASSIVE_PROCESSED_PREFIX}${cardId}`;
-        if (st.localVars[processedKey]) return;
-        st.localVars[processedKey] = true;
+      // 防重入:同一张杀只触发一次
+      const processedKey = `${PASSIVE_PROCESSED_PREFIX}${cardId}`;
+      if (st.localVars[processedKey]) return;
+      st.localVars[processedKey] = true;
 
-        await triggerPassiveGive(st, ownerId, recipient);
-      },
-    ),
+      await triggerPassiveGive(st, ownerId, recipient);
+    },
   );
 
   // ── 请求回应 before hook:鲁肃被普通锦囊指定时,触发被动 ──
   // 全体/单目标普通锦囊在结算前均经 询问无懈可击(cancelTarget=目标座次)。
   // 鲁肃为 cancelTarget 时 = 鲁肃是该锦囊的目标。
-  unloaders.push(
-    registerBeforeHook(
-      state,
-      skill.id,
-      ownerId,
-      '请求回应',
-      async (ctx): Promise<void> => {
-        const atom = ctx.atom;
-        if (atom.requestType !== '无懈可击') return;
-        if (atom.cancelTarget !== ownerId) return;
+  registerBeforeHook(
+    state,
+    skill.id,
+    ownerId,
+    '请求回应',
+    async (ctx): Promise<void> => {
+      const atom = ctx.atom;
+      if (atom.requestType !== '无懈可击') return;
+      if (atom.cancelTarget !== ownerId) return;
 
-        const st = ctx.state;
-        if (!st.localVars[PASSIVE_ACTIVE_KEY]) return;
-        const recipient = st.localVars[RECIPIENT_KEY] as number | undefined;
-        if (typeof recipient !== 'number') return;
-        if (!st.players[recipient]?.alive) return;
-        if (st.players[recipient].hand.length === 0) return;
+      const st = ctx.state;
+      if (!st.localVars[PASSIVE_ACTIVE_KEY]) return;
+      const recipient = st.localVars[RECIPIENT_KEY] as number | undefined;
+      if (typeof recipient !== 'number') return;
+      if (!st.players[recipient]?.alive) return;
+      if (st.players[recipient].hand.length === 0) return;
 
-        const frame = topFrame(st);
-        if (!frame) return;
-        const cardId = frame.params?.cardId as string | undefined;
-        if (!cardId) return;
-        const card = st.cardMap[cardId];
-        if (!card) return;
-        // 排除非普通锦囊(延时锦囊/响应锦囊如无懈可击):被动仅对普通锦囊触发
-        // 无懈可击的反击窗口 cancelTarget=使用者,若不排除会误触发被动
-        if (isDelayedTrick(card) || isRespondOnly(card)) return;
+      const frame = topFrame(st);
+      if (!frame) return;
+      const cardId = frame.params?.cardId as string | undefined;
+      if (!cardId) return;
+      const card = st.cardMap[cardId];
+      if (!card) return;
+      // 排除非普通锦囊(延时锦囊/响应锦囊如无懈可击):被动仅对普通锦囊触发
+      // 无懈可击的反击窗口 cancelTarget=使用者,若不排除会误触发被动
+      if (isDelayedTrick(card) || isRespondOnly(card)) return;
 
-        // 防重入:同一张锦囊只触发一次
-        const processedKey = `${PASSIVE_PROCESSED_PREFIX}${cardId}`;
-        if (st.localVars[processedKey]) return;
-        st.localVars[processedKey] = true;
+      // 防重入:同一张锦囊只触发一次
+      const processedKey = `${PASSIVE_PROCESSED_PREFIX}${cardId}`;
+      if (st.localVars[processedKey]) return;
+      st.localVars[processedKey] = true;
 
-        await triggerPassiveGive(st, ownerId, recipient);
-      },
-    ),
+      await triggerPassiveGive(st, ownerId, recipient);
+    },
   );
-
-  return () => unloaders.forEach((fn) => fn());
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -232,7 +219,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '确认',
     cancelLabel: '取消',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

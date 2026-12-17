@@ -94,12 +94,12 @@ function hasValidTargets(state: GameState, ownerId: number): boolean {
   );
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 距离豁免器:发动后本回合攻击范围无限 ──────────────────────
   //   通过 distance provider 实现,避免污染 杀.ts/distance.ts。
-  const unloadRangeExemptor = registerAttackRangeExemptor(
+  registerAttackRangeExemptor(
     state,
     ownerId,
     (st, from, _to, _cardId) => st.turn.vars[ACTIVE_VAR] === from,
@@ -107,7 +107,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ── 出杀豁免器:与弃置牌同花色的杀不占次数 ─────────────────────
   //   通过 slash-quota provider 实现,避免污染 杀.ts/slash-quota.ts。
-  const unloadSlashExemptor = registerSlashExemptor(
+  registerSlashExemptor(
     state,
     ownerId,
     (st, player, cardId) => {
@@ -221,11 +221,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       }
     },
   );
-
-  return () => {
-    unloadRangeExemptor();
-    unloadSlashExemptor();
-  };
 }
 
 /** 弃置代价牌为装备时,询问是否弃一名其他角色一张牌;确认则选目标+弃牌 */
@@ -281,7 +276,7 @@ async function maybeDiscardOthersCard(
   });
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -302,7 +297,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     title: '弓骑',
     style: 'default',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

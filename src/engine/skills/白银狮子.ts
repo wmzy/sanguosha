@@ -17,7 +17,7 @@ function equippedSilverLion(state: GameState, ownerId: number): string | null {
   return state.cardMap[armorId]?.name === '白银狮子' ? armorId : null;
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   const loseKey = `白银狮子/失去/${ownerId}`;
 
@@ -105,5 +105,4 @@ export function onInit(skill: Skill, state: GameState): () => void {
     await healIfLost(ctx.state);
   });
 
-  return () => {};
 }

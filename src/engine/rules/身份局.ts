@@ -8,6 +8,10 @@ import {
   onInit as systemOnInit,
   registerSystemRespondActions,
 } from '../skills/系统规则';
+import { registerGlobalCardHooks } from '../skills/cards/use-card';
+import { runInRegistrationScope } from '../core/registration-scope';
+import { SYSTEM_OWNER } from '../core/notify';
+import { unloadSkillInstance } from '../skills/lifecycle';
 import { applyAtom } from '../core/apply';
 import { ownedCardIds } from '../util/player-query';
 
@@ -78,15 +82,23 @@ const CANDIDATES_PER_IDENTITY: Record<string, number> = {
   内奸: 5,
 };
 
+const SYSTEM_SKILL_ID = '系统规则';
+
 const ruleset: RulesetModule = {
   mode: '身份局',
-  onInit(state: GameState): () => void {
-    // 系统规则 hooks(技能生命周期/濒死检查/装备兜底) + 每座次 选将/弃牌 respond actions
-    systemOnInit(createSystemSkill('系统规则', -1), state);
-    for (const player of state.players) {
-      registerSystemRespondActions(state, player.index);
-    }
-    return () => {};
+  onInit(state: GameState): void {
+    // 引擎级全局 hooks(系统规则:技能生命周期/濒死检查/装备兜底 + 卡牌结算:酒增伤/延时锦囊判定/
+    // 连环传导)与每座次 选将/弃牌 respond action,统一在系统身份技能实例(系统规则:系统)的
+    // 注册作用域内注册:注销闭包全部记入该实例的卸载清单,且先卸载旧实例 → 重复调用幂等,
+    // 每局恰一份,不随任何座次技能实例的卸载/重建而消失。
+    unloadSkillInstance(state, SYSTEM_SKILL_ID, SYSTEM_OWNER);
+    runInRegistrationScope(state, SYSTEM_SKILL_ID, SYSTEM_OWNER, () => {
+      systemOnInit(createSystemSkill(SYSTEM_SKILL_ID, SYSTEM_OWNER), state);
+      registerGlobalCardHooks(state);
+      for (const player of state.players) {
+        registerSystemRespondActions(state, player.index);
+      }
+    });
   },
   checkGameOver: checkIdentityGameOver,
   onDeath: applyIdentityDeathReward,

@@ -118,7 +118,7 @@ export function registerJiangFirstStage(
   });
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:孙策本人回应是否发动激昂 ──
@@ -129,7 +129,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── 成为目标 after hook:覆盖使用/被使用 全部情形(共享工厂,界激昂复用) ──
   registerJiangFirstStage(skill.id, state, ownerId, { keyPrefix: '激昂' });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

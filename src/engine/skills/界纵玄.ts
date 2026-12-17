@@ -55,7 +55,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 每玩家独立的上家触发标记 key(防同局多界虞翻共享全局标记)
   const upstreamKey = `${UPSTREAM_TRIGGERED_PREFIX}:${ownerId}`;
@@ -210,12 +210,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动技——无主动 action 按钮需要声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

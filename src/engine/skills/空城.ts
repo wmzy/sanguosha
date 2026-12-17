@@ -54,9 +54,8 @@ export function registerKongchengGuard(state: GameState, skillId: string, ownerI
   );
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   registerKongchengGuard(state, skill.id, skill.ownerId);
-  return () => {};
 }
 
 export default { createSkill, onInit };

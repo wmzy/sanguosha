@@ -34,8 +34,9 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { FENJI_CONFIRM_KEY } from '../rules/vars-keys';
 
-const CONFIRM_RT_PREFIX = '奋激/confirm';
+const CONFIRM_RT_PREFIX = FENJI_CONFIRM_KEY;
 /** before-hook 快照键:弃置 atom 中来自手牌的 cardId(apply 后手牌已清空,须在 apply 前快照) */
 const DISCARD_HAND_KEY = '奋激/弃置手牌快照';
 /** before-hook 快照键:获得 atom 中被获得的牌是否来自 from 手牌 */
@@ -50,12 +51,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:周泰本人回应是否发动奋激 ──
   // 询问 target=ownerId(周泰本人),pending slot 落在 ownerId 座次。
-  const unloadAction = registerAction(
+  registerAction(
     state,
     skill.id,
     ownerId,
@@ -106,7 +107,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── 弃置 before-hook:快照被弃置牌中来自手牌的 cardId ──
   //   官方"当一名角色的手牌被弃置后"——仅手牌弃置触发,装备区弃置不触发。
   //   after-hook 时手牌已被清空,故在 before-hook(apply 前)快照手牌交集。
-  const unloadDiscardBefore = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -124,7 +125,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── 弃置 after-hook:一名角色的手牌被弃置后 ──
-  const unloadDiscard = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -149,7 +150,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── 获得 before-hook:快照被获得的牌是否来自手牌 ──
   //   官方"当一名角色的手牌被获得后"——仅手牌被获得触发,装备区被获得不触发。
   //   after-hook 时牌已转移,故在 before-hook(apply 前)快照。
-  const unloadObtainBefore = registerBeforeHook(
+  registerBeforeHook(
     state,
     skill.id,
     ownerId,
@@ -166,7 +167,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ── 获得 after-hook:一名角色的手牌被获得后 ──
   // 官方规则:令失去手牌的人摸牌。获得 atom 的 player 是获得者,from 是被获得者(失去牌的人)。
   // 无 from(牌凭空产生,如摸牌)不触发——那是获得者凭空获得,无人失去牌。
-  const unloadObtain = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -184,19 +185,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       await tryFenji(ctx, atom.from);
     },
   );
-
-  return () => {
-    unloadAction();
-    unloadDiscardBefore();
-    unloadDiscard();
-    unloadObtainBefore();
-    unloadObtain();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动触发:无主动 action / 无主动 prompt,前端不渲染主动控件
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

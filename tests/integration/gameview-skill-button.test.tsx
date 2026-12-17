@@ -813,17 +813,23 @@ describe('GameView:selectTarget 型主动技按钮', () => {
     });
   });
 
-  it('强袭:paramVariants 代价二选一 → 两个按钮,选目标后提交携带对应 cost', async () => {
+  it('强袭:paramVariants 代价二选一 → 失去体力的可点;无武器时弃武器变体置灰(引擎不接受)', async () => {
     const view = makeSelectTargetView('强袭');
     const onAction = vi.fn();
     render(<GameViewComponent view={view} onAction={onAction} />);
 
     const hpBtn = await screen.findByRole('button', { name: /强袭·失去1点体力/ });
-    const discardBtn = screen.getByRole('button', { name: /强袭·弃一张武器牌/ });
+    // 弃武器变体需要 weapon 代价牌(引擎 validate 要求 cardId)。手里没有武器 → 无头枚举
+    // 对该变体不产出 action → 动作索引无激活键 → 渲染为置灰按钮(带原因),点击无效。
+    const discardBtn = screen.getByRole<HTMLButtonElement>('button', {
+      name: /强袭·弃一张武器牌/,
+    });
+    expect(discardBtn.disabled).toBe(true);
+    expect(discardBtn.title).toBe('当前不可发动（无合法目标或缺少代价牌）');
 
-    // 点"弃一张武器牌"变体按钮 → 进入选目标模式,携带 cost
+    // 点"失去1点体力"变体按钮 → 进入选目标模式,携带 cost。
     await act(async () => {
-      fireEvent.click(discardBtn);
+      fireEvent.click(hpBtn);
     });
     await act(async () => {
       fireEvent.click(document.querySelector('[data-player-name="P2"]')!);
@@ -834,11 +840,10 @@ describe('GameView:selectTarget 型主动技按钮', () => {
         expect.objectContaining({
           skillId: '强袭',
           actionType: 'use',
-          params: expect.objectContaining({ target: 1, cost: 'discard' }),
+          params: expect.objectContaining({ target: 1, cost: 'hp' }),
         }),
       );
     });
-    expect(hpBtn).toBeDefined();
   });
 
   // 回归:弃武器变体需要一张武器牌(引擎 validate 要求 cardId),旧实现没有任何客户端

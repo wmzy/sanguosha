@@ -124,7 +124,7 @@ async function endPhaseBonus(state: GameState, ownerId: number): Promise<void> {
   }
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界孙策结束阶段二选一(摸两张牌 / 回复1点体力)──
@@ -159,10 +159,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   // 结束阶段二选一 respond action(觉醒当回合结束阶段触发)
   defineConfirmAction(api, 'respond', {
     label: '界魂姿',
@@ -170,7 +169,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '摸两张牌',
     cancelLabel: '回复1点体力',
   });
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

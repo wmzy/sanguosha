@@ -15,13 +15,14 @@
 //   - turn.vars 随「回合结束」atom 自动清空(语义贴合"本回合")
 import { createBenghuaiSkill, type BenghuaiOptions } from './崩坏';
 import type { SkillModule } from '../types';
+import { BENGHUAI_DISABLED_KEY, JIEBENGHUAI_CHOICE_KEY } from '../rules/vars-keys';
 
-const DISABLE_VAR = '崩坏/disabled'; // turn.vars:本回合禁用崩坏(由界酒池写入)
+const DISABLE_VAR = BENGHUAI_DISABLED_KEY; // turn.vars:本回合禁用崩坏(由界酒池写入)
 
 const OPTIONS: BenghuaiOptions = {
   description:
     '锁定技:回合结束阶段,若你的体力不是全场最少的,须减1点体力或1点体力上限;界酒池酒杀造成伤害后本回合失效',
-  chooseRt: '界崩坏/choose',
+  chooseRt: JIEBENGHUAI_CHOICE_KEY,
   disableCheck: (state) => state.turn.vars[DISABLE_VAR] === true,
 };
 

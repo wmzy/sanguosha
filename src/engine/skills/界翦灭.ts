@@ -69,7 +69,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ─── use action:春华主动发动翦灭 ──────────────────────────
@@ -166,7 +166,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // ─── respond action:为所有玩家注册 ────────────────────────
   // 春华与目标均需 respond 选色;validate 严格检查 pending requestType,
   // 非翦灭 pending 一律拒绝(无副作用)。
-  const unloaders = registerRespondForAllSeats(
+  registerRespondForAllSeats(
     state,
     skill.id,
     (st: GameState, seat: number, _params: Record<string, Json>) =>
@@ -185,10 +185,6 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       }
     },
   );
-
-  return () => {
-    unloaders.forEach((u) => u());
-  };
 }
 
 /** 取某玩家手中指定颜色的所有牌 id。 */
@@ -203,7 +199,7 @@ function colorCards(state: GameState, playerId: number, color: Color): string[] 
   return result;
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'danger',
@@ -234,8 +230,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
     confirmLabel: '红色',
     cancelLabel: '黑色',
   });
-
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

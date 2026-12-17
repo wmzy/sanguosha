@@ -31,10 +31,10 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  const unload = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -62,15 +62,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
       }
     },
   );
-
-  return () => {
-    unload();
-  };
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技,被动触发,无主动 action
-  return undefined;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

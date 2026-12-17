@@ -21,7 +21,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond action:玩家选 2 张牌弃置(不选/超时 → 不发动)
   registerAction(
@@ -93,10 +93,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     { weaponName: '贯石斧' },
   );
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   api.defineAction('respond', {
     label: '贯石斧',
     style: 'danger',

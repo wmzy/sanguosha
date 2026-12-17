@@ -29,9 +29,10 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, askChooseTarget, askMandatoryCardChoice, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 
 /** owner.vars key:箜声牌 cardId 列表(由 箜声.ts 维护,良姻只读) */
-const KONGSHENG_KEY = '箜声/牌';
+const KONGSHENG_KEY = KONGSHENG_CARDS_KEY;
 
 const CONFIRM_RT = '良姻/confirm'; // 是否发动
 const TARGET_RT = '良姻/目标'; // 选一名其他角色
@@ -179,7 +180,7 @@ async function discardOne(state: GameState, player: number): Promise<void> {
   }
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // 移出至暂存区 after-hook(牌移出游戏)
@@ -269,12 +270,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     );
   }
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 良姻为被动触发技,无主动 action 按钮需要声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

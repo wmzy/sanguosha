@@ -27,13 +27,13 @@ export function isBlackTrick(card: Card | undefined): boolean {
   return !!card && card.type === '锦囊牌' && card.color === '黑';
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 拦截:黑色锦囊对贾诩无效(7 个拦截点统一交给 registerCardInvalidation)──
   //   cardId 来源(逐 atom):成为目标/检测有效性/受到伤害时 用 atom.cardId;
   //   询问杀/获得/弃置/设横置 用 topFrame(state).params.cardId(由原语内部解析)。
-  return registerCardInvalidation(state, skill.id, ownerId, (_st, card) =>
+  registerCardInvalidation(state, skill.id, ownerId, (_st, card) =>
     isBlackTrick(card),
   );
 }

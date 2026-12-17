@@ -70,152 +70,143 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const offs: Array<() => void> = [];
 
   // respond:为每个玩家注册一份(跨座次注册模式)。
   // 每个 pid 只能看到 target=自己 的 pending,故 validate/execute 通过
   // pendingSlots.get(pid) 自然区分:
   //   - CONFIRM_RT / PICK_RT:仅吕布(pid===ownerId)有该 pending
   //   - CHOOSE_DUEL_RT      :仅受伤目标(pid===pending.target)有该 pending
-  offs.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (s, pid: number, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(s, pid, [CONFIRM_RT, PICK_RT, CHOOSE_DUEL_RT], {
-          mismatchError: '当前不是利驭回应',
-        });
-        if (check.error) return check.error;
-        const requestType = check.requestType;
-        if (requestType === PICK_RT) {
-          // 选牌面板:校验 zone + cardId/handIndex(同反馈/过河拆桥)
-          const err = validatePickZoneParams(params, ['equipment', 'hand', 'judge']);
-          if (err) return err;
-        } else if (requestType === CHOOSE_DUEL_RT) {
-          // 受伤目标选择决斗对象
-          if (typeof params.target !== 'number') return 'target required';
-        }
-        return null; // CONFIRM_RT:接受 choice/confirmed 布尔
-      },
-      async (s, pid: number, params: Record<string, Json>): Promise<void> => {
-        const requestType = currentRequestType(s, pid);
-        if (requestType === CONFIRM_RT) {
-          s.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-        } else if (requestType === PICK_RT) {
-          writePickResult(s, params);
-        } else if (requestType === CHOOSE_DUEL_RT) {
-          s.localVars[DUEL_TARGET_KEY] = params.target;
-        }
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (s, pid: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(s, pid, [CONFIRM_RT, PICK_RT, CHOOSE_DUEL_RT], {
+        mismatchError: '当前不是利驭回应',
+      });
+      if (check.error) return check.error;
+      const requestType = check.requestType;
+      if (requestType === PICK_RT) {
+        // 选牌面板:校验 zone + cardId/handIndex(同反馈/过河拆桥)
+        const err = validatePickZoneParams(params, ['equipment', 'hand', 'judge']);
+        if (err) return err;
+      } else if (requestType === CHOOSE_DUEL_RT) {
+        // 受伤目标选择决斗对象
+        if (typeof params.target !== 'number') return 'target required';
+      }
+      return null; // CONFIRM_RT:接受 choice/confirmed 布尔
+    },
+    async (s, pid: number, params: Record<string, Json>): Promise<void> => {
+      const requestType = currentRequestType(s, pid);
+      if (requestType === CONFIRM_RT) {
+        s.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
+      } else if (requestType === PICK_RT) {
+        writePickResult(s, params);
+      } else if (requestType === CHOOSE_DUEL_RT) {
+        s.localVars[DUEL_TARGET_KEY] = params.target;
+      }
+    },
   );
 
-  offs.push(
-    registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
-      if (atom.target === undefined || atom.target === ownerId) return;
-      if ((atom.amount ?? 0) <= 0) return;
-      // 必须是【杀】造成的伤害(转化杀的影子卡 name 仍为 '杀')
-      if (typeof atom.cardId !== 'string') return;
-      const srcCard = ctx.state.cardMap[atom.cardId];
-      if (srcCard?.name !== '杀') return;
+  registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
+    const atom = ctx.atom;
+    if (atom.source !== ownerId) return;
+    if (atom.target === undefined || atom.target === ownerId) return;
+    if ((atom.amount ?? 0) <= 0) return;
+    // 必须是【杀】造成的伤害(转化杀的影子卡 name 仍为 '杀')
+    if (typeof atom.cardId !== 'string') return;
+    const srcCard = ctx.state.cardMap[atom.cardId];
+    if (srcCard?.name !== '杀') return;
 
-      const target = atom.target;
-      const targetPlayer = ctx.state.players[target];
-      if (!targetPlayer?.alive) return;
+    const target = atom.target;
+    const targetPlayer = ctx.state.players[target];
+    if (!targetPlayer?.alive) return;
 
-      // 自己必须存活(描述主体是"你")。受伤目标可能在扣减体力(时机4)的濒死→死亡
-      // 流程中触发致死型技能(如神关羽武魂)令来源死亡,此时 造成伤害后(时机5)才触发,
-      // 不应为已死亡的吕布创建询问 pending。
-      if (!ctx.state.players[ownerId]?.alive) return;
+    // 自己必须存活(描述主体是"你")。受伤目标可能在扣减体力(时机4)的濒死→死亡
+    // 流程中触发致死型技能(如神关羽武魂)令来源死亡,此时 造成伤害后(时机5)才触发,
+    // 不应为已死亡的吕布创建询问 pending。
+    if (!ctx.state.players[ownerId]?.alive) return;
 
-      // 目标区域必须有牌(手牌/装备/判定区任一)
-      const hasCards =
-        targetPlayer.hand.length > 0 ||
-        Object.keys(targetPlayer.equipment).length > 0 ||
-        targetPlayer.pendingTricks.length > 0;
-      if (!hasCards) return;
+    // 目标区域必须有牌(手牌/装备/判定区任一)
+    const hasCards =
+      targetPlayer.hand.length > 0 ||
+      Object.keys(targetPlayer.equipment).length > 0 ||
+      targetPlayer.pendingTricks.length > 0;
+    if (!hasCards) return;
 
-      // 1. 询问是否发动利驭
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRM_KEY,
-        title: '是否发动利驭?',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
-        timeout: 10,
-      });
-      if (!confirmed) return;
-      delete ctx.state.localVars[CONFIRM_KEY];
+    // 1. 询问是否发动利驭
+    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      confirmedKey: CONFIRM_KEY,
+      title: '是否发动利驭?',
+      confirmLabel: '发动',
+      cancelLabel: '不发动',
+      defaultChoice: false,
+      timeout: 10,
+    });
+    if (!confirmed) return;
+    delete ctx.state.localVars[CONFIRM_KEY];
 
-      // 2. 弹选牌面板:从受伤目标区域选一张牌获得(手牌+装备+判定区)
-      const targetBefore = ctx.state.players[target];
-      if (!targetBefore) return;
-      await runPickTargetCardPanel(ctx.state, ownerId, target, targetBefore, {
-        mode: 'obtain',
-        requestType: PICK_RT,
-        title: '利驭:选择获得受伤目标区域里的一张牌',
-        includeJudge: true,
-      });
+    // 2. 弹选牌面板:从受伤目标区域选一张牌获得(手牌+装备+判定区)
+    const targetBefore = ctx.state.players[target];
+    if (!targetBefore) return;
+    await runPickTargetCardPanel(ctx.state, ownerId, target, targetBefore, {
+      mode: 'obtain',
+      requestType: PICK_RT,
+      title: '利驭:选择获得受伤目标区域里的一张牌',
+      includeJudge: true,
+    });
 
-      // 3. 判断刚获得的牌类型:获得原子 push 到 owner.hand 末尾,取末位即所得牌
-      const ownerPlayer = ctx.state.players[ownerId];
-      if (!ownerPlayer) return;
-      const obtainedId = ownerPlayer.hand[ownerPlayer.hand.length - 1] ?? null;
-      if (obtainedId === null) return;
-      const obtainedCard = ctx.state.cardMap[obtainedId];
-      if (!obtainedCard) return;
+    // 3. 判断刚获得的牌类型:获得原子 push 到 owner.hand 末尾,取末位即所得牌
+    const ownerPlayer = ctx.state.players[ownerId];
+    if (!ownerPlayer) return;
+    const obtainedId = ownerPlayer.hand[ownerPlayer.hand.length - 1] ?? null;
+    if (obtainedId === null) return;
+    const obtainedCard = ctx.state.cardMap[obtainedId];
+    if (!obtainedCard) return;
 
-      if (obtainedCard.type !== '装备牌') {
-        // 非装备(手牌/锦囊):受伤目标摸 1 张
-        await applyAtom(ctx.state, { type: '摸牌', player: target, count: 1 });
-        return;
+    if (obtainedCard.type !== '装备牌') {
+      // 非装备(手牌/锦囊):受伤目标摸 1 张
+      await applyAtom(ctx.state, { type: '摸牌', player: target, count: 1 });
+      return;
+    }
+
+    // 装备:询问受伤目标选择另一名角色(排除吕布自己和受伤目标,须存活)
+    const candidates = ctx.state.players
+      .filter((p) => p.alive && p.index !== ownerId && p.index !== target)
+      .map((p) => p.index);
+    if (candidates.length === 0) return; // 场上无其他可选角色,跳过决斗
+
+    // 受伤目标选择
+    const duelTarget = await askChooseTarget(ctx.state, CHOOSE_DUEL_RT, target, {
+      title: '利驭:选择另一名角色,界吕布视为对其使用决斗',
+      filter: (view, t) =>
+        t !== ownerId && t !== target && view.players[t]?.alive === true,
+      defaultChoice: candidates[0],
+      timeout: 15,
+      resultKey: DUEL_TARGET_KEY,
+    });
+    if (typeof duelTarget !== 'number') return;
+    if (duelTarget === ownerId || duelTarget === target) return;
+    if (!ctx.state.players[duelTarget]?.alive) return;
+
+    // 4. 利驭主(吕布)视为对所选角色使用决斗(虚拟使用模式):
+    //    - 必须新帧隔离处理区:此时父杀帧 frameCards 仍含原杀牌,
+    //      直接走 runUseFlow 会被 决斗 frameCards.filter(杀) 误判"已出杀"秒结束。
+    //    - 吕布是决斗发起者(from,出杀后手);所选角色是目标(target,出杀先手)。
+    //    - 虚拟牌不在处理区 → 无懈不询问。
+    await pushFrame(ctx.state, SKILL_ID, ownerId, { duelTarget, source: target });
+    try {
+      if (ctx.state.players[ownerId]?.alive && ctx.state.players[duelTarget]?.alive) {
+        const vId = `${SKILL_ID}:决斗:${ownerId}:${duelTarget}:${ctx.state.seq}`;
+        ctx.state.cardMap[vId] = { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' };
+        await runUseFlow(ctx.state, ownerId, vId, [duelTarget], '决斗', { virtual: true });
+        delete ctx.state.cardMap[vId];
       }
-
-      // 装备:询问受伤目标选择另一名角色(排除吕布自己和受伤目标,须存活)
-      const candidates = ctx.state.players
-        .filter((p) => p.alive && p.index !== ownerId && p.index !== target)
-        .map((p) => p.index);
-      if (candidates.length === 0) return; // 场上无其他可选角色,跳过决斗
-
-      // 受伤目标选择
-      const duelTarget = await askChooseTarget(ctx.state, CHOOSE_DUEL_RT, target, {
-        title: '利驭:选择另一名角色,界吕布视为对其使用决斗',
-        filter: (view, t) =>
-          t !== ownerId && t !== target && view.players[t]?.alive === true,
-        defaultChoice: candidates[0],
-        timeout: 15,
-        resultKey: DUEL_TARGET_KEY,
-      });
-      if (typeof duelTarget !== 'number') return;
-      if (duelTarget === ownerId || duelTarget === target) return;
-      if (!ctx.state.players[duelTarget]?.alive) return;
-
-      // 4. 利驭主(吕布)视为对所选角色使用决斗(虚拟使用模式):
-      //    - 必须新帧隔离处理区:此时父杀帧 frameCards 仍含原杀牌,
-      //      直接走 runUseFlow 会被 决斗 frameCards.filter(杀) 误判"已出杀"秒结束。
-      //    - 吕布是决斗发起者(from,出杀后手);所选角色是目标(target,出杀先手)。
-      //    - 虚拟牌不在处理区 → 无懈不询问。
-      await pushFrame(ctx.state, SKILL_ID, ownerId, { duelTarget, source: target });
-      try {
-        if (ctx.state.players[ownerId]?.alive && ctx.state.players[duelTarget]?.alive) {
-          const vId = `${SKILL_ID}:决斗:${ownerId}:${duelTarget}:${ctx.state.seq}`;
-          ctx.state.cardMap[vId] = { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' };
-          await runUseFlow(ctx.state, ownerId, vId, [duelTarget], '决斗', { virtual: true });
-          delete ctx.state.cardMap[vId];
-        }
-      } finally {
-        await popFrame(ctx.state);
-      }
-    }),
-  );
-
-  return () => {
-    for (const off of offs) off();
-  };
+    } finally {
+      await popFrame(ctx.state);
+    }
+  });
 }
 
 export const onMount = makeConfirmMount('respond', {

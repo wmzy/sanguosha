@@ -51,7 +51,7 @@ function outOfRangeChars(state: GameState, ownerId: number): number[] {
   return result;
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 1) 伤害结算开始时 beforeHook:防止远距离伤害 ──
@@ -171,11 +171,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
-  return () => {};
+export function onMount(_skill: Skill, _api: FrontendAPI) {
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

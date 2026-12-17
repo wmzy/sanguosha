@@ -25,6 +25,7 @@ import { registerAction, registerJudgeModifier } from '../core/skill';
 import { replaceJudgeCard } from '../flows/judge';
 import { requireRequestType } from '../util/skillRuntime';
 import { equipSlotOf } from '../util/player-query';
+import { GUICAI_REPLACED_KEY } from '../rules/vars-keys';
 
 /** 鬼才族(任意牌改判)差异参数 */
 export interface GuicaiOptions {
@@ -45,7 +46,7 @@ export interface GuicaiOptions {
 
 /** 鬼才族共享实现:标版鬼才与界鬼才仅替换牌范围(手牌 vs 手牌或装备区)不同,机制完全一致。 */
 export function createGuicaiSkill(opts: GuicaiOptions) {
-  const replaceCardKey = opts.replaceCardKey ?? '鬼才/replaceCard';
+  const replaceCardKey = opts.replaceCardKey ?? GUICAI_REPLACED_KEY;
   const askTitle = `${opts.promptName}:是否打出一张${opts.cardNoun}代替判定牌?`;
   const pickTitle = `${opts.promptName}:选择一张${opts.cardNoun}代替判定牌`;
 
@@ -54,7 +55,7 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
       return { id, ownerId, name: opts.name, description: opts.description };
     },
 
-    onInit(skill: Skill, state: GameState): (() => void) | undefined {
+    onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
       // 检查 cardId 在 owner 的哪个区域:手牌 / 装备槽 / null(界版:装备区牌可作替换牌)
@@ -187,10 +188,9 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
         await replaceJudgeCard(ctx.state, ownerId, replaceCardId);
       });
 
-      return () => {};
     },
 
-    onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+    onMount(_skill: Skill, api: FrontendAPI) {
       api.defineAction('respond', {
         label: opts.name,
         style: 'primary',

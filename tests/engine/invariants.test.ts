@@ -29,6 +29,16 @@ function makeState(opts?: { assertInvariants?: boolean }): GameState {
   });
 }
 
+/** 执行并返回抛出的 Error.message(未抛错则测试失败)。 */
+function catchMessage(fn: () => void): string {
+  try {
+    fn();
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error('期望抛错,但未抛出');
+}
+
 describe('assertCardInvariants —— 直接调用', () => {
   it('无重复时不抛错', () => {
     const s = makeState();
@@ -75,6 +85,64 @@ describe('assertCardInvariants —— 直接调用', () => {
   });
 });
 
+// 报错文本是排障时人工阅读的产物,逐字固定:两段式改造(Set 快检 + 命中后详细定位)
+// 不得改变任何字符、换行、重复项的先后顺序。
+describe('assertCardInvariants —— 报错文本逐字固定', () => {
+  it('跨区重复:牌堆+手牌、装备槽+无 skillId 结算帧', () => {
+    const s = makeState();
+    s.zones.deck.push('c1');
+    s.players[0].hand.push('c1');
+    s.players[0].equipment = { 武器: 'c2' };
+    s.settlementStack.push({ skillId: '', from: -1, params: {}, cards: ['c2'], cancelled: false });
+    expect(catchMessage(() => assertCardInvariants(s))).toBe(
+      '[牌唯一归属不变量] 检测到重复卡牌:\n' +
+        '  c1(牌一) ×2: 牌堆 / 玩家0.手牌\n' +
+        '  c2(牌二) ×2: 玩家0.装备(武器) / 结算帧[0](?)',
+    );
+  });
+
+  it('同一张牌出现三次:列出全部位置,结算帧带 skillId', () => {
+    const s = makeState();
+    s.zones.deck.push('c1');
+    s.zones.discardPile.push('c1');
+    s.settlementStack.push({ skillId: '测试技能', from: 0, params: {}, cards: ['c1'], cancelled: false });
+    expect(catchMessage(() => assertCardInvariants(s))).toBe(
+      '[牌唯一归属不变量] 检测到重复卡牌:\n' +
+        '  c1(牌一) ×3: 牌堆 / 弃牌堆 / 结算帧[0](测试技能)',
+    );
+  });
+
+  it('cardMap 查无的 id 记作 ?', () => {
+    const s = makeState();
+    s.zones.deck.push('c9');
+    s.zones.discardPile.push('c9');
+    expect(catchMessage(() => assertCardInvariants(s))).toBe(
+      '[牌唯一归属不变量] 检测到重复卡牌:\n  c9(?) ×2: 牌堆 / 弃牌堆',
+    );
+  });
+
+  it('多位玩家的手牌重复:按首次出现顺序列出', () => {
+    const s = makeState();
+    s.players.push(makePlayer(1));
+    s.players[0].hand.push('c1');
+    s.players[1].hand.push('c1');
+    expect(catchMessage(() => assertCardInvariants(s))).toBe(
+      '[牌唯一归属不变量] 检测到重复卡牌:\n  c1(牌一) ×2: 玩家0.手牌 / 玩家1.手牌',
+    );
+  });
+
+  it('多张重复牌按各自首次出现的位置排序', () => {
+    const s = makeState();
+    s.zones.deck.push('c2', 'c1');
+    s.zones.discardPile.push('c1', 'c2');
+    expect(catchMessage(() => assertCardInvariants(s))).toBe(
+      '[牌唯一归属不变量] 检测到重复卡牌:\n' +
+        '  c2(牌二) ×2: 牌堆 / 弃牌堆\n' +
+        '  c1(牌一) ×2: 牌堆 / 弃牌堆',
+    );
+  });
+});
+
 describe('assertCardInvariants —— applyAtom 集成(开关保护)', () => {
   it('开关开启 + 存在重复 → applyAtom 正常完成路径抛错', async () => {
     const s = makeState({ assertInvariants: true });
@@ -90,20 +158,20 @@ describe('assertCardInvariants —— applyAtom 集成(开关保护)', () => {
     const s = makeState({ assertInvariants: true });
     s.zones.deck.push('c1');
     s.zones.discardPile.push('c2');
-    await expect(applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' })).resolves.toBe(true);
+    await expect(applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' })).resolves.not.toBeNull();
   });
 
-  it('默认关闭(未设 assertInvariants)+ 存在重复 → 不抛错,正常返回 true', async () => {
+  it('默认关闭(未设 assertInvariants)+ 存在重复 → 不抛错,正常完成', async () => {
     const s = makeState(); // assertInvariants 未设置
     s.zones.deck.push('c1');
     s.zones.discardPile.push('c1'); // 重复但开关关闭
-    await expect(applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' })).resolves.toBe(true);
+    await expect(applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' })).resolves.not.toBeNull();
   });
 
   it('显式关闭(assertInvariants=false)+ 存在重复 → 不抛错', async () => {
     const s = makeState({ assertInvariants: false });
     s.zones.deck.push('c1');
     s.zones.discardPile.push('c1');
-    await expect(applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' })).resolves.toBe(true);
+    await expect(applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' })).resolves.not.toBeNull();
   });
 });

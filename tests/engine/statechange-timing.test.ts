@@ -3,15 +3,12 @@
 //
 // 验证点:
 //   1. 翻面后:flipFaceDown 发 faceDown=true,flipFaceUp 发 faceDown=false
-//   2. 横置后:setChain(chained=true/false) 在 设横置 后发出
-//   3. 横置后:SetChain 设横置 被 before-hook cancel 时不发出(返回 false)
-//   4. 解围方向修正:从背面翻至正面(flipFaceUp)时触发,翻成背面(flipFaceDown)时不触发
+//   2. 解围方向修正:从背面翻至正面(flipFaceUp)时触发,翻成背面(flipFaceDown)时不触发
 import { describe, it, expect, beforeEach } from 'vitest';
 import '../../src/engine/atoms';
 import { createGameState } from '../../src/engine/types';
 import type { Atom, Card, GameState, PlayerState } from '../../src/engine/types';
-import { registerBeforeHook } from '../../src/engine/core/skill';
-import { flipFaceDown, flipFaceUp, setChain } from '../../src/engine/flows/face-down';
+import { flipFaceDown, flipFaceUp } from '../../src/engine/flows/face-down';
 import { SkillTestHarness, waitForStable, fireTimeoutAndWait, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
 
 // ─── 直测辅助:最小 2 人 state ───────────────────────────────
@@ -88,45 +85,7 @@ describe('模块 E:翻面后 atom', () => {
   });
 });
 
-// ─── 2/3. 横置后 atom ────────────────────────────────────────
-
-describe('模块 E:横置后 atom', () => {
-  it('setChain(true) → 设横置 + 横置后(chained=true)', async () => {
-    const state = makeState();
-    const applied = await setChain(state, 0, true);
-    expect(applied).toBe(true);
-    const types = atomTypes(state);
-    expect(types).toContain('设横置');
-    expect(types).toContain('横置后');
-    const chain = findAtom<Extract<Atom, { type: '横置后' }>>(state, '横置后');
-    expect(chain.chained).toBe(true);
-    // 横置后 在 设横置 之后
-    expect(types.indexOf('设横置')).toBeLessThan(types.indexOf('横置后'));
-  });
-
-  it('setChain(false) → 设横置 + 横置后(chained=false)', async () => {
-    const state = makeState();
-    const applied = await setChain(state, 0, false);
-    expect(applied).toBe(true);
-    const chain = findAtom<Extract<Atom, { type: '横置后' }>>(state, '横置后');
-    expect(chain.chained).toBe(false);
-  });
-
-  it('设横置 被 before-hook cancel → setChain 返回 false 且不发 横置后', async () => {
-    const state = makeState();
-    registerBeforeHook(state, 'mockCancel', 1, '设横置', async () => {
-      return { kind: 'cancel' as const };
-    });
-    const applied = await setChain(state, 0, true);
-    expect(applied).toBe(false);
-    const types = atomTypes(state);
-    // 设横置 被 cancel:不入 atomHistory,只发 notify(atomCancelled)
-    expect(types).not.toContain('设横置');
-    expect(types).not.toContain('横置后');
-  });
-});
-
-// ─── 4. 解围方向修正(集成) ──────────────────────────────────
+// ─── 2. 解围方向修正(集成) ──────────────────────────────────
 
 describe('模块 E:解围方向修正(从背面翻至正面触发,翻成背面不触发)', () => {
   let harness: SkillTestHarness;

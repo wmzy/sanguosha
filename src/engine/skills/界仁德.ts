@@ -32,6 +32,7 @@ import { requireRequestType, firstTarget, defineConfirmAction, currentRequestTyp
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { createRendeSkill, type RendeOptions } from './仁德';
 import type { SkillModule } from '../types';
+import { JIU_UNLIMITED_KEY, RENDE_BASIC_USED_KEY } from '../rules/vars-keys';
 
 // localVars keys(界刘备视为使用基本牌流程)
 const BASIC_CHOICE_VAR = '仁德/basicChoice';
@@ -64,7 +65,7 @@ const OPTIONS: RendeOptions = {
   description:
     '出牌阶段:每名角色限一次,将任意张手牌交给一名其他角色;本阶段给出第二张时,可视为使用一张基本牌',
   mountTitle: '界仁德：选择要送出的手牌和目标角色(每名角色每回合限一次)',
-  crossGuardKey: '仁德/basicUsed',
+  crossGuardKey: RENDE_BASIC_USED_KEY,
   extraValidate: (state, ownerId, normalized) => {
     // 界仁德:每次只能交给一名角色 + 本回合未交给过该角色(每名角色每回合限一次)
     const self = state.players[ownerId];
@@ -90,7 +91,7 @@ const OPTIONS: RendeOptions = {
     // 界仁德核心新增:本阶段首次给出第二张 → 询问视为使用基本牌
     if (!shouldOfferBasic) return;
     // 标记本阶段已触发(防重入;每名角色每回合限一次给牌 + 一次询问)
-    self.vars['仁德/basicUsed'] = true;
+    self.vars[RENDE_BASIC_USED_KEY] = true;
 
     // 步骤1:询问选择基本牌类型(杀/桃/酒,或不使用)
     delete state.localVars[BASIC_CHOICE_VAR];
@@ -172,7 +173,7 @@ const OPTIONS: RendeOptions = {
       // (与 杀 的 canSlash 预检对称;canUseWine 同款判定)。否则视为使用一张酒。
       if (
         usedThisTurn(state, from, '酒') &&
-        !state.players[from]?.tags.includes('酒/无次数限制')
+        !state.players[from]?.tags.includes(JIU_UNLIMITED_KEY)
       ) {
         // 本回合已用酒增伤:不使用,直接结束
       } else {

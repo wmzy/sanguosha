@@ -439,11 +439,9 @@ export function blockedByOtherPending(state: GameState): boolean {
 /**
  * 把技能的 respond action 注册到全部座次(每个座次一个 (skillId, seat, 'respond') 键,
  * validate/execute 收到座次号,自行读 pendingSlots.get(seat))。
- * 收敛 36 处 `for (const p of state.players) { const seatId = p.index;
- * unloaders.push(registerAction(state, skill.id, seatId, 'respond', …)) }` 样板
- * (参考现状 鞬出.ts:104-143;技能可被任意座次的玩家获得,注册须覆盖全部座次)。
- *
- * @returns 每座次的 unloader 列表(调用方 spread 进自己的 unloaders)。
+ * 收敛各技能 onInit 里「for 每个座次 registerAction(...respond...)」的样板
+ * (技能可被任意座次的玩家获得,注册须覆盖全部座次)。须在 onInit 注册作用域内调用:
+ * 逐座次的注销闭包自动记入该技能实例的卸载清单,本函数不返回 unloader。
  */
 export function registerRespondForAllSeats(
   state: GameState,
@@ -458,20 +456,16 @@ export function registerRespondForAllSeats(
     seat: number,
     params: Record<string, Json>,
   ) => Promise<void>,
-): Array<() => void> {
-  const unloaders: Array<() => void> = [];
+): void {
   for (const p of state.players) {
     const seat = p.index;
-    unloaders.push(
-      registerAction(
-        state,
-        skillId,
-        seat,
-        'respond',
-        (st, params) => validate(st, seat, params),
-        (st, params) => execute(st, seat, params),
-      ),
+    registerAction(
+      state,
+      skillId,
+      seat,
+      'respond',
+      (st, params) => validate(st, seat, params),
+      (st, params) => execute(st, seat, params),
     );
   }
-  return unloaders;
 }

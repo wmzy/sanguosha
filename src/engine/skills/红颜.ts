@@ -58,14 +58,13 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   // 判定 before:小乔判定时,牌堆顶黑桃 → 红桃(共享工厂,界红颜复用)
   registerSpadeToHeartJudgeHook(state, skill.id, skill.ownerId);
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技:无主动 action
 }
 

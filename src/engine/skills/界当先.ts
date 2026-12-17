@@ -84,7 +84,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 当先/confirm 与 当先/source 两类询问 ──
@@ -134,7 +134,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── 距离豁免器:当先获得的该张杀无距离限制 ──────────────────────
   //   turn.vars[NORANGE_KILL_KEY] 存该张杀的 cardId,predicate 命中时放行。
   //   通过 distance provider 实现,避免污染 杀.ts/distance.ts。
-  const unloadRangeExemptor = registerAttackRangeExemptor(
+  registerAttackRangeExemptor(
     state,
     ownerId,
     (st, _from, _to, cardId) => {
@@ -333,13 +333,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
       return { kind: 'cancel' };
     },
   );
-
-  return () => {
-    unloadRangeExemptor();
-  };
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'passive',
@@ -360,7 +356,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       ctx.view.phase === '出牌' &&
       ctx.view.players[ctx.perspectiveIdx]?.turnUsage?.[EXTRA_PHASE_TU] === true,
   });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

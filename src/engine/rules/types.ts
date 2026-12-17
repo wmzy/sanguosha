@@ -27,8 +27,10 @@ export interface RulesetModule {
   /** 模式标识(与 GameMode 字面量一一对应)。 */
   mode: GameMode;
   /** 开局前注册全局 hooks 与系统级 respond actions(bootstrap/registerSkillsFromState 调用)。
-   *  实现为各规则组合(身份局/1v1 复用 skills/系统规则 的引擎级 hooks)。 */
-  onInit(state: GameState): () => void;
+   *  实现在系统身份技能实例(系统规则:系统)的注册作用域内完成:注销闭包记入该实例
+   *  卸载清单,先卸载旧实例再注册 → 重复调用幂等(每局恰一份全局 hook)。
+   *  返回值无意义(调用方不消费),由实例卸载清单负责清理。 */
+  onInit(state: GameState): void;
   /** 胜负判定。纯函数,基于 state 计算;session 在每次 onStateChange 后同步调用。 */
   checkGameOver(state: GameState): GameOverResult;
   /** 击杀奖惩(可选)。死亡流程在「系统处理牌」后调用;killer 为致死来源座次

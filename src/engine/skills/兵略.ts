@@ -25,14 +25,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(_skill: Skill, _state: GameState): (() => void) | void {
+export function onInit(_skill: Skill, _state: GameState) {
   // 效果由飞军.ts execute 触发,此处无需注册 hook
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 锁定技无主动入口,无前端 action 声明
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

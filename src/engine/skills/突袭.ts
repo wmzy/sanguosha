@@ -129,7 +129,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 trigger(confirm) 与 select(choosePlayer) 两类询问
@@ -180,7 +180,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     { requireCurrentPlayer: true },
   );
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '突袭', title: '是否发动突袭?' });

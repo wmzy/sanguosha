@@ -12,8 +12,8 @@
 //          (指定目标→成为目标→检测有效性→询问闪→伤害/抵消),不计入出杀次数。
 //       4. 否则(无杀/超时/pass)→ 失去体力 1。
 //   - respond action 注册到每个座次:被问询者非贾诩,须按座次注册才能被 dispatch 路由。
-//     onInit 返回合并卸载函数,保证卸载 乱武 实例时清理所有座次的 respond 注册
-//     (unloadSkillInstance 仅按 (skillId,贾诩座次) 清 action,清不到其他座次)。
+//     跨座次注册在 onInit 作用域内自动记入实例卸载清单,卸载 乱武 实例时一并清理
+//     (unloadSkillInstance 的前缀扫描仅按 (skillId,贾诩座次) 清 action,清不到其他座次)。
 //
 // 关键点:
 //   - "另一名角色"含贾诩——贾诩可作为最近目标被指定。
@@ -42,8 +42,9 @@ import {
   engineCanPlayNowReason,
   registerRespondForAllSeats,
 } from '../util/skillRuntime';
+import { LUANWU_USED_KEY } from '../rules/vars-keys';
 
-const USED_KEY = '乱武/used';
+const USED_KEY = LUANWU_USED_KEY;
 const CHOICE_VAR = '乱武/出杀';
 const REQUEST_TYPE = '乱武/出杀';
 
@@ -180,51 +181,42 @@ export function defineLuanwuSlashRespondAction(api: FrontendAPI): void {
   });
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  const unloaders: Array<() => void> = [];
 
   // ── use(贾诩主动发动)──
-  unloaders.push(
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'use',
-      (st: GameState, _params: Record<string, Json>): string | null =>
-        validateLuanwuUse(st, ownerId),
-      async (st: GameState, _params: Record<string, Json>) => {
-        const from = ownerId;
-        // 限定技标记:第一个 await 前设置,防 dispatch 重入
-        st.players[from].vars[USED_KEY] = true;
-        await pushFrame(state, '乱武', from, {});
-        try {
-          await runLuanwuMainLoop(st, from, REQUEST_TYPE);
-        } finally {
-          await popFrame(state);
-        }
-      },
-    ),
+  registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'use',
+    (st: GameState, _params: Record<string, Json>): string | null =>
+      validateLuanwuUse(st, ownerId),
+    async (st: GameState, _params: Record<string, Json>) => {
+      const from = ownerId;
+      // 限定技标记:第一个 await 前设置,防 dispatch 重入
+      st.players[from].vars[USED_KEY] = true;
+      await pushFrame(state, '乱武', from, {});
+      try {
+        await runLuanwuMainLoop(st, from, REQUEST_TYPE);
+      } finally {
+        await popFrame(state);
+      }
+    },
   );
 
   // ── respond(注册到每个座次:被乱武问询的角色选杀+最近目标)──
-  unloaders.push(
-    ...registerRespondForAllSeats(
-      state,
-      skill.id,
-      (st, seat, params) => validateLuanwuSlashRespond(st, seat, params, REQUEST_TYPE),
-      async (st, _seat, params) => {
-        applyLuanwuSlashRespond(st, params);
-      },
-    ),
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st, seat, params) => validateLuanwuSlashRespond(st, seat, params, REQUEST_TYPE),
+    async (st, _seat, params) => {
+      applyLuanwuSlashRespond(st, params);
+    },
   );
-
-  return () => {
-    for (const u of unloaders) u();
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '乱武',
     title: '乱武(限定技):令所有其他角色依次对距离最近者出杀,无法如此做者失去1点体力',
@@ -232,7 +224,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
   });
   // respond:被乱武问询的角色选杀+最近目标。前端按 pending prompt 渲染。
   defineLuanwuSlashRespondAction(api);
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

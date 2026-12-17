@@ -29,10 +29,15 @@ import {
   registerTransformAction,
   type TransformActionOptions,
 } from '../util/skillRuntime';
+import {
+  BENGHUAI_DISABLED_KEY,
+  JIU_NEXT_KILL_BONUS_KEY,
+  JIU_UNLIMITED_KEY,
+} from '../rules/vars-keys';
 
-const DISABLE_BENGHUAI_VAR = '崩坏/disabled';
+const DISABLE_BENGHUAI_VAR = BENGHUAI_DISABLED_KEY;
 /** 豁免酒使用方法Ⅰ每回合限一次的 tag(本技能"无次数限制")。酒.ts 的 canUseWine/activeWhen 检查此 tag。 */
-const WINE_UNLIMITED_TAG = '酒/无次数限制';
+const WINE_UNLIMITED_TAG = JIU_UNLIMITED_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -100,20 +105,19 @@ export function onInit(skill: Skill, state: GameState): () => void {
     const atom = ctx.atom;
     if (atom.type !== '去标记') return;
     if (atom.player !== ownerId) return;
-    if (atom.markId !== '酒/nextKillDamageBonus') return;
+    if (atom.markId !== JIU_NEXT_KILL_BONUS_KEY) return;
     // 酒增伤已生效 → 本回合崩坏失效
     ctx.state.turn.vars[DISABLE_BENGHUAI_VAR] = true;
   });
 
-  const unloadDecl = declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
+  declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
   return () => {
     const p = state.players[ownerId];
     if (p) p.tags = p.tags.filter((t) => t !== WINE_UNLIMITED_TAG);
-    unloadDecl();
   };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:界酒池是转化技,defineAction 声明黑桃手牌。
   // 前端 UI 流程:选黑桃手牌 → 点界酒池 → 提交 preceding=[界酒池.transform] + 主 action=酒.use。
   // 酒.use 自带 selfTarget:true(对自己使用),无需额外选目标。

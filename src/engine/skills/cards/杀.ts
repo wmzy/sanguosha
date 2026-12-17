@@ -2,9 +2,9 @@
 //
 // 作用效果（use.md 生效后）：对目标角色造成 1 点伤害。
 //
-// 闪的抵消逻辑不在杀的 resolve 中——由 use-card.ts 的 handleSlashDodge 在「生效前」
-// 时机循环询间使用闪，发出闪的「生效前」atom。无双/肉林在该 atom 的 before-hook 中
-// cancel 第一次闪，实现"需两张闪"。
+// 闪的抵消逻辑不在杀的 resolve 中——由 use-card.ts 的 runSettlementPhase 在询问抵消时
+// 发出 询问闪（目标 respond 出闪即设置抵消标记）。无双在 询问闪 的 after-hook 中
+// 追加第二次询问，实现"需两张闪"。
 //
 // onSettle 职责（runUseFlow 在结算完成后、popFrame 前调用）：
 //   出杀次数累加（slash-quota）+ 回合用量 view 同步。

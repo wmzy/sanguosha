@@ -28,7 +28,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { spliceHandOrderEntry } from '../flows/pick-card-panel';
+import { appendHandOrderEntry } from '../flows/pick-card-panel';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import type { SkillModule } from '../types';
 import { PICK_RESULT_KEY as PICK_KEY } from '../rules/vars-keys';
@@ -73,7 +73,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 确认发动 + 选目标牌 两种询问 ──
@@ -161,7 +161,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     delete ctx.state.localVars[PICK_KEY];
     // 手牌盲选需快照手牌顺序(actionLog 重放确定性,同 runPickTargetCardPanel)
     if (handCountAfter > 0) {
-      spliceHandOrderEntry(ctx.state, target);
+      appendHandOrderEntry(ctx.state, target);
     }
     await applyAtom(ctx.state, {
       type: '请求回应',
@@ -221,17 +221,15 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     // 若为基本牌:无效果(选择本身是公开的,owner 已看到牌型)
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   // 补益是被动技,没有主动 use action;前端 UI 由 pending prompt 驱动
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,
     style: 'default',
     title: '补益',
   });
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

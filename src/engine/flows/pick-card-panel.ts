@@ -3,7 +3,7 @@
 //
 // 各处的交互同构:弹 pickTargetCard pending,使用者从目标区域(装备/判定/手牌)选一张牌。
 //   - 装备/判定:明牌可见,直接选 cardId
-//   - 手牌:盲选第 K 张(牌背位置博弈),splice 手牌顺序保证重放确定性
+//   - 手牌:盲选第 K 张(牌背位置博弈),面板打开时追加手牌顺序快照保证重放确定性
 // 分层:
 //   - askPickTargetCard(底层):弹面板并解析为选中 cardId(不执行转移),供
 //     需要自定义后续动作的调用方使用(鞬出族目标自选自弃、解围选移动源牌)。
@@ -14,52 +14,49 @@
 // 界奇才通过 before-hook 拦截「请求回应」atom,在 toViewEvents 前过滤 prompt.equipment
 // 中的受保护装备(见 skills/界奇才.ts)。askPickTargetCard 在 applyAtom 后回读
 // (可能被过滤后的)prompt.equipment 重算默认选择,避免超时 fallback 命中受保护装备。
-import type { ActionLogEntry, GameState, Json } from '../types';
+import type { GameState, Json } from '../types';
 import { applyAtom } from '../core/apply';
 import { discardJudgeZoneCard, obtainJudgeZoneCard } from '../core/judge-zone';
 import { PICK_RESULT_KEY, getPickResult } from '../rules/vars-keys';
 
-/** 在 actionLog 中当前(最后一条)条目之前插入一条"设置手牌顺序"条目。
- *  重放时 restore() 识别该条目后直接恢复目标 hand 顺序(不走 dispatch)→ 后续盲选
- *  取 hand[K] 确定性正确。去重:若前一条已是同 target 的设置手牌顺序且 order 一致,
- *  跳过(避免重放二次插入)。 */
-export function spliceHandOrderEntry(state: GameState, target: number): void {
+/** 把目标手牌的当前顺序作为「设置手牌顺序」条目追加到 actionLog 末尾(面板打开时刻)。
+ *  条目不是真实动作(从不 dispatch),只供 restore 重放时恢复目标 hand 顺序 → 后续盲选
+ *  取 hand[K] 确定性正确。按时间线追加,而不是插到别的条目之前:restore 按时间戳顺序重放,
+ *  这份快照恰在「面板打开」这一刻生效,之后到达的 respond(handIndex) 据此取牌。
+ *  去重:日志最后一条已是同 target 且顺序相同的快照则跳过(两次面板之间没有新条目时不重复记录)。
+ *  重放期间(restore 重放日志)不追加:顺序快照只来自被重放的条目,否则面板重执行会再记一份
+ *  「尚未按快照重排」的顺序。 */
+export function appendHandOrderEntry(state: GameState, target: number): void {
+  if (state.replaying) return;
   const player = state.players[target];
   if (!player) return;
   const order = [...player.hand];
   if (order.length === 0) return;
   const log = state.actionLog;
-  const myIndex = log.length - 1; // 当前条目位置
-  if (myIndex > 0) {
-    const prev = log[myIndex - 1];
+  const last = log[log.length - 1];
+  if (last?.message.actionType === '设置手牌顺序' && last.message.params.target === target) {
+    const prevOrder = last.message.params.order as string[];
     if (
-      prev.message.skillId === '系统规则' &&
-      prev.message.actionType === '设置手牌顺序' &&
-      (prev.message.params.target as number) === target
+      Array.isArray(prevOrder) &&
+      prevOrder.length === order.length &&
+      prevOrder.every((id, i) => id === order[i])
     ) {
-      const prevOrder = prev.message.params.order as string[];
-      if (
-        Array.isArray(prevOrder) &&
-        prevOrder.length === order.length &&
-        prevOrder.every((id, i) => id === order[i])
-      ) {
-        return; // 顺序未变,跳过
-      }
+      return; // 顺序未变,跳过
     }
   }
-  const entry: ActionLogEntry = {
+  const baseSeq = state.seq;
+  log.push({
     id: `order-${log.length}-${target}`,
     timestamp: state.clock.now() - state.startedAt,
     message: {
       skillId: '系统规则',
       actionType: '设置手牌顺序',
-      ownerId: log[myIndex].message.ownerId,
+      ownerId: target,
       params: { target, order },
-      baseSeq: log[myIndex].baseSeq,
+      baseSeq,
     },
-    baseSeq: log[myIndex].baseSeq,
-  };
-  log.splice(myIndex, 0, entry);
+    baseSeq,
+  });
 }
 
 export type PickCardMode = 'discard' | 'obtain';
@@ -123,9 +120,9 @@ export async function askPickTargetCard(
         }));
   const handCount = targetPlayer.hand.length;
 
-  // 手牌存在时,splice 顺序快照(重放确定性)
+  // 手牌存在时,追加顺序快照(重放确定性)
   if (handCount > 0) {
-    spliceHandOrderEntry(state, target);
+    appendHandOrderEntry(state, target);
   }
 
   // 超时默认选择:明牌优先(装备第一张→判定第一张),否则手牌[0]。

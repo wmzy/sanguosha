@@ -4,17 +4,15 @@
 // 保证 Atom 联合的每个 type 都有定义——新增 atom 必须同时加 Atom 联合成员
 // 和此处条目,否则编译报错(消灭"atom 未注册"运行时错误)。
 import type { Atom, AtomDefinition, AtomName } from '../types';
-import { 伤害结算开始时, 造成伤害时, 受到伤害时, 造成伤害后, 受到伤害后, 伤害结算结束时, 伤害结算结束后 } from './damage-timing';
-import { 亮身份牌前, 亮身份牌, 死亡时, 系统处理牌, 死亡后, 进入濒死状态时, 新的濒死状态时 } from './death-timing';
-import { 判定时, 判定牌生效前, 判定牌生效后 } from './judge-timing';
-import { 扣减体力, 确定回复数值时, 回复体力后, 失去体力时, 失去体力后, 扣减体力前, 扣减体力时, 扣减体力后, 减上限后, 加上限后 } from './life-timing';
-import { 移动到目标区域前, 移动到目标区域后 } from './move-timing';
+import { 伤害结算开始时, 造成伤害时, 受到伤害时, 造成伤害后, 受到伤害后, 伤害结算结束后 } from './damage-timing';
+import { 亮身份牌, 死亡时, 系统处理牌, 死亡后, 进入濒死状态时 } from './death-timing';
+import { 判定牌生效前, 判定牌生效后 } from './judge-timing';
+import { 扣减体力, 扣减体力后 } from './life-timing';
 import { 拼点扣置, 拼点亮出, 拼点后 } from './rank-timing';
-import { 翻面后, 横置后, 武将牌明置后, 武将牌移除后, 游戏牌亮出后 } from './statechange-timing';
+import { 翻面后 } from './statechange-timing';
 import { 下一玩家 } from './下一玩家';
 import { 使用时 } from './使用时';
 import { 使用结算结束后 } from './使用结算结束后';
-import { 使用结算结束时 } from './使用结算结束时';
 import { 出牌窗口 } from './出牌窗口';
 import { 分配武将 } from './分配武将';
 import { 判定 } from './判定';
@@ -49,7 +47,6 @@ import { 检测有效性 } from './检测有效性';
 import { 添加延时锦囊 } from './添加延时锦囊';
 import { 添加技能 } from './添加技能';
 import { 清过期标记 } from './清过期标记';
-import { 生效前 } from './生效前';
 import { 生效后 } from './生效后';
 import { 生效时 } from './生效时';
 import { 移出至暂存区 } from './移出至暂存区';
@@ -74,7 +71,6 @@ import { 选择目标时 } from './选择目标时';
 import { 重洗 } from './重洗';
 import { 阶段开始 } from './阶段开始';
 import { 阶段结束 } from './阶段结束';
-import { 阶段间 } from './阶段间';
 import { 陷入濒死 } from './陷入濒死';
 
 export { 展示型atoms } from './展示事件';
@@ -109,42 +105,23 @@ export function getAtomMap(): AtomDefinitionMap {
     受到伤害时,
     造成伤害后,
     受到伤害后,
-    伤害结算结束时,
     伤害结算结束后,
-    亮身份牌前,
     亮身份牌,
     死亡时,
     系统处理牌,
     死亡后,
     进入濒死状态时,
-    新的濒死状态时,
-    判定时,
     判定牌生效前,
     判定牌生效后,
     扣减体力,
-    确定回复数值时,
-    回复体力后,
-    失去体力时,
-    失去体力后,
-    扣减体力前,
-    扣减体力时,
     扣减体力后,
-    减上限后,
-    加上限后,
-    移动到目标区域前,
-    移动到目标区域后,
     拼点扣置,
     拼点亮出,
     拼点后,
     翻面后,
-    横置后,
-    武将牌明置后,
-    武将牌移除后,
-    游戏牌亮出后,
     下一玩家,
     使用时,
     使用结算结束后,
-    使用结算结束时,
     出牌窗口,
     分配武将,
     判定,
@@ -179,7 +156,6 @@ export function getAtomMap(): AtomDefinitionMap {
     添加延时锦囊,
     添加技能,
     清过期标记,
-    生效前,
     生效后,
     生效时,
     移出至暂存区,
@@ -209,7 +185,6 @@ export function getAtomMap(): AtomDefinitionMap {
     重洗,
     阶段开始,
     阶段结束,
-    阶段间,
     陷入濒死,
   };
   return atomMapCache;

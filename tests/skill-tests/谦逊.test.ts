@@ -82,7 +82,7 @@ describe('谦逊', () => {
     await popFrame(harness.state);
 
     // 谦逊生效:获得被 cancel(before-hook 返回 false) → 陆逊仍持有 t1
-    expect(got).toBe(false);
+    expect(got).toBeNull();
     expect(harness.state.players[1].hand).toContain('t1');
     expect(harness.state.players[0].hand).not.toContain('t1');
   });

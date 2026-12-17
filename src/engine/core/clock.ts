@@ -11,12 +11,32 @@
 //      自然触发到期超时,消除 drainUnresolvedBlockingSlots 的「猜超时」逻辑。
 //   2. 真实 setTimeout 与竞态处理(slot.pause/clearTimeout/isTimeout)是
 //      执行模型的历史债,Clock 抽象统一两套语义。
+import type { GameState } from '../types';
 
 export interface Clock {
   /** 当前绝对单调毫秒(RealClock=Date.now;VirtualClock=虚拟时间)。 */
   now(): number;
   /** 在 now()+delayMs 时刻调度 fn。返回取消函数(已触发或取消后 fn 不再执行)。 */
   schedule(delayMs: number, fn: () => void | Promise<void>): () => void;
+}
+
+/** 切换时间源,保持「相对游戏开始」的时间连续。
+ *
+ *  引擎内一切时间都是相对毫秒 `clock.now() - state.startedAt`(日志时间戳、slot 的
+ *  startTime/deadline、挂机判定)。换时钟后若不重定基 startedAt,相对时间会从虚拟
+ *  小数值(如 44ms)跳成 epoch 毫秒:新日志条目与旧条目时间戳不同量纲、slot 剩余时长
+ *  变成负的 epoch、无限超时房的首次挂机扫描就把当前玩家转给 bot。
+ *
+ *  做法:以新旧时钟各采样一次 now,把 startedAt 重定基为 `next.now() - 旧相对时间`,
+ *  使切换瞬间前后相对时间不变;再把存活 pending slot 的定时器按剩余时长重挂到新时钟
+ *  (旧时钟连同其事件队列一起丢弃,没人重挂的话超时永远不触发)。
+ *
+ *  契约:只在稳定点(无 active run)调用——此时没有 slot 处于 claimed 的同步占有段。 */
+export function switchClock(state: GameState, next: Clock): void {
+  const relativeNow = state.clock.now() - state.startedAt;
+  state.startedAt = next.now() - relativeNow;
+  state.clock = next;
+  for (const slot of state.pendingSlots.values()) slot.reschedule?.();
 }
 
 /** 真实时钟:包装 Date.now + setTimeout。正常对局默认使用。 */
@@ -38,6 +58,16 @@ export class VirtualClock implements Clock {
 
   now(): number {
     return this.current;
+  }
+
+  /** 最近一个未取消事件的到期时刻(绝对虚拟时间);没有则 null。 */
+  peekNextAt(): number | null {
+    let min: number | null = null;
+    for (const ev of this.events) {
+      if (ev.cancelled) continue;
+      if (min === null || ev.at < min) min = ev.at;
+    }
+    return min;
   }
 
   schedule(delayMs: number, fn: () => void | Promise<void>): () => void {

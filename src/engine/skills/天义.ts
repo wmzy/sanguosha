@@ -41,18 +41,18 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── 额外出杀提供者:拼点赢后本回合 +1(可额外使用一张杀)──
-  const unloadProvider = registerSlashExtraProvider(
+  registerSlashExtraProvider(
     state,
     ownerId,
     (st: GameState, player: number) => (st.turn.vars[WIN_VAR] === player ? 1 : 0),
   );
 
   // ─── 出杀阻断器:拼点没赢后本回合禁杀(不能使用杀)──
-  const unloadBlocker = registerSlashBlocker(
+  registerSlashBlocker(
     state,
     ownerId,
     (st: GameState, player: number) => st.turn.vars[LOST_VAR] === player,
@@ -60,14 +60,14 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
 
   // ─── 距离豁免器:拼点赢后本回合攻击范围无限 ──────────────────────
   //   通过 distance provider 实现,避免污染 杀.ts/distance.ts。
-  const unloadRangeExemptor = registerAttackRangeExemptor(
+  registerAttackRangeExemptor(
     state,
     ownerId,
     (st, from, _to, _cardId) => st.turn.vars[WIN_VAR] === from,
   );
 
   // ─── 杀目标数提供者:拼点赢后本回合杀可额外指定一个目标(≤2) ──
-  const unloadTargetProvider = registerSlashTargetProvider(
+  registerSlashTargetProvider(
     state,
     ownerId,
     (st, player) => (st.turn.vars[WIN_VAR] === player ? 2 : 0),
@@ -99,15 +99,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // validate 严格检查 pending requestType,非天义 pending 一律拒绝)。
 
   // actions/hooks 随 state-bound 注册表自动清理;provider/blocker 是模块级集合,需显式卸载。
-  return () => {
-    unloadProvider();
-    unloadBlocker();
-    unloadRangeExemptor();
-    unloadTargetProvider();
-  };
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineRankUseAction(api, {
     label: '天义',
     style: 'primary',

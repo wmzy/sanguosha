@@ -10,10 +10,11 @@ import type { GameState, GameView } from '../../types';
 import { effectiveDistance } from '../../rules/distance';
 import { viewEffectiveDistance } from '../../rules/viewDistance';
 import { hasObtainableCards } from '../../util/player-query';
+import { QICAI_NO_DISTANCE_LIMIT_KEY } from '../../rules/vars-keys';
 
 /** 奇才/界奇才 持久豁免 tag(两技能文件各自导出 QICAI_TAG 同字面量;
  *  此处不 import 技能文件,避免 cards → skills 反向依赖)。 */
-const QICAI_NO_DISTANCE_TAG = '奇才/无距离限制';
+const QICAI_NO_DISTANCE_TAG = QICAI_NO_DISTANCE_LIMIT_KEY;
 
 /** 奇才(无距离限制)豁免判据 —— validate.ts 的 distance case 与
  *  distanceWithinOneOk 共用同一份判断。 */

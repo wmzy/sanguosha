@@ -63,7 +63,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ════════════════════════════════════════════════════════════
@@ -334,10 +334,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 效果①:转化技 — 装备区牌当无懈可击
   api.defineAction('transform', {
     label: '解围',
@@ -369,7 +368,6 @@ export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
 
   // 效果②:被动触发确认
   defineConfirmAction(api, 'respond', { label: '解围', title: '是否发动解围?' });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

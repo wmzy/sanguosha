@@ -30,7 +30,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── use action:荀彧主动发动驱虎(拼点 use-action 骨架工厂) ──
@@ -124,10 +124,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     );
   }
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   defineRankUseAction(api, {
     label: '驱虎',
     style: 'danger',

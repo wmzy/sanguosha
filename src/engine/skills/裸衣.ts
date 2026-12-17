@@ -17,8 +17,9 @@ import { applyAtom } from '../core/apply';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { askConfirm, isOwnDrawPhaseDraw, makeConfirmMount, registerConfirmRespond, registerDamageBonusHook } from '../util/skillRuntime';
+import { LUOYI_BONUS_KEY } from '../rules/vars-keys';
 
-const BONUS_TAG = '裸衣/bonus';
+const BONUS_TAG = LUOYI_BONUS_KEY;
 const CONFIRM_REQUEST = '裸衣/confirm';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -30,7 +31,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── confirm respond:许褚本人回应是否发动裸衣 ──
@@ -83,7 +84,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     }
   });
 
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', { label: '裸衣', title: '是否发动裸衣?(少摸一张牌,杀/决斗伤害 +1)' });

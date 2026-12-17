@@ -96,7 +96,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── transform action:红色牌(手牌或装备)→ 影子火攻(作为 preceding) ──────────────
@@ -243,10 +243,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
-  return () => {};
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:界火计是转化技,defineAction 声明红牌(手牌+装备) + 目标(有手牌的其他角色)。
   // 前端 UI 流程:选红牌 → 选目标 → 提交 preceding=[界火计.transform] + 主 action=火攻.use。
   // (主 action skillId 由 transform.name='火攻' 决定,后端火攻.use 已被本座次界版覆盖。)
@@ -263,8 +262,6 @@ export function onMount(skill: Skill, api: FrontendAPI): void {
       cardFilter: { filter: () => true, min: 1, max: 1 },
     },
   });
-
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

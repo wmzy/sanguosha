@@ -9,8 +9,8 @@ import 身份局, { checkIdentityGameOver } from './身份局';
 
 const ruleset: RulesetModule = {
   mode: '1v1',
-  onInit(state: GameState): () => void {
-    return 身份局.onInit(state);
+  onInit(state: GameState): void {
+    身份局.onInit(state);
   },
   checkGameOver: checkIdentityGameOver,
   onDeath: 身份局.onDeath,

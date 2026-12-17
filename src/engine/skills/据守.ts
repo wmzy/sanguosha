@@ -35,8 +35,9 @@ import { registerAction, hasBlockingPending } from '../core/skill';
 import { equipReplacingOld } from './_equipReplace';
 import { firstCardId, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
+import { JUSHOU_USED_THIS_TURN_KEY } from '../rules/vars-keys';
 
-const USED_KEY = '据守/usedThisTurn';
+const USED_KEY = JUSHOU_USED_THIS_TURN_KEY;
 const DISCARD_RT = '据守/弃牌';
 const DISCARD_CHOICE_KEY = '据守/discardChoice';
 const DISCARD_PROMPT_TITLE = '据守:选择一张手牌弃置(装备牌将改为使用)';
@@ -154,7 +155,7 @@ export function registerJushouDiscardRespond(
   );
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动据守 ────────────────────────────────
@@ -182,10 +183,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ── respond:玩家选择弃置/使用的手牌(标/界共享注册)──
   registerJushouDiscardRespond(state, skill.id, ownerId, DISCARD_RT);
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '据守',
     title: '是否发动据守?(翻面摸四张,然后弃置一张手牌)',
@@ -199,7 +199,6 @@ export function onMount(_skill: Skill, api: FrontendAPI): (() => void) | void {
       return true;
     },
   });
-  return;
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

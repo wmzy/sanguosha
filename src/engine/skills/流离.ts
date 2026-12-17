@@ -19,7 +19,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond:流离 confirm 和 chooseTarget
   registerAction(
@@ -165,7 +165,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
     delete ctx.state.localVars['流离/target'];
     delete ctx.state.localVars['流离/来源'];
   });
-  return () => {};
 }
 
 export const onMount = makeConfirmMount('respond', {

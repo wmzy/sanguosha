@@ -32,7 +32,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-export function onInit(skill: Skill, state: GameState): (() => void) | void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm 询问 ──
@@ -78,12 +78,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     return skipPhase(st, { player: ownerId, phase: '摸牌' });
   });
 
-  return () => {};
 }
 
-export function onMount(_skill: Skill, _api: FrontendAPI): (() => void) | void {
+export function onMount(_skill: Skill, _api: FrontendAPI) {
   // 被动技:无主动 use action;询问由 respond action 处理
-  return () => {};
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

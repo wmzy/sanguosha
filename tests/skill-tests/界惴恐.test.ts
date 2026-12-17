@@ -121,7 +121,7 @@ describe('界惴恐', () => {
       target: 2,
       cardId: 'c1',
     });
-    expect(r1).toBe(false);
+    expect(r1).toBeNull();
     // P1 对自己指定 → 允许(返回 true)
     const r2 = await applyAtom(harness.state, {
       type: '成为目标',
@@ -129,7 +129,7 @@ describe('界惴恐', () => {
       target: 1,
       cardId: 'c1',
     });
-    expect(r2).toBe(true);
+    expect(r2).not.toBeNull();
     // P2(未被限制)对 P1 指定 → 允许(返回 true)
     const r3 = await applyAtom(harness.state, {
       type: '成为目标',
@@ -137,7 +137,7 @@ describe('界惴恐', () => {
       target: 1,
       cardId: 'c1',
     });
-    expect(r3).toBe(true);
+    expect(r3).not.toBeNull();
   });
 
   // ─── 2. owner 拼点没赢 → owner 获得对方拼点牌 + 被虚拟杀命中 ──
@@ -467,6 +467,6 @@ describe('界惴恐', () => {
       target: 1,
       cardId: 'c1',
     });
-    expect(r).toBe(true);
+    expect(r).not.toBeNull();
   });
 });

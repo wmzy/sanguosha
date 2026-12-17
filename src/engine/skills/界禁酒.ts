@@ -147,7 +147,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   after-hook 执行:首个 回合开始 发生在所有技能实例化之后(开局流程),此时
   //   全部 酒.respond 已就绪。after-hook 在每次 回合开始 触发,wrapWineRespond 幂等。
   //   wrap 仅注入 validate 头部检查;execute/rollback 保留原引用(零行为变化)。
-  const unloadHook = registerAfterHook(
+  registerAfterHook(
     state,
     skill.id,
     ownerId,
@@ -157,8 +157,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
+  // 卸载时恢复被 wrap 的 酒 entry:这不是注册表注销,不在注册作用域的自动记账范围,
+  // 故 onInit 仍返回该清理函数。
   return () => {
-    unloadHook();
     // 恢复所有被 wrap 的原始 酒:pid:respond entry
     const map = getWrappedOriginalsMap(state);
     for (const [, original] of map) {
@@ -196,7 +197,7 @@ function wrapWineRespond(state: GameState, ownerId: number): void {
   }
 }
 
-export function onMount(skill: Skill, api: FrontendAPI): (() => void) | void {
+export function onMount(skill: Skill, api: FrontendAPI) {
   // 前端:界禁酒是转化技(酒→杀),与武圣(红→杀)同构。transform action 的 prompt.type
   // 必须是 useCardAndTarget + targetFilter——否则两处前端约定会使其不可用:
   //   - PlayerCardLarge.triggerableActions 过滤 (useCardAndTarget && transform):useCard

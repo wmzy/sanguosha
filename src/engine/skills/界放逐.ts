@@ -13,11 +13,12 @@
 // 一次清全部 /翻面 标签,双翻无法对消)。
 import { createFangzhuSkill, type FangzhuOptions } from './放逐';
 import type { SkillModule } from '../types';
+import { JIEFANGZHU_CONFIRM_KEY } from '../rules/vars-keys';
 
 const OPTIONS: FangzhuOptions = {
   name: '界放逐',
   description: '受到伤害后,令一名其他角色翻面,并摸 X 张牌(X=已损失体力)',
-  confirmRt: '界放逐/confirm',
+  confirmRt: JIEFANGZHU_CONFIRM_KEY,
   targetRt: '界放逐/target',
   confirmTitle: (lostHealth) => `是否发动界放逐?(令一名其他角色翻面并摸 ${lostHealth} 张牌)`,
   chooseTitle: '界放逐:选择一名其他角色(翻面并摸牌)',

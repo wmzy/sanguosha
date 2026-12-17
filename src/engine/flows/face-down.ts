@@ -9,8 +9,8 @@
 //     神速/界神速/悲歌/界悲歌/放逐/界放逐/界据守/界仁心/界伏枥 共用）
 //
 // 状态变更时机（模块 E）：实质操作后补发标记型 atom，提供统一的 hook 注册点：
-//   - flipFaceDown/flipFaceUp 在 加标签/去标签 后补发「翻面后」(faceDown=true/false)
-//   - setChain 在 设横置 后补发「横置后」(设横置 被 before-hook cancel 时不补发)
+//   - flipFaceDown/flipFaceUp 在 加标签/去标签 后补发「翻面后」(faceDown=true/false)。
+//   - 设横置 只是状态操作，不补发标记 atom（连环传导由 连环状态 hook 负责）。
 //
 // 连环状态（横置的语义层）：CHAIN_MARK/isChained 是横置状态的查询面，
 //   registerChainConductionHook 是「连环状态 × 属性伤害」的传导行为——两者都与铁索连环牌
@@ -48,17 +48,9 @@ export async function flipFaceUp(
   await applyAtom(state, { type: '翻面后', player, faceDown: false });
 }
 
-/** 设置横置状态（模块 E 横置时机编排）：设横置 后补发「横置后」时机标记。
- *  返回 设横置 是否实际生效（被 before-hook cancel 时返回 false 且不补发 横置后）。 */
-export async function setChain(
-  state: GameState,
-  player: number,
-  chained: boolean,
-): Promise<boolean> {
-  const applied = await applyAtom(state, { type: '设横置', player, chained });
-  if (!applied) return false;
-  await applyAtom(state, { type: '横置后', player, chained });
-  return true;
+/** 设置横置状态。 */
+export async function setChain(state: GameState, player: number, chained: boolean): Promise<void> {
+  await applyAtom(state, { type: '设横置', player, chained });
 }
 
 /** 检查 player 是否处于连环（横置）状态。 */

@@ -28,7 +28,6 @@ import type { PendingRespondInfo } from '../../../gameview/pendingRespond';
 import {
   isActiveAction,
   resolveDistributeCardIds,
-  distributeAllocateCandidates,
 } from '../../../gameview/gameViewHelpers';
 import { useEventCallback } from '../useEventCallback';
 import type { PlaySend } from './common';
@@ -296,11 +295,8 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
       // 制衡(select)无目标,座位点击忽略
       if (mode === 'select') return;
       if (activeDistribute.externalTargetSelection) {
-        // 仁德:点玩家设为目标(可选性与外壳 isTargetable/无头枚举共享
-        // distributeAllocateCandidates:存活 + allowSelf + targetFilter)
-        if (!distributeAllocateCandidates(view, perspectiveIdx, activeDistribute.prompt).includes(idx)) {
-          return;
-        }
+        // 仁德:点玩家设为目标;可选性已由外壳 isTargetable 用枚举条目(validTargets)
+        // 判定(存活 + allowSelf + targetFilter),此处不再重复过滤。
         setDistTargetName(distTargetName === name ? null : name);
         return;
       }
@@ -317,7 +313,7 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
         setDistSelected(new Set());
       }
     },
-    [activeDistribute, perspectiveIdx, distTargetName, distSelected, view],
+    [activeDistribute, distTargetName, distSelected],
   );
 
   // distribute 提交:与 CenterActionBar 的三分支(select / 外部目标 / allocate)同源。

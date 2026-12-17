@@ -5,7 +5,8 @@ import { describe, it, expect } from 'vitest';
 import '../../src/engine/atoms';
 import { createGameState, getHealthValue } from '../../src/engine/types';
 import type { GameState, PlayerState } from '../../src/engine/types';
-import { runDecreaseLifeFlow, runRecoverLifeFlow, runLoseLifeFlow } from '../../src/engine/flows/life';
+import { runDecreaseLifeFlow } from '../../src/engine/flows/life';
+import { applyAtom } from '../../src/engine/core/apply';
 
 function mkPlayer(hp: number, max: number): PlayerState {
   return {
@@ -52,7 +53,7 @@ describe('体力/体力值数值模型', () => {
   describe('失去体力可低于0', () => {
     it('1体力失去3 → 体力-2', async () => {
       const s = mkState(mkPlayer(1, 3));
-      await runLoseLifeFlow(s, 0, 3);
+      await applyAtom(s, { type: '失去体力', target: 0, amount: 3 });
       expect(s.players[0].health).toBe(-2);
     });
   });
@@ -60,21 +61,21 @@ describe('体力/体力值数值模型', () => {
   describe('从负值回复正确计算点数', () => {
     it('体力-2回复5 → 体力3(需5点,非3点)', async () => {
       const s = mkState(mkPlayer(-2, 3));
-      await runRecoverLifeFlow(s, 0, 5);
+      await applyAtom(s, { type: '回复体力', target: 0, amount: 5 });
       expect(s.players[0].health).toBe(3);
     });
-    it('回复体力后 amount=5(淑慎类按点触发5次的基础)', async () => {
+    it('回复体力 atom 携带 amount=5(淑慎类按点触发5次的基础)', async () => {
       const s = mkState(mkPlayer(-2, 3));
-      await runRecoverLifeFlow(s, 0, 5);
+      await applyAtom(s, { type: '回复体力', target: 0, amount: 5 });
       const recover = s.atomHistory
         .filter((e) => e.kind === 'atom')
         .map((e) => (e as { atom: { type: string; amount?: number } }).atom)
-        .find((a) => a.type === '回复体力后');
+        .find((a) => a.type === '回复体力');
       expect(recover?.amount).toBe(5);
     });
     it('体力0回复1 → 体力1(濒死求桃1张救活)', async () => {
       const s = mkState(mkPlayer(0, 3));
-      await runRecoverLifeFlow(s, 0, 1);
+      await applyAtom(s, { type: '回复体力', target: 0, amount: 1 });
       expect(s.players[0].health).toBe(1);
     });
   });
@@ -83,13 +84,13 @@ describe('体力/体力值数值模型', () => {
     it('体力-2时回复1 → 体力-1(仍濒死,需3张桃才到1)', async () => {
       // -2 + 1 = -1,仍 ≤0 即濒死。文档:health<=0 仍濒死。
       const s = mkState(mkPlayer(-2, 3));
-      await runRecoverLifeFlow(s, 0, 1);
+      await applyAtom(s, { type: '回复体力', target: 0, amount: 1 });
       expect(s.players[0].health).toBe(-1);
       expect(s.players[0].health <= 0).toBe(true); // 仍濒死
     });
     it('体力-2需回复3才到1(脱离濒死)', async () => {
       const s = mkState(mkPlayer(-2, 3));
-      await runRecoverLifeFlow(s, 0, 3);
+      await applyAtom(s, { type: '回复体力', target: 0, amount: 3 });
       expect(s.players[0].health).toBe(1);
       expect(s.players[0].health > 0).toBe(true); // 脱离濒死
     });

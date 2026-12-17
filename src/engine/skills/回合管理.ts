@@ -50,7 +50,7 @@ export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '回合管理', description: '监听上家回合结束,自动开始自己的回合' };
 }
 
-export function onInit(skill: Skill, state: GameState): () => void {
+export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   const me = skill.ownerId;
 
@@ -63,19 +63,6 @@ export function onInit(skill: Skill, state: GameState): () => void {
 
     const next = nextPhase(phase);
     if (!next) return;
-
-    // 阶段间时机(对齐 出牌流程重设计.md 模块 J / game.md「X阶段与Y阶段间」时机):
-    // 在 阶段结束 与 阶段开始(next) 之间发出,提供 before/after hook 注册点。
-    // (神速①/裸衣/放权/克己 等未来 hook 迁移点;本模块只新增注册点,不改现有技能挂法)
-    // cancel 语义:阶段间 before-hook cancel → 不 apply 阶段开始(next),跳过下一阶段
-    // (等价 skipPhase)。后续 `state.phase !== next` 检查会让自动动作安全退出。
-    const betweenResult = await applyAtom(ctx.state, {
-      type: '阶段间',
-      player,
-      from: phase,
-      to: next,
-    });
-    if (!betweenResult) return;
 
     await applyAtom(ctx.state, { type: '阶段开始', player, phase: next });
 
@@ -223,5 +210,4 @@ export function onInit(skill: Skill, state: GameState): () => void {
     },
   );
 
-  return () => {};
 }
