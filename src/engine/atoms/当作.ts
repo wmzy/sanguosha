@@ -8,6 +8,7 @@
 import type { AtomDefinition, Card, ViewEventSplit, ViewEvent } from '../types';
 import type { Color } from '../../engine/types';
 import { removeCardsFromHand, requirePlayer, viewPlayer } from './_helpers';
+import { upsertCard } from '../core/card-map';
 import { 基本牌列表, 锦囊牌列表, 装备牌列表 } from '../data/card-defs';
 
 /** 牌名→类型映射(从卡牌定义派生,数据驱动,不硬编码牌名)。
@@ -75,9 +76,9 @@ export const 当作: AtomDefinition<{
       rank: firstCard.rank,
       type: inferCardType(atom.outputName),
       shadowOf: single ? atom.cardIds[0] : undefined,
+      ...(atom.outputDamageType ? { damageType: atom.outputDamageType } : {}),
     };
-    if (atom.outputDamageType) shadow.damageType = atom.outputDamageType;
-    state.cardMap[atom.shadowId] = shadow;
+    upsertCard(state, shadow);
     self.hand = self.hand.filter((c) => !atom.cardIds.includes(c));
     self.hand.push(atom.shadowId);
   },
@@ -128,8 +129,8 @@ export const 当作: AtomDefinition<{
           rank: origCard?.rank ?? 'A',
           type: inferCardType(outputName),
           shadowOf: single ? cardIds[0] : undefined,
+          ...(outputDamageType ? { damageType: outputDamageType } : {}),
         };
-        if (outputDamageType) shadowCard.damageType = outputDamageType;
         view.cardMap[shadowId] = shadowCard;
       }
       // 转化净效果 = N 张原牌出、1 张影子进:分解为「集合移除 -N」+「影子回填 +1」

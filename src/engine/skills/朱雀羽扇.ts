@@ -28,6 +28,7 @@ import type {
 } from '../types';
 import type { SkillModule } from '../types';
 import { registerAfterHook } from '../core/skill';
+import { mutateCard } from '../core/card-map';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { equippedWeaponIs } from '../util/player-query';
 import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
@@ -98,8 +99,10 @@ function restoreOrigType(state: GameState, cardId: string): void {
   delete state.localVars[key];
   const card = state.cardMap[cardId];
   if (!card) return; // 虚拟卡已被调用方清理
-  if (orig === null) delete card.damageType;
-  else card.damageType = orig as Card['damageType'];
+  mutateCard(state, cardId, (c) => {
+    if (orig === null) delete c.damageType;
+    else c.damageType = orig as Card['damageType'];
+  });
 }
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -151,7 +154,9 @@ export function onInit(skill: Skill, state: GameState): () => void {
     // 转化:原卡属性改为火焰,仅本次使用有效(离开处理区时还原)。
     // 后续 检测有效性(藤甲)/伤害流程/铁索传导 均读 cardMap.damageType,天然生效。
     ctx.state.localVars[origTypeKey(cardId)] = card.damageType ?? null;
-    card.damageType = '火焰';
+    mutateCard(ctx.state, cardId, (c) => {
+      c.damageType = '火焰';
+    });
   });
 
   // ── 移动牌 after-hook:改性的杀离开处理区(收尾进弃牌堆/被技能回收)时还原 ──

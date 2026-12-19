@@ -34,6 +34,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
+import { removeCard, upsertCard } from '../core/card-map';
 import {
   registerAction,
   registerAfterHook,
@@ -87,9 +88,9 @@ async function flipBackToFaceUp(state: GameState, ownerId: number): Promise<void
 /** 视为使用一张【酒】:走 runUseFlow virtual（resolve=加增伤标记） */
 async function virtualWine(state: GameState, source: number): Promise<void> {
   const cardId = `${SKILL_ID}:酒:${source}:${state.seq}`;
-  state.cardMap[cardId] = { id: cardId, name: '酒', suit: '', color: '无色', rank: 'A', type: '基本牌' };
+  upsertCard(state, { id: cardId, name: '酒', suit: '', color: '无色', rank: 'A', type: '基本牌' });
   await runUseFlow(state, source, cardId, [source], '酒', { virtual: true });
-  delete state.cardMap[cardId];
+  removeCard(state, cardId);
 }
 
 export function onInit(skill: Skill, state: GameState) {

@@ -262,6 +262,11 @@ export function createStandardDeck(): Card[] {
   for (const [name, suit, rank, opts] of [...STANDARD_DECK, ...JUNZHENG_DECK]) {
     const { type, subtype } = cardType(name);
     const description = getCardDescription(name);
+    const range = equipmentRangeMap.get(name);
+    // 武器效果元数据(诸葛连弩:无限出杀 / 方天画戟:最后一张手牌多目标)
+    const meta = DEF_INDEX.get(name);
+    // 可选字段一律经条件展开在构造期一次成型(入表后 Card 字段赋值须经 core/card-map
+    // 写入口,构造期也不留直接赋值的口子)。
     const card: Card = {
       name,
       type,
@@ -273,16 +278,14 @@ export function createStandardDeck(): Card[] {
       // 牌 id 须唯一:同花色同点数可能有多张(EX/借刀杀人等),
       // 故带 seq 后缀。引擎按 id 去重,不依赖 (suit,rank) 唯一性。
       id: `${name}-${suit}${rank}-${seq++}`,
+      ...(range != null ? { range } : {}),
+      ...(meta?.slashUnlimited ? { slashUnlimited: true } : {}),
+      ...(meta?.slashTargetBonusWhenLastCard != null
+        ? { slashTargetBonusWhenLastCard: meta.slashTargetBonusWhenLastCard }
+        : {}),
+      ...(opts?.trickSubtype ? { trickSubtype: opts.trickSubtype } : {}),
+      ...(opts?.damageType ? { damageType: opts.damageType } : {}),
     };
-    const range = equipmentRangeMap.get(name);
-    if (range != null) card.range = range;
-    // 武器效果元数据(诸葛连弩:无限出杀 / 方天画戟:最后一张手牌多目标)
-    const meta = DEF_INDEX.get(name);
-    if (meta?.slashUnlimited) card.slashUnlimited = true;
-    if (meta?.slashTargetBonusWhenLastCard != null)
-      card.slashTargetBonusWhenLastCard = meta.slashTargetBonusWhenLastCard;
-    if (opts?.trickSubtype) card.trickSubtype = opts.trickSubtype;
-    if (opts?.damageType) card.damageType = opts.damageType;
     deck.push(card);
   }
   return deck;

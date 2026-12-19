@@ -7,7 +7,13 @@
 // viewSync 历史条目(不对应任何 Atom,只携带一个 ViewEvent);eventsForViewer 把它投影为
 // cardMapSync 事件,由 atoms/展示事件.ts 的 applyView 落到 view.cardMap。
 // cardMap 是公开数据(buildView 把整张表发给每个 viewer),故事件走 othersView、不分叉。
+//
+// 脏驱动:cardMap 的全部变更经 core/card-map 的写入口(upsertCard/removeCard/mutateCard/
+// replaceCardMap)记账到运行期脏集合。发布时无脏立即返回,有脏只对脏 cardId 重算内容签名
+// 与基线比较;只有整体替换/回滚还原(replaceCardMap)才做一次全表 diff。此前每 atom 对
+// 整张表逐牌重算签名(≈350 ns/张,160 张牌时占每 atom 开销约 94%)。
 import type { Card, GameState } from '../types';
+import { consumeCardMapDirty } from '../core/card-map';
 
 /** 每个 state 上「各 wire 视图已持有」的 cardMap:id → 内容签名。 */
 const publishedSignatures = new WeakMap<GameState, Map<string, string>>();
@@ -56,27 +62,50 @@ export function ensureCardMapSyncBaseline(state: GameState): void {
  *  调用点有两类:每次 notifyStateChange(逐 atom),以及 run 归零的稳定点(core/run-tracker 的
  *  addIdleListener,由 notify.ts 挂接)——技能代码在最后一个 atom 之后才改 cardMap 的收尾
  *  (runVirtualSlash 删除虚拟杀、dispatch 回滚还原快照)只有稳定点发布能覆盖,漏了就是
- *  wire 视图里的幽灵条目(buildView 权威 vs 增量视图永久漂移)。 */
+ *  wire 视图里的幽灵条目(buildView 权威 vs 增量视图永久漂移)。
+ *
+ *  只处理写入口(core/card-map)记下的脏 id:无脏立即返回;整体替换/回滚还原(全量脏)或
+ *  首次发布建基线才扫全表。回滚后不得把已撤销的条目当幽灵发布、也不得漏发真实差异:
+ *  restoreState 经 replaceCardMap 还原快照并置全量脏,下一次发布按基线做全表 diff——
+ *  撤销掉且基线里有的条目发 removed,撤销掉且基线里没有的 id 不产生任何条目。 */
 export function publishCardMapChanges(state: GameState): boolean {
   // 历史为空(尚未应用任何 atom / 被整体回滚)时没有可承载增量的时间线:不发布也不建基线,
-  // 差量留到下一次发布再算。
+  // 差量留到下一次发布再算(脏集合不清,留给下一次发布)。
   if (state.atomHistory.length === 0) return false;
   const published = publishedSignatures.get(state);
+  const dirty = consumeCardMapDirty(state);
   if (!published) {
-    // 首次发布:所有消费者都从全量 initialView/buildView 起步,当前 cardMap 即基线,无需补发。
+    // 首次发布:所有消费者都从全量 initialView/buildView 起步,当前 cardMap 即基线,无需补发
+    // (此前记下的脏 id 已全部体现在这份基线里,随 consumeCardMapDirty 一并清空)。
     publishedSignatures.set(state, currentSignatures(state));
     return false;
   }
+  if (!dirty) return false;
   const removed: string[] = [];
   const upsert: Card[] = [];
-  for (const id of published.keys()) {
-    if (!Object.prototype.hasOwnProperty.call(state.cardMap, id)) removed.push(id);
-  }
-  for (const [id, card] of Object.entries(state.cardMap)) {
-    const signature = cardContentSignature(card);
-    if (published.get(id) !== signature) {
-      upsert.push(card);
-      published.set(id, signature);
+  if (dirty.all) {
+    for (const id of published.keys()) {
+      if (!Object.prototype.hasOwnProperty.call(state.cardMap, id)) removed.push(id);
+    }
+    for (const [id, card] of Object.entries(state.cardMap)) {
+      const signature = cardContentSignature(card);
+      if (published.get(id) !== signature) {
+        upsert.push(card);
+        published.set(id, signature);
+      }
+    }
+  } else {
+    for (const id of dirty.ids) {
+      if (Object.prototype.hasOwnProperty.call(state.cardMap, id)) {
+        const card = state.cardMap[id];
+        const signature = cardContentSignature(card);
+        if (published.get(id) !== signature) {
+          upsert.push(card);
+          published.set(id, signature);
+        }
+      } else if (published.delete(id)) {
+        removed.push(id);
+      }
     }
   }
   for (const id of removed) published.delete(id);

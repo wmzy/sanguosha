@@ -1,11 +1,12 @@
 // core/create.ts — 对局构造与开局:create/bootstrap/registerSkillsFromState + 规则包装载。
 // 自 core/index.ts 拆出(逐字搬移,逻辑零改动):导出经 index re-export,import 方零改动。
 // bootstrap 在函数体内调用 ./dispatch;dispatch 不反向依赖本模块,无循环依赖。
-import type { Card, GameState } from '../types';
+import type { GameState } from '../types';
 import { createGameState, PRE_SELECT_HEALTH } from '../types';
 // 实例生命周期(含注册作用域)在 skills/lifecycle.ts（可直接访问 skillLoaders/cardEffectMap）
 import { runSkillInit, unloadSkillInstance } from '../skills/lifecycle';
 import { createStandardDeck } from './deck';
+import { indexCards } from './card-map';
 import { SYSTEM_OWNER } from './notify';
 import { dispatch } from './dispatch';
 
@@ -79,8 +80,7 @@ export function create(gameConfig: GameConfig): GameState {
   // cardMap 不为空。applyView 的 移动牌 通用 fallback 依赖 cardMap 查卡牌对象,
   // 若 cardMap 为空且后续被 state.cardMap = {} 替换引用,视图的 cardMap 引用就永远空了。
   const allCards = createStandardDeck();
-  const cardMap: Record<string, Card> = {};
-  for (const c of allCards) cardMap[c.id] = c;
+  const cardMap = indexCards(allCards);
 
   const state = createGameState({ players: stubPlayers, cardMap });
   state.startedAt = state.clock.now();

@@ -17,6 +17,7 @@ import { TARGET_SYSTEM } from '../types';
 import { broadcast, requirePlayer, takeFromDeck, viewPlayer } from './_helpers';
 import { createRng } from '../util/rng';
 import { createStandardDeck } from '../core/deck';
+import { indexCards, replaceCardMap } from '../core/card-map';
 import { shuffle } from '../util/rng';
 import { applyAtom } from '../core/apply'
 
@@ -122,13 +123,11 @@ export const 初始化洗牌: AtomDefinition<{
     const rng = createRng(atom.seed);
     const allCards = shuffle(createStandardDeck(), rng);
 
-    // 原地替换 cardMap 条目,而非 state.cardMap = {} 创建新对象——
-    // 视图可能持有旧 cardMap 引用,换引用会导致视图的 cardMap 永远为空,
-    // 后续 applyView 的 移动牌 通用 fallback 查不到卡牌对象(handCount++
-    // 但卡不加入 hand[],引起手牌数不一致)。
-    const keys = Object.keys(state.cardMap);
-    for (const key of keys) delete state.cardMap[key];
-    for (const card of allCards) state.cardMap[card.id] = card;
+    // 整表替换经写入口(原地替换条目,保持 state.cardMap 引用不变——视图可能持有旧引用,
+    // 换引用会让视图的 cardMap 永远为空,后续 applyView 的 移动牌 通用 fallback 查不到
+    // 卡牌对象,handCount++ 但卡不加入 hand[],引起手牌数不一致)。置全量脏;内容与建表时
+    // 相同,发布按基线全表 diff 无差异,不产生增量。
+    replaceCardMap(state, indexCards(allCards));
 
     state.zones.deck.length = 0;
     for (const card of allCards) state.zones.deck.push(card.id);

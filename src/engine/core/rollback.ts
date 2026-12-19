@@ -9,6 +9,7 @@
 // 按快照整体还原(内容 + 顺序)。
 import type { Card, GameState, PendingSlot, PlayerState } from '../types';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
+import { replaceCardMap } from './card-map';
 
 /** 单字段的拷贝语义。快照与还原两个方向共用同一语义(快照拷一次、还原再拷一次,
  *  快照对象本体永不落入活状态,重复还原也安全)。 */
@@ -216,11 +217,9 @@ export function snapshotState(state: GameState, enabled: boolean): DispatchSnaps
  *  原武器 range)→ 顶层字段 + pendingSlots 恢复 + 日志/seq 截断。 */
 export function restoreState(state: GameState, snap: DispatchSnapshot): void {
   if (!snap.enabled) return;
-  // 牌面先还原(就地 delete + assign,保持 state.cardMap 引用不变)。
-  for (const id of Object.keys(state.cardMap)) {
-    if (!(id in snap.cardMap)) delete state.cardMap[id];
-  }
-  Object.assign(state.cardMap, snap.cardMap);
+  // 牌面先还原(经写入口就地还原,保持 state.cardMap 引用不变;置全量脏,下一次发布按基线
+  // 全表 diff:已发布且被撤销的条目发 removed,未发布的撤销不产生幽灵条目)。
+  replaceCardMap(state, snap.cardMap);
   for (let i = 0; i < snap.players.length; i++) {
     const p = state.players[i];
     if (!p) continue;

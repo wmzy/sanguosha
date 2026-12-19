@@ -17,6 +17,7 @@
 // 红颜族共享注册),界红颜 复用之(镜像 鬼道/八卦阵/闭月)。
 import type { Card, FrontendAPI, GameState, HookResult, Skill, SkillModule } from '../types';
 import { registerBeforeHook } from '../core/skill';
+import { mutateCard } from '../core/card-map';
 import { peekTop } from '../core/deck';
 
 /**
@@ -40,8 +41,10 @@ export function registerSpadeToHeartJudgeHook(
     if (!card) return;
     if (card.suit !== '♠') return;
     // 黑桃视为红桃:改花色 + 颜色(在翻开前生效,确保 toViewEvents 展示红桃)
-    card.suit = '♥';
-    card.color = '红';
+    mutateCard(ctx.state, topId, (c) => {
+      c.suit = '♥';
+      c.color = '红';
+    });
   }, { ownerIs: 'player' });
 }
 

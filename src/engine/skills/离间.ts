@@ -18,6 +18,7 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
+import { removeCard, upsertCard } from '../core/card-map';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { getGender } from '../data/character-meta';
 import { registerAction } from '../core/skill';
@@ -81,16 +82,16 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 2. A 视为对 B 使用决斗(虚拟使用,走完整 runUseFlow 时机序列)
       const virtualCardId = `离间:决斗:${A}:${B}:${st.seq}`;
-      st.cardMap[virtualCardId] = {
+      upsertCard(st, {
         id: virtualCardId,
         name: '决斗',
         suit: '',
         color: '无色',
         rank: 'A',
         type: '锦囊牌',
-      };
+      });
       await runUseFlow(st, A, virtualCardId, [B], '决斗', { virtual: true });
-      delete st.cardMap[virtualCardId];
+      removeCard(st, virtualCardId);
 
       await popFrame(st);
     },

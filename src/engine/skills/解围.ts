@@ -27,6 +27,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
+import { removeCard } from '../core/card-map';
 import { instantiateSkill } from './lifecycle';
 import { hasSkillModule } from './registry';
 import { DISTANCE_ATTACK_RANGE_KEY, PICK_RESULT_KEY } from '../rules/vars-keys';
@@ -124,7 +125,7 @@ export function onInit(skill: Skill, state: GameState) {
     const origSlot = params['_origSlot'] as EquipSlot | undefined;
   
     // 删除影子卡
-    delete state.cardMap[sId];
+    removeCard(state, sId);
     const idx = self.hand.indexOf(sId);
     if (idx >= 0) {
       if (origSlot) {

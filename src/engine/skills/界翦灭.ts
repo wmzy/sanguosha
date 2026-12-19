@@ -32,6 +32,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
+import { removeCard, upsertCard } from '../core/card-map';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
@@ -143,17 +144,17 @@ export function onInit(skill: Skill, state: GameState): void {
           // 春华弃得多 → 春华 视为对 目标 使用决斗
           if (st.players[from]?.alive && st.players[target]?.alive) {
             const vId = `${SKILL}:决斗:${from}:${target}:${st.seq}`;
-            st.cardMap[vId] = { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' };
+            upsertCard(st, { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' });
             await runUseFlow(st, from, vId, [target], '决斗', { virtual: true });
-            delete st.cardMap[vId];
+            removeCard(st, vId);
           }
         } else if (targetCards.length > ownerCards.length) {
           // 目标弃得多 → 目标 视为对 春华 使用决斗
           if (st.players[from]?.alive && st.players[target]?.alive) {
             const vId = `${SKILL}:决斗:${target}:${from}:${st.seq}`;
-            st.cardMap[vId] = { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' };
+            upsertCard(st, { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' });
             await runUseFlow(st, target, vId, [from], '决斗', { virtual: true });
-            delete st.cardMap[vId];
+            removeCard(st, vId);
           }
         }
         // 相等(含均 0):无事发生

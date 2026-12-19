@@ -15,6 +15,7 @@
 // 八阵(卧龙诸葛)复用之,仅注入文案前缀/生效守卫(无防具)等差异参数(镜像 鬼道/界鬼道)。
 import type { Card, FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { applyAtom } from '../core/apply';
+import { upsertCard } from '../core/card-map';
 import { runJudgeFlow } from '../flows/judge';
 import { registerBeforeHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
@@ -98,7 +99,7 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
               type: '基本牌',
               ephemeral: true,
             };
-            ctx.state.cardMap[dodgeId] = virtualDodge;
+            upsertCard(ctx.state, virtualDodge);
             await applyAtom(ctx.state, {
               type: '移动牌',
               cardId: dodgeId,

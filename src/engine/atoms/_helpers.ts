@@ -31,6 +31,7 @@ import type {
 } from '../types';
 import { getBeforeHooks } from '../core/skill';
 import { ASK_CARD_NAME, cardResponsePreResolveForTarget } from '../core/card-response-availability';
+import { removeCard } from '../core/card-map';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
 
 /** GameView.players 的单条目形状(viewPlayer 的返回元素)。 */
@@ -187,12 +188,12 @@ export function applyDrawEvent(view: GameView, event: ViewEvent): void {
 export function resolveDiscardEntry(state: GameState, cardId: string): string | null {
   const card = state.cardMap[cardId];
   if (card?.ephemeral) {
-    delete state.cardMap[cardId];
+    removeCard(state, cardId);
     return null;
   }
   if (card?.shadowOf) {
     const originalId = card.shadowOf;
-    delete state.cardMap[cardId];
+    removeCard(state, cardId);
     return originalId;
   }
   return cardId;

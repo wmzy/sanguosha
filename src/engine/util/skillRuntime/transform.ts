@@ -28,6 +28,7 @@ import type {
 } from '../../types';
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
+import { removeCard } from '../../core/card-map';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../../rules/vars-keys';
 import { pArray, pObject, pString } from '../paramSchema';
 import { engineCanPlayNow, isAskedKillSlot } from './misc';
@@ -306,7 +307,7 @@ export function registerTransformAction(
       return;
     }
     const shadowId = shadowIdOf(cardIds);
-    delete st.cardMap[shadowId];
+    removeCard(st, shadowId);
     const self = st.players[ownerId];
     if (self) {
       // 单卡装备来源:还原装备槽位(含武器距离 vars)

@@ -5,6 +5,7 @@
 // 命名:函数名英文;业务字面量(牌名 '杀'、牌型 '基本牌')保持中文。
 import type { Card, GameState } from '../../types';
 import { runUseFlow, chargeOnSettle } from '../../flows/use-card';
+import { removeCard, upsertCard } from '../../core/card-map';
 
 export interface RunVirtualSlashOptions {
   /** 虚拟杀 cardId 前缀(技能名):最终 id 为 `${prefix}:杀:${source}:${target}:${state.seq}` */
@@ -35,7 +36,7 @@ export async function runVirtualSlash(
   const targetHealthBefore = state.players[target].health;
   const cardId = `${opts.prefix}:杀:${source}:${target}:${state.seq}`;
   const physical = opts.physicalCard;
-  state.cardMap[cardId] = {
+  upsertCard(state, {
     id: cardId,
     name: '杀',
     suit: physical?.suit ?? '',
@@ -43,11 +44,11 @@ export async function runVirtualSlash(
     rank: physical?.rank ?? 'A',
     type: '基本牌',
     ...(physical?.damageType !== undefined ? { damageType: physical.damageType } : {}),
-  };
+  });
   await runUseFlow(state, source, cardId, [target], '杀', {
     virtual: true,
     onSettle: opts.charge ? chargeOnSettle(state, source, cardId) : undefined,
   });
-  delete state.cardMap[cardId];
+  removeCard(state, cardId);
   return state.players[target].health < targetHealthBefore;
 }

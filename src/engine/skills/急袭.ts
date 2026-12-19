@@ -21,6 +21,7 @@
 //     若距离变远导致 use validate 失败,rollback + 快照恢复一切(安全)
 import type { Card, FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
+import { upsertCard } from '../core/card-map';
 import { defaultPlayActive } from '../rules/action-active';
 import {
   registerTransformAction,
@@ -90,7 +91,7 @@ const OPTIONS: TransformActionOptions = {
       trickSubtype: '普通锦囊',
       shadowOf: tianCardId,
     };
-    st.cardMap[shadowId] = shadow;
+    upsertCard(st, shadow);
     self.hand.push(shadowId);
 
     // 3. 更新距离修正(田减少)

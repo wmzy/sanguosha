@@ -44,6 +44,7 @@
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
+import { removeCard, upsertCard } from '../core/card-map';
 import { registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { runUseFlow } from '../flows/use-card';
@@ -198,9 +199,9 @@ export function onInit(skill: Skill, state: GameState) {
     try {
       if (ctx.state.players[ownerId]?.alive && ctx.state.players[duelTarget]?.alive) {
         const vId = `${SKILL_ID}:决斗:${ownerId}:${duelTarget}:${ctx.state.seq}`;
-        ctx.state.cardMap[vId] = { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' };
+        upsertCard(ctx.state, { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' });
         await runUseFlow(ctx.state, ownerId, vId, [duelTarget], '决斗', { virtual: true });
-        delete ctx.state.cardMap[vId];
+        removeCard(ctx.state, vId);
       }
     } finally {
       await popFrame(ctx.state);

@@ -23,8 +23,8 @@
 //     主作用场景:owner 回合内他人濒死,无法用 酒 自救(仍可用 桃)。
 //
 //   - 点数 K:当作 atom 默认继承首张原卡的 rank,本技需强制覆盖为 'K'。
-//     applyAtom(当作) 之后直接 mutate 影子卡 state.cardMap[shadowId].rank='K'。
-//     影子卡是纯数据,直接 mutate 不破坏 invariants(引擎约定:影子卡创建/调整豁免)。
+//     applyAtom(当作) 之后经写入口 mutateCard 改影子卡 rank='K'。
+//     影子卡是纯数据,原地改它不破坏 invariants(引擎约定:影子卡创建/调整豁免)。
 //
 // 命名:文件名/loader key/character skill name 均为 '界禁酒'(避开标版潜在冲突);
 //   内部 Skill.name = '禁酒'(OL 官方技能名,玩家可见)。
@@ -39,6 +39,7 @@ import {
 import type { ActionEntry } from '../types';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { viewCanAttack } from '../rules/viewDistance';
+import { mutateCard } from '../core/card-map';
 import {
   mountTransformAction,
   registerTransformAction,
@@ -95,12 +96,11 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
     return ok ? null : '现在不能使用禁酒';
   },
   // 强制覆盖点数为 K(当作 atom 默认继承首张原卡 rank,界禁酒需固定 K)。
-  // 影子卡是纯数据,直接 mutate 不破坏 invariants(引擎约定:影子卡创建/调整豁免)。
+  // 影子卡是纯数据,原地改它不破坏 invariants(引擎约定:影子卡创建/调整豁免)。
   afterExecute: (st: GameState, _ownerId: number, shadowId: string): void => {
-    const shadow = st.cardMap[shadowId];
-    if (shadow) {
+    mutateCard(st, shadowId, (shadow) => {
       shadow.rank = SHADOW_RANK;
-    }
+    });
   },
   mount: {
     label: DISPLAY_NAME,

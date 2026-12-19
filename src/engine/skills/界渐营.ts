@@ -18,14 +18,15 @@
 //   - 限一次(第二段):player.vars['界渐营/transform/usedThisTurn'](后缀 /usedThisTurn 自动清空)
 //   - 转化(第二段):经 skillRuntime 转化技工厂注册(每个声明牌名一个 `transform:<牌名>`
 //     action):当作 atom 创建影子卡;若上一张牌有花色,override 影子卡 suit/color
-//   - 花色继承后视图同步限制:当作 atom 的 applyView 据源卡 view.cardMap 构造影子,
-//     override 是直接 mutate state.cardMap[shadowId](applyView 看不到),故视图可能不一致。
-//     测试中用 disableAutoCompare() 跳过已知视图不一致,行为正确性由 state 直接验证。
+//   - 花色继承后的视图同步:override 经 core/card-map 写入口 mutateCard 改影子卡,置脏后
+//     由 cardMapSync 发布到全部 viewer(含 owner:当作 atom 的 applyView 先按原卡花色构造
+//     影子,随后 cardMapSync 覆盖为继承后花色),processedView 与 buildView 收敛。
 //
 // 命名:文件名/loader key/character skill name 均为 '界渐营'(避开标版冲突);
 //   内部 Skill.name = '渐营'(OL 官方技能名,玩家可见)。
 import type { ActionContext, Card, FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
+import { mutateCard } from '../core/card-map';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { registerAfterHook } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
@@ -149,11 +150,10 @@ function transformOptionsOf(outputName: string): TransformActionOptions {
       // 若上一张牌有花色,override 影子卡 suit/color 与之一致
       const prevSuit = lastSuit(st);
       if (prevSuit !== '') {
-        const shadow = st.cardMap[shadowId];
-        if (shadow) {
+        mutateCard(st, shadowId, (shadow) => {
           shadow.suit = prevSuit as Card['suit'];
           shadow.color = prevSuit === '♥' || prevSuit === '♦' ? '红' : '黑';
-        }
+        });
       }
     },
     extraRollback: (st, ownerId) => {

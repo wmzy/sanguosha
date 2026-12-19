@@ -18,7 +18,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   SkillTestHarness,
-  disableAutoCompare,
   makeCard,
   makePlayer as sharedMakePlayer,
   makeState,
@@ -225,76 +224,66 @@ describe('界渐营', () => {
 
   // ─── 6. 装备牌也计入"使用牌"(触发追踪) ────────────────────
   it('装备牌计入使用牌:同花色装备后用杀 → 询问摸牌', async () => {
-    const restoreAutoCompare = disableAutoCompare();
-    try {
-      // ♣ 武器 + ♣ 杀(同花色)
-      const w1 = makeWeapon('w1', '诸葛连弩', '♣', 1, 'A');
-      const c2 = makeCard('c2', '杀', '♣', '5');
-      const state: GameState = makeState({
-        players: [
-          makePlayer({ index: 0, name: 'P0', hand: ['w1', 'c2'] }),
-          makePlayer({ index: 1, name: 'P1', character: '曹操' }),
-        ],
-        cardMap: { w1, c2 },
-        currentPlayerIndex: 0,
-        phase: '出牌',
-      });
-      await harness.setup(state);
-      const P0 = harness.player('P0');
+    // ♣ 武器 + ♣ 杀(同花色)
+    const w1 = makeWeapon('w1', '诸葛连弩', '♣', 1, 'A');
+    const c2 = makeCard('c2', '杀', '♣', '5');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['w1', 'c2'] }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+      ],
+      cardMap: { w1, c2 },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
 
-      // 装备诸葛连弩(♣A)→ 触发 hook,lastSuit=♣
-      await P0.triggerAction('装备通用', 'use', { cardId: 'w1' });
-      expect(lastSuit(harness.state)).toBe('♣');
-      expect(lastRank(harness.state)).toBe('A');
+    // 装备诸葛连弩(♣A)→ 触发 hook,lastSuit=♣
+    await P0.triggerAction('装备通用', 'use', { cardId: 'w1' });
+    expect(lastSuit(harness.state)).toBe('♣');
+    expect(lastRank(harness.state)).toBe('A');
 
-      // 用杀 ♣5 → 同花色 → 询问
-      await P0.useCardAndTarget('杀', 'c2', [1]);
-      P0.expectPending('请求回应');
-      await P0.respond('界渐营', { choice: true });
-      // P1 不出闪,杀命中结算(与其它用例一致,完整结算杀)
-      await harness.player(1).pass();
+    // 用杀 ♣5 → 同花色 → 询问
+    await P0.useCardAndTarget('杀', 'c2', [1]);
+    P0.expectPending('请求回应');
+    await P0.respond('界渐营', { choice: true });
+    // P1 不出闪,杀命中结算(与其它用例一致,完整结算杀)
+    await harness.player(1).pass();
 
-      expect(lastSuit(harness.state)).toBe('♣');
-      expect(lastRank(harness.state)).toBe('5');
-    } finally {
-      restoreAutoCompare();
-    }
+    expect(lastSuit(harness.state)).toBe('♣');
+    expect(lastRank(harness.state)).toBe('5');
   });
 
   // ─── 7. 第二段 transform:基本转化 → 转化为杀使用(命中目标) ────
   it('transform:将一张牌当杀使用(命中目标)', async () => {
-    const restoreAutoCompare = disableAutoCompare();
-    try {
-      const src = makeCard('c1', '杀', '♠', '7');
-      const state: GameState = makeState({
-        players: [
-          makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
-          makePlayer({ index: 1, name: 'P1', character: '曹操' }),
-        ],
-        cardMap: { c1: src },
-        currentPlayerIndex: 0,
-        phase: '出牌',
-      });
-      await harness.setup(state);
-      const P0 = harness.player('P0');
+    const src = makeCard('c1', '杀', '♠', '7');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+      ],
+      cardMap: { c1: src },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
 
-      await P0.transformThenUse(
-        '界渐营',
-        { cardId: 'c1' },
-        '杀',
-        { cardId: 'c1#界渐营', targets: [1] },
-        'transform:杀',
-      );
-      await harness.player(1).pass();
+    await P0.transformThenUse(
+      '界渐营',
+      { cardId: 'c1' },
+      '杀',
+      { cardId: 'c1#界渐营', targets: [1] },
+      'transform:杀',
+    );
+    await harness.player(1).pass();
 
-      // 杀命中:P1 受 1 伤(3→2)
-      expect(harness.state.players[1].health).toBe(2);
-      expect(transformUsed(harness.state, 0)).toBe(true);
-      // 阶段首张(转化卡)= "上一张"
-      expect(lastSuit(harness.state)).toBe('♠');
-    } finally {
-      restoreAutoCompare();
-    }
+    // 杀命中:P1 受 1 伤(3→2)
+    expect(harness.state.players[1].health).toBe(2);
+    expect(transformUsed(harness.state, 0)).toBe(true);
+    // 阶段首张(转化卡)= "上一张"
+    expect(lastSuit(harness.state)).toBe('♠');
   });
 
   // ─── 8. 第二段限一次:本阶段第二次被拒绝 ────────────────────
@@ -334,69 +323,59 @@ describe('界渐营', () => {
 
   // ─── 9. 第二段花色继承:上一张有花色 → 转化卡视为同花色 ────────────────────
   it('transform 花色继承:上一张♥ → 转化卡视为♥', async () => {
-    const restoreAutoCompare = disableAutoCompare();
-    try {
-      // 第一张:♥3 杀(建立 lastSuit=♥)
-      const first = makeCard('f1', '杀', '♥', '3');
-      // 第二张:用 ♣7 转化为杀,应继承 ♥ 花色
-      const src = makeCard('s1', '杀', '♣', '7');
-      const state: GameState = makeState({
-        players: [
-          makePlayer({ index: 0, name: 'P0', hand: ['f1', 's1'] }),
-          makePlayer({ index: 1, name: 'P1', character: '曹操' }),
-        ],
-        cardMap: { f1: first, s1: src },
-        currentPlayerIndex: 0,
-        phase: '出牌',
-      });
-      await harness.setup(state);
-      const P0 = harness.player('P0');
+    // 第一张:♥3 杀(建立 lastSuit=♥)
+    const first = makeCard('f1', '杀', '♥', '3');
+    // 第二张:用 ♣7 转化为杀,应继承 ♥ 花色
+    const src = makeCard('s1', '杀', '♣', '7');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['f1', 's1'] }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+      ],
+      cardMap: { f1: first, s1: src },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
 
-      // 用第一张杀(♥3)→ lastSuit=♥
-      await P0.useCardAndTarget('杀', 'f1', [1]);
-      await harness.player(1).pass();
-      expect(lastSuit(harness.state)).toBe('♥');
+    // 用第一张杀(♥3)→ lastSuit=♥
+    await P0.useCardAndTarget('杀', 'f1', [1]);
+    await harness.player(1).pass();
+    expect(lastSuit(harness.state)).toBe('♥');
 
-      // 单独触发 transform(不 use)→ 检查影子卡花色
-      await P0.triggerAction('界渐营', 'transform:杀', { cardId: 's1' });
+    // 单独触发 transform(不 use)→ 检查影子卡花色
+    await P0.triggerAction('界渐营', 'transform:杀', { cardId: 's1' });
 
-      // 验证影子卡被 override 为 ♥
-      const shadow = harness.state.cardMap['s1#界渐营'];
-      expect(shadow).toBeDefined();
-      expect(shadow.suit).toBe('♥');
-      expect(shadow.color).toBe('红');
-    } finally {
-      restoreAutoCompare();
-    }
+    // 验证影子卡被 override 为 ♥
+    const shadow = harness.state.cardMap['s1#界渐营'];
+    expect(shadow).toBeDefined();
+    expect(shadow.suit).toBe('♥');
+    expect(shadow.color).toBe('红');
   });
 
   // ─── 10. 第二段无上一张:不继承花色,保留源卡花色 ────────────────────
   it('transform 无上一张:不继承花色,保留源卡花色', async () => {
-    const restoreAutoCompare = disableAutoCompare();
-    try {
-      const src = makeCard('c1', '杀', '♣', '7');
-      const state: GameState = makeState({
-        players: [
-          makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
-          makePlayer({ index: 1, name: 'P1', character: '曹操' }),
-        ],
-        cardMap: { c1: src },
-        currentPlayerIndex: 0,
-        phase: '出牌',
-      });
-      await harness.setup(state);
-      const P0 = harness.player('P0');
+    const src = makeCard('c1', '杀', '♣', '7');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['c1'] }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+      ],
+      cardMap: { c1: src },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
 
-      // 阶段首张即转化:无上一张 → 不继承
-      await P0.triggerAction('界渐营', 'transform:杀', { cardId: 'c1' });
+    // 阶段首张即转化:无上一张 → 不继承
+    await P0.triggerAction('界渐营', 'transform:杀', { cardId: 'c1' });
 
-      const shadow = harness.state.cardMap['c1#界渐营'];
-      expect(shadow).toBeDefined();
-      // 保留源卡花色 ♣
-      expect(shadow.suit).toBe('♣');
-      expect(shadow.color).toBe('黑');
-    } finally {
-      restoreAutoCompare();
-    }
+    const shadow = harness.state.cardMap['c1#界渐营'];
+    expect(shadow).toBeDefined();
+    // 保留源卡花色 ♣
+    expect(shadow.suit).toBe('♣');
+    expect(shadow.color).toBe('黑');
   });
 });

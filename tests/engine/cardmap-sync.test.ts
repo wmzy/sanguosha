@@ -10,8 +10,10 @@ import { applyAtom } from '../../src/engine/core/apply';
 import { notifyStateChange } from '../../src/engine/core/notify';
 import { runDetached, whenIdle } from '../../src/engine/core/run-tracker';
 import { buildView } from '../../src/engine/index';
+import { mutateCard, removeCard, replaceCardMap, upsertCard } from '../../src/engine/core/card-map';
 import type { GameState, GameView, ViewEvent } from '../../src/engine/types';
 import { eventsForViewer } from '../../src/engine/view/events-for-viewer';
+import { publishCardMapChanges } from '../../src/engine/view/cardMapSync';
 import { viewReducer } from '../../src/engine/view/reducer';
 import {
   SkillTestHarness,
@@ -91,9 +93,11 @@ describe('cardMap 增量同步', () => {
     await applyAtom(state, { type: '加标签', player: 0, tag: '测试/基线' });
     expect(wire.drain().some((e) => e.view?.type === 'cardMapSync')).toBe(false);
 
-    // 模拟红颜/朱雀羽扇式的原地改牌(不产生任何 atom 事件)
-    state.cardMap.d1.suit = '♥';
-    state.cardMap.d1.color = '红';
+    // 模拟红颜/朱雀羽扇式的原地改牌(不产生任何 atom 事件;经写入口记账)
+    mutateCard(state, 'd1', (card) => {
+      card.suit = '♥';
+      card.color = '红';
+    });
     notifyStateChange(state);
 
     const entry = state.atomHistory.at(-1);
@@ -111,7 +115,7 @@ describe('cardMap 增量同步', () => {
     const state = makeState();
     await applyAtom(state, { type: '加标签', player: 0, tag: '测试/基线' });
     const since = state.seq;
-    state.cardMap.c2 = makeCard('c2', '闪', '♠', '2');
+    upsertCard(state, makeCard('c2', '闪', '♠', '2'));
     notifyStateChange(state);
 
     const all = eventsForViewer(state, 0, 0);
@@ -132,9 +136,9 @@ describe('cardMap 增量同步', () => {
     // 受 run 追踪的链(runVirtualSlash 同构):建牌 → 应用 atom(逐 notify 已发布 upsert)
     // → 收尾删除,其后没有任何 atom notify 可搭。
     runDetached(state, async (s) => {
-      s.cardMap.v1 = makeCard('v1', '杀', '♠', 'A');
+      upsertCard(s, makeCard('v1', '杀', '♠', 'A'));
       await applyAtom(s, { type: '加标签', player: 0, tag: '测试/虚拟' });
-      delete s.cardMap.v1;
+      removeCard(s, 'v1');
     });
     await whenIdle(state);
 
@@ -191,5 +195,122 @@ describe('cardMap 增量同步', () => {
     });
     harness.processAllEvents();
     expect(P2.processedView.cardMap['c1#武圣']).toBeUndefined();
+  });
+
+  it('整表替换(replaceCardMap)按已发布基线全表 diff 发布 removed 与 upsert', async () => {
+    const state = makeState();
+    await applyAtom(state, { type: '加标签', player: 0, tag: '测试/基线' });
+    const wire = createWireClient(state, 0);
+
+    // d1 删除、c1 改牌面、c3 新增(整体差异由全量脏走一次全表 diff)
+    replaceCardMap(state, {
+      c1: makeCard('c1', '桃', '♦', 'A'),
+      c3: makeCard('c3', '杀', '♣', '3'),
+    });
+    notifyStateChange(state);
+
+    const entry = state.atomHistory.at(-1);
+    expect(entry?.kind).toBe('viewSync');
+    expect(entry?.kind === 'viewSync' ? entry.viewEvents.othersView : null).toMatchObject({
+      type: 'cardMapSync',
+      removed: ['d1'],
+      upsert: [{ id: 'c1', suit: '♦' }, { id: 'c3' }],
+    });
+    wire.drain();
+    expect(Object.keys(wire.view.cardMap).sort()).toEqual(['c1', 'c3']);
+    expect(wire.view.cardMap.c1?.suit).toBe('♦');
+    assertViewConsistency(wire.view, state, 0);
+  });
+
+  it('dispatch preceding 被拒回滚后稳定点补发不产生幽灵条目', async () => {
+    const harness = new SkillTestHarness();
+    const state = makeHarnessState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['r1', 'b1'], skills: ['武圣', '杀', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P1' }),
+        makePlayer({ index: 2, name: 'P2' }),
+      ],
+      cardMap: {
+        r1: makeCard('r1', '闪', '♥', '5'),
+        b1: makeCard('b1', '闪', '♠', '6'),
+        x1: makeCard('x1', '桃', '♦', '7'),
+      },
+      deck: ['x1'],
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    // 先落一个 atom:回滚后 atomHistory 非空,稳定点发布真正走脏集合 diff(而非「历史为空」早退)
+    await applyAtom(state, { type: '加标签', player: 0, tag: '测试/基线' });
+    const P0 = harness.player('P0');
+    const wire = createWireClient(state, 0);
+
+    // preceding=[武圣 transform] 建影子卡 → 主 action=杀.use(目标为自己 → 非法)被拒
+    const accepted = await P0.tryDispatch({
+      skillId: '杀',
+      actionType: 'use',
+      params: { cardId: 'r1#武圣', targets: [0] },
+      preceding: [{ skillId: '武圣', actionType: 'transform', params: { cardId: 'r1' } }],
+    });
+    expect(accepted, '杀不能指定自己为目标,应被拒绝').toBe(false);
+    expect(state.cardMap['r1#武圣']).toBeUndefined();
+    const seq = state.seq;
+    const historyLength = state.atomHistory.length;
+
+    // 被撤销的影子卡从未发布过(基线里没有它):稳定点补发不得发 removed 幽灵条目
+    expect(publishCardMapChanges(state)).toBe(false);
+    expect(state.seq).toBe(seq);
+    expect(state.atomHistory).toHaveLength(historyLength);
+    expect(state.atomHistory.some((e) => e.kind === 'viewSync')).toBe(false);
+    wire.drain();
+    expect('r1#武圣' in wire.view.cardMap).toBe(false);
+    harness.processAllEvents(); // 内含全部 viewer 的 processedView vs buildView 一致性对比
+    assertViewConsistency(wire.view, state, 0);
+  });
+
+  it('dispatch preceding 被拒回滚不吞掉入口前尚未发布的真实 cardMap 增量', async () => {
+    const harness = new SkillTestHarness();
+    const state = makeHarnessState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['r1', 'b1'], skills: ['武圣', '杀', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P1' }),
+        makePlayer({ index: 2, name: 'P2' }),
+      ],
+      cardMap: {
+        r1: makeCard('r1', '闪', '♥', '5'),
+        b1: makeCard('b1', '闪', '♠', '6'),
+        x1: makeCard('x1', '桃', '♦', '7'),
+      },
+      deck: ['x1'],
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    // 先落一个 atom:回滚后 atomHistory 非空,入口前未发布的 v1 才走得到发布比较
+    await applyAtom(state, { type: '加标签', player: 0, tag: '测试/基线' });
+    const P0 = harness.player('P0');
+    const wire = createWireClient(state, 0);
+
+    // 动作入口前:经写入口新增一张牌,尚未发布(没有 notify)
+    upsertCard(state, makeCard('v1', '杀', '♠', 'A'));
+
+    const accepted = await P0.tryDispatch({
+      skillId: '杀',
+      actionType: 'use',
+      params: { cardId: 'r1#武圣', targets: [0] },
+      preceding: [{ skillId: '武圣', actionType: 'transform', params: { cardId: 'r1' } }],
+    });
+    expect(accepted).toBe(false);
+
+    // 回滚只撤销 preceding 的影子卡:入口前的真实新增 v1 必须照常发出,且没有幽灵 removed
+    expect(publishCardMapChanges(state)).toBe(true);
+    const entry = state.atomHistory.at(-1);
+    expect(entry?.kind).toBe('viewSync');
+    const othersView = entry?.kind === 'viewSync' ? entry.viewEvents.othersView : null;
+    expect(othersView).toMatchObject({ type: 'cardMapSync', upsert: [{ id: 'v1' }] });
+    expect(othersView && 'removed' in othersView).toBe(false);
+    wire.drain();
+    expect(wire.view.cardMap.v1?.name).toBe('杀');
+    expect('r1#武圣' in wire.view.cardMap).toBe(false);
+    harness.processAllEvents();
+    assertViewConsistency(wire.view, state, 0);
   });
 });

@@ -23,6 +23,7 @@
 //   - 转化卡:用 `仁德:杀:${source}:${target}:${seq}` 等虚拟卡 id,无实体;不入弃牌堆。
 import type { GameState, GameView, Json } from '../types';
 import { applyAtom } from '../core/apply'
+import { removeCard, upsertCard } from '../core/card-map';
 import { registerAction } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
 import { canSlash } from '../rules/slash-quota';
@@ -47,17 +48,17 @@ async function virtualPeach(state: GameState, source: number, target: number): P
   if (!t?.alive) return;
   if (t.health >= t.maxHealth) return;
   const cardId = `仁德:桃:${source}:${target}:${state.seq}`;
-  state.cardMap[cardId] = { id: cardId, name: '桃', suit: '', color: '无色', rank: 'A', type: '基本牌' };
+  upsertCard(state, { id: cardId, name: '桃', suit: '', color: '无色', rank: 'A', type: '基本牌' });
   await runUseFlow(state, source, cardId, [target], '桃', { virtual: true });
-  delete state.cardMap[cardId];
+  removeCard(state, cardId);
 }
 
 /** 视为使用一张【酒】:走 runUseFlow virtual（resolve=加增伤标记） */
 async function virtualWine(state: GameState, source: number): Promise<void> {
   const cardId = `仁德:酒:${source}:${source}:${state.seq}`;
-  state.cardMap[cardId] = { id: cardId, name: '酒', suit: '', color: '无色', rank: 'A', type: '基本牌' };
+  upsertCard(state, { id: cardId, name: '酒', suit: '', color: '无色', rank: 'A', type: '基本牌' });
   await runUseFlow(state, source, cardId, [source], '酒', { virtual: true });
-  delete state.cardMap[cardId];
+  removeCard(state, cardId);
 }
 
 const OPTIONS: RendeOptions = {
