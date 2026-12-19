@@ -39,8 +39,6 @@ import type { SkillModule } from '../types';
 
 const _SKILL_ID = '界仁心';
 const DISPLAY_NAME = '仁心';
-/** localVars 键:玩家是否发动(confirm) */
-const CONFIRMED_KEY = '仁心/confirmed';
 /** localVars 键:玩家弃置的装备牌 cardId */
 const CARD_CHOICE_KEY = '仁心/cardChoice';
 
@@ -99,9 +97,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === '界仁心/confirm') {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === '界仁心/selectCard') {
+      if (rt === '界仁心/selectCard') {
         const cid = params.cardId as string | undefined;
         if (typeof cid === 'string') st.localVars[CARD_CHOICE_KEY] = cid;
       }
@@ -126,14 +122,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, '界仁心/confirm', ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: `仁心:是否弃置一张装备牌并翻面,令 ${targetPlayer.name} 回复至1点体力?`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 15,
     });
-    delete ctx.state.localVars[CONFIRMED_KEY];
     if (!confirmed) return;
 
     // 二次检查:target 仍在濒死(owner 在等待期间未被改命)

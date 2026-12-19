@@ -118,7 +118,6 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
   const CONFIRM_RT = `${variant.name}/confirm`;
   const CHOOSE_RT = `${variant.name}/choose`;
   const OPTION_RT = `${variant.name}/option`;
-  const CONFIRMED_KEY = `${variant.name}/confirmed`;
   const CARD_KEY = `${variant.name}/cardId`;
   const TARGET_KEY = `${variant.name}/target`;
   const OPTION_KEY = `${variant.name}/option`; // 'damage' | 'lose'
@@ -155,9 +154,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
       const confirmed = params.choice === true || params.confirmed === true;
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = confirmed;
-      } else if (rt === CHOOSE_RT) {
+      if (rt === CHOOSE_RT) {
         st.localVars[CARD_KEY] = params.cardId ?? null;
         st.localVars[TARGET_KEY] = params.target ?? null;
       } else if (rt === OPTION_RT) {
@@ -191,7 +188,6 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
 
       // 1) 询问是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: variant.confirmTitle,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -228,7 +224,6 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
 
       const cardId = ctx.state.localVars[CARD_KEY] as string | undefined;
       const newTarget = ctx.state.localVars[TARGET_KEY] as number | undefined;
-      delete ctx.state.localVars[CONFIRMED_KEY];
       delete ctx.state.localVars[CARD_KEY];
       delete ctx.state.localVars[TARGET_KEY];
       // 未提供有效牌/目标 → 放弃发动(照常受伤)

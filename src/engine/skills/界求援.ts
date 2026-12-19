@@ -38,7 +38,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
-import { askConfirm, askResponse, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, confirmResultOf, defineConfirmAction, firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import {
   registerAction,
@@ -59,10 +59,6 @@ const OPTION_RT = `${SKILL_ID}/option`;
 /** 询问 RT:helper 选一张同类型不同牌名的牌(useCard) */
 const GIVE_CARD_RT = `${SKILL_ID}/giveCard`;
 
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-const TARGET_KEY = `${SKILL_ID}/target`;
-const OPTION_KEY = `${SKILL_ID}/option`;
-const CARD_KEY = `${SKILL_ID}/cardId`;
 /** 防同一张卡重复触发 */
 const PROCESSED_PREFIX = `${SKILL_ID}/processed/`;
 
@@ -109,7 +105,6 @@ async function runQiuYuan(
 
   // 1) confirm:是否发动
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRM_KEY,
     title: `求援:是否发动?(被 ${card.name} 指定)`,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -117,10 +112,9 @@ async function runQiuYuan(
     timeout: 15,
   });
   if (!confirmed) return;
-  delete state.localVars[CONFIRM_KEY];
 
   // 2) chooseTarget:选一名其他角色
-  const helperIdx = await askResponse<number | undefined>(state, CHOOSE_TARGET_RT, ownerId, {
+  const helperResult = await askResponse(state, CHOOSE_TARGET_RT, ownerId, {
     prompt: {
       type: 'choosePlayer',
       title: '求援:选择一名其他角色',
@@ -130,14 +124,14 @@ async function runQiuYuan(
         idx !== ownerId && idx !== source && state.players[idx]?.alive === true,
     },
     timeout: 15,
-    resultKey: TARGET_KEY,
   });
-  if (typeof helperIdx !== 'number') return;
+  const helperIdx = firstTargetOf(helperResult);
+  if (helperIdx === undefined) return;
   if (!state.players[helperIdx]?.alive) return;
   if (helperIdx === ownerId || helperIdx === source) return;
 
   // 3) helper 选 1(给牌) 或 2(成为额外目标)
-  const option = await askResponse<number | undefined>(state, OPTION_RT, helperIdx, {
+  const optionResult = await askResponse(state, OPTION_RT, helperIdx, {
     prompt: {
       type: 'confirm',
       title: `求援:1.交给 ${self.name} 一张同类型不同牌名的牌  2.成为此牌的额外目标`,
@@ -146,10 +140,9 @@ async function runQiuYuan(
     },
     defaultChoice: false,
     timeout: 15,
-    resultKey: OPTION_KEY,
   });
   // choice=true → option=1(给牌);choice=false/超时 → option=2(额外目标)
-  const choseGive = option === 1;
+  const choseGive = confirmResultOf(optionResult) === true;
 
   if (choseGive) {
     // 4a) 给牌:helper 选一张同类型不同牌名的牌
@@ -162,7 +155,7 @@ async function runQiuYuan(
       await runVirtualSlash(state, source, helperIdx, { prefix: SKILL_ID });
       return;
     }
-    let giveCardId = await askResponse<string | undefined>(state, GIVE_CARD_RT, helperIdx, {
+    const giveResult = await askResponse(state, GIVE_CARD_RT, helperIdx, {
       prompt: {
         type: 'useCard',
         title: `求援:交给 ${self.name} 一张同类型不同牌名的牌`,
@@ -173,8 +166,8 @@ async function runQiuYuan(
         },
       },
       timeout: 20,
-      resultKey: CARD_KEY,
     });
+    let giveCardId = firstCardIdOf(giveResult);
     if (!giveCardId || !matching.includes(giveCardId)) {
       giveCardId = matching[0]; // 超时/非法兜底:给第一张符合牌(matching 已基于手牌计算)
     }
@@ -209,14 +202,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true;
-      } else if (rt === CHOOSE_TARGET_RT) {
-        st.localVars[TARGET_KEY] = params.target;
-      }
-    },
+    async () => {},
   );
 
   // ── respond:helper 座次处理 option + giveCard ──
@@ -242,15 +228,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
         return null; // OPTION_RT 选项 confirm:任意 choice
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, pid);
-        if (rt === OPTION_RT) {
-          // choice=true → option=1(给牌);choice=false → option=2(额外目标)
-          st.localVars[OPTION_KEY] = params.choice === true ? 1 : 2;
-        } else if (rt === GIVE_CARD_RT) {
-          st.localVars[CARD_KEY] = params.cardId;
-        }
-      },
+      async () => {},
     );
   }
 

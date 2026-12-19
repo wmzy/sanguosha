@@ -11,7 +11,6 @@ import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 
 const CHOOSE_RT = '天妒/choose';
-const CHOICE_KEY = '天妒/choice';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -26,7 +25,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:玩家在「天妒/choose」询问下的选择
-  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, CHOICE_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, {
     mismatchError: '当前不是天妒选择',
   });
 
@@ -42,14 +41,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否获得
     const want = await askConfirm(ctx.state, CHOOSE_RT, ownerId, {
-      confirmedKey: CHOICE_KEY,
       title: '天妒:获得判定牌?',
       confirmLabel: '获得',
       cancelLabel: '不获得',
       defaultChoice: false,
       timeout: 10,
     });
-    delete ctx.state.localVars[CHOICE_KEY];
     if (!want) return;
 
     // 获得判定牌(处理区→手牌);拿走后判定 atom 的 afterHooks 清理为 no-op

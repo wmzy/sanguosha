@@ -45,7 +45,7 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
 import { PICK_RESULT_KEY } from '../rules/vars-keys';
-import { askChooseTarget, askConfirm, currentRequestType, firstTarget, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
 
 const _SKILL_ID = '界旋风';
@@ -58,9 +58,6 @@ const PICK_TARGET_RT = '界旋风/选目标';
 const PICK_CARD_RT = '界旋风/选牌';
 
 // localVars 键
-const CONFIRM_KEY = '界旋风/confirmed';
-const CONTINUE_KEY = '界旋风/continue';
-const TARGET_KEY = '界旋风/target';
 const DISCARD_EQUIP_KEY = '界旋风/弃置equipLoss';
 const DISCARD_TOTAL_KEY = '界旋风/弃置totalLoss';
 const OBTAIN_EQUIP_KEY = '界旋风/获得equipLoss';
@@ -93,7 +90,6 @@ async function pickAndDiscard(state: GameState, ownerId: number, step: 1 | 2): P
       state.players[t]?.alive === true &&
       hasDiscardableCards(state.players[t]),
     timeout: 20,
-    resultKey: TARGET_KEY,
   });
   if (typeof targetIdx !== 'number') return false;
 
@@ -118,7 +114,6 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
 
   // ── 1. confirm 询问 ──
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRM_KEY,
     title: '是否发动旋风?(依次弃至多 2 名角色至多 2 张牌)',
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -134,7 +129,6 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
   // ── 3. 询问是否继续第 2 次 ──
   if (!me.alive || !hasValidTargets(state, ownerId)) return;
   const cont = await askConfirm(state, CONTINUE_RT, ownerId, {
-    confirmedKey: CONTINUE_KEY,
     title: '是否继续弃置第二张牌?',
     confirmLabel: '继续',
     cancelLabel: '结束',
@@ -151,7 +145,7 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  // respond:旋风本人对各询问的回应。按 requestType 分支写 localVars。
+  // respond:旋风本人对各询问的回应(选牌结果仍按 requestType 分支写 localVars)。
   registerAction(
     state,
     skill.id,
@@ -168,16 +162,12 @@ export function onInit(skill: Skill, state: GameState) {
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
       if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
         return;
       }
       if (rt === CONTINUE_RT) {
-        st.localVars[CONTINUE_KEY] = params.choice === true || params.confirmed === true;
         return;
       }
       if (rt === PICK_TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
         return;
       }
       if (rt === PICK_CARD_RT) {

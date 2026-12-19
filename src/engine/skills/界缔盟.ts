@@ -33,7 +33,6 @@ import { totalCardCount } from '../util/player-query';
 import type { SkillModule } from '../types';
 
 const DISCARD_RT = '界缔盟/discard';
-const DISCARD_KEY = '界缔盟/discardCards';
 /** 出牌阶段结束时待弃牌数(X)。localVars: 鲁肃座次 → 弃牌数 */
 const PENDING_DISCARD_KEY = '界缔盟/待弃数';
 /** localVars: 出牌阶段结束时弃牌的归属者(鲁肃座次) */
@@ -47,7 +46,7 @@ const OPTIONS: DimengOptions = {
   chooseTitle: '缔盟:选择两名其他角色交换手牌(差不大于你的牌数)',
   mismatchError: '当前不是界缔盟询问',
   strictDiscardRespond: false,
-  resolveAfterTargets: async (st, ownerId, A, B, diff, _discardRt, _discardKey) => {
+  resolveAfterTargets: async (st, ownerId, A, B, diff, _discardRt) => {
     // 前置条件:两者手牌数差 ≤ 鲁肃的牌数(手牌+装备)
     const myCards = totalCardCount(st.players[ownerId]);
     if (diff > myCards) return; // 差值超过鲁肃牌数,不执行
@@ -84,7 +83,6 @@ const OPTIONS: DimengOptions = {
         st,
         ownerId,
         DISCARD_RT,
-        DISCARD_KEY,
         actualDiscard,
         `缔盟:出牌阶段结束,弃置 ${actualDiscard} 张牌`,
       );

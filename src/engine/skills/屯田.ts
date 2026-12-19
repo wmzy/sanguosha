@@ -37,7 +37,7 @@ import { DISTANCE_ATTACK_MOD_KEY } from '../rules/vars-keys';
 import { askConfirm, makeConfirmMount, registerConfirmRespond, registerJudgeCardHook } from '../util/skillRuntime';
 
 const CONFIRM_RT = '屯田/confirm';
-const CONFIRMED_KEY = '屯田/confirmed';
+const CONFIRMED_VAR = '屯田/判定确认';
 const TIAN_PREFIX = '屯田/田:';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -75,7 +75,7 @@ export function registerTunTianConfirmRespond(
 ): void {
   // 错误文案与原手写校验逐字一致:无 slot/非 请求回应 → '当前不需要回应',
   // requestType 不匹配 → '当前不是屯田确认'(requireRequestType 默认值同源)。
-  registerConfirmRespond(state, skillId, ownerId, confirmRt, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skillId, ownerId, confirmRt, {
     mismatchError: '当前不是屯田确认',
   });
 }
@@ -90,8 +90,8 @@ export function registerTianJudgeAfterHook(
   ownerId: number,
 ): void {
   registerJudgeCardHook(state, skillId, ownerId, '屯田', async (ctx, judgeCard) => {
-    // 必须由 askAndJudgeTunTian 预设 CONFIRMED_KEY(玩家已选择发动)
-    if (!ctx.state.localVars[CONFIRMED_KEY]) return;
+    // 必须由 askAndJudgeTunTian 预设 CONFIRMED_VAR(玩家已选择发动)
+    if (ctx.state.players[ownerId]?.vars[CONFIRMED_VAR] !== true) return;
 
     // 判定牌仅保留于私有本次判定 scope,不写 localVars。
     // 红桃:不拿(让 runJudgeFlow 收尾的 cleanupJudgeCard 把判定牌正常移入弃牌堆)
@@ -139,9 +139,8 @@ export async function askAndJudgeTunTian(
   // 牌堆空:无法判定,跳过
   if (ctx.state.zones.deck.length === 0) return;
 
-  // 询问是否发动(askConfirm 读后不删确认键:下方判定的 after hook 仍要读它)
+  // 询问是否发动(确认结果经等待型 atom result 返回)
   const confirmed = await askConfirm(ctx.state, confirmRt, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -150,8 +149,13 @@ export async function askAndJudgeTunTian(
   });
   if (!confirmed) return;
 
-  // 判定(判定 after hook 会读取 CONFIRMED_KEY 并完成拿牌/加田)
-  await runJudgeFlow(ctx.state, ownerId, '屯田');
+  // 判定(判定 after hook 经 player.vars 确认标记完成拿牌/加田)
+  self.vars[CONFIRMED_VAR] = true;
+  try {
+    await runJudgeFlow(ctx.state, ownerId, '屯田');
+  } finally {
+    delete ctx.state.players[ownerId]?.vars[CONFIRMED_VAR];
+  }
 }
 
 /** 回合外触发(标版行为):必须非自己回合才询问 + 判定 */

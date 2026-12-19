@@ -37,7 +37,6 @@ import {
 } from '../util/skillRuntime';
 
 const CONFIRM_RT = '连营/confirm';
-const CONFIRMED_KEY = '连营/confirmed';
 // 获得/弃置 before-hook 写入:标记本次 atom 涉及陆逊的手牌(值=before 手牌数,>=1)
 const HAND_BEFORE_KEY = '连营/handBefore';
 
@@ -48,7 +47,6 @@ export interface LianyingOptions {
   description: string;
   /** 是否发动询问的 requestType(标 '连营/confirm' / 界 '界连营/trigger') */
   confirmRt: string;
-  confirmedKey: string;
   /** before-hook 标记键:apply 前手牌数(界版兼作 X=失去手牌数) */
   handBeforeKey: string;
   /** respond 可处理的全部 requestType(标 [confirm] / 界 [trigger, select]) */
@@ -58,8 +56,6 @@ export interface LianyingOptions {
   /** 触发结算(公共守卫已过:存活 + 手牌归零 + 牌堆/弃牌堆可摸;lostCount=本次失去的手牌数)。
    *  标版:确认后自己摸一张;界版:确认后选至多 X 名角色各摸一张。 */
   trigger: (state: GameState, ownerId: number, lostCount: number) => Promise<void>;
-  /** respond execute(validate 已断言 requestType ∈ respondRts) */
-  respondExecute: (st: GameState, ownerId: number, params: Record<string, Json>) => void;
   /** onMount confirm 按钮(defineConfirmOptions 透传) */
   mount: ConfirmActionOptions;
 }
@@ -109,9 +105,7 @@ export function createLianyingSkill(opts: LianyingOptions) {
           mismatchError: opts.mismatchError,
         }).error;
       },
-      async (st: GameState, params: Record<string, Json>) => {
-        opts.respondExecute(st, ownerId, params);
-      },
+      async () => {},
     );
 
     // ── 移动牌 before+after:从自己手牌区移走牌(打出/使用/被拆等) ──
@@ -219,13 +213,11 @@ const OPTIONS: LianyingOptions = {
   skillName: '连营',
   description: '被动技:当你失去最后的手牌时,你可以摸一张牌',
   confirmRt: CONFIRM_RT,
-  confirmedKey: CONFIRMED_KEY,
   handBeforeKey: HAND_BEFORE_KEY,
   respondRts: [CONFIRM_RT],
   mismatchError: '当前不是连营确认',
   trigger: async (state, ownerId, _lostCount) => {
     const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动连营?(失去最后的手牌,摸一张牌)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -234,9 +226,6 @@ const OPTIONS: LianyingOptions = {
     });
     if (!confirmed) return;
     await applyAtom(state, { type: '摸牌', player: ownerId, count: 1 });
-  },
-  respondExecute: (st, _ownerId, params) => {
-    st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
   },
   mount: {
     label: '连营',

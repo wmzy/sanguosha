@@ -23,7 +23,7 @@
 //
 // 本文件同时导出 createFangzhuSkill 工厂(放逐族共享实现),界放逐 复用之,
 // 仅注入 技能名/描述/询问 requestType(界放逐/…)/文案/结算语序 差异;
-// localVars 确认与目标键、翻面标签 '放逐/翻面' 与标版共用——同一角色只会拥有一版放逐。
+// 翻面标签 '放逐/翻面' 与标版共用——同一角色只会拥有一版放逐。
 import type {
   FrontendAPI,
   GameState,
@@ -36,13 +36,10 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, askResponse, currentRequestType, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, defineConfirmAction, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 
-// 放逐族共享键(localVars):确认与目标结果
-// (翻面标签 '放逐/翻面' 与跳过标志 '放逐/skipAll' 由 face-down 通用版按 reason '放逐'
-//  构造,标/界放逐共用——同一角色只会拥有一版放逐)
-const CONFIRMED_KEY = '放逐/confirmed';
-const TARGET_KEY = '放逐/target';
+// 翻面标签 '放逐/翻面' 与跳过标志 '放逐/skipAll' 由 face-down 通用版按 reason '放逐'
+// 构造,标/界放逐共用——同一角色只会拥有一版放逐。
 
 /** 放逐族差异参数。 */
 export interface FangzhuOptions {
@@ -88,15 +85,7 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
           mismatchError: '当前不是放逐询问',
         }).error;
       },
-      async (st: GameState, params: Record<string, Json>) => {
-        const rt = currentRequestType(st, ownerId);
-        if (rt === opts.confirmRt) {
-          st.localVars[CONFIRMED_KEY] = params.choice === true;
-        } else if (rt === opts.targetRt) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-        }
-      },
+      async () => {},
     );
 
     // ── 受到伤害后 after:曹丕受伤后,选目标 → 摸 X 张 + 翻面(语序按版本注入)──
@@ -118,7 +107,6 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: opts.confirmTitle(lostHealth),
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -128,8 +116,7 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
       if (!confirmed) return;
 
       // 选目标(其他存活角色)
-      const target = await askResponse<number>(ctx.state, opts.targetRt, ownerId, {
-        resultKey: TARGET_KEY,
+      const targetResult = await askResponse(ctx.state, opts.targetRt, ownerId, {
         prompt: {
           type: 'choosePlayer',
           title: opts.chooseTitle,
@@ -140,7 +127,8 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
         },
         timeout: 15,
       });
-      if (typeof target !== 'number') return;
+      const target = firstTargetOf(targetResult);
+      if (target === undefined) return;
       if (!ctx.state.players[target]?.alive) return;
 
       if (opts.drawFirst) {

@@ -14,13 +14,12 @@
 //   2. respond validate:GIVE_RT pending 下 allocation 超 2 张牌 → 拒绝
 //   3. respond validate:GIVE_RT pending 下 allocation 超 2 名目标 → 拒绝
 //   4. respond validate:GIVE_RT pending 下 allocation 含自己 → 拒绝
-//   5. respond execute:GIVE_RT pending 下 allocation 写入 localVars['遗计/allocation']
-//   6. respond execute:CONFIRM_RT pending 下 choice=true 写入 localVars['遗计/confirmed']
-//   7. 端到端:P0 杀 P1 → P1 confirm → 摸2张 + 交2张给2人 → P1 手牌空,P2/P3 各得1
-//   8. 端到端:P0 杀 P1 → P1 confirm → 摸2张 + 只交1张给1人 → P1 留1张,P2 得1张
-//   9. 端到端:P0 杀 P1 → P1 confirm=false → 摸2张,不交牌
-//  10. 端到端:无其他存活角色 → 摸2张后跳过交牌(不发 confirm 询问)
-//  11. 端到端:GIVE_RT prompt 为 distribute/allocate(至多 2 张 / 2 人 / 不含自己)
+//   5. respond:GIVE_RT pending 下 allocation 写入 localVars['遗计/allocation']
+//   6. 端到端:P0 杀 P1 → P1 confirm → 摸2张 + 交2张给2人 → P1 手牌空,P2/P3 各得1
+//   7. 端到端:P0 杀 P1 → P1 confirm → 摸2张 + 只交1张给1人 → P1 留1张,P2 得1张
+//   8. 端到端:P0 杀 P1 → P1 confirm=false → 摸2张,不交牌
+//   9. 端到端:无其他存活角色 → 摸2张后跳过交牌(不发 confirm 询问)
+//  10. 端到端:GIVE_RT prompt 为 distribute/allocate(至多 2 张 / 2 人 / 不含自己)
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
@@ -217,30 +216,6 @@ describe('界遗计', () => {
     expect(stored).toHaveLength(2);
     expect(stored![0]).toEqual({ target: 1, cardIds: ['a'] });
     expect(stored![1]).toEqual({ target: 2, cardIds: ['b'] });
-  });
-
-  it('respond:CONFIRM_RT choice=true 写入 localVars', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P1', hand: [], skills: ['界遗计'] }),
-        makePlayer({ index: 1, name: 'P2', hand: [], skills: ['杀'] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P1 = harness.player('P1');
-
-    injectPending(state, 0, '界遗计/giveConfirm', { type: 'confirm', title: '是否交牌?' });
-
-    await P1.expectAccepted({
-      skillId: '界遗计',
-      actionType: 'respond',
-      params: { choice: true },
-    });
-    await harness.waitForStable();
-    expect(state.localVars['遗计/confirmed']).toBe(true);
   });
 
   // ─── 端到端 ─────────────────────────────────

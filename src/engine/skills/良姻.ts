@@ -28,7 +28,7 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, askChooseTarget, askMandatoryCardChoice, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { currentRequestType, askConfirm, askChooseTarget, askMandatoryCardChoice, requireRequestType } from '../util/skillRuntime';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 
 /** owner.vars key:箜声牌 cardId 列表(由 箜声.ts 维护,良姻只读) */
@@ -40,11 +40,7 @@ const MODE_RT = '良姻/摸弃'; // 选摸/弃
 const DISCARD_RT = '良姻/弃牌'; // 弃牌(自己/目标共用,按座次区分)
 const HEAL_RT = '良姻/回血'; // 选回血目标
 
-const CONFIRMED_KEY = '良姻/confirmed';
-const TARGET_KEY = '良姻/目标';
 const MODE_KEY = '良姻/摸弃'; // '摸' | '弃'
-const DISCARD_KEY = '良姻/弃牌结果';
-const HEAL_KEY = '良姻/回血目标';
 
 /** 本回合是否已触发良姻(turn.vars,回合结束自动清空) */
 function triggeredKey(ownerId: number): string {
@@ -82,7 +78,6 @@ async function performLiangyin(
 
   // 1) 是否发动
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: `是否发动良姻?(与一名其他角色各摸/弃一张牌,X=${x})`,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -90,10 +85,8 @@ async function performLiangyin(
     timeout: 15,
   });
   if (!confirmed) {
-    delete state.localVars[CONFIRMED_KEY];
     return;
   }
-  delete state.localVars[CONFIRMED_KEY];
 
   // 2) 选一名其他角色
   const target = await askChooseTarget(state, TARGET_RT, ownerId, {
@@ -101,7 +94,6 @@ async function performLiangyin(
     filter: (_view, t) =>
       t !== ownerId && state.players[t]?.alive === true,
     timeout: 15,
-    resultKey: TARGET_KEY,
   });
   if (typeof target !== 'number' || !state.players[target]?.alive) return;
 
@@ -152,7 +144,6 @@ async function performLiangyin(
     title: `良姻:令一名手牌数为${x}的角色回复1点体力(可不选)`,
     filter: (_view, t) => candidates.includes(t),
     timeout: 15,
-    resultKey: HEAL_KEY,
   });
   if (typeof healTarget === 'number' && state.players[healTarget]?.alive) {
     await applyAtom(state, {
@@ -170,7 +161,6 @@ async function discardOne(state: GameState, player: number): Promise<void> {
   if (!pl?.alive || pl.hand.length === 0) return;
   // 强制选牌询问四段(询问 + 超时兜底)收敛于 askMandatoryCardChoice
   const cards = await askMandatoryCardChoice(state, DISCARD_RT, player, {
-    resultKey: DISCARD_KEY,
     count: 1,
     title: '良姻:弃置一张牌',
     timeout: 20,
@@ -250,19 +240,8 @@ export function onInit(skill: Skill, state: GameState) {
       },
       async (st: GameState, params: Record<string, Json>) => {
         const rt = currentRequestType(st, seatId);
-        if (rt === CONFIRM_RT) {
-          st.localVars[CONFIRMED_KEY] =
-            params.choice === true || params.confirmed === true;
-        } else if (rt === TARGET_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-        } else if (rt === MODE_RT) {
+        if (rt === MODE_RT) {
           st.localVars[MODE_KEY] = params.choice === true ? '摸' : '弃';
-        } else if (rt === DISCARD_RT) {
-          st.localVars[DISCARD_KEY] = params.cardIds;
-        } else if (rt === HEAL_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[HEAL_KEY] = t;
         }
       },
     );

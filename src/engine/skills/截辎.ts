@@ -51,16 +51,13 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
-import { askChooseTarget, askConfirm, currentRequestType, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 
 /** localVars key:最近一个正常开始的摸牌阶段所属玩家 */
 const NORMAL_KEY = '截辎/normalDrawPhase';
 /** "辎"标记 id(加在目标玩家 marks 上,唯一实例) */
 const ZI_MARK_ID = '辎';
-/** localVars key:owner 是否发动 截辎 */
-const CONFIRM_KEY = '截辎/confirmed';
-/** localVars key:owner 选择的目标 */
-const TARGET_KEY = '截辎/target';
+
 /** requestType:发动询问 */
 const CONFIRM_RT = '截辎/confirm';
 /** requestType:选目标 */
@@ -105,14 +102,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是截辎询问',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === CHOOSE_TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      }
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 
@@ -165,7 +155,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问 owner 是否发动 截辎
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '是否发动截辎?(选择一名角色:若其手牌数全场最少且没有"辎",其获得"辎"标记,否则其摸一张牌)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -179,7 +168,6 @@ export function onInit(skill: Skill, state: GameState) {
       title: '截辎:选择一名角色(手牌全场最少且没"辎"→获得"辎";否则其摸一张牌)',
       filter: (view: GameView, t: number) => view.players[t]?.alive === true,
       timeout: 20,
-      resultKey: TARGET_KEY,
     });
     if (typeof target !== 'number') return;
     if (!ctx.state.players[target]?.alive) return;

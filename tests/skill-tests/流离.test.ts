@@ -105,10 +105,7 @@ describe('流离:成为杀的目标时转移', () => {
       baseSeq: state.seq,
     });
 
-    // confirm 状态被写
-    expect(state.localVars['流离/confirmed']).toBe(true);
-
-    // 现在应进入 流离/chooseTarget pending
+    // confirm 结果经等待型 atom result 通道传递;现在应进入 流离/chooseTarget pending
     expect(state.pendingSlots.size).toBeGreaterThan(0);
     const slotAtom2 = [...state.pendingSlots.values()][0].atom as {
       type: string;

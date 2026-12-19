@@ -34,7 +34,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── confirm respond:黄月英本人回应是否摸牌 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, '集智/confirmed', {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, {
     mismatchError: '当前不是集智确认窗口',
     wrongTypeError: '当前不是集智确认窗口',
   });
@@ -56,7 +56,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否摸牌(faithful to "你可以摸一张牌")
     const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: '集智/confirmed',
       title: '是否发动集智摸一张牌?',
       confirmLabel: '摸牌',
       cancelLabel: '不摸',

@@ -33,7 +33,6 @@ import {
   validateLuanwuUse,
   runLuanwuMainLoop,
   validateLuanwuSlashRespond,
-  applyLuanwuSlashRespond,
   defineLuanwuSlashRespondAction,
 } from './乱武';
 import { JIELUANWU_SLASHED_KEY, LUANWU_USED_KEY } from '../rules/vars-keys';
@@ -130,9 +129,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (currentRequestType(st, seat) === FINAL_TARGET_RT) {
         const t = firstTarget(params);
         if (typeof t === 'number') st.localVars[FINAL_TARGET_VAR] = t;
-        return;
       }
-      applyLuanwuSlashRespond(st, params);
     },
   );
 }

@@ -60,7 +60,7 @@ const RT_ASK_OPTION = `${SKILL_ID}/askOption`; // 选选项 1 或 2
 const RT_ASK_OWN = `${SKILL_ID}/askOwn`; // 选自己 N 张手牌弃置(选项1)
 
 /** localVars 键 */
-const LV_USE = `${SKILL_ID}/use`; // boolean
+ // boolean
 const LV_TARGET = `${SKILL_ID}/target`; // number
 const LV_CARDS = `${SKILL_ID}/cards`; // string[]
 const LV_OPTION = `${SKILL_ID}/option`; // 'self' | 'defer'
@@ -187,9 +187,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === RT_ASK_USE) {
-        st.localVars[LV_USE] = params.choice === true;
-      } else if (rt === RT_ASK_TARGET) {
+      if (rt === RT_ASK_TARGET) {
         const t =
           (typeof params.target === 'number' ? params.target : undefined) ??
           (Array.isArray(params.targets) && typeof params.targets[0] === 'number'
@@ -237,7 +235,6 @@ export function onInit(skill: Skill, state: GameState) {
     try {
       // ── 1. 询问发动 ──
       const useConfirmed = await askConfirm(ctx.state, RT_ASK_USE, ownerId, {
-        confirmedKey: LV_USE,
         title: '是否发动镇军?(弃置一名角色X张牌,X为其手牌数减体力值且至少为1)',
         confirmLabel: '发动',
         cancelLabel: '不发动',

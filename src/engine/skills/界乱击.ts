@@ -39,7 +39,7 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
 import { runUseFlow, chargeOnSettle } from '../flows/use-card';
-import { askResponse, requireRequestType, registerTransformAction, mountTransformAction, engineCanPlayNowReason, firstTarget, type TransformActionOptions } from '../util/skillRuntime';
+import { askResponse, requireRequestType, registerTransformAction, mountTransformAction, engineCanPlayNowReason, firstTarget, firstTargetOf, type TransformActionOptions } from '../util/skillRuntime';
 import { alivePlayersClockwiseFrom } from '../util/player-query';
 import { OPTIONS } from './乱击';
 
@@ -47,8 +47,6 @@ const SKILL_ID = '界乱击';
 const DISPLAY_NAME = '乱击';
 /** "少选一个目标"请求回应的 requestType(路由到本技能 respond) */
 const SKIP_TARGET_RT = `${SKILL_ID}/skipTarget`;
-/** localVars key:玩家选择的排除目标座次(number | undefined | null) */
-const SKIP_TARGET_KEY = `${SKILL_ID}/skipTargetChoice`;
 
 // 转化部分与标版完全一致:spread 乱击.ts 的共享 OPTIONS(cardPredicate/comboFilter/
 // activeWhen 同花色扫描/targetFilter 逐字共用),仅覆盖界版文案差异(invalidError/
@@ -113,7 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
       let targets = defaultTargets;
       if (defaultTargets.length >= 1) {
         // prompt 带 description(可放弃说明),askChooseTarget 不支持该字段,走 askResponse。
-        const skipTarget = await askResponse<number>(state, SKIP_TARGET_RT, from, {
+        const result = await askResponse(state, SKIP_TARGET_RT, from, {
           prompt: {
             // choosePlayer(非 selectTarget):服务端驱动的 pending 目标选择只有
             // choosePlayer 被投影层(resolveChoosePlayerCandidates)、前端 AwaitingPrompt
@@ -127,9 +125,9 @@ export function onInit(skill: Skill, state: GameState) {
             filter: (_view, t) => defaultTargets.includes(t),
           },
           timeout: 20,
-          resultKey: SKIP_TARGET_KEY,
         });
-        if (typeof skipTarget === 'number') {
+        const skipTarget = firstTargetOf(result);
+        if (skipTarget !== undefined) {
           targets = defaultTargets.filter((t) => t !== skipTarget);
         }
       }
@@ -167,10 +165,7 @@ export function onInit(skill: Skill, state: GameState) {
       // target 必须在候选目标中(由 prompt.filter 限制,后端兜底)
       return null;
     },
-    async (state: GameState, params: Record<string, Json>) => {
-      const target = firstTarget(params);
-      state.localVars[SKIP_TARGET_KEY] = target ?? null;
-    },
+    async () => {},
   );
 
 }

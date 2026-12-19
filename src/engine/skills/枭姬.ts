@@ -19,7 +19,7 @@ import type { Skill, GameState } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -37,21 +37,14 @@ async function triggerXiaoji(state: GameState, ownerId: number, count: number): 
   for (let i = 0; i < count; i++) {
     const me = state.players[ownerId];
     if (!me?.alive) return; // 死亡不再触发
-    delete state.localVars['枭姬/confirmed'];
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: '枭姬/confirm',
-      target: ownerId,
-      prompt: {
-        type: 'confirm',
-        title: '是否发动枭姬?(摸两张牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-      },
+    const confirmed = await askConfirm(state, '枭姬/confirm', ownerId, {
+      title: '是否发动枭姬?(摸两张牌)',
+      confirmLabel: '发动',
+      cancelLabel: '不发动',
       defaultChoice: true,
       timeout: 10,
     });
-    if (state.localVars['枭姬/confirmed']) {
+    if (confirmed) {
       await applyAtom(state, { type: '摸牌', player: ownerId, count: 2 });
     }
   }
@@ -60,8 +53,8 @@ async function triggerXiaoji(state: GameState, ownerId: number, count: number): 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  // respond:玩家回应"是否发动枭姬"询问,设 localVars 标记结果
-  registerConfirmRespond(state, skill.id, ownerId, '枭姬/confirm', '枭姬/confirmed', {
+  // respond:玩家回应"是否发动枭姬"询问(结果由等待型 atom result 通道传递)
+  registerConfirmRespond(state, skill.id, ownerId, '枭姬/confirm', {
     mismatchError: '当前不是枭姬窗口',
     wrongTypeError: '当前不是枭姬窗口',
   });

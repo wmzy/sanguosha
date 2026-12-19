@@ -47,9 +47,8 @@ const YIN_TRACK_KEY = '审时/阴/追踪';
 const YANG_DEATH_CONFIRM_RT = '审时/阳/致死确认';
 const YANG_DEATH_TARGET_RT = '审时/阳/致死目标';
 
-const YIN_CONFIRMED_KEY = '审时/阴/confirmed';
 const YIN_GIVE_KEY = '审时/阴/giveCard';
-const YANG_DEATH_CONFIRMED_KEY = '审时/阳/致死确认结果';
+
 const YANG_DEATH_TARGET_KEY = '审时/阳/致死目标结果';
 
 type YinTrack = Array<{ source: number; cardId: string }>;
@@ -137,14 +136,9 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === YIN_CONFIRM_RT) {
-        st.localVars[YIN_CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === YIN_GIVE_RT) {
+      if (rt === YIN_GIVE_RT) {
         const ids = normalizeCardIds(params);
         if (ids.length > 0) st.localVars[YIN_GIVE_KEY] = ids;
-      } else if (rt === YANG_DEATH_CONFIRM_RT) {
-        st.localVars[YANG_DEATH_CONFIRMED_KEY] =
-          params.choice === true || params.confirmed === true;
       } else if (rt === YANG_DEATH_TARGET_RT) {
         const t = firstTarget(params);
         if (typeof t === 'number') st.localVars[YANG_DEATH_TARGET_KEY] = t;
@@ -203,7 +197,6 @@ export function onInit(skill: Skill, state: GameState) {
       // 若其因此死亡,可令一名角色摸至四张
       if (!st.players[target]?.alive) {
         const deathConfirmed = await askConfirm(st, YANG_DEATH_CONFIRM_RT, from, {
-          confirmedKey: YANG_DEATH_CONFIRMED_KEY,
           title: '审时:目标因此死亡,是否令一名角色将手牌摸至四张?',
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -232,7 +225,6 @@ export function onInit(skill: Skill, state: GameState) {
             await drawToFour(st, chosen);
           }
         }
-        delete st.localVars[YANG_DEATH_CONFIRMED_KEY];
       }
 
       await popFrame(st);
@@ -255,7 +247,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const yinConfirmed = await askConfirm(ctx.state, YIN_CONFIRM_RT, ownerId, {
-      confirmedKey: YIN_CONFIRMED_KEY,
       title: '审时(阴):是否观看其手牌并交给其一张牌?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -263,7 +254,6 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!yinConfirmed) return; // 不发动 → 不翻转
-    delete ctx.state.localVars[YIN_CONFIRMED_KEY];
 
     // 选一张手牌交给其(owner 选自己的一张手牌;"观看其手牌"为信息优势,牌由 owner 给出)
     delete ctx.state.localVars[YIN_GIVE_KEY];

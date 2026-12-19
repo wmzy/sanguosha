@@ -38,8 +38,6 @@ import { currentRequestType, askConfirm, requireRequestType } from '../util/skil
 const CONFIRM_REQUEST = '界趫猛/confirm';
 /** 选牌面板 requestType */
 const PICK_REQUEST = '界趫猛/pick';
-/** localVars key:是否发动(respond 写,hook 读) */
-const CONFIRMED_KEY = '趫猛/confirmed';
 /** localVars key:选牌结果(respond 写,hook 读) */
 const PICK_RESULT_KEY = '趫猛/pickResult';
 
@@ -131,9 +129,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_REQUEST) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_REQUEST) {
+      if (rt === PICK_REQUEST) {
         writePickResult(st, params, PICK_RESULT_KEY);
       }
     },
@@ -163,7 +159,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否发动趫猛(可选触发:官方「你可以」)
     const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '趫猛:是否弃置目标一张牌?',
       confirmLabel: '发动',
       cancelLabel: '不发动',

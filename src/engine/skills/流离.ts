@@ -61,9 +61,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (state, params) => {
       const requestType = currentRequestType(state, ownerId);
-      if (requestType === '流离/confirm') {
-        state.localVars['流离/confirmed'] = params.choice === true || params.confirmed === true;
-      } else if (requestType === '流离/pickDiscard') {
+      if (requestType === '流离/pickDiscard') {
         // 兼容 {cardIds:[id]} 与浏览器两步式 {cardId} 两种形状
         state.localVars['流离/discard'] = normalizeCardIds(params)[0];
       } else {
@@ -85,7 +83,6 @@ export function onInit(skill: Skill, state: GameState) {
     // 询问是否发动流离(先记杀来源:respond 兜底校验用,pending atom 无 source)
     ctx.state.localVars['流离/来源'] = atom.source;
     const confirmed = await askConfirm(ctx.state, '流离/confirm', ownerId, {
-      confirmedKey: '流离/confirmed',
       title: '是否发动流离?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -160,7 +157,6 @@ export function onInit(skill: Skill, state: GameState) {
         });
       }
     }
-    delete ctx.state.localVars['流离/confirmed'];
     delete ctx.state.localVars['流离/target'];
     delete ctx.state.localVars['流离/来源'];
   }, { ownerIs: 'target' });

@@ -21,7 +21,6 @@ import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond, registerJudgeCardHook } from '../util/skillRuntime';
 
 const CONFIRM_RT = '暴虐/confirm';
-const CONFIRMED_KEY = '暴虐/confirmed';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -41,7 +40,7 @@ export function registerTyrannyConfirmRespond(
   ownerId: number,
   confirmRt: string,
 ): void {
-  registerConfirmRespond(state, skillId, ownerId, confirmRt, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skillId, ownerId, confirmRt, {
     mismatchError: '当前不是暴虐确认',
   });
 }
@@ -76,7 +75,6 @@ export async function askTyrannyJudgeAfterDamage(
 
   // 询问是否判定
   return askConfirm(ctx.state, confirmRt, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: titleFor(source.name),
     confirmLabel: '判定',
     cancelLabel: '不判定',

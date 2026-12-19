@@ -36,7 +36,7 @@ const _SKILL_ID = '界绝策';
 const DISPLAY_NAME = '绝策';
 
 const CONFIRM_RT = '界绝策/confirm';
-const CONFIRMED_KEY = '界绝策/confirmed';
+
 const CHOOSE_RT = '界绝策/choose';
 const CHOSEN_KEY = '界绝策/target';
 
@@ -81,9 +81,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === CHOOSE_RT) {
+      if (rt === CHOOSE_RT) {
         const targets = params.targets as number[] | undefined;
         if (Array.isArray(targets) && targets.length === 1) st.localVars[CHOSEN_KEY] = targets[0];
       }
@@ -114,7 +112,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 1) 询问是否发动绝策
       const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '是否发动绝策?(对一名手牌数≤你的其他角色造成1点伤害)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -122,10 +119,8 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 15,
       });
       if (!confirmed) {
-        delete st.localVars[CONFIRMED_KEY];
         return;
       }
-      delete st.localVars[CONFIRMED_KEY];
 
       // 2) 询问选目标(合法:其他存活角色且手牌数 ≤ 自己)
       delete st.localVars[CHOSEN_KEY];

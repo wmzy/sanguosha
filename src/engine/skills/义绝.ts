@@ -39,8 +39,8 @@ import { registerSuppressionProvider } from '../core/skill-suppression';
 import {
   askConfirm,
   askResponse,
-  currentRequestType,
   engineCanPlayNowReason,
+  firstCardIdOf,
   registerRespondForAllSeats,
   toPromptCards,
 } from '../util/skillRuntime';
@@ -51,10 +51,6 @@ import { YIJUE_PLAY_BLOCKED_KEY } from '../rules/vars-keys';
 const REVEAL_REQUEST = '义绝/reveal';
 /** 请求类型:发起者选择是否令目标回复 1 点体力。 */
 const HEAL_REQUEST = '义绝/heal';
-/** localVars:目标展示的 cardId。 */
-const REVEAL_KEY = '义绝/revealedCardId';
-/** localVars:发起者是否选择回血(choice=true/false)。 */
-const HEAL_KEY = '义绝/healChoice';
 
 /** 标签:目标本回合非锁定技失效(index isHookSuppressed 读取)。 */
 const SUPPRESSION_TAG = '义绝/非锁定技失效';
@@ -145,15 +141,15 @@ export function onInit(skill: Skill, state: GameState) {
       const cards = toPromptCards(st, targetPlayer.hand);
 
       // 读取目标的选择(超时兜底:选目标手牌第一张,不放弃展示机会)
-      let revealedId = await askResponse<string | undefined>(st, REVEAL_REQUEST, target, {
+      const revealResult = await askResponse(st, REVEAL_REQUEST, target, {
         prompt: {
           type: 'pickProcessingCard',
           title: '义绝:选择一张手牌展示',
           cards,
         },
         timeout: 30,
-        resultKey: REVEAL_KEY,
       });
+      let revealedId = firstCardIdOf(revealResult);
       const targetHand = st.players[target]?.hand ?? [];
       if (!revealedId || !targetHand.includes(revealedId)) {
         revealedId = targetHand[0];
@@ -185,7 +181,6 @@ export function onInit(skill: Skill, state: GameState) {
 
         // 询问发起者是否令其回复 1 点体力
         const heal = await askConfirm(st, HEAL_REQUEST, from, {
-          confirmedKey: HEAL_KEY,
           title: `义绝:是否令 ${st.players[target]?.name ?? '目标'} 回复1点体力?`,
           confirmLabel: '回复',
           cancelLabel: '不回复',
@@ -200,7 +195,6 @@ export function onInit(skill: Skill, state: GameState) {
             await applyAtom(st, { type: '回复体力', target, amount: 1, source: from });
           }
         }
-        delete st.localVars[HEAL_KEY];
       }
 
       await popFrame(st);
@@ -232,14 +226,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是义绝回应';
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>) => {
-      const reqType = currentRequestType(st, seatId);
-      if (reqType === REVEAL_REQUEST) {
-        st.localVars[REVEAL_KEY] = params.cardId;
-      } else if (reqType === HEAL_REQUEST) {
-        st.localVars[HEAL_KEY] = params.choice === true;
-      }
-    },
+    async () => {},
   );
 
   // ── before-hook:禁出牌目标不能使用/打出手牌 ──

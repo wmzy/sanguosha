@@ -35,7 +35,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── confirm respond:许褚本人回应是否发动裸衣 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, '裸衣/confirmed', {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, {
     mismatchError: '当前不是裸衣确认',
   });
 
@@ -53,7 +53,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-        confirmedKey: '裸衣/confirmed',
         title: '是否发动裸衣?(少摸一张牌,杀/决斗伤害 +1)',
         confirmLabel: '发动',
         cancelLabel: '不发动',

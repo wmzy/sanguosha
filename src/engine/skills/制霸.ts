@@ -44,7 +44,6 @@ import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import {
   askConfirm,
-  currentRequestType,
   defineConfirmAction,
   engineCanPlayNow,
   registerRespondForAllSeats,
@@ -57,11 +56,6 @@ import { askRankCard, getCardValue } from '../flows/rank';
 const REFUSE_RT = '制霸/refuse'; // 觉醒后是否拒绝拼点(confirm)
 const LORD_CARD_RT = '制霸/lordCard'; // 孙策选拼点牌(useCard)
 const TAKE_RT = '制霸/take'; // 是否获得双方拼点牌(confirm)
-
-// localVars 键
-const REFUSE_KEY = '制霸/refuseResult'; // true=接受, false=拒绝
-const LORD_CARD_KEY = '制霸/lordCardId';
-const TAKE_KEY = '制霸/takeResult';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -84,15 +78,12 @@ export interface ZhibaRankOptions {
   usedKey: string;
   /** pushFrame 帧名(结算帧名,日志可见;标 '制霸' / 界 '界制霸') */
   frameName: string;
-  /** 觉醒拒绝询问 requestType / localVars 键 */
+  /** 觉醒拒绝询问 requestType */
   refuseRT: string;
-  refuseKey: string;
-  /** 选拼点牌询问 requestType / localVars 键(标 '制霸/lordCard' / 界 '界制霸/respCard') */
+  /** 选拼点牌询问 requestType(标 '制霸/lordCard' / 界 '界制霸/respCard') */
   respCardRT: string;
-  respCardKey: string;
-  /** 获得拼点牌询问 requestType / localVars 键 */
+  /** 获得拼点牌询问 requestType */
   takeRT: string;
-  takeKey: string;
   /** 获得询问文案(逐字保留各版差异:标 '…双方拼点牌' / 界 '…两张拼点牌') */
   takeTitle: string;
   /** respond 选拼点牌分支仅孙策可回应(标 true;界的 RESP_CARD_RT 兼服务方向B,
@@ -125,7 +116,6 @@ export async function resolveZhibaRankAfterCompare(
   }
   // 发起方没赢:询问孙策是否获得双方拼点牌
   const take = await askConfirm(state, opts.takeRT, opts.ownerId, {
-    confirmedKey: opts.takeKey,
     title: opts.takeTitle,
     confirmLabel: '获得',
     cancelLabel: '不获得',
@@ -195,7 +185,6 @@ export function registerZhibaAllyRankUse(
         // 觉醒后可拒绝拼点:询问孙策(未觉醒则直接接受)
         if (getHunziAwakened(lord.vars)) {
           const accept = await askConfirm(st, opts.refuseRT, ownerId, {
-            confirmedKey: opts.refuseKey,
             title: `${st.players[allyIdx].name} 欲与你制霸拼点,是否接受?`,
             confirmLabel: '接受',
             cancelLabel: '拒绝',
@@ -219,7 +208,6 @@ export function registerZhibaAllyRankUse(
           //    比点走本文件的 移动牌 流转,不用 runRankCompareFlow)
           const lordCardId = await askRankCard(st, {
             requestType: opts.respCardRT,
-            answerKey: opts.respCardKey,
             target: ownerId,
             title: `制霸:与 ${st.players[allyIdx].name} 拼点,请出一张手牌`,
             timeout: 30,
@@ -290,17 +278,7 @@ export function registerZhibaRankRespond(
       }
       return '当前不是制霸回应';
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, seatId);
-      if (rt === opts.refuseRT) {
-        // choice===true → 接受;false → 拒绝
-        st.localVars[opts.refuseKey] = params.choice === true || params.confirmed === true;
-      } else if (rt === opts.respCardRT) {
-        st.localVars[opts.respCardKey] = params.cardId;
-      } else if (rt === opts.takeRT) {
-        st.localVars[opts.takeKey] = params.choice === true || params.confirmed === true;
-      }
-    },
+    async () => {},
   );
 }
 
@@ -312,11 +290,8 @@ export function onInit(skill: Skill, state: GameState) {
     usedKey: '制霸',
     frameName: '制霸',
     refuseRT: REFUSE_RT,
-    refuseKey: REFUSE_KEY,
     respCardRT: LORD_CARD_RT,
-    respCardKey: LORD_CARD_KEY,
     takeRT: TAKE_RT,
-    takeKey: TAKE_KEY,
     takeTitle: '制霸:对方拼点没赢,是否获得双方拼点牌?',
     respCardLordOnly: true,
   };

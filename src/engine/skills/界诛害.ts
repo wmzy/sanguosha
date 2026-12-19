@@ -31,8 +31,6 @@ const DISPLAY_NAME = '诛害';
 const TRIGGER_RT = '界诛害/trigger';
 /** 询问 RT:选一张杀(useCard) */
 const PICK_RT = '界诛害/pickKill';
-/** localVars key:confirm 结果(true/false) */
-const CONFIRM_KEY = '界诛害/confirmed';
 /** localVars key:玩家选择的杀 cardId */
 const PICK_KEY = '界诛害/killCardId';
 
@@ -104,9 +102,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === TRIGGER_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true;
-      } else if (rt === PICK_RT) {
+      if (rt === PICK_RT) {
         const cardId = params.cardId as string;
         st.localVars[PICK_KEY] = cardId;
       }
@@ -146,7 +142,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问 1:是否发动诛害
       const confirmed = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
-        confirmedKey: CONFIRM_KEY,
         title: `诛害:是否对 ${ctx.state.players[player]?.name ?? `P${player}`} 使用一张杀?`,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -154,10 +149,8 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 10,
       });
       if (!confirmed) {
-        delete ctx.state.localVars[CONFIRM_KEY];
         return;
       }
-      delete ctx.state.localVars[CONFIRM_KEY];
 
       // 再次检查目标存活(可能在 confirm 期间状态变化)
       if (!ctx.state.players[player]?.alive) return;

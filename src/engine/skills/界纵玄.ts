@@ -32,9 +32,9 @@ const CONFIRM_RT = '界纵玄/confirm'; // 是否发动
 const PICK_RT = '界纵玄/pick'; // 选一张置于牌堆顶
 const AGAIN_RT = '界纵玄/again'; // 是否继续选
 /** localVars key */
-const CONFIRM_KEY = '界纵玄/confirmed';
+
 const PICK_KEY = '界纵玄/cardId';
-const AGAIN_KEY = '界纵玄/again';
+
 /** turn.vars key 前缀:本回合上家弃牌触发已用过一次。实际 key 附 :ownerId 以
  *  支持同局多个界虞翻互不干扰(回合结束 atom 自动清空 turn.vars)。 */
 const UPSTREAM_TRIGGERED_PREFIX = '界纵玄/upstreamTriggeredThisTurn';
@@ -95,7 +95,6 @@ export function onInit(skill: Skill, state: GameState) {
     try {
       // ── 第一步:是否发动纵玄 ──
       const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRM_KEY,
         title: `是否发动纵玄?(${isUpstream ? '上家' : '你'}弃置了 ${eligible.length} 张牌,可选若干置于牌堆顶)`,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -103,14 +102,11 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 30,
       });
       if (confirmed !== true) {
-        delete st.localVars[CONFIRM_KEY];
         return;
       }
-      delete st.localVars[CONFIRM_KEY];
 
       // ── 循环:每次选一张置于牌堆顶,玩家可选 0..N 张 ──
       const remaining = [...eligible];
-       
       while (true) {
         const available = remaining.filter((id) => st.zones.discardPile.includes(id));
         if (available.length === 0) break;
@@ -157,7 +153,6 @@ export function onInit(skill: Skill, state: GameState) {
         if (rest.length === 0) break;
 
         const again = await askConfirm(st, AGAIN_RT, ownerId, {
-          confirmedKey: AGAIN_KEY,
           title: `纵玄:是否继续选牌?(剩余 ${rest.length} 张可选)`,
           confirmLabel: '继续',
           cancelLabel: '完成',
@@ -165,10 +160,8 @@ export function onInit(skill: Skill, state: GameState) {
           timeout: 30,
         });
         if (again !== true) {
-          delete st.localVars[AGAIN_KEY];
           break;
         }
-        delete st.localVars[AGAIN_KEY];
       }
     } finally {
       await popFrame(st);
@@ -200,11 +193,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === AGAIN_RT) {
-        st.localVars[AGAIN_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_RT) {
+      if (rt === PICK_RT) {
         if (typeof params.cardId === 'string') st.localVars[PICK_KEY] = params.cardId;
       }
     },

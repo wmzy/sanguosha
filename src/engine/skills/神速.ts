@@ -28,22 +28,17 @@ import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
 import { registerFlipSkipTurnHooks } from '../flows/face-down';
 import {
-  currentRequestType,
-  requireRequestType,
   askConfirm,
-  firstCardId,
-  firstTarget,
+  askResponse,
+  firstCardIdOf,
+  firstTargetOf,
   makeConfirmMount,
   registerPhaseStartHook,
+  requireRequestType,
 } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { skipPhase } from '../rules/skip-phase';
-import {
-  SHENSU_CONFIRMED_KEY,
-  SHENSU_EQUIP_CARD_KEY,
-  SHENSU_TARGET_KEY,
-} from '../rules/vars-keys';
 
 const OPT1_TRIGGER_RT = '神速/opt1-trigger';
 const OPT1_TARGET_RT = '神速/opt1-target';
@@ -119,8 +114,7 @@ export function registerShensuTagSkipHook(
   );
 }
 
-/** 神速族发动确认询问(标/界共用):confirmedKey 固定 '神速/confirmed',
- *  发动/不发动 二选,默认不发动(超时=不发动),10s 超时。 */
+/** 神速族发动确认询问(标/界共用):发动/不发动 二选,默认不发动(超时=不发动),10s 超时。 */
 export async function askShensuConfirm(
   state: GameState,
   ownerId: number,
@@ -128,7 +122,6 @@ export async function askShensuConfirm(
   title: string,
 ): Promise<boolean> {
   return askConfirm(state, requestType, ownerId, {
-    confirmedKey: SHENSU_CONFIRMED_KEY,
     title,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -137,7 +130,7 @@ export async function askShensuConfirm(
   });
 }
 
-/** 神速族询问虚拟杀目标:choosePlayer 选一名其他存活角色,读回 '神速/target' 后清理。
+/** 神速族询问虚拟杀目标:choosePlayer 选一名其他存活角色,返回选中的座次。
  *  requestType 由调用方传入(标版 OPT1/2/3_TARGET_RT / 界版 '界神速/target');
  *  存在其他存活角色的前置守卫由 shensuPhaseEntry 保证(无目标则整个 hook 不触发)。 */
 export async function askShensuKillTarget(
@@ -146,11 +139,7 @@ export async function askShensuKillTarget(
   requestType: string,
   label: string,
 ): Promise<number | undefined> {
-  delete state.localVars[SHENSU_TARGET_KEY];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType,
-    target: ownerId,
+  const result = await askResponse(state, requestType, ownerId, {
     prompt: {
       type: 'choosePlayer',
       title: `${label}:选择一名其他角色(视为出杀,无距离限制)`,
@@ -160,9 +149,7 @@ export async function askShensuKillTarget(
     },
     timeout: 15,
   });
-  const t = state.localVars[SHENSU_TARGET_KEY] as number | undefined;
-  delete state.localVars[SHENSU_TARGET_KEY];
-  return t;
+  return firstTargetOf(result);
 }
 
 /** 神速族虚拟杀:target 为数字且仍存活才执行,统一 charge:true(视为使用杀,计入出杀次数)。
@@ -202,18 +189,7 @@ export function onInit(skill: Skill, state: GameState) {
         ],
         { mismatchError: '当前不是神速询问' },
       ).error,
-    async (s, params) => {
-      const rt = currentRequestType(s, ownerId) ?? '';
-      if (rt === OPT1_TRIGGER_RT || rt === OPT2_TRIGGER_RT || rt === OPT3_TRIGGER_RT) {
-        s.localVars[SHENSU_CONFIRMED_KEY] = params.choice === true;
-      } else if (rt === OPT1_TARGET_RT || rt === OPT2_TARGET_RT || rt === OPT3_TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') s.localVars[SHENSU_TARGET_KEY] = t;
-      } else if (rt === OPT2_EQUIP_RT) {
-        // 兼容 distribute/select 的 cardIds 数组与单 cardId
-        s.localVars[SHENSU_EQUIP_CARD_KEY] = firstCardId(params) ?? null;
-      }
-    },
+    async () => {},
   );
 
   // ── 选项1:阶段开始(判定) before-hook ──────────────────────────
@@ -273,11 +249,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
 
       // 选要弃的装备牌(用 distribute/select 从装备区选 1 张)
-      delete ctx.state.localVars[SHENSU_EQUIP_CARD_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: OPT2_EQUIP_RT,
-        target: ownerId,
+      const equipResult = await askResponse(ctx.state, OPT2_EQUIP_RT, ownerId, {
         prompt: {
           type: 'distribute',
           mode: 'select',
@@ -288,8 +260,7 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: 15,
       });
-      const equipCardId = ctx.state.localVars[SHENSU_EQUIP_CARD_KEY] as string | undefined;
-      delete ctx.state.localVars[SHENSU_EQUIP_CARD_KEY];
+      const equipCardId = firstCardIdOf(equipResult);
       if (!equipCardId || !Object.values(self.equipment).includes(equipCardId)) {
         return; // 无效选择 → 出牌阶段正常进行
       }

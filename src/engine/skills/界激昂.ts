@@ -31,7 +31,6 @@ import { applyAtom } from '../core/apply'
 import { registerAction, registerAfterHook } from '../core/skill';
 import {
   askConfirm,
-  currentRequestType,
   makeConfirmMount,
   requireRequestType,
 } from '../util/skillRuntime';
@@ -42,11 +41,10 @@ const DISPLAY_NAME = '激昂';
 
 // 第一段:使用/被使用 → 摸一张牌(共享工厂 registerJiangFirstStage 派生同前缀键)
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
 
 // 第二段:因弃置入弃牌堆 → 可失去1体力获得之(每回合限一次)
 const RECYCLE_RT = `${SKILL_ID}/recycle`;
-const RECYCLE_CONFIRM_KEY = `${SKILL_ID}/recycleConfirm`;
+
 /** 每回合限一次标记:后缀 /usedThisTurn 由「回合结束」atom 自动清空 */
 const RECYCLE_USED_KEY = `${SKILL_ID}/recycle/usedThisTurn`;
 
@@ -74,15 +72,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是界激昂确认',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      // validate 已断言 pending slot 为 请求回应 且 requestType ∈ 两段之一;
-      // 此处按 currentRequestType 分流结果键(skillRuntime 共享读取,替代手写 slot 解析)
-      const rt = currentRequestType(st, ownerId);
-      if (rt === undefined) return;
-      const yes = params.choice === true || params.confirmed === true;
-      if (rt === CONFIRM_RT) st.localVars[CONFIRMED_KEY] = yes;
-      else st.localVars[RECYCLE_CONFIRM_KEY] = yes;
-    },
+    async () => {},
   );
 
   // ── 第一段:成为目标 after-hook(覆盖使用/被使用全部情形;标激昂共享工厂)──
@@ -113,7 +103,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否失去1点体力获得之
       const recycle = await askConfirm(ctx.state, RECYCLE_RT, ownerId, {
-        confirmedKey: RECYCLE_CONFIRM_KEY,
         title: '是否发动激昂?(失去1点体力获得此牌)',
         confirmLabel: '发动',
         cancelLabel: '不发动',

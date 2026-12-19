@@ -28,7 +28,6 @@ import { registerTuxiRespond, tuxiAskSelectTargets, tuxiStealCards } from './突
 
 const PREFIX = '界突袭';
 const TRIGGER_RT = `${PREFIX}/trigger`;
-const TRIGGERED_KEY = `${PREFIX}/triggered`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -68,7 +67,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动突袭
       const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
-        confirmedKey: TRIGGERED_KEY,
         title: '是否发动界突袭?(少摸任意张牌并获得等量其他角色的各一张手牌)',
         confirmLabel: '发动',
         cancelLabel: '不发动',

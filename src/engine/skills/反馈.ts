@@ -37,7 +37,7 @@ export function createSkill(id: string, ownerId: number): Skill {
 export function onInit(skill: Skill, state: import('../types').GameState) {
   const ownerId = skill.ownerId;
   // respond:被询问时回应。按 requestType 分两步:
-  //   '反馈/confirm' → 设 localVars 标记是否发动
+  //   '反馈/confirm' → 结果经等待型 atom result 传递
   //   '反馈/选牌'    → 设 localVars[PICK_RESULT_KEY](由 选牌面板.ts 读取)
   registerAction(
     state,
@@ -59,10 +59,7 @@ export function onInit(skill: Skill, state: import('../types').GameState) {
     },
     async (state, params) => {
       const requestType = currentRequestType(state, ownerId);
-      if (requestType === '反馈/confirm') {
-        state.localVars['反馈/confirmed'] =
-          params.choice === true || params.confirmed === true;
-      } else if (requestType === '反馈/选牌') {
+      if (requestType === '反馈/选牌') {
         writePickResult(state, params);
       }
     },
@@ -79,7 +76,6 @@ export function onInit(skill: Skill, state: import('../types').GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, '反馈/confirm', ownerId, {
-      confirmedKey: '反馈/confirmed',
       title: '是否发动反馈?',
       confirmLabel: '发动',
       cancelLabel: '不发动',

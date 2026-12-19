@@ -13,7 +13,7 @@
 //   1. 弃置 afterHook:其他角色(player≠ownerId)弃置时,累加 cardIds 到 localVars(按玩家分桶)。
 //      若本阶段尚未触发过 且 累计 ≥2 张 且 自己存活 → 进入发动流程,并立即置位「本阶段已触发」。
 //   2. 发动流程(确认 → 选一张交给该角色 → 询问获其余)复用标版固政导出的
-//      runGuzhengFlow(差异经 restMode:'ask' 注入;询问 requestType/localVars 键按
+//      runGuzhengFlow(差异经 restMode:'ask' 注入;询问 requestType 按
 //      '界固政/…' 前缀隔离,与标版互不串扰)。
 //   3. 阶段结束 afterHook:清空本技能所有 localVars(累加桶 + 已触发标记),为下一阶段重置。
 //   4. respond action:处理三步回应(按当前 pending requestType 分支)。
@@ -26,7 +26,7 @@
 //   - 自己不存活则不触发;目标(弃牌者)死亡仍可正常结算(牌已入弃牌堆)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { requireRequestType } from '../util/skillRuntime';
 import { runGuzhengFlow } from './固政';
 import type { SkillModule } from '../types';
 
@@ -34,9 +34,6 @@ const SKILL_NAME = '界固政';
 const CONFIRM_REQUEST = '界固政/确认';
 const PICK_REQUEST = '界固政/选牌';
 const REST_REQUEST = '界固政/获其余';
-const CONFIRM_KEY = '界固政/确认结果';
-const PICK_KEY = '界固政/所选牌';
-const REST_KEY = '界固政/获其余结果';
 /** 本阶段是否已触发过询问窗口(每阶段限一次) */
 const TRIGGERED_KEY = '界固政/已触发';
 
@@ -92,13 +89,10 @@ export function onInit(skill: Skill, state: GameState) {
     await runGuzhengFlow(st, ownerId, player, cardIds, {
       skillName: SKILL_NAME,
       confirmRequest: CONFIRM_REQUEST,
-      confirmKey: CONFIRM_KEY,
       pickRequest: PICK_REQUEST,
-      pickKey: PICK_KEY,
       pickTitle: '界固政:选择一张牌交给该角色(其余你可获得)',
       restMode: 'ask',
       restRequest: REST_REQUEST,
-      restKey: REST_KEY,
     });
   });
 
@@ -134,16 +128,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof cardId !== 'string') return '需要选择一张牌';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_REQUEST) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_REQUEST) {
-        st.localVars[PICK_KEY] = params.cardId;
-      } else if (rt === REST_REQUEST) {
-        st.localVars[REST_KEY] = params.choice === true || params.confirmed === true;
-      }
-    },
+    async () => {},
   );
 
 }

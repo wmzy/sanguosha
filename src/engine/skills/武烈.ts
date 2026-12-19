@@ -40,7 +40,7 @@ const USED_KEY = '武烈/used';
 const CONFIRM_RT = '武烈/confirm';
 const HP_RT = '武烈/hp';
 const CHOOSE_RT = '武烈/choose';
-const CONFIRMED_KEY = '武烈/confirmed';
+
 const HP_KEY = '武烈/hpCount';
 const CHOSEN_KEY = '武烈/targets';
 const LIE_MARK_ID = '武烈/烈';
@@ -90,9 +90,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === HP_RT) {
+      if (rt === HP_RT) {
         // chooseOption 提交 { option: 'N' };未回应/超时由 onTimeout 兜底,不默认失血
         const raw = typeof params.option === 'string' ? Number(params.option) : params.hpCount;
         if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1) {
@@ -124,7 +122,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 1) 询问是否发动武烈
       const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '是否发动武烈?(限定技)',
         description: '结束阶段:失去任意点体力,令等量其他角色各获得1个「烈」标记',
         confirmLabel: '发动',
@@ -133,10 +130,8 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 15,
       });
       if (!confirmed) {
-        delete st.localVars[CONFIRMED_KEY];
         return;
       }
-      delete st.localVars[CONFIRMED_KEY];
 
       // 2) 询问失去 N 点体力(1..min(当前体力, 可选目标数));
       //    X=N:失去的每点体力须对应1名获「烈」目标,故上限 clamp 到存活其他角色数。

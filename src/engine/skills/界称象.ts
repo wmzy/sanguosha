@@ -36,8 +36,7 @@ const _SKILL_ID = '界称象';
 const DISPLAY_NAME = '称象';
 /** localVars 键:玩家本次选择(被选中亮出牌的 cardId 列表,空数组=放弃发动) */
 const SELECTION_KEY = '称象/selection';
-/** localVars 键:玩家是否发动(confirm) */
-const CONFIRMED_KEY = '称象/confirmed';
+
 /** player.vars 键:下次发动额外亮出的张数(0 或 1)。永久 vars(不被 回合结束 清理)。 */
 const BONUS_KEY = '称象/bonus';
 
@@ -99,9 +98,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === '界称象/confirm') {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === '界称象/select') {
+      if (rt === '界称象/select') {
         const ids = (params.cardIds as string[] | undefined) ?? [];
         st.localVars[SELECTION_KEY] = ids;
       }
@@ -130,7 +127,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动(可选)
       const confirmed = await askConfirm(ctx.state, '界称象/confirm', ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: `称象:是否亮出牌堆顶 ${n} 张牌并获取点数和≤13的若干张?`,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -138,7 +134,6 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 20,
       });
       if (!confirmed) {
-        delete ctx.state.localVars[CONFIRMED_KEY];
         continue;
       }
       // 玩家确认发动:消费 bonus(本次已按 revealCount=4+bonus 亮出对应张数)
@@ -163,7 +158,6 @@ export function onInit(skill: Skill, state: GameState) {
       });
 
       const chosen = (ctx.state.localVars[SELECTION_KEY] as string[] | undefined) ?? [];
-      delete ctx.state.localVars[CONFIRMED_KEY];
       delete ctx.state.localVars[SELECTION_KEY];
 
       // 玩家未选牌(放弃获得):牌堆原序保留,不重排

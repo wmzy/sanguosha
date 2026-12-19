@@ -33,8 +33,6 @@ const SKILL_ID = '进趋';
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const DISCARD_RT = `${SKILL_ID}/弃牌`;
 
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-const DISCARD_KEY = `${SKILL_ID}/discardCards`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -79,14 +77,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (cardIds.length !== excess) return `需要恰好弃置 ${excess} 张手牌`;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === DISCARD_RT) {
-        const ids = params.cardIds as string[] | undefined;
-        if (Array.isArray(ids)) st.localVars[DISCARD_KEY] = ids;
-      }
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 
@@ -109,7 +100,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 1. 询问是否发动进趋
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRM_KEY,
         title: `是否发动进趋?(摸两张牌,然后将手牌弃至 ${x} 张)`,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -117,10 +107,8 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 15,
       });
       if (!confirmed) {
-        delete ctx.state.localVars[CONFIRM_KEY];
         return;
       }
-      delete ctx.state.localVars[CONFIRM_KEY];
 
       // 2. 摸两张牌
       await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 2 });
@@ -131,7 +119,6 @@ export function onInit(skill: Skill, state: GameState) {
         const excess = handNow - x;
         // 强制选牌询问四段(询问 + 超时兜底)收敛于 askMandatoryCardChoice
         const cardIds = await askMandatoryCardChoice(ctx.state, DISCARD_RT, ownerId, {
-          resultKey: DISCARD_KEY,
           count: excess,
           title: `进趋:弃 ${excess} 张手牌(弃至 ${x} 张)`,
           timeout: 30,

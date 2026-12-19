@@ -25,7 +25,7 @@ import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction
 
 const CONFIRM_RT = '荐降/confirm';
 const CHOOSE_RT = '荐降/choose';
-const CONFIRMED_KEY = '荐降/confirmed';
+
 const TARGET_KEY = '荐降/target';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -70,9 +70,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === CHOOSE_RT) {
+      if (rt === CHOOSE_RT) {
         const t = firstTarget(params);
         if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
       }
@@ -87,7 +85,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '荐降:是否令手牌数最少的一名角色摸一张牌?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -95,7 +92,6 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!confirmed) return;
-    delete ctx.state.localVars[CONFIRMED_KEY];
 
     // 找手牌数最少的存活角色(含自己)
     const candidates = minHandPlayers(ctx.state);

@@ -32,7 +32,8 @@ import { registerAction } from '../core/skill';
 import { popFrame, pushFrame } from '../core/frame';
 import { discardProcessingCard } from '../core/processing-zone';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
-import { askResponse, currentRequestType, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
+import { HANZHAN_RANDOM_RANK_CARD_KEY } from '../rules/vars-keys';
+import { askResponse, engineCanPlayNowReason, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
 
 /** 拼点/点数牌通用点数:A=1, 2-10=面值, J=11, Q=12, K=13。
  *  各拼点技(天义/驱虎/烈刃/制霸 等)与点数技(界烈弓/界称象/酣战)共用。
@@ -118,7 +119,7 @@ export async function runRankCompareFlow(
 //
 // 上述技能原先各自手写同一套 25-40 行仪式:
 //   delete localVars[KEY] → applyAtom(请求回应, useCard prompt) → 目标 respond 出拼点牌
-//   → 读 localVars → runRankCompareFlow;目标未出牌(超时)时另走兜底分支。
+//   → 读等待型 atom 的 result → runRankCompareFlow;目标未出牌(超时)时另走兜底分支。
 // 超时策略差异参数化保留、不归一:
 //   · 天义/界巧说/界陷阵/驱虎/烈刃:目标未出牌 → 发起方拼点牌 手牌→弃牌堆,
 //     发起方点数>0 判默认胜(弃权默认胜)→ runRankCompareOrForfeit / askRankCardAndCompare;
@@ -130,8 +131,6 @@ export async function runRankCompareFlow(
 export interface AskRankCardOptions {
   /** 询问 requestType(respond validate 据此分流,各技能唯一)。 */
   requestType: string;
-  /** 回应结果写入/读取的 localVars key(各技能沿用原 key)。 */
-  answerKey: string;
   /** 被询问玩家座次。 */
   target: number;
   /** prompt 标题(含技能名前缀)。 */
@@ -143,26 +142,34 @@ export interface AskRankCardOptions {
 }
 
 /** 询问一名玩家出拼点牌并读取其回应。
- *  内部经 askResponse(resultKey=answerKey) 三段式:delete localVars[answerKey] →
- *  请求回应(useCard prompt) → 读回应 → delete。
+ *  内部经 askResponse(请求回应,useCard prompt)读等待型 atom 返回值
+ *  result(经 firstCardIdOf 取 cardId),不再经 localVars 中继。
+ *  拼点前拦截类效果(酣战「令对方用随机手牌拼点」)在询问 before-hook 中把随机牌
+ *  写入目标 player.vars[HANZHAN_RANDOM_RANK_CARD_KEY] 并 cancel 询问:此时 result
+ *  为 null,本函数在询问前后清理该键并读取拦截牌(须仍在目标手牌中)。
  *  返回回应牌 id;回应牌不在其手牌中(含超时未回应)时回落 fallbackCard,
  *  兜底牌也不在手牌中则返回 undefined(调用方自行中止或走超时分支)。 */
 export async function askRankCard(
   state: GameState,
   opts: AskRankCardOptions,
 ): Promise<string | undefined> {
-  const cardId = await askResponse<string | undefined>(state, opts.requestType, opts.target, {
+  const targetPlayer = state.players[opts.target];
+  if (targetPlayer) delete targetPlayer.vars[HANZHAN_RANDOM_RANK_CARD_KEY];
+  const result = await askResponse(state, opts.requestType, opts.target, {
     prompt: {
       type: 'useCard',
       title: opts.title,
       cardFilter: { filter: () => true, min: 1, max: 1 },
     },
     timeout: opts.timeout,
-    resultKey: opts.answerKey,
   });
-  if (cardId && state.players[opts.target].hand.includes(cardId)) return cardId;
+  const intercepted = targetPlayer?.vars[HANZHAN_RANDOM_RANK_CARD_KEY];
+  if (targetPlayer) delete targetPlayer.vars[HANZHAN_RANDOM_RANK_CARD_KEY];
+  const cardId =
+    typeof intercepted === 'string' ? intercepted : firstCardIdOf(result);
+  if (cardId && targetPlayer?.hand.includes(cardId)) return cardId;
   const fallback = opts.fallbackCard;
-  if (fallback && state.players[opts.target].hand.includes(fallback)) return fallback;
+  if (fallback && targetPlayer?.hand.includes(fallback)) return fallback;
   return undefined;
 }
 
@@ -208,13 +215,13 @@ export async function askRankCardAndCompare(
 /** 为所有玩家注册「出拼点牌」respond action(纯拼点询问技能仪式的一部分:
  *  天义/界巧说/界陷阵 的 respond 只服务本询问,整段 for 循环收编于此)。
  *  validate 严格校验 pending requestType,非本技能拼点询问一律拒绝(无副作用);
- *  respond 与 askRankCard 通过 answerKey 的 localVars 通信。
+ *  回应参数由 dispatch 写入等待型 atom 的 result,askRankCard 经返回值读取。
  *  同一 respond 内分流多种 requestType 的技能(驱虎/烈刃/制霸/界制霸/界惴恐)
  *  不适用本封装,注册仍留在技能文件。 */
 export function registerRankCardRespond(
   state: GameState,
   skillId: string,
-  opts: { requestType: string; answerKey: string; mismatchError: string },
+  opts: { requestType: string; mismatchError: string },
 ): void {
   for (const p of state.players) {
     const pid = p.index;
@@ -234,13 +241,7 @@ export function registerRankCardRespond(
         if (!st.players[pid].hand.includes(cardId)) return '拼点牌不在手牌中';
         return null;
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const slot = st.pendingSlots.get(pid);
-        if (!slot) return;
-        const atom = slot.atom as unknown as Record<string, unknown>;
-        if (atom.type !== '请求回应' || currentRequestType(st, pid) !== opts.requestType) return;
-        st.localVars[opts.answerKey] = params.cardId;
-      },
+      async () => {},
     );
   }
 }
@@ -253,7 +254,7 @@ export function registerRankCardRespond(
 //   askRankCardAndCompare → 赢/没赢结算 → popFrame),差异只在输赢结算与文案。
 // onMount 侧的 defineAction('use'/'respond') 声明同为逐字复制,收敛于 defineRankUseAction。
 //
-// 关键契约:requestType/answerKey 由 skillId 派生(`${skillId}/拼点`、`${skillId}/targetCard`)。
+// 关键契约:requestType 由 skillId 派生(`${skillId}/拼点`)。
 // requestType 前缀必须等于技能 id——前端 resolvePendingRespond 按前缀解析 skillId,
 // 写错 = 按钮不可点;派生而非注入从根上杜绝四技能各自手写时的漂移。
 
@@ -271,7 +272,7 @@ export interface RankUseActionOptions {
   onWin: (state: GameState, from: number, target: number) => Promise<void>;
   /** 拼点没赢(输或平)的结算(拼点仪式完成后、popFrame 前执行)。 */
   onLose: (state: GameState, from: number, target: number) => Promise<void>;
-  /** 提供时一并注册「出拼点牌」respond(registerRankCardRespond,requestType/answerKey 由
+  /** 提供时一并注册「出拼点牌」respond(registerRankCardRespond,requestType 由
    *  skillId 派生)。同一 respond 内分流多种 requestType 的技能(驱虎:拼点+选目标)
    *  不传,自管 respond。 */
   respondMismatchError?: string;
@@ -324,7 +325,6 @@ export function registerRankUseAction(
       //    封装于本文件 askRankCardAndCompare。
       const win = await askRankCardAndCompare(st, from, target, initiatorCardId, {
         requestType: `${SKILL_ID}/拼点`,
-        answerKey: `${SKILL_ID}/targetCard`,
         title: `${opts.displayName}:与 ${st.players[from].name} 拼点,请出一张手牌`,
         timeout: opts.timeout ?? 30,
       });
@@ -339,7 +339,6 @@ export function registerRankUseAction(
   if (opts.respondMismatchError !== undefined) {
     registerRankCardRespond(state, skillId, {
       requestType: `${SKILL_ID}/拼点`,
-      answerKey: `${SKILL_ID}/targetCard`,
       mismatchError: opts.respondMismatchError,
     });
   }

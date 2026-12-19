@@ -42,8 +42,6 @@ const USED_KEY = '伏枥/used';
 /** player.vars:owner 累计造成的伤害数(永久不被自动清空)。 */
 const DMG_DEALT_KEY = '伏枥/damageDealt';
 
-/** localVars:玩家是否发动伏枥。 */
-const CONFIRMED_KEY = '伏枥/confirmed';
 /** requestType:确认发动询问。 */
 const CONFIRM_RT = '界伏枥/confirm';
 
@@ -61,7 +59,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:廖化回应是否发动伏枥 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是伏枥询问',
   });
 
@@ -77,7 +75,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动伏枥?(限定技:回复至X体力并摸至X张手牌;X=全场势力数;若X>你造成的伤害数则翻面)',
       confirmLabel: '发动',
       cancelLabel: '不发动',

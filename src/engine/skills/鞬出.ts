@@ -40,17 +40,16 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerDodgeBlockHook } from './铁骑';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { validatePickZoneParams } from './cards/_pickPanel';
 import {
-  currentRequestType,
   askConfirm,
+  askResponse,
   defineConfirmAction,
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
 
 const TAG = '鞬出/禁闪';
-const CONFIRM = '鞬出/confirmed';
 const PICK = '鞬出/选牌'; // 选牌询问的 requestType
 /** target→杀cardId 映射:目标选了非装备牌,应"获得此杀"(成为目标 + 移动牌 hook 消费) */
 const GAIN = '鞬出/获得杀';
@@ -62,8 +61,6 @@ export interface JianchuOptions {
   tag: string;
   /** 确认询问 requestType('鞬出/confirm'/'界鞬出/confirm') */
   confirmRt: string;
-  /** 确认结果 localVars key */
-  confirmedKey: string;
   /** 选牌询问 requestType */
   pickRt: string;
   /** 选牌面板标题 */
@@ -144,16 +141,7 @@ export function createJianchuSkill(opts: JianchuOptions) {
           }
           return opts.respondFallbackError;
         },
-        async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
-          const requestType = currentRequestType(st, seat);
-          if (requestType === opts.confirmRt) {
-            st.localVars[opts.confirmedKey] =
-              params.choice === true || params.confirmed === true;
-          } else if (requestType === opts.pickRt) {
-            // 目标自选弃牌结果(由 askTargetToDiscard 读取;键 = requestType 字面量)
-            writePickResult(st, params, opts.pickRt);
-          }
-        },
+        async () => {},
       );
 
       // ── 指定目标 after:自己出杀指定目标 → 询问是否发动 → 目标选牌弃置 ──
@@ -180,7 +168,6 @@ export function createJianchuSkill(opts: JianchuOptions) {
 
         // 询问庞德是否发动鞬出("你可以"——可选)
         const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
-          confirmedKey: opts.confirmedKey,
           title: '鞬出:是否弃置目标一张牌?',
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -269,11 +256,7 @@ async function askTargetToDiscard(
       ? { zone: 'equipment', cardId: equipment[0].cardId }
       : { zone: 'hand', handIndex: 0 };
 
-  delete state.localVars[opts.pickRt];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType: opts.pickRt,
-    target,
+  const pickResult = await askResponse(state, opts.pickRt, target, {
     prompt: {
       type: 'pickTargetCard',
       title: opts.pickTitle,
@@ -286,18 +269,16 @@ async function askTargetToDiscard(
     timeout: 20,
   });
 
-  const result = state.localVars[opts.pickRt] as
-    | { zone: string; cardId: string | null; handIndex: number | null }
-    | undefined;
-  delete state.localVars[opts.pickRt];
-
-  const zone = result?.zone ?? defaultZone.zone;
+  const zone = typeof pickResult?.zone === 'string' ? pickResult.zone : defaultZone.zone;
   let discardId: string | undefined;
   if (zone === 'equipment') {
-    discardId = result?.cardId ?? (defaultZone as { cardId?: string }).cardId;
+    discardId =
+      typeof pickResult?.cardId === 'string'
+        ? pickResult.cardId
+        : (defaultZone as { cardId?: string }).cardId;
   } else {
     // 手牌盲选(目标自选,后端按 handIndex 取)
-    const idx = result?.handIndex ?? 0;
+    const idx = typeof pickResult?.handIndex === 'number' ? pickResult.handIndex : 0;
     discardId = tp.hand[idx] ?? tp.hand[0];
   }
   if (!discardId) return;
@@ -323,7 +304,6 @@ const OPTIONS: JianchuOptions = {
   description: '使用杀指定目标后,可弃其一张牌:装备牌则其不能出闪,非装备牌则其获得此杀',
   tag: TAG,
   confirmRt: '鞬出/confirm',
-  confirmedKey: CONFIRM,
   pickRt: PICK,
   pickTitle: '鞬出:选择弃置的一张牌(装备→不能出闪;非装备→获得此杀不命中)',
   gainKey: GAIN,

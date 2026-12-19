@@ -25,7 +25,6 @@ import { isCancelled } from '../core/frame';
 import { askChooseTarget, requireRequestType } from '../util/skillRuntime';
 
 const CHOOSE_RT = '雷击/chooseTarget';
-const TARGET_KEY = '雷击/target';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -60,9 +59,7 @@ export function onInit(skill: Skill, state: GameState) {
       // target 为 undefined = 放弃发动(合法)
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const target = params.target;
-      st.localVars[TARGET_KEY] = typeof target === 'number' ? target : null;
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 
@@ -81,7 +78,6 @@ export function onInit(skill: Skill, state: GameState) {
       title: '雷击:选择一名角色进行判定(或放弃)',
       filter: (view, t) => view.players[t]?.alive === true && t !== ownerId,
       timeout: 20,
-      resultKey: TARGET_KEY,
     });
     if (typeof target !== 'number') return; // 放弃发动
 

@@ -16,7 +16,7 @@
 //   - 自动翻回正面 1:造成伤害 after-hook(target=自己且 amount>0)→ 若有 '/翻面' 标签 →
 //     询问是否翻回正面 → 清除所有 '/翻面' 标签。
 //   - 自动翻回正面 2:由界落英 在外得累计 ≥ maxHealth 时内联触发询问
-//     (requestType='酒诗/flipBack',共享 '酒诗/flipChoice' localVars)。
+//     (requestType='界酒诗/flipBack',结果经等待型 atom result 传递)。
 //   - "落英牌无距离限制且不能被响应":引擎中落英只获取牌,不"使用",无可观察行为。
 //     本实现加 '酒诗/背面' 标签为概念占位(同 'X/翻面' 同义),不改变行为。
 //
@@ -42,20 +42,18 @@ import {
 } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
-import { JIEJIUSHI_FLIP_BACK_KEY, JIUSHI_FLIP_CHOICE_KEY } from '../rules/vars-keys';
+import { askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { JIEJIUSHI_FLIP_BACK_KEY } from '../rules/vars-keys';
 
 const SKILL_ID = '界酒诗';
 const DISPLAY_NAME = '酒诗';
 /** 翻面标签:加=背面朝上,清除=翻回正面。 */
 const FLIP_TAG = '酒诗/翻面';
 const USE_RT_CONFIRM = '界酒诗/confirm';
-const USE_CONFIRM_KEY = '酒诗/useConfirmed';
 const DAMAGE_FLIP_RT = '界酒诗/damageFlip';
-const DAMAGE_FLIP_KEY = '酒诗/damageFlipChoice';
-/** 共享给界落英 的翻回询问 localVars 键 */
+
+/** 共享给界落英 的翻回询问 requestType */
 export const FLIP_BACK_RT = JIEJIUSHI_FLIP_BACK_KEY;
-export const FLIP_BACK_KEY = JIUSHI_FLIP_CHOICE_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -139,13 +137,7 @@ export function onInit(skill: Skill, state: GameState) {
       requireRequestType(s, ownerId, [USE_RT_CONFIRM, DAMAGE_FLIP_RT, FLIP_BACK_RT], {
         mismatchError: '当前不是酒诗询问',
       }).error,
-    async (s: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(s, ownerId);
-      const choice = params.choice === true;
-      if (rt === USE_RT_CONFIRM) s.localVars[USE_CONFIRM_KEY] = choice;
-      else if (rt === DAMAGE_FLIP_RT) s.localVars[DAMAGE_FLIP_KEY] = choice;
-      else if (rt === FLIP_BACK_RT) s.localVars[FLIP_BACK_KEY] = choice;
-    },
+    async () => {},
   );
 
   // ── 造成伤害 after:曹植受伤后,若背面朝上 → 询问是否翻回正面 ──
@@ -161,14 +153,12 @@ export function onInit(skill: Skill, state: GameState) {
     if (!isFlipped(self.tags)) return; // 仅背面朝上时询问翻回
 
     const flip = await askConfirm(ctx.state, DAMAGE_FLIP_RT, ownerId, {
-      confirmedKey: DAMAGE_FLIP_KEY,
       title: '酒诗:受到伤害后,是否将武将牌翻至正面?',
       confirmLabel: '翻至正面',
       cancelLabel: '保持背面',
       defaultChoice: false,
       timeout: 10,
     });
-    delete ctx.state.localVars[DAMAGE_FLIP_KEY];
     if (!flip) return;
 
     await flipBackToFaceUp(ctx.state, ownerId);

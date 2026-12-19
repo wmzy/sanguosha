@@ -18,7 +18,6 @@
 // 契约清单:
 //   | 通道                     | 类型        | 读/写 | 对端文件   | 已实现 |
 //   | player.vars['化身/牌池'] | player.vars | 读/写 | 化身.ts(写) | ✅     |
-//   | localVars['新生/choice'] | localVars   | 写/读 | 本文件      | ✅     |
 //
 // 通用机制:不涉及出杀次数/装备/横切规则。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
@@ -29,7 +28,6 @@ import { HUASHEN_POOL_KEY as POOL_KEY, getHuashenPool } from '../rules/vars-keys
 import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 
 const CONFIRM_REQUEST = '新生/confirm';
-const CHOICE_KEY = '新生/choice';
 
 /** 本局已登场武将名集合。 */
 function debutedCharacters(state: GameState): Set<string> {
@@ -80,8 +78,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof params.choice !== 'boolean') return '需要 choice(布尔)';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      st.localVars[CHOICE_KEY] = params.choice === true;
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 
@@ -98,14 +95,12 @@ export function onInit(skill: Skill, state: GameState) {
     if (candidate === null) return;
 
     const confirmed = await askConfirm(st, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: CHOICE_KEY,
       title: '新生:是否获得一张新的化身牌?',
       confirmLabel: '获得',
       cancelLabel: '不获得',
       defaultChoice: false,
       timeout: 30,
     });
-    delete st.localVars[CHOICE_KEY];
     if (!confirmed) return;
 
     // 确认 → 从未登场武将抽 1 张加入牌池

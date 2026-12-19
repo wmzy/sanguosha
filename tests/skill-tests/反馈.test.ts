@@ -4,12 +4,9 @@
 // 验证:
 //   1. 反馈 respond validate 在无 pending 时被拒绝
 //   2. 反馈 respond validate 在 pending 非「反馈/confirm」时拒绝
-//   3. 反馈 respond validate 在 pending 为「反馈/confirm」且 choice=true 时接受
-//   4. 反馈 respond execute 设置 localVars['反馈/confirmed'] = true
+//   3. 反馈 respond validate 在 pending 非反馈 requestType 时拒绝
 //
-// 注: 完整链路(杀→不出闪→伤害→反馈 after-hook→请求回应 pending→respond→获得牌)
-//     涉及嵌套 pending + after-hook 调度,依赖 dispatch 路径完整。当前测试只覆盖
-//     respond action 的 validate/execute 单元语义。
+// 完整链路(杀→不出闪→伤害→反馈 after-hook→请求回应 pending→respond→获得牌)见下方端到端测试。
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
@@ -78,92 +75,6 @@ describe('反馈', () => {
     });
 
     await P1.expectRejected({ skillId: '反馈', actionType: 'respond', params: { choice: true } });
-  });
-
-  // ─── respond execute ─────────────────────────
-  // 直接构造「请求回应/反馈/confirm」pending,验证 respond execute 写 localVars。
-
-  it('respond:choice=true 在 反馈/confirm pending 下被接受,设 localVars', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P1', skills: ['反馈'] }),
-        makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P1 = harness.player('P1');
-
-    // 手工构造 pending slot 模拟「伤害后询问发动反馈」
-    // 通过 applyAtom 创建 请求回应(但需要走完整 pipeline,这里直接挂 slot 到 Map)
-    // 替代:用 applyAtom 走真实路径 — 但测试中需要 atom 完成 applyAtom 后停在 pending。
-    // 最简方式: 直接给 state 注入 fake slot(用于单元测试 validate/execute)。
-
-    const fakeResolve = () => {};
-    state.pendingSlots.set(0, {
-      atom: {
-        type: '请求回应',
-        requestType: '反馈/confirm',
-        target: 0,
-        prompt: { type: 'confirm', title: '是否发动反馈?' },
-      },
-      definition: undefined as never,
-      startTime: 0,
-      deadline: 100000,
-      createdSeq: 0,
-      isBlocking: true,
-      resolve: fakeResolve,
-      isTimeout: false,
-      isPaused: false,
-      pause() {},
-      _fireTimeoutNow: undefined,
-    });
-
-    // P1(feedback owner) 用 choice=true respond — validate 应通过
-    await P1.expectAccepted({ skillId: '反馈', actionType: 'respond', params: { choice: true } });
-    // localVars 已被设(但 execute 是 fire-and-forget,直接读可能还没写)
-    // waitForStable 后再断言
-    await harness.waitForStable();
-    expect(state.localVars['反馈/confirmed']).toBe(true);
-  });
-
-  it('respond:choice=false 在 反馈/confirm pending 下被接受,但 localVars 不为 true', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P1', skills: ['反馈'] }),
-        makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P1 = harness.player('P1');
-
-    state.pendingSlots.set(0, {
-      atom: {
-        type: '请求回应',
-        requestType: '反馈/confirm',
-        target: 0,
-        prompt: { type: 'confirm', title: '是否发动反馈?' },
-      },
-      definition: undefined as never,
-      startTime: 0,
-      deadline: 100000,
-      createdSeq: 0,
-      isBlocking: true,
-      resolve: () => {},
-      isTimeout: false,
-      isPaused: false,
-      pause() {},
-      _fireTimeoutNow: undefined,
-    });
-
-    await P1.expectAccepted({ skillId: '反馈', actionType: 'respond', params: {} });
-    await harness.waitForStable();
-    expect(state.localVars['反馈/confirmed']).toBeFalsy();
   });
 
   // ─── 端到端:伤害→反馈→获得牌 ─────────────────────

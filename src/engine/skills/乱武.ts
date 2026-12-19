@@ -24,7 +24,7 @@
 //   - 限定技标记用 player.vars(整局永久),非 turn.vars。
 //
 // 本文件同时导出乱武族共享核心(nearestOthers/validateLuanwuUse/runLuanwuMainLoop/
-// validateLuanwuSlashRespond/applyLuanwuSlashRespond/defineLuanwuSlashRespondAction):
+// validateLuanwuSlashRespond/defineLuanwuSlashRespondAction):
 // 标/界的主循环、use 校验、respond 校验与 onMount 定义逐字相同,仅询问 requestType
 // 前缀不同('乱武/出杀' vs '界乱武/出杀',同对局两版共存时键空间隔离;限定技标记与
 // 询问文案共享)。界乱武.ts 消费这些导出,只写"结算后视为出杀"差异段。
@@ -40,12 +40,13 @@ import {
   currentRequestType,
   defineConfirmAction,
   engineCanPlayNowReason,
+  firstCardIdOf,
+  firstTargetOf,
   registerRespondForAllSeats,
 } from '../util/skillRuntime';
 import { LUANWU_USED_KEY } from '../rules/vars-keys';
 
 const USED_KEY = LUANWU_USED_KEY;
-const CHOICE_VAR = '乱武/出杀';
 const REQUEST_TYPE = '乱武/出杀';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -109,21 +110,21 @@ export async function runLuanwuMainLoop(
       continue;
     }
 
-    const choice = await askResponse<{ cardId: string; target: number } | undefined>(
-      st,
-      requestType,
-      p,
-      {
-        resultKey: CHOICE_VAR,
-        prompt: {
-          type: 'useCardAndTarget',
-          title: `乱武:对距离最近的角色使用一张【杀】,否则失去1点体力`,
-          cardFilter: { filter: (c: Card) => c.name === '杀', min: 1, max: 1 },
-          targetFilter: { min: 1, max: 1, filter: (_view, t: number) => nearest.includes(t) },
-        },
-        timeout: 20,
+    const result = await askResponse(st, requestType, p, {
+      prompt: {
+        type: 'useCardAndTarget',
+        title: `乱武:对距离最近的角色使用一张【杀】,否则失去1点体力`,
+        cardFilter: { filter: (c: Card) => c.name === '杀', min: 1, max: 1 },
+        targetFilter: { min: 1, max: 1, filter: (_view, t: number) => nearest.includes(t) },
       },
-    );
+      timeout: 20,
+    });
+    const choiceCardId = firstCardIdOf(result);
+    const choiceTarget = firstTargetOf(result);
+    const choice =
+      choiceCardId !== undefined && choiceTarget !== undefined
+        ? { cardId: choiceCardId, target: choiceTarget }
+        : undefined;
     // 二次校验:手牌仍持有 + 目标仍在最近集合(防止超时兜底/竞态)
     if (
       choice &&
@@ -157,14 +158,6 @@ export function validateLuanwuSlashRespond(
   if (st.cardMap[cardId]?.name !== '杀') return '只能使用杀';
   if (!nearestOthers(st, seat).includes(target)) return '目标不是距离最近的角色';
   return null;
-}
-
-/** respond 落笔(标/界共用):把"选杀+目标"写入 localVars['乱武/出杀']。 */
-export function applyLuanwuSlashRespond(st: GameState, params: Record<string, Json>): void {
-  st.localVars[CHOICE_VAR] = {
-    cardId: params.cardId as string,
-    target: params.target as number,
-  };
 }
 
 /** onMount 侧"出杀" respond action 定义(标/界逐字相同;前端按 pending prompt 渲染)。 */
@@ -210,9 +203,7 @@ export function onInit(skill: Skill, state: GameState) {
     state,
     skill.id,
     (st, seat, params) => validateLuanwuSlashRespond(st, seat, params, REQUEST_TYPE),
-    async (st, _seat, params) => {
-      applyLuanwuSlashRespond(st, params);
-    },
+    async () => {},
   );
 }
 

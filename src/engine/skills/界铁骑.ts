@@ -12,7 +12,7 @@
 //   3. 移除旧版「黑色判定额外摸一张牌」——官方无此增益(实现臆造)。
 //
 // 指定目标→询问→判定/判定牌生效后读牌 骨架复用标版铁骑导出的 createTieqiSkill 工厂
-// (确认键 '铁骑/confirmed'、目标键 '铁骑/target'、judgeType '铁骑' 两版共享);
+// (目标键 '铁骑/target'、judgeType '铁骑' 两版共享);
 // 抑制标签(onConfirmed)/花色记录(onJudgeCard)/全座次 respond/附加 hook 经 opts 注入。
 //
 // SUPPRESSION_TAG 生命周期:发动时加,界马超回合结束 after hook 清。
@@ -23,11 +23,10 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { registerSuppressionProvider } from '../core/skill-suppression';
 import { createTieqiSkill, type TieqiOptions } from './铁骑';
 import { currentRequestType, requireRequestType } from '../util/skillRuntime';
-import { JIETIEQI_CONFIRM_KEY, TIEQI_CONFIRMED_KEY } from '../rules/vars-keys';
+import { JIETIEQI_CONFIRM_KEY } from '../rules/vars-keys';
 
 /** 标签:目标本回合非锁定技失效(index.runBeforeHooks/runAfterHooks 读取) */
 export const SUPPRESSION_TAG = '界铁骑/非锁定技失效';
-const CONFIRM = TIEQI_CONFIRMED_KEY;
 /** 判定花色按目标隔离存储(多目标杀时各目标的铁骑效果互不干扰) */
 const suitKey = (target: number) => `界铁骑/suit/${target}`;
 const DISCARD_CARD = '铁骑/discardCard';
@@ -76,9 +75,9 @@ const OPTIONS: TieqiOptions = {
         },
         async (st: GameState, params: Record<string, unknown>) => {
           const reqType = currentRequestType(st, pid);
-          if (reqType === JIETIEQI_CONFIRM_KEY) {
-            st.localVars[CONFIRM] = params.choice === true || params.confirmed === true;
-          } else if (reqType === DISCARD_REQUEST) {
+          // 确认分支经 askConfirm 的 result 通道,execute 不写状态;
+          // 弃牌分支(Hook 内直接等待)仍为手写 localVars 中继。
+          if (reqType === DISCARD_REQUEST) {
             st.localVars[DISCARD_CARD] = params.cardId as string;
           }
         },

@@ -13,8 +13,8 @@
 // 杀技能零感知铁骑:它只看处理区有没有闪牌;取消询问闪等价于目标不出闪。
 //
 // 本文件同时导出 createTieqiSkill 工厂(铁骑族共享实现),界铁骑 复用之:
-// 指定目标前导守卫/发动询问/判定、判定牌生效后读牌 两段逐字共享;确认键
-// '铁骑/confirmed'、目标键 '铁骑/target'、judgeType '铁骑' 两版共享。
+// 指定目标前导守卫/发动询问/判定、判定牌生效后读牌 两段逐字共享;目标键
+// '铁骑/target'、judgeType '铁骑' 两版共享。
 // 界版注入 抑制标签(onConfirmed)/花色记录(onJudgeCard)/全座次 respond/附加 hook。
 import type {
   Card,
@@ -30,9 +30,8 @@ import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
-import { TIEQI_CONFIRMED_KEY, TIEQI_TARGET_KEY } from '../rules/vars-keys';
+import { TIEQI_TARGET_KEY } from '../rules/vars-keys';
 
-const CONFIRM = TIEQI_CONFIRMED_KEY;
 const TARGET_VAR = TIEQI_TARGET_KEY;
 const TAG = '铁骑/禁闪';
 
@@ -119,7 +118,6 @@ export function createTieqiSkill(opts: TieqiOptions) {
 
         // 询问是否发动铁骑("你可以..."——可选)
         const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
-          confirmedKey: CONFIRM,
           title: opts.confirmTitle,
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -186,8 +184,6 @@ export interface LiegongOptions {
   description: string;
   /** 发动询问 requestType(标 '烈弓/confirm' / 界 '界烈弓/confirm',键空间隔离) */
   confirmRt: string;
-  /** 发动询问结果 localVars key(标 '烈弓/confirmed' / 界 '界烈弓/confirmed') */
-  confirmKey: string;
   /** 发动询问文案(askConfirm title) */
   confirmTitle: string;
   /** onMount 确认按钮弹窗标题(标烈弓与询问文案不同;缺省同 confirmTitle) */
@@ -233,8 +229,8 @@ export function createLiegongSkill(opts: LiegongOptions) {
     onInit(skill: Skill, state: GameState): void {
       const ownerId = skill.ownerId;
 
-      // respond:被询问"是否发动"时回应,设 localVars 标记结果
-      registerConfirmRespond(state, skill.id, ownerId, opts.confirmRt, opts.confirmKey, {
+      // respond:被询问"是否发动"时回应;结果经等待型 atom result 传递
+      registerConfirmRespond(state, skill.id, ownerId, opts.confirmRt, {
         mismatchError: opts.mismatchError,
         wrongTypeError: '当前不是请求回应',
       });
@@ -256,7 +252,6 @@ export function createLiegongSkill(opts: LiegongOptions) {
         if (!(await opts.decide(ctx.state, self, targetPlayer, target))) return;
 
         const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
-          confirmedKey: opts.confirmKey,
           title: opts.confirmTitle,
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -289,9 +284,9 @@ const OPTIONS: TieqiOptions = {
   description: '使用杀指定目标后可判定,红色则目标不能出闪抵消',
   confirmRt: '铁骑/confirm',
   confirmTitle: '是否发动铁骑判定?',
-  // respond:被询问"是否发动铁骑"时回应,设 localVars 标记结果
+  // respond:被询问"是否发动铁骑"时回应;结果经等待型 atom result 传递
   registerRespond: (state, skillId, ownerId) => {
-    registerConfirmRespond(state, skillId, ownerId, '铁骑/confirm', CONFIRM, {
+    registerConfirmRespond(state, skillId, ownerId, '铁骑/confirm', {
       mismatchError: '当前不是铁骑确认',
       wrongTypeError: '当前不是请求回应',
     });

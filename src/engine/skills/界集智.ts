@@ -77,8 +77,6 @@ export function onInit(skill: Skill, state: GameState) {
       const rt = currentRequestType(st, ownerId);
       if (rt === CONFIRM_REQUEST) {
         st.localVars['界集智/confirmed'] = params.choice === true || params.confirmed === true;
-      } else if (rt === DISCARD_REQUEST) {
-        st.localVars['界集智/discard'] = params.choice === true || params.confirmed === true;
       }
     },
   );
@@ -130,7 +128,6 @@ export function onInit(skill: Skill, state: GameState) {
     if (drawnCard?.type !== '基本牌') return;
 
     const discardIt = await askConfirm(ctx.state, DISCARD_REQUEST, ownerId, {
-      confirmedKey: '界集智/discard',
       title: '集智:是否弃置此基本牌令本回合手牌上限+1?',
       confirmLabel: '弃置',
       cancelLabel: '保留',

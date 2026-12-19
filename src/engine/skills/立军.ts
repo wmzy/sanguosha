@@ -25,18 +25,10 @@ import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
-import {
-  askConfirm,
-  currentRequestType,
-  effectiveCardId,
-  registerRespondForAllSeats,
-  requireRequestType,
-} from '../util/skillRuntime';
+import { askConfirm, effectiveCardId, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 
 const ALLY_CONFIRM_RT = '立军/盟友确认'; // 问盟友:是否把杀交给主公
 const LORD_CONFIRM_RT = '立军/主公确认'; // 问主公:是否令其摸牌+杀次+1
-const ALLY_CONFIRM_KEY = '立军/盟友确认结果';
-const LORD_CONFIRM_KEY = '立军/主公确认结果';
 /** 帧参数 key:使用时记录的实体牌 id(转化牌为还原后的原卡,真实牌即本体)。 */
 const EFFECTIVE_CARD_KEY = '立军/effectiveCardId';
 
@@ -123,14 +115,12 @@ export function onInit(skill: Skill, state: GameState): void {
 
     // ── 第一步:问盟友是否把此杀交给主公 ──
     const allyYes = await askConfirm(st, ALLY_CONFIRM_RT, source, {
-      confirmedKey: ALLY_CONFIRM_KEY,
       title: `立军:是否将此【杀】交给 ${lord.name ?? '主公'}?`,
       confirmLabel: '交给主公',
       cancelLabel: '不交',
       defaultChoice: false,
       timeout: 30,
     });
-    delete st.localVars[ALLY_CONFIRM_KEY];
     if (!allyYes) {
       await popFrame(st);
       return;
@@ -151,14 +141,12 @@ export function onInit(skill: Skill, state: GameState): void {
 
     // ── 第二步:问主公是否令其摸牌+杀次+1 ──
     const lordYes = await askConfirm(st, LORD_CONFIRM_RT, ownerId, {
-      confirmedKey: LORD_CONFIRM_KEY,
       title: `立军:是否令 ${ally.name ?? '该角色'} 摸一张牌且本回合使用杀的限制次数+1?`,
       confirmLabel: '令其摸牌+杀次+1',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 30,
     });
-    delete st.localVars[LORD_CONFIRM_KEY];
     if (!lordYes) {
       await popFrame(st);
       return;
@@ -186,14 +174,7 @@ export function onInit(skill: Skill, state: GameState): void {
         mismatchError: '当前不是立军窗口',
       }).error; // confirm:确认/取消都接受
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, seatId);
-      const yes = params.choice === true || params.confirmed === true;
-      if (rt === ALLY_CONFIRM_RT) {
-        st.localVars[ALLY_CONFIRM_KEY] = yes;
-      } else if (rt === LORD_CONFIRM_RT) {
-        st.localVars[LORD_CONFIRM_KEY] = yes;
-      }
+    async (_st: GameState, _seatId: number, _params: Record<string, Json>): Promise<void> => {
     },
   );
 }

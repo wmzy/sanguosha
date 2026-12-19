@@ -12,7 +12,7 @@
 // 验证:
 //   1. respond validate:无 pending → 拒绝
 //   2. respond validate:PICK 下未选/选 2 张/选候选范围外 → 拒绝
-//   3. respond execute:CONFIRM choice=true → 写入 localVars
+//   3. respond:PICK 合法选择 → 写入 localVars['忘隙/pickChoice'](选牌面板中继)
 //   4. 端到端(情形 B):P0 杀 P1 → P1 confirm → 摸2张 → 选1张给P0
 //   5. 端到端(情形 A):P0(忘隙) 杀 P1 → P0 confirm → 摸2张 → 选1张给P1
 //   6. 端到端:confirm=false → 不摸牌
@@ -165,30 +165,6 @@ describe('界忘隙', () => {
   });
 
   // ─── respond execute ─────────────────────────
-
-  it('respond:CONFIRM choice=true 写入 localVars', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P1', skills: ['界忘隙'] }),
-        makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P1 = harness.player('P1');
-
-    injectPending(state, 0, '界忘隙/confirm', { type: 'confirm', title: '是否发动?' });
-
-    await P1.expectAccepted({
-      skillId: '界忘隙',
-      actionType: 'respond',
-      params: { choice: true },
-    });
-    await harness.waitForStable();
-    expect(state.localVars['忘隙/confirmed']).toBe(true);
-  });
 
   it('respond:PICK 合法选择写入 localVars', async () => {
     const state: GameState = makeState({

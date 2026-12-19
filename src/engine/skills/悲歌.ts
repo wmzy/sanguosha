@@ -35,10 +35,9 @@ import { applyAtom } from '../core/apply'
 import { runJudgeFlow, currentJudgeCardId } from '../flows/judge';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { requireRequestType, askResponse } from '../util/skillRuntime';
+import { askResponse, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
 
 const DISCARD_RT = '悲歌/discard';
-const DISCARD_CARD_KEY = '悲歌/discardCard';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -158,9 +157,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!st.players[ownerId].hand.includes(cardId)) return '牌不在手牌中';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      st.localVars[DISCARD_CARD_KEY] = params.cardId;
-    },
+    async () => {},
   );
 
   // ── 判定牌生效后 after hook:捕获判定牌花色(标/界共享,judgeType='悲歌')──
@@ -173,8 +170,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (targetIdx === undefined) return;
 
     // 询问弃一张牌发动(不弃=不发动)
-    const discardCardId = await askResponse<string>(ctx.state, DISCARD_RT, ownerId, {
-      resultKey: DISCARD_CARD_KEY,
+    const result = await askResponse(ctx.state, DISCARD_RT, ownerId, {
       prompt: {
         type: 'useCard',
         title: '悲歌:弃置一张牌,令受伤角色判定',
@@ -182,7 +178,8 @@ export function onInit(skill: Skill, state: GameState) {
       },
       timeout: 15,
     });
-    if (typeof discardCardId !== 'string') return; // 不发动
+    const discardCardId = firstCardIdOf(result);
+    if (!discardCardId) return; // 不发动
 
     // 弃置代价
     await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [discardCardId], voluntary: true });

@@ -53,7 +53,7 @@ const OPTION_RT = `${SKILL_ID}/option`;
 /** 询问 RT:造伤路径下,目标选择至多 X 名攻击范围内角色 */
 const TARGETS_RT = `${SKILL_ID}/targets`;
 /** localVars:option 询问结果(true=回血,false=造伤) */
-const OPTION_KEY = `${SKILL_ID}/optionChoice`;
+
 /** localVars:造伤目标列表(number[]) */
 const TARGETS_KEY = `${SKILL_ID}/damageTargets`;
 /** localVars:目标座次 */
@@ -136,7 +136,6 @@ export function onInit(skill: Skill, state: GameState): void {
       st.localVars[TARGET_KEY] = target;
 
       const heal = await askConfirm(st, OPTION_RT, target, {
-        confirmedKey: OPTION_KEY,
         title: `献州:${st.players[from]?.name ?? `P${from}`} 将 ${X} 张装备交给你。选择一项`,
         description: `确认 = 令其回复 ${X} 点体力;取消 = 对你攻击范围内至多 ${X} 名角色各造成 1 点伤害`,
         confirmLabel: `令其回复 ${X} 点体力`,
@@ -144,7 +143,6 @@ export function onInit(skill: Skill, state: GameState): void {
         defaultChoice: false,
         timeout: 20,
       });
-      delete st.localVars[OPTION_KEY];
 
       if (heal) {
         // ── 选项 1:owner 回复 X 点体力 ──
@@ -230,9 +228,7 @@ export function onInit(skill: Skill, state: GameState): void {
     },
     async (st: GameState, seatId: number, params: Record<string, Json>) => {
       const rt = currentRequestType(st, seatId);
-      if (rt === OPTION_RT) {
-        st.localVars[OPTION_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === TARGETS_RT) {
+      if (rt === TARGETS_RT) {
         st.localVars[TARGETS_KEY] = params.targets;
       }
     },

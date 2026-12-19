@@ -26,7 +26,6 @@ import { peekTop } from '../core/deck';
 import { askConfirm, defineConfirmAction, registerConfirmRespond, registerPhaseStartHook } from '../util/skillRuntime';
 
 const TRIGGER_RT = '再起/trigger';
-const TRIGGERED_KEY = '再起/triggered';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -41,7 +40,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 trigger(confirm) 询问
-  registerConfirmRespond(state, skill.id, ownerId, TRIGGER_RT, TRIGGERED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, TRIGGER_RT, {
     mismatchError: '当前不是再起回应',
   });
 
@@ -68,7 +67,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动再起
       const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
-        confirmedKey: TRIGGERED_KEY,
         title: `是否发动再起?(放弃摸牌,展示牌堆顶${x}张,红桃回血,其余入手)`,
         confirmLabel: '发动',
         cancelLabel: '不发动',

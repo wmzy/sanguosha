@@ -31,7 +31,7 @@ import { registerAction } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import type { GameView } from '../types';
 import type { SkillModule } from '../types';
-import { currentRequestType, requireRequestType, askResponse, engineCanPlayNowReason, firstTarget, defineConfirmAction } from '../util/skillRuntime';
+import { requireRequestType, askResponse, engineCanPlayNowReason, firstTarget, firstTargetOf, defineConfirmAction } from '../util/skillRuntime';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import { isMaleAlive } from '../util/player-query';
@@ -43,10 +43,6 @@ const USED_KEY = `${SKILL_ID}/usedThisTurn`;
 const DECLARE_RT = `${SKILL_ID}/declare`;
 /** 询问 RT:选目标 */
 const TARGET_RT = `${SKILL_ID}/target`;
-/** localVars key:玩家声明 */
-const DECLARATION_KEY = `${SKILL_ID}/declaration`;
-/** localVars key:玩家选目标 */
-const TARGET_KEY = `${SKILL_ID}/target`;
 
 const VALID_DECLARATIONS = ['基本牌', '锦囊牌', '装备牌', '红', '黑'] as const;
 type Declaration = (typeof VALID_DECLARATIONS)[number];
@@ -107,18 +103,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === DECLARE_RT) {
-        const decl = params.option ?? params.declaration;
-        if (isValidDeclaration(decl)) {
-          st.localVars[DECLARATION_KEY] = decl;
-        }
-      } else if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      }
-    },
+    async () => {},
   );
 
   // ── use:主动发动荐言 ──
@@ -149,7 +134,7 @@ export function onInit(skill: Skill, state: GameState) {
 
       try {
         // 1. 询问声明
-        const rawDeclaration = await askResponse<Json>(st, DECLARE_RT, ownerId, {
+        const declResult = await askResponse(st, DECLARE_RT, ownerId, {
           prompt: {
             type: 'chooseOption',
             title: '荐言:声明一种牌的类别(基本牌/锦囊牌/装备牌)或颜色(红/黑)',
@@ -159,14 +144,16 @@ export function onInit(skill: Skill, state: GameState) {
           },
           defaultChoice: '基本牌',
           timeout: 30,
-          resultKey: DECLARATION_KEY,
         });
+        const rawDeclaration = declResult
+          ? (declResult.option ?? declResult.declaration)
+          : undefined;
         const declaration: Declaration = isValidDeclaration(rawDeclaration)
           ? rawDeclaration
           : '基本牌'; // 超时/非法 → 默认基本牌(不放弃使用机会)
 
         // 2. 询问目标(男性角色)
-        const target = await askResponse<number | undefined>(st, TARGET_RT, ownerId, {
+        const targetResult = await askResponse(st, TARGET_RT, ownerId, {
           prompt: {
             type: 'choosePlayer',
             title: '荐言:选择一名男性角色获得匹配的牌',
@@ -176,9 +163,9 @@ export function onInit(skill: Skill, state: GameState) {
               isMaleAlive(st, t),
           },
           timeout: 20,
-          resultKey: TARGET_KEY,
         });
-        if (typeof target !== 'number' || !isMaleAlive(st, target)) {
+        const target = firstTargetOf(targetResult);
+        if (target === undefined || !isMaleAlive(st, target)) {
           // 无有效目标:荐言失效(已限一次,不再触发)
           return;
         }

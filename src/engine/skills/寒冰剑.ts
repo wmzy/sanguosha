@@ -15,7 +15,7 @@ export function createSkill(id: string, ownerId: number): Skill {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond:被询问时回应。按 requestType 分两步:
-  //   '寒冰剑/confirm' → 设 localVars 标记是否发动
+  //   '寒冰剑/confirm' → 结果经等待型 atom result 传递
   //   '寒冰剑/选牌'    → 设 localVars[PICK_RESULT_KEY](由 选牌面板.ts 读取)
   registerAction(
     state,
@@ -35,9 +35,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (state, params) => {
       const requestType = currentRequestType(state, ownerId);
-      if (requestType === '寒冰剑/confirm') {
-        state.localVars['寒冰剑/confirmed'] = params.choice === true || params.confirmed === true;
-      } else if (requestType === '寒冰剑/选牌') {
+      if (requestType === '寒冰剑/选牌') {
         writePickResult(state, params);
       }
     },
@@ -65,7 +63,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, '寒冰剑/confirm', ownerId, {
-        confirmedKey: '寒冰剑/confirmed',
         title: '寒冰剑:是否改为弃目标2张牌?',
         confirmLabel: '弃牌',
         cancelLabel: '正常伤害',
@@ -87,7 +84,6 @@ export function onInit(skill: Skill, state: GameState) {
           includeJudge: false,
         });
       }
-      delete ctx.state.localVars['寒冰剑/confirmed'];
       return { kind: 'cancel' };
     }, { ownerIs: 'source' },
   );

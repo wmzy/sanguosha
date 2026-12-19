@@ -21,13 +21,14 @@
 //      - 杀: 成为目标 after hook(atom.target===owner 且卡是杀)
 //      - 普通锦囊: 请求回应 before hook(cancelTarget===owner 且卡非延时锦囊)
 //        ——全体/单目标锦囊在结算前均经 询问无懈可击(cancelTarget=目标座次)。
-//   D. respond 注册到每个座次:鲁肃处理 confirm/target/give(标/界共享分支
-//      applyHaoshiDrawRespond,界版给牌守卫额外拒绝重复牌);其他座次处理 passiveGive。
+//   D. respond 注册到每个座次:鲁肃处理 confirm/target/give(结果走等待型 atom
+//      result;给牌合法性由共享 validateHaoshiDrawRespond 校验:恰好 N 张、全为手牌、
+//      无重复);其他座次处理 passiveGive(手写请求回应中继 localVars[PASSIVE_CARD_KEY])。
 //
 // 命名:文件名/loader key/character name = '界好施'(避标版冲突);
 //   内部 Skill.name = '好施'(OL 官方技能名)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
-import { applyAtom } from '../core/apply'
+import { applyAtom } from '../core/apply';
 import { topFrame } from '../core/frame';
 import { isDelayedTrick, isRespondOnly } from '../data/card-meta';
 import {
@@ -41,7 +42,7 @@ import {
   currentRequestType,
   registerRespondForAllSeats,
 } from '../util/skillRuntime';
-import { registerHaoshiDrawHooks, applyHaoshiDrawRespond } from './好施';
+import { registerHaoshiDrawHooks, validateHaoshiDrawRespond } from './好施';
 
 // ── 被动逻辑常量(摸牌逻辑常量由 ./好施 的共享实现按 '界好施' 前缀派生)──
 const PASSIVE_GIVE_RT = '界好施/passiveGive';
@@ -96,18 +97,17 @@ export function onInit(skill: Skill, state: GameState) {
   registerRespondForAllSeats(
     state,
     skill.id,
-    (st: GameState, seat: number, _params: Record<string, Json>): string | null => {
+    (st: GameState, seat: number, params: Record<string, Json>): string | null => {
       const slot = st.pendingSlots.get(seat);
       if (!slot) return '当前不需要回应';
       const atom = slot.atom as Record<string, unknown>;
       if (atom['type'] !== '请求回应') return '当前不需要回应';
       const rt = atom['requestType'] as string;
       if (!rt?.startsWith(`${PREFIX}/`)) return '当前不是界好施询问';
-      return null;
+      return validateHaoshiDrawRespond(st, seat, rt, params, PREFIX);
     },
     async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, seat);
-      if (applyHaoshiDrawRespond(st, seat, rt, params, PREFIX, true)) return;
       if (rt === PASSIVE_GIVE_RT) {
         // 客户端契约:useCard 型 pending(min=max=1)只发 {cardId}
         const cardId = firstCardId(params);

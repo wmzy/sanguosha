@@ -20,7 +20,6 @@ import { registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, effectiveCardId, registerConfirmRespond } from '../util/skillRuntime';
 
 const WANTCARD_KEY = '奸雄/wantCard';
-const CHOICE_KEY = '奸雄/choice';
 
 export interface JianxiongOptions {
   /** 技能 id(亦作 Skill.name 与询问文案前缀) */
@@ -50,7 +49,7 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
     const ownerId = skill.ownerId;
 
     // respond:玩家在发动询问(chooseRt)下的选择(choice=true=发动)
-    registerConfirmRespond(state, skill.id, ownerId, chooseRt, CHOICE_KEY, {
+    registerConfirmRespond(state, skill.id, ownerId, chooseRt, {
       mismatchError: '当前不是奸雄选择',
     });
 
@@ -74,7 +73,6 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
         : (damageCardId as string);
 
       const choice = await askConfirm(ctx.state, chooseRt, ownerId, {
-        confirmedKey: CHOICE_KEY,
         title: drawOne
           ? hasCard
             ? `${SKILL_ID}:是否发动?(摸一张牌并获得造成此伤害的牌)`
@@ -95,7 +93,6 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
           ctx.state.localVars[WANTCARD_KEY] = effectiveId;
         }
       }
-      delete ctx.state.localVars[CHOICE_KEY];
     }, { ownerIs: 'target' });
 
     // 移动牌 after:延迟拿取伤害牌——当 wantCard 指定的牌被移入弃牌堆时,转为曹操手牌

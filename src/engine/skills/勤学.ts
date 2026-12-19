@@ -15,10 +15,9 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
-import { defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
 
 const CHOOSE_RT = '勤学/choose';
-const CHOICE_KEY = '勤学/choice';
 const AWAKENED_KEY = '勤学/awakened';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -36,7 +35,7 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── respond:吕蒙二选一(摸两张牌 / 回复1点体力)──
   // choice=true → 摸两张牌;choice=false → 回复1点体力
-  registerChoiceRespond(state, skill.id, ownerId, CHOOSE_RT, CHOICE_KEY, 'draw', 'heal', {
+  registerChoiceRespond(state, skill.id, ownerId, CHOOSE_RT, {
     mismatchError: '当前不是勤学选择',
   });
 
@@ -59,24 +58,15 @@ export function onInit(skill: Skill, state: GameState) {
     await applyAtom(ctx.state, { type: '设上限', player: ownerId, amount: newMax });
 
     // 2. 二选一(摸两张牌 / 回复1点体力)
-    delete ctx.state.localVars[CHOICE_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: CHOOSE_RT,
-      target: ownerId,
-      prompt: {
-        type: 'confirm',
-        title: '勤学:摸两张牌,还是回复1点体力?',
-        confirmLabel: '摸两张牌',
-        cancelLabel: '回复1点体力',
-      },
+    const confirmed = await askConfirm(ctx.state, CHOOSE_RT, ownerId, {
+      title: '勤学:摸两张牌,还是回复1点体力?',
+      confirmLabel: '摸两张牌',
+      cancelLabel: '回复1点体力',
       defaultChoice: false,
       timeout: 30,
     });
-    const choice = ctx.state.localVars[CHOICE_KEY] as string | undefined;
-    delete ctx.state.localVars[CHOICE_KEY];
 
-    if (choice === 'draw') {
+    if (confirmed) {
       await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 2 });
     } else {
       // 回复1点(不超过上限;已满血则跳过)

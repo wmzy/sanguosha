@@ -63,8 +63,6 @@ const NORANGE_ACTIVE_KEY = DANGXIAN_NO_RANGE_VIEW_KEY;
  *  否则 'end' 按钮会在所有正常出牌阶段误显示(activeWhen 仅凭 phase 无法区分额外/正常阶段)。 */
 const EXTRA_PHASE_TU = DANGXIAN_EXTRA_PHASE_VIEW_KEY;
 
-/** localVars:玩家是否选择获得杀。 */
-const CONFIRMED_KEY = '当先/confirmed';
 /** localVars:玩家选择的杀来源('deck' | 'discard')。 */
 const SOURCE_KEY = '当先/sourceChoice';
 
@@ -100,9 +98,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === SOURCE_RT) {
+      if (rt === SOURCE_RT) {
         // confirm=true → 牌堆(deck);confirm=false → 弃牌堆(discard)
         const fromDeck = params.choice === true || params.confirmed === true;
         st.localVars[SOURCE_KEY] = fromDeck ? 'deck' : 'discard';
@@ -160,7 +156,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 3) 询问:是否获得一张杀?(描述中"你可以",故可选)
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '当先:是否从牌堆或弃牌堆获得一张无距离限制的杀?',
       confirmLabel: '获得杀',
       cancelLabel: '不获得',

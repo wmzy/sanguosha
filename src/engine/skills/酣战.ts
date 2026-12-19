@@ -7,9 +7,10 @@
 //
 //   1) 拼点前·随机手拼点:before-hook 挂「请求回应」。
 //      天义 询问目标出拼点牌时(requestType='天义/拼点', 且为太史慈回合)→ 询问太史慈
-//      "是否令对方用随机手牌拼点?"。确认则从目标手牌随机抽一张,写入天义读取的
-//      localVars['天义/targetCard'](天义 execute 随后据此把该牌移入处理区),并 cancel
-//      该「请求回应」(目标不再被询问)。耦合说明:酣战与天义同属太史慈,localVars 键共享。
+//      "是否令对方用随机手牌拼点?"。确认则从目标手牌随机抽一张,写入被拼点目标的
+//      player.vars[HANZHAN_RANDOM_RANK_CARD_KEY](拼点流程 askRankCard 在询问被 cancel
+//      后读取该牌并清理),并 cancel 该「请求回应」(目标不再被询问)。跨技能契约常量
+//      定义在 rules/vars-keys.ts。
 //
 //   2) 拼点后·获最大点杀:after-hook 挂「拼点」。
 //      拼点 atom 结算后(两张拼点牌已入弃牌堆),若其中含【杀】→ 询问太史慈是否获得
@@ -31,16 +32,15 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { pickRandom } from '../util/rng';
-import { currentRequestType, askConfirm, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, requireRequestType } from '../util/skillRuntime';
 import { getCardValue } from '../flows/rank';
+import { HANZHAN_RANDOM_RANK_CARD_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
 
 const TIAN_YI_PD_RT = '天义/拼点'; // 天义询问目标出拼点牌的 requestType
-const TIAN_YI_TARGET_CARD_KEY = '天义/targetCard'; // 天义 execute 读取的目标拼点牌 localVars
 const FORCE_CONFIRM_RT = '酣战/随机拼点';
-const FORCE_KEY = '酣战/forceConfirmed';
+
 const GAIN_CONFIRM_RT = '酣战/获杀';
-const GAIN_KEY = '酣战/gainConfirmed';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -68,11 +68,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (check.error) return check.error;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      const ok = params.choice === true || params.confirmed === true;
-      if (rt === FORCE_CONFIRM_RT) st.localVars[FORCE_KEY] = ok;
-      else if (rt === GAIN_CONFIRM_RT) st.localVars[GAIN_KEY] = ok;
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 
@@ -97,21 +93,19 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问太史慈是否令对方用随机手牌拼点
       const force = await askConfirm(ctx.state, FORCE_CONFIRM_RT, ownerId, {
-        confirmedKey: FORCE_KEY,
         title: '酣战:是否令对方用一张随机手牌拼点?',
         confirmLabel: '随机拼点',
         cancelLabel: '正常拼点',
         defaultChoice: false,
         timeout: 20,
       });
-      delete ctx.state.localVars[FORCE_KEY];
       if (!force) return; // 不发动 → 放行正常询问目标
 
-      // 从目标手牌随机抽一张,写入天义读取的 localVars,并 cancel 该询问
+      // 从目标手牌随机抽一张,写入被拼点目标 player.vars,并 cancel 该询问
       const hand = ctx.state.players[target].hand;
       const randomCardId = pickRandom(ctx.state, hand);
       if (randomCardId === undefined) return; // 目标无手牌已被前置守卫排除,防御性处理
-      ctx.state.localVars[TIAN_YI_TARGET_CARD_KEY] = randomCardId;
+      targetPlayer.vars[HANZHAN_RANDOM_RANK_CARD_KEY] = randomCardId;
       return { kind: 'cancel' };
     }, {  },
   );
@@ -135,14 +129,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否获得
     const gain = await askConfirm(st, GAIN_CONFIRM_RT, ownerId, {
-      confirmedKey: GAIN_KEY,
       title: '酣战:是否获得两张拼点牌中点数最大的杀?',
       confirmLabel: '获得',
       cancelLabel: '不获得',
       defaultChoice: false,
       timeout: 20,
     });
-    delete st.localVars[GAIN_KEY];
     if (!gain) return;
 
     // 取点数最大的杀(并列取第一张),从弃牌堆移入太史慈手牌

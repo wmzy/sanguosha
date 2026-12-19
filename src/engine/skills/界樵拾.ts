@@ -28,8 +28,6 @@ const DISPLAY_NAME = '樵拾';
 
 /** 询问 requestType:是否发动樵拾 */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-/** localVars key:owner 是否确认发动(true/false) */
-const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
 /** localVars key:owner 技能本轮失效的轮次号(number)。与 state.turn.round 比对。 */
 const DISABLED_KEY = (ownerId: number) => `${SKILL_ID}/disabledRound/${ownerId}`;
 
@@ -52,7 +50,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 在「樵拾/confirm」询问下的选择(choice=true/false) ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是樵拾确认',
   });
 
@@ -74,7 +72,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动(非锁定技,默认不发动)
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动樵拾?(你与当前回合角色各摸一张牌;若手牌数不相等,本轮失效)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -82,7 +79,6 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!confirmed) return;
-    delete st.localVars[CONFIRMED_KEY];
 
     // 各摸一张:owner + 当前回合角色(若同一人,只摸一张)
     await applyAtom(st, { type: '摸牌', player: ownerId, count: 1 });

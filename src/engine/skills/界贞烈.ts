@@ -65,8 +65,6 @@ const CHOOSE_RT = '界贞烈/choose';
 /** 贞烈选牌面板 requestType(交给 runPickTargetCardPanel) */
 const PICK_RT = '界贞烈/选牌';
 
-/** localVars:发动确认结果(boolean) */
-const CONFIRM_KEY = '贞烈/confirmed';
 /** localVars:选项结果('gain' | 'miji') */
 const CHOOSE_KEY = '贞烈/choice';
 /** localVars 前缀:此牌对此 owner 无效。完整 key = `${prefix}${cardId}/${ownerId}` */
@@ -133,7 +131,6 @@ async function runZhenlie(
 ): Promise<void> {
   // 1) 发动确认
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRM_KEY,
     title: '是否发动贞烈?(失去1点体力令此牌对你无效,然后二选一)',
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -201,7 +198,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:贞烈三个 requestType 共用一个 action ──────────
-  //   CONFIRM_RT  → 设 CONFIRM_KEY(boolean)
+  //   CONFIRM_RT  → 结果经等待型 atom result 传递
   //   CHOOSE_RT   → 设 CHOOSE_KEY('gain'|'miji')
   //   PICK_RT     → 设 选牌/结果(由 runPickTargetCardPanel 读取)
   registerAction(
@@ -227,9 +224,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === CHOOSE_RT) {
+      if (rt === CHOOSE_RT) {
         // confirm → 'gain';cancel → 'miji'
         st.localVars[CHOOSE_KEY] =
           params.choice === true || params.confirmed === true ? 'gain' : 'miji';

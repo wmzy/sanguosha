@@ -30,14 +30,7 @@ import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { skipPhase } from '../rules/skip-phase';
-import {
-  currentRequestType,
-  askConfirm,
-  requireRequestType,
-  registerPhaseStartHook,
-  registerDamageBonusHook,
-  defineConfirmAction,
-} from '../util/skillRuntime';
+import { askConfirm, requireRequestType, registerPhaseStartHook, registerDamageBonusHook, defineConfirmAction } from '../util/skillRuntime';
 import { JIELUOYI_BONUS_KEY } from '../rules/vars-keys';
 
 const BONUS_TAG = JIELUOYI_BONUS_KEY;
@@ -45,8 +38,6 @@ const BONUS_TAG = JIELUOYI_BONUS_KEY;
 const ACTIVATE_RT = '界裸衣/activate';
 /** 询问②:是否跳过摸牌阶段获得匹配牌 */
 const SKIP_RT = '界裸衣/skip';
-const ACTIVATED_KEY = '界裸衣/activated';
-const SKIP_KEY = '界裸衣/skipChoice';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -83,14 +74,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是界裸衣询问',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      const yes = params.choice === true || params.confirmed === true;
-      if (rt === ACTIVATE_RT) {
-        st.localVars[ACTIVATED_KEY] = yes;
-      } else if (rt === SKIP_RT) {
-        st.localVars[SKIP_KEY] = yes;
-      }
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 
@@ -109,7 +93,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // ── 询问①:是否发动界裸衣(亮牌+增伤,与是否跳过无关)──
       const activated = await askConfirm(ctx.state, ACTIVATE_RT, ownerId, {
-        confirmedKey: ACTIVATED_KEY,
         title: '是否发动界裸衣?(亮出牌堆顶3张;直到你的下回合开始,你的杀/决斗伤害+1)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -144,7 +127,6 @@ export function onInit(skill: Skill, state: GameState) {
 
         // ── 询问②:是否跳过摸牌阶段并获得基本/武器/决斗 ──
         shouldSkip = await askConfirm(ctx.state, SKIP_RT, ownerId, {
-          confirmedKey: SKIP_KEY,
           title:
             '界裸衣:是否跳过摸牌阶段并获得亮出牌中的基本牌、武器牌和【决斗】?(其余亮出牌置入弃牌堆)',
           confirmLabel: '跳过并获得',
@@ -192,8 +174,6 @@ export function onInit(skill: Skill, state: GameState) {
         await popFrame(ctx.state);
       }
 
-      delete ctx.state.localVars[ACTIVATED_KEY];
-      delete ctx.state.localVars[SKIP_KEY];
 
       if (shouldSkip) {
         // 跳过默认摸牌:推进到出牌阶段,并 cancel 本次 阶段开始(摸牌)

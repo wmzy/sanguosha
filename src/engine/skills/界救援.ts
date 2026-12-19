@@ -35,7 +35,6 @@ import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
 /** 界救援问询的 requestType(隔离 respond 路由) */
 const REQUEST_TYPE = '界救援/choose';
 /** 回复者回应结果:confirm=true 则改为孙权回血 + 其摸一张 */
-const CONFIRMED_VAR = '界救援/confirmed';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -77,7 +76,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问回复者是否改为令孙权回1血(描述"可以"= 可选)
       const confirmed = await askConfirm(ctx.state, REQUEST_TYPE, target, {
-        confirmedKey: CONFIRMED_VAR,
         title: `界救援:是否改为令${sunquan.name}回复1点体力,然后你摸一张牌?`,
         confirmLabel: '改为救援',
         cancelLabel: '不发动',
@@ -102,7 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
     const pid = p.index;
     if (pid === ownerId) continue;
     if (p.faction !== '吴') continue;
-    registerConfirmRespond(state, skill.id, pid, REQUEST_TYPE, CONFIRMED_VAR, {
+    registerConfirmRespond(state, skill.id, pid, REQUEST_TYPE, {
       mismatchError: '当前不是界救援询问',
     });
   }

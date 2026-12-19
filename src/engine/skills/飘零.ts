@@ -30,9 +30,6 @@ const CONFIRM_RT = '飘零/confirm';
 const GIVE_RT = '飘零/give';
 const TARGET_RT = '飘零/chooseTarget';
 const DISCARD_RT = '飘零/discard';
-const CONFIRMED_KEY = '飘零/confirmed';
-const GIVE_KEY = '飘零/give';
-const TARGET_KEY = '飘零/target';
 const DISCARD_KEY = '飘零/discardCardId';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -80,14 +77,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      const confirmed = params.choice === true || params.confirmed === true;
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = confirmed;
-      } else if (rt === GIVE_RT) {
-        st.localVars[GIVE_KEY] = confirmed;
-      } else if (rt === TARGET_RT) {
-        st.localVars[TARGET_KEY] = params.target ?? null;
-      } else if (rt === DISCARD_RT) {
+      if (rt === DISCARD_RT) {
         st.localVars[DISCARD_KEY] = params.cardId ?? null;
       }
     },
@@ -102,7 +92,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否判定
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动飘零判定?',
       confirmLabel: '判定',
       cancelLabel: '不判定',
@@ -124,14 +113,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 4. 红桃:询问是否交给一名角色(确认=交给,取消=置牌堆顶)
     const wantGive = await askConfirm(ctx.state, GIVE_RT, ownerId, {
-      confirmedKey: GIVE_KEY,
       title: '飘零:将判定牌交给一名角色?(否则置于牌堆顶)',
       confirmLabel: '交给角色',
       cancelLabel: '置牌堆顶',
       defaultChoice: false,
       timeout: 15,
     });
-    delete ctx.state.localVars[GIVE_KEY];
 
     if (!wantGive) {
       // 置于牌堆顶:弃牌堆 → 牌堆
@@ -149,7 +136,6 @@ export function onInit(skill: Skill, state: GameState) {
       title: '飘零:选择交给哪名角色',
       filter: (view, t) => view.players[t]?.alive === true,
       timeout: 15,
-      resultKey: TARGET_KEY,
     });
     if (typeof target !== 'number') {
       // 未选目标(超时)→ 兜底置牌堆顶,避免牌滞留弃牌堆

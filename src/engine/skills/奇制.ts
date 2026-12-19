@@ -39,7 +39,6 @@ const TARGET_RT = `${SKILL_ID}/选目标`;
 const PICK_CARD_RT = `${SKILL_ID}/选牌`;
 
 const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-const TARGET_KEY = `${SKILL_ID}/target`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -97,8 +96,6 @@ export function onInit(skill: Skill, state: GameState) {
         return;
       }
       if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
         return;
       }
       if (rt === PICK_CARD_RT) {
@@ -155,7 +152,6 @@ export function onInit(skill: Skill, state: GameState) {
         ctx.state.players[t]?.alive === true &&
         hasDiscardableCards(ctx.state.players[t]),
       timeout: 20,
-      resultKey: TARGET_KEY,
     });
     if (typeof targetIdx !== 'number') return;
 

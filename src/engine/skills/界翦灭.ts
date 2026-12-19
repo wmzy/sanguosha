@@ -50,8 +50,6 @@ const SKILL_ID = '界翦灭';
 const DISPLAY_NAME = '翦灭';
 const OWNER_COLOR_RT = `${SKILL_ID}/我选色`;
 const TARGET_COLOR_RT = `${SKILL_ID}/敌选色`;
-const OWNER_COLOR_KEY = `${SKILL_ID}/ownerColor`;
-const TARGET_COLOR_KEY = `${SKILL_ID}/targetColor`;
 
 type Color = '红' | '黑';
 
@@ -107,7 +105,6 @@ export function onInit(skill: Skill, state: GameState): void {
         // 1) 春华 选色
         const ownerColor: Color = colorFromChoice(
           await askConfirm(st, OWNER_COLOR_RT, from, {
-            confirmedKey: OWNER_COLOR_KEY,
             title: '翦灭:选择你的颜色(确认=红色,取消=黑色)',
             confirmLabel: '红色',
             cancelLabel: '黑色',
@@ -119,7 +116,6 @@ export function onInit(skill: Skill, state: GameState): void {
         // 2) 目标 选色
         const targetColor: Color = colorFromChoice(
           await askConfirm(st, TARGET_COLOR_RT, target, {
-            confirmedKey: TARGET_COLOR_KEY,
             title: `翦灭:${st.players[from].name} 与你各选一色,各自弃该色手牌,多者对少者决斗。选择你的颜色(确认=红色,取消=黑色)`,
             confirmLabel: '红色',
             cancelLabel: '黑色',
@@ -174,15 +170,11 @@ export function onInit(skill: Skill, state: GameState): void {
       requireRequestType(st, seat, [OWNER_COLOR_RT, TARGET_COLOR_RT], {
         mismatchError: '当前不是翦灭选色',
       }).error,
-    async (st: GameState, seat: number, params: Record<string, Json>) => {
+    async (st: GameState, seat: number, _params: Record<string, Json>) => {
       const rt = currentRequestType(st, seat);
-      const choice = params.choice === true || params.confirmed === true;
       if (rt === OWNER_COLOR_RT) {
         // 仅春华(ownerId)可回应此 RT
         if (seat !== ownerId) return;
-        st.localVars[OWNER_COLOR_KEY] = choice;
-      } else if (rt === TARGET_COLOR_RT) {
-        st.localVars[TARGET_COLOR_KEY] = choice;
       }
     },
   );

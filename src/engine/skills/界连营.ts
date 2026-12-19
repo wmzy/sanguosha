@@ -24,14 +24,12 @@
 //   - 牌堆+弃牌堆皆空 → 无法摸牌,跳过询问(工厂公共守卫)
 import type { GameView, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { currentRequestType, askConfirm } from '../util/skillRuntime';
+import { askConfirm, askResponse } from '../util/skillRuntime';
 import { createLianyingSkill, type LianyingOptions } from './连营';
 import { JIELIANYING_TRIGGER_KEY } from '../rules/vars-keys';
 
 const TRIGGER_RT = JIELIANYING_TRIGGER_KEY;
 const SELECT_RT = '界连营/select';
-const CONFIRMED_KEY = '界连营/confirmed';
-const TARGETS_KEY = '界连营/targets';
 // before-hook 写入:本次 atom 涉及界陆逊手牌时,记录 apply 前的手牌数(>=1),作为 X
 const HAND_BEFORE_KEY = '界连营/handBefore';
 
@@ -39,7 +37,6 @@ const OPTIONS: LianyingOptions = {
   skillName: '界连营',
   description: '被动技:当你失去所有手牌后,你可以令至多X名角色各摸一张牌(X为你失去的手牌数)',
   confirmRt: TRIGGER_RT,
-  confirmedKey: CONFIRMED_KEY,
   handBeforeKey: HAND_BEFORE_KEY,
   respondRts: [TRIGGER_RT, SELECT_RT],
   mismatchError: '当前不是界连营回应',
@@ -55,7 +52,6 @@ const OPTIONS: LianyingOptions = {
 
     // ① 是否发动界连营
     const confirmed = await askConfirm(state, TRIGGER_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: `是否发动界连营?(失去${X}张手牌,令至多${maxTargets}名角色各摸一张牌)`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -65,11 +61,7 @@ const OPTIONS: LianyingOptions = {
     if (confirmed !== true) return;
 
     // ② 选择 1~maxTargets 名角色(含自己)各摸一张
-    delete state.localVars[TARGETS_KEY];
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: SELECT_RT,
-      target: ownerId,
+    const selectResult = await askResponse(state, SELECT_RT, ownerId, {
       prompt: {
         type: 'choosePlayer',
         title: `界连营:选择至多${maxTargets}名角色(各摸一张牌)`,
@@ -80,7 +72,10 @@ const OPTIONS: LianyingOptions = {
       timeout: 20,
     });
 
-    const rawTargets = state.localVars[TARGETS_KEY] as number[] | undefined;
+    const rawTargets =
+      selectResult && Array.isArray(selectResult.targets)
+        ? (selectResult.targets as number[])
+        : undefined;
     // 仅保留存活目标,去重(各摸一张牌 → 同一角色只摸一次),并按"至多X名"硬规则 clamp(防越权多选)
     const targets = (
       Array.isArray(rawTargets)
@@ -93,15 +88,6 @@ const OPTIONS: LianyingOptions = {
     // 各摸一张牌
     for (const target of targets) {
       await applyAtom(state, { type: '摸牌', player: target, count: 1 });
-    }
-  },
-  respondExecute: (st, ownerId, params) => {
-    const rt = currentRequestType(st, ownerId);
-    if (rt === TRIGGER_RT) {
-      st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-    } else if (rt === SELECT_RT) {
-      // dispatch 入口已统一补齐 targets/target 两种形状,直接读 targets
-      st.localVars[TARGETS_KEY] = (params.targets) ?? [];
     }
   },
   mount: {

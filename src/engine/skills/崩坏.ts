@@ -12,16 +12,13 @@
 //   体力上限可降至0:上限为0时角色直接死亡(设上限 after-hook → runDeathFlow)。
 //
 // 本文件同时导出 createBenghuaiSkill 工厂(崩坏族共享实现),界崩坏 复用之,
-// 仅注入 描述/询问 requestType/禁用检查 差异参数(选择键共享 '崩坏/choice'——
+// 仅注入 描述/询问 requestType/禁用检查 差异参数(选项结果经等待型 atom result 传递;
 // 标/界董卓只会拥有一版崩坏)。
 import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
-import { BENGHUAI_CHOICE_KEY } from '../rules/vars-keys';
-
-const CHOICE_KEY = BENGHUAI_CHOICE_KEY; // 'maxHealth' | 'health'
+import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
 
 /** 崩坏族(锁定技)差异参数 */
 export interface BenghuaiOptions {
@@ -56,9 +53,6 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
         skill.id,
         ownerId,
         opts.chooseRt,
-        CHOICE_KEY,
-        'maxHealth',
-        'health',
         {
           mismatchError: '当前不是崩坏选择',
         },
@@ -85,24 +79,15 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
         if (getHealthValue(self) <= minHealth) return;
 
         // 询问选择
-        delete ctx.state.localVars[CHOICE_KEY];
-        await applyAtom(ctx.state, {
-          type: '请求回应',
-          requestType: opts.chooseRt,
-          target: ownerId,
-          prompt: {
-            type: 'confirm',
-            title: '崩坏:减1点体力上限,还是减1点体力?',
-            confirmLabel: '减体力上限',
-            cancelLabel: '减体力',
-          },
+        const confirmed = await askConfirm(ctx.state, opts.chooseRt, ownerId, {
+          title: '崩坏:减1点体力上限,还是减1点体力?',
+          confirmLabel: '减体力上限',
+          cancelLabel: '减体力',
           defaultChoice: false,
           timeout: 15,
         });
 
-        const choice = ctx.state.localVars[CHOICE_KEY];
-        delete ctx.state.localVars[CHOICE_KEY];
-        if (choice === 'maxHealth') {
+        if (confirmed) {
           await applyAtom(ctx.state, {
             type: '设上限',
             player: ownerId,

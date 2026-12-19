@@ -22,7 +22,7 @@ import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askMandatoryCardChoice, currentRequestType, requireRequestType, defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
+import { askMandatoryCardChoice, askResponse, requireRequestType, defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
 
 /** 缔盟族差异参数。 */
 export interface DimengOptions {
@@ -38,7 +38,7 @@ export interface DimengOptions {
   /** respond 弃牌分支是否严格校验(标:张数=need 且全在手上;界:仅要求数组) */
   strictDiscardRespond: boolean;
   /** 选完目标后的结算(标:先弃 diff 张再交换 / 界:校验差值→先交换→记延迟弃)。
-   *  discardRt/discardKey 为工厂按 skillKey 派生的询问键,保证与 respond 写入键一致。 */
+   *  discardRt 为工厂按 skillKey 派生的询问 requestType。 */
   resolveAfterTargets: (
     st: GameState,
     ownerId: number,
@@ -46,7 +46,6 @@ export interface DimengOptions {
     B: number,
     diff: number,
     discardRt: string,
-    discardKey: string,
   ) => Promise<void>;
   /** 界版附加注册(阶段结束 before-hook:延迟弃牌);在 onInit 注册作用域内执行,注册自动记入卸载清单 */
   extraInit?: (state: GameState, skillId: string, ownerId: number) => void;
@@ -81,12 +80,10 @@ export async function askMandatoryDiscard(
   st: GameState,
   ownerId: number,
   discardRt: string,
-  discardKey: string,
   actualDiscard: number,
   title: string,
 ): Promise<void> {
   const discardCards = await askMandatoryCardChoice(st, discardRt, ownerId, {
-    resultKey: discardKey,
     count: actualDiscard,
     title,
     timeout: 30,
@@ -100,8 +97,6 @@ export async function askMandatoryDiscard(
 export function createDimengSkill(opts: DimengOptions) {
   const TARGET_RT = `${opts.skillKey}/target`; // 鲁肃:选两名目标
   const DISCARD_RT = `${opts.skillKey}/discard`; // 鲁肃:选弃牌
-  const TARGET_KEY = `${opts.skillKey}/targets`;
-  const DISCARD_KEY = `${opts.skillKey}/discardCards`;
 
   function createSkill(id: string, ownerId: number): Skill {
     return {
@@ -137,11 +132,7 @@ export function createDimengSkill(opts: DimengOptions) {
         await pushFrame(st, opts.skillKey, ownerId, {});
 
         // 1) 询问鲁肃选两名其他角色
-        delete st.localVars[TARGET_KEY];
-        await applyAtom(st, {
-          type: '请求回应',
-          requestType: TARGET_RT,
-          target: ownerId,
+        const targetResult = await askResponse(st, TARGET_RT, ownerId, {
           prompt: {
             type: 'choosePlayer',
             title: opts.chooseTitle,
@@ -153,9 +144,10 @@ export function createDimengSkill(opts: DimengOptions) {
           timeout: 30,
         });
 
-        const targets = st.localVars[TARGET_KEY] as number[] | undefined;
-        delete st.localVars[TARGET_KEY];
-        if (!Array.isArray(targets) || targets.length !== 2) {
+        const targets = targetResult && Array.isArray(targetResult.targets)
+          ? (targetResult.targets as number[])
+          : undefined;
+        if (targets?.length !== 2) {
           await popFrame(st);
           return; // 未选或超时
         }
@@ -167,7 +159,7 @@ export function createDimengSkill(opts: DimengOptions) {
 
         // 2) 手牌数差 → 版本各自结算(标:先弃后换 / 界:校验差值→先换→记延迟弃)
         const diff = Math.abs(st.players[A].hand.length - st.players[B].hand.length);
-        await opts.resolveAfterTargets(st, ownerId, A, B, diff, DISCARD_RT, DISCARD_KEY);
+        await opts.resolveAfterTargets(st, ownerId, A, B, diff, DISCARD_RT);
 
         await popFrame(st);
       },
@@ -179,40 +171,33 @@ export function createDimengSkill(opts: DimengOptions) {
       skill.id,
       ownerId,
       'respond',
-      (st: GameState, _params: Record<string, Json>): string | null => {
-        return requireRequestType(st, ownerId, [TARGET_RT, DISCARD_RT], {
+      (st: GameState, params: Record<string, Json>): string | null => {
+        const check = requireRequestType(st, ownerId, [TARGET_RT, DISCARD_RT], {
           mismatchError: opts.mismatchError,
-        }).error;
-      },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const slot = st.pendingSlots.get(ownerId);
-        const rt = currentRequestType(st, ownerId);
-        if (rt === TARGET_RT) {
-          const targets = params.targets as number[] | undefined;
-          if (Array.isArray(targets) && targets.length === 2) {
-            st.localVars[TARGET_KEY] = targets;
-          }
-        } else if (rt === DISCARD_RT) {
-          const ids = params.cardIds as string[] | undefined;
+        });
+        if (check.error) return check.error;
+        if (check.requestType === DISCARD_RT) {
+          const ids = params.cardIds;
+          if (!Array.isArray(ids)) return '弃牌回应形状不合法';
           if (opts.strictDiscardRespond) {
             // 校验:恰好 N 张且全部为 owner 手牌(弃置 atom 不校验归属,
             // 异常客户端提交任意 cardId 会把他人手中的牌复制进弃牌堆)
+            const slot = st.pendingSlots.get(ownerId);
             const need = (
               slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
             )?.prompt?.cardFilter?.min;
             if (
-              Array.isArray(ids) &&
-              typeof need === 'number' &&
-              ids.length === need &&
-              ids.every((id) => st.players[ownerId]?.hand.includes(id))
+              typeof need !== 'number' ||
+              ids.length !== need ||
+              !ids.every((id) => typeof id === 'string' && st.players[ownerId]?.hand.includes(id))
             ) {
-              st.localVars[DISCARD_KEY] = ids;
+              return '弃牌不合法';
             }
-          } else if (Array.isArray(ids)) {
-            st.localVars[DISCARD_KEY] = ids;
           }
         }
+        return null;
       },
+      async () => {},
     );
 
     opts.extraInit?.(state, skill.id, ownerId);
@@ -246,7 +231,7 @@ const OPTIONS: DimengOptions = {
   chooseTitle: '缔盟:选择两名其他角色交换手牌',
   mismatchError: '当前不是缔盟询问',
   strictDiscardRespond: true,
-  resolveAfterTargets: async (st, ownerId, A, B, diff, discardRt, discardKey) => {
+  resolveAfterTargets: async (st, ownerId, A, B, diff, discardRt) => {
     // 2) 计算手牌数差,鲁肃弃等量牌(不足则弃光,兜底在 askMandatoryDiscard 内)
     const actualDiscard = Math.min(diff, st.players[ownerId].hand.length);
     if (actualDiscard > 0) {
@@ -254,7 +239,6 @@ const OPTIONS: DimengOptions = {
         st,
         ownerId,
         discardRt,
-        discardKey,
         actualDiscard,
         `缔盟:弃置 ${actualDiscard} 张牌`,
       );

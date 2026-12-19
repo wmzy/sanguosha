@@ -33,8 +33,6 @@ import {
 
 /** 弃牌选择询问的 requestType(前缀=技能id,符合 T1)。 */
 const DISCARD_RT = '庸肆/弃牌';
-/** localVars key:玩家选择的弃牌 cardIds(respond 写,after-hook 读)。 */
-const DISCARD_CHOICE = '庸肆/弃牌选择';
 /** localVars key:本次需弃置的牌数(after-hook 写,respond validate 读)。 */
 const DISCARD_COUNT = '庸肆/弃牌数';
 
@@ -99,7 +97,6 @@ export function onInit(skill: Skill, state: GameState) {
       // 兜底手牌前 N 张)。DISCARD_COUNT 供 respond validate 校验张数,询问后即清。
       st.localVars[DISCARD_COUNT] = toDiscard;
       const cardIds = await askMandatoryCardChoice(st, DISCARD_RT, ownerId, {
-        resultKey: DISCARD_CHOICE,
         count: toDiscard,
         title: `庸肆:弃置 ${toDiscard} 张牌`,
         timeout: 30,
@@ -109,7 +106,8 @@ export function onInit(skill: Skill, state: GameState) {
     }, {  },
   );
 
-  // ── respond:玩家选择弃置的牌(写 localVars,实际弃置由 after-hook 统一执行) ──
+  // ── respond:校验玩家选择弃置的牌(结果经等待型 atom result 传递给 askMandatoryCardChoice;
+  //    实际弃置由 after-hook 统一执行) ──
   registerAction(
     state,
     skill.id,
@@ -134,8 +132,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      st.localVars[DISCARD_CHOICE] = params.cardIds;
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 }

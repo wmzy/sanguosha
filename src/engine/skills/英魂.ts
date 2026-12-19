@@ -27,15 +27,13 @@ import type {
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import {
-  askConfirm,
   askChooseTarget,
+  askConfirm,
   askMandatoryCardChoice,
-  currentRequestType,
+  defineConfirmAction,
   registerPhaseStartHook,
   registerRespondForAllSeats,
   requireRequestType,
-  defineConfirmAction,
-  firstTarget,
 } from '../util/skillRuntime';
 
 const CONFIRM_RT = '英魂/confirm'; // 孙坚:是否发动
@@ -43,10 +41,6 @@ const TARGET_RT = '英魂/target'; // 孙坚:选目标
 const OPTION_RT = '英魂/option'; // 孙坚:选方案(摸X弃1 / 摸1弃X)
 const DISCARD_RT = '英魂/discard'; // 目标:选弃牌
 
-const CONFIRMED_KEY = '英魂/confirmed';
-const TARGET_KEY = '英魂/target';
-const OPTION_KEY = '英魂/option'; // 'opt1' | 'opt2'
-const DISCARD_KEY = '英魂/discardCards';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -90,7 +84,6 @@ export async function performYinghunPrepare(
 
   // 1) 询问是否发动
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: `是否发动英魂?(令一名其他角色摸弃,X=${x})`,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -105,34 +98,23 @@ export async function performYinghunPrepare(
     filter: (_view: GameView, t: number) =>
       t !== ownerId && state.players[t]?.alive === true,
     timeout: 15,
-    resultKey: TARGET_KEY,
   });
   if (typeof target !== 'number') return;
   if (!state.players[target]?.alive) return;
 
   // 3) 孙坚自己选方案(超时默认选项1)。官方:"孙坚自己选择摸弃方案"。
-  delete state.localVars[OPTION_KEY];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType: OPTION_RT,
-    target: ownerId,
-    prompt: {
-      type: 'confirm',
-      title: `英魂:选择一项(你已损失 ${x} 体力)`,
-      description: `选项1:令其摸${x}张牌再弃1张牌;选项2:令其摸1张牌再弃${x}张牌`,
-      confirmLabel: `摸${x}弃1`,
-      cancelLabel: `摸1弃${x}`,
-    },
+  const chooseOption1 = await askConfirm(state, OPTION_RT, ownerId, {
+    title: `英魂:选择一项(你已损失 ${x} 体力)`,
+    description: `选项1:令其摸${x}张牌再弃1张牌;选项2:令其摸1张牌再弃${x}张牌`,
+    confirmLabel: `摸${x}弃1`,
+    cancelLabel: `摸1弃${x}`,
     defaultChoice: true,
     timeout: 15,
   });
-  const option =
-    (state.localVars[OPTION_KEY] as 'opt1' | 'opt2' | undefined) ?? 'opt1';
-  delete state.localVars[OPTION_KEY];
 
   // 4) 执行:先摸后弃
-  const drawCount = option === 'opt1' ? x : 1;
-  const discardCount = option === 'opt1' ? 1 : x;
+  const drawCount = chooseOption1 ? x : 1;
+  const discardCount = chooseOption1 ? 1 : x;
   if (drawCount > 0) {
     await applyAtom(state, { type: '摸牌', player: target, count: drawCount });
   }
@@ -144,7 +126,6 @@ export async function performYinghunPrepare(
   if (actual <= 0) return;
   // 强制选牌询问四段(询问 + 超时兜底)收敛于 askMandatoryCardChoice
   const discardCards = await askMandatoryCardChoice(state, DISCARD_RT, target, {
-    resultKey: DISCARD_KEY,
     count: actual,
     title: `英魂:弃 ${actual} 张牌`,
     timeout: 20,
@@ -166,40 +147,41 @@ export function onInit(skill: Skill, state: GameState): void {
   registerRespondForAllSeats(
     state,
     skill.id,
-    (st: GameState, seatId: number, _params: Record<string, Json>) => {
-      return requireRequestType(st, seatId, [CONFIRM_RT, TARGET_RT, OPTION_RT, DISCARD_RT], {
-        mismatchError: '当前不是英魂询问',
-      }).error;
-    },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
+    (st: GameState, seatId: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(
+        st,
+        seatId,
+        [CONFIRM_RT, TARGET_RT, OPTION_RT, DISCARD_RT],
+        { mismatchError: '当前不是英魂询问' },
+      );
+      if (check.error) return check.error;
+      if (check.requestType !== DISCARD_RT) return null;
+      // 校验:恰好 N 张、全部在回应者自己手牌中、无重复(弃置 atom 不校验归属/去重,
+      // 非法数组会把他人手中的牌复制进弃牌堆,或把同 id push 进弃牌堆两次)
       const slot = st.pendingSlots.get(seatId);
-      const rt = currentRequestType(st, seatId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true;
-      } else if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      } else if (rt === OPTION_RT) {
-        // choice===true → 选项1(摸X弃1);否则 → 选项2(摸1弃X)
-        st.localVars[OPTION_KEY] = params.choice === true ? 'opt1' : 'opt2';
-      } else if (rt === DISCARD_RT) {
-        const ids = params.cardIds as string[] | undefined;
-        // 校验:恰好 N 张、全部在回应者自己手牌中、无重复(弃置 atom 不校验归属/去重,
-        // 非法数组会把他人手中的牌复制进弃牌堆,或把同 id push 进弃牌堆两次)
-        const need = (
-          slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
-        )?.prompt?.cardFilter?.min;
-        if (
-          Array.isArray(ids) &&
-          typeof need === 'number' &&
-          ids.length === need &&
-          new Set(ids).size === ids.length &&
-          ids.every((id) => st.players[seatId]?.hand.includes(id))
-        ) {
-          st.localVars[DISCARD_KEY] = ids;
-        }
+      const need = (
+        slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
+      )?.prompt?.cardFilter?.min;
+      if (typeof need !== 'number') return '缺少弃牌询问';
+      const rawCardIds = params['cardIds'];
+      const rawIds: Json[] = Array.isArray(rawCardIds)
+        ? rawCardIds
+        : typeof params['cardId'] === 'string'
+          ? [params['cardId']]
+          : [];
+      if (rawIds.length !== need) return `需要弃置 ${need} 张牌`;
+      const self = st.players[seatId];
+      if (!self) return '玩家不存在';
+      const seen = new Set<string>();
+      for (const raw of rawIds) {
+        if (typeof raw !== 'string') return '牌参数不合法';
+        if (seen.has(raw)) return '不能选择重复的牌';
+        seen.add(raw);
+        if (!self.hand.includes(raw)) return '牌不在手牌中';
       }
+      return null;
     },
+    async () => {},
   );
 
   // 阶段开始(准备) before:英魂主逻辑(委托给 performYinghunPrepare,便于魂姿觉醒复用)

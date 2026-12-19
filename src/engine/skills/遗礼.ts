@@ -28,7 +28,7 @@ const COST_RT = `${SKILL_ID}/cost`;
 const TARGET_RT = `${SKILL_ID}/target`;
 
 /** localVars key:玩家各步选择(respond 写,after-hook 读) */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
+
 const COST_KEY = `${SKILL_ID}/costChoice`;
 const TARGET_KEY = `${SKILL_ID}/chosenTarget`;
 
@@ -77,9 +77,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === COST_RT) {
+      if (rt === COST_RT) {
         st.localVars[COST_KEY] = params.option;
       } else if (rt === TARGET_RT) {
         const tgt =
@@ -105,7 +103,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否发动
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '是否发动遗礼?(失去1点体力或移除1枚橘,令一名其他角色获得1枚橘)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -113,10 +110,8 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 20,
     });
     if (!confirmed) {
-      delete st.localVars[CONFIRM_KEY];
       return; // 不发动
     }
-    delete st.localVars[CONFIRM_KEY];
 
     // 2. 选择代价
     const hasJu = juCount(st, ownerId) > 0;

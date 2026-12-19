@@ -49,10 +49,9 @@ const PICK_RT = `${SKILL_ID}/pick`; // 选一张展示
 const DRAW_RT = `${SKILL_ID}/draw`; // 用同类牌后是否摸牌
 
 /** localVars key */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
+
 const TARGET_KEY = `${SKILL_ID}/targetChoice`;
 const PICK_KEY = `${SKILL_ID}/pickedCard`;
-const DRAW_KEY = `${SKILL_ID}/drawConfirmed`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -69,18 +68,15 @@ export function onInit(skill: Skill, state: GameState) {
 
   /** 询问 owner 是否摸一张牌(非锁定技,默认摸)——供 移动牌/装备 hook 复用。 */
   const askDraw = async (st: GameState): Promise<void> => {
-    // defaultChoice=true:超时(未设 localVars)应按默认摸牌处理,
-    // 故仅在玩家明确选「不摸」(choice=false)时跳过,与 制霸/洛神 defaultChoice=true 模式一致
-    // (askConfirm 对未设确认键按 defaultChoice 兜底)。
+    // defaultChoice=true:超时(result=null)应按默认摸牌处理,
+    // 故仅在玩家明确选「不摸」(choice=false)时跳过,与 制霸/洛神 defaultChoice=true 模式一致。
     const draw = await askConfirm(st, DRAW_RT, ownerId, {
-      confirmedKey: DRAW_KEY,
       title: '强识:是否摸一张牌?(本阶段使用同类别的牌)',
       confirmLabel: '摸牌',
       cancelLabel: '不摸',
       defaultChoice: true,
       timeout: 15,
     });
-    delete st.localVars[DRAW_KEY];
     if (!draw) return;
     await applyAtom(st, { type: '摸牌', player: ownerId, count: 1 });
   };
@@ -120,11 +116,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === DRAW_RT) {
-        st.localVars[DRAW_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === TARGET_RT) {
+      if (rt === TARGET_RT) {
         st.localVars[TARGET_KEY] = params.target;
       } else if (rt === PICK_RT) {
         st.localVars[PICK_KEY] = params.cardId;
@@ -152,14 +144,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1) 是否发动强识(非锁定技,默认不发动)
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '是否发动强识?(观看一名其他角色的手牌并展示其中一张牌)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 15,
     });
-    delete st.localVars[CONFIRM_KEY];
     if (!confirmed) return;
 
     await pushFrame(st, SKILL_ID, ownerId, {});

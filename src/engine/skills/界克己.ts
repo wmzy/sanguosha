@@ -9,7 +9,7 @@
 //     才计数;出牌阶段外打出杀不阻止克己。
 //
 // 实现/交互复用标版克己导出的 createKejiSkill 工厂,仅注入差异:
-//   - 键名按技能 id '界克己' 隔离(界克己/playedSlash、界克己/confirmed、界克己/confirm)。
+//   - 键名按技能 id '界克己' 隔离(界克己/playedSlash、界克己/confirm)。
 //   - onlyPlayPhase=true:移动牌 after hook 增设「出牌」阶段守卫(标版无此守卫)。
 import { createKejiSkill, type KejiOptions } from './克己';
 import type { SkillModule } from '../types';

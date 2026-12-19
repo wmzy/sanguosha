@@ -11,7 +11,7 @@
 //
 // 关键点:
 //   - 颜色分支用 card.color(红/黑);红色=♥/♦,黑色=♠/♣。与判定花色无关,只看颜色。
-//   - 判定结果通过「判定牌生效后」after hook 在判定牌生效后捕获颜色,存 localVars.
+//   - 判定结果通过 runJudgeFlow 返回的判定牌读取颜色(不经 localVars).
 //   - 黑色分支:界夏侯惇从来源区域选一张牌弃置,复用 runPickTargetCardPanel
 //     (mode='discard',与过河拆桥同款;含判定区)。
 //   - 选牌 respond 注册在界夏侯惇座次(ownerId):弃牌发起方是界夏侯惇,
@@ -58,11 +58,7 @@ export function onInit(skill: Skill, state: GameState) {
       return validatePickZoneParams(params, ['equipment', 'hand', 'judge']);
     },
     async (st: GameState, params: Record<string, Json>) => {
-      const requestType = currentRequestType(st, ownerId);
-      if (requestType === CONFIRM_REQUEST) {
-        st.localVars['界刚烈/confirmed'] = params.choice === true;
-        return;
-      }
+      if (currentRequestType(st, ownerId) !== PICK_REQUEST) return;
       // PICK_REQUEST: 由 选牌面板.ts 的 runPickTargetCardPanel 读取
       writePickResult(st, params);
     },
@@ -85,7 +81,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动界刚烈(不是锁定技,可选择不发动)
     const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: '界刚烈/confirmed',
       title: '是否发动界刚烈?',
       confirmLabel: '发动',
       cancelLabel: '不发动',

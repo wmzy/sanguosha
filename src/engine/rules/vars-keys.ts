@@ -49,6 +49,9 @@ export const HUASHEN_POOL_KEY = '化身/牌池';
 /** 兵略已触发的飞军目标列表(number[],整局持久)。读写:飞军.ts。 */
 export const BINGLUE_TARGETS_KEY = '兵略/已飞军目标';
 
+/** 酣战随机拼点牌拦截结果(cardId,暂存被拼点目标 player.vars;拼点询问被 cancel 后由 askRankCard 读取并清理)。写:酣战.ts;读:flows/rank.ts。 */
+export const HANZHAN_RANDOM_RANK_CARD_KEY = '酣战/随机拼点牌';
+
 // ── player.vars:距离修正(正值语义见 distance.ts) ──────────
 
 /** 进攻距离修正(正值=缩短距离)。写:马术/屯田/急袭/界屯田/界义从/马匹技能;读:distance.ts, buildView.ts。 */
@@ -349,10 +352,8 @@ export const RENDE_BASIC_USED_KEY = '仁德/basicUsed';
 export const ZAOXIAN_AWAKENED_KEY = '凿险/awakened';
 export const FENJI_CONFIRM_KEY = '奋激/confirm';
 export const JIEJIANXIONG_CHOOSE_KEY = '界奸雄/choose';
-export const BENGHUAI_CHOICE_KEY = '崩坏/choice';
 export const JIEBENGHUAI_CHOICE_KEY = '界崩坏/choose';
 export const ZHIJI_AWAKENED_KEY = '志继/awakened';
-export const ZHIJI_CHOICE_KEY = '志继/choice';
 export const JIEZHIJI_CHOICE_KEY = '界志继/choose';
 export const BEIGE_FLIPPED_KEY = '悲歌/翻面';
 export const JUSHOU_FLIPPED_KEY = '据守/翻面';
@@ -360,28 +361,19 @@ export const JIEJUSHOU_DISCARDED_KEY = '界据守/弃牌';
 export const JUSHOU_USED_THIS_TURN_KEY = '据守/usedThisTurn';
 export const FANGZHU_FLIPPED_KEY = '放逐/翻面';
 export const JIEFANGZHU_CONFIRM_KEY = '界放逐/confirm';
-export const LUOSHEN_CONFIRMED_KEY = '洛神/confirmed';
 export const JIELUOSHEN_CONFIRM_KEY = '界洛神/confirm';
 export const JIELUOSHEN_CONTINUE_KEY = '界洛神/continue';
 export const SLASH_RESPOND_KILL_KEY = '杀/respondKill';
 export const JIEJIJIANG_SLASHED_KEY = '界激将/出杀';
-export const LIEGONG_CONFIRMED_KEY = '烈弓/confirmed';
 export const LIEGONG_CONFIRM_KEY = '烈弓/confirm';
-export const JIELIEGONG_CONFIRMED_KEY = '界烈弓/confirmed';
 export const JIELIEGONG_CONFIRM_KEY = '界烈弓/confirm';
 export const JIESHENSU_TARGET_KEY = '界神速/target';
-export const SHENSU_CONFIRMED_KEY = '神速/confirmed';
-export const SHENSU_TARGET_KEY = '神速/target';
-export const SHENSU_EQUIP_CARD_KEY = '神速/equipCardId';
-export const JIEMING_CONFIRMED_KEY = '节命/confirmed';
 export const JIEMING_TARGET_KEY = '节命/target';
 export const JIEJIUSHI_FLIP_BACK_KEY = '界酒诗/flipBack';
-export const JIUSHI_FLIP_CHOICE_KEY = '酒诗/flipChoice';
 export const JIELUOYI_BONUS_KEY = '界裸衣/bonus';
 export const LUOYI_BONUS_KEY = '裸衣/bonus';
 export const JIELIANYING_TRIGGER_KEY = '界连营/trigger';
 export const IJI_ALLOCATION_KEY = '遗计/allocation';
-export const TIEQI_CONFIRMED_KEY = '铁骑/confirmed';
 export const TIEQI_TARGET_KEY = '铁骑/target';
 export const JIETIEQI_CONFIRM_KEY = '界铁骑/confirm';
 export const JIEJIANCHU_DODGE_BLOCKED_KEY = '界鞬出/禁闪';

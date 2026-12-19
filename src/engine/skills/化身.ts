@@ -67,8 +67,8 @@ import { HUASHEN_POOL_KEY as POOL_KEY, getHuashenPool } from '../rules/vars-keys
 import {
   askConfirm,
   askResponse,
-  currentRequestType,
   defineConfirmAction,
+  optionOf,
   requireRequestType,
 } from '../util/skillRuntime';
 
@@ -84,13 +84,6 @@ function isJie版(state: GameState, ownerId: number): boolean {
 const LIT_KEY = '化身/亮出';
 const CURRENT_KEY = '化身/当前技能';
 const INIT_KEY = (ownerId: number) => `化身/init/${ownerId}`;
-const SELECTED_KEY = '化身/selectedSkill';
-// 标版
-const SWITCH_CHOICE_KEY = '化身/switchChoice';
-// 界版
-const ACTION_CHOICE_KEY = '化身/actionChoice';
-const SWAP_COUNT_KEY = '化身/swapCount';
-
 // ── 请求回应 requestType(标版与界版共用 '化身/' 前缀) ──
 const SKILL_REQUEST = '化身/选技能';
 const CHARACTER_REQUEST = '化身/选化身牌';
@@ -102,7 +95,6 @@ const SWAP_COUNT_REQUEST = '化身/移除数量';
 
 // 选技能询问时,把候选技能列表暂存到 localVars(供 respond validate 校验)
 const CANDIDATES_KEY = (ownerId: number) => `化身/candidates/${ownerId}`;
-const CHARACTER_CHOICE_KEY = '化身/characterChoice';
 
 /** 界版回合行动三选一:1=替换展示,2=移去并获得等量新,3=不操作。 */
 const ACTION_REPLACE = 1;
@@ -227,21 +219,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === ACTION_REQUEST) {
-        st.localVars[ACTION_CHOICE_KEY] = Number(params.option);
-      } else if (rt === SWAP_COUNT_REQUEST) {
-        st.localVars[SWAP_COUNT_KEY] = Number(params.option);
-      } else if (rt === SWITCH_REQUEST) {
-        st.localVars[SWITCH_CHOICE_KEY] = params.choice === true;
-      } else if (rt === CHARACTER_REQUEST) {
-        st.localVars[CHARACTER_CHOICE_KEY] = params.option;
-      } else if (rt === SKILL_REQUEST) {
-        st.localVars[SELECTED_KEY] = params.option;
-        delete st.localVars[CANDIDATES_KEY(ownerId)];
-      }
-    },
+    async () => {},
   );
 
   // ── 回合开始 after-hook:初始化(首次)/ 询问行动(自己回合) ──
@@ -364,7 +342,6 @@ async function offerSwitch(state: GameState, ownerId: number): Promise<void> {
   if (!pool || pool.length < 2) return; // 不足两张无法更换
 
   const choice = await askConfirm(state, SWITCH_REQUEST, ownerId, {
-    confirmedKey: SWITCH_CHOICE_KEY,
     title: '化身:是否更改化身牌?',
     confirmLabel: '更改',
     cancelLabel: '不更改',
@@ -392,7 +369,7 @@ async function offerJieTurnAction(state: GameState, ownerId: number): Promise<vo
   const pool = getHuashenPool(player.vars);
   if (!pool || pool.length < 2) return; // 不足两张:无法替换也无法移去,跳过
 
-  const action = await askResponse(state, ACTION_REQUEST, ownerId, {
+  const actionResult = await askResponse(state, ACTION_REQUEST, ownerId, {
     prompt: {
       type: 'chooseOption',
       title: '化身:选择行动',
@@ -404,14 +381,14 @@ async function offerJieTurnAction(state: GameState, ownerId: number): Promise<vo
     },
     defaultChoice: String(ACTION_SKIP),
     timeout: 30,
-    resultKey: ACTION_CHOICE_KEY,
   });
-  if (action === ACTION_REPLACE) {
+  const action = optionOf(actionResult);
+  if (action === String(ACTION_REPLACE)) {
     await doReplace(state, ownerId);
-  } else if (action === ACTION_SWAP) {
+  } else if (action === String(ACTION_SWAP)) {
     await doSwap(state, ownerId);
   }
-  // action === ACTION_SKIP 或超时:不操作
+  // 不操作 / 超时:不操作
 }
 
 /**
@@ -448,7 +425,7 @@ async function doSwap(state: GameState, ownerId: number): Promise<void> {
   const litIdx = (player.vars[LIT_KEY] as number | undefined) ?? 0;
   const maxRemovable = Math.min(2, pool.length - 1); // 保留展示牌
 
-  const rawCount = await askResponse(state, SWAP_COUNT_REQUEST, ownerId, {
+  const countResult = await askResponse(state, SWAP_COUNT_REQUEST, ownerId, {
     prompt: {
       type: 'chooseOption',
       title: '化身:移去几张化身牌并获得等量新的?',
@@ -459,10 +436,12 @@ async function doSwap(state: GameState, ownerId: number): Promise<void> {
     },
     defaultChoice: '1',
     timeout: 30,
-    resultKey: SWAP_COUNT_KEY,
   });
-  if (typeof rawCount !== 'number') return;
-  const count = Math.min(rawCount, maxRemovable);
+  const rawCount = optionOf(countResult);
+  if (rawCount === undefined) return;
+  const parsedCount = Number(rawCount);
+  if (!Number.isInteger(parsedCount)) return;
+  const count = Math.min(parsedCount, maxRemovable);
   if (count < 1) return;
 
   // 选择要移除的索引:优先末尾的非展示牌
@@ -508,7 +487,7 @@ async function askSelectCharacter(
       skills: getUsableSkills(pool[i]),
     };
   }
-  const chosen = await askResponse<string | undefined>(state, CHARACTER_REQUEST, ownerId, {
+  const chosenResult = await askResponse(state, CHARACTER_REQUEST, ownerId, {
     prompt: {
       type: 'chooseOption',
       title: '化身:选择一张化身牌',
@@ -517,8 +496,8 @@ async function askSelectCharacter(
     },
     defaultChoice: pool[usableIndices[0]],
     timeout: 30,
-    resultKey: CHARACTER_CHOICE_KEY,
   });
+  const chosen = optionOf(chosenResult);
   return chosen ? pool.indexOf(chosen) : -1;
 }
 
@@ -536,9 +515,9 @@ async function askSelectSkill(
   if (usable.length === 0) return undefined;
   if (usable.length === 1) return usable[0];
 
-  // 候选技能列表暂存 localVars(respond validate 校验用;respond execute 读后删)
+  // 候选技能列表暂存 localVars(供 respond validate 校验)
   state.localVars[CANDIDATES_KEY(ownerId)] = usable;
-  let selected = await askResponse<string | undefined>(state, SKILL_REQUEST, ownerId, {
+  const selectedResult = await askResponse(state, SKILL_REQUEST, ownerId, {
     prompt: {
       type: 'chooseOption',
       title: `化身:从「${litChar}」选择一个技能`,
@@ -546,8 +525,9 @@ async function askSelectSkill(
     },
     defaultChoice: usable[0],
     timeout: 30,
-    resultKey: SELECTED_KEY,
   });
+  delete state.localVars[CANDIDATES_KEY(ownerId)];
+  let selected = optionOf(selectedResult);
   if (!selected || !usable.includes(selected)) selected = usable[0];
   return selected;
 }

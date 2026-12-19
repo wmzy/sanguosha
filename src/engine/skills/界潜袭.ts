@@ -59,8 +59,6 @@ import {
 const SKILL_ID = '界潜袭';
 const DISPLAY_NAME = '潜袭';
 
-/** localVars:owner 是否发动潜袭(choice=true/false)。 */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
 /** localVars:owner 选中的展示牌 cardId。 */
 const PICK_KEY = `${SKILL_ID}/pickedCard`;
 
@@ -152,9 +150,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const reqType = currentRequestType(st, ownerId);
-      if (reqType === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true;
-      } else if (reqType === PICK_RT) {
+      if (reqType === PICK_RT) {
         st.localVars[PICK_KEY] = params.cardId;
       }
     },
@@ -168,7 +164,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动潜袭
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '是否发动潜袭?(摸一张并展示一张牌;距离1的其他角色本回合不能使用/打出同色手牌,你用此牌造伤+1)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -176,10 +171,8 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!confirmed) {
-      delete ctx.state.localVars[CONFIRM_KEY];
       return;
     }
-    delete ctx.state.localVars[CONFIRM_KEY];
 
     await pushFrame(ctx.state, SKILL_ID, ownerId, {});
 

@@ -21,7 +21,6 @@ import { currentRequestType, askConfirm, registerPhaseStartHook } from '../util/
 const SKILL_ID = '整论';
 
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -46,8 +45,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (rt !== CONFIRM_RT) return '当前不是整论询问';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 
@@ -60,7 +58,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动整论
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '整论:你没有橘标记,是否跳过摸牌阶段并获得 1 枚橘?',
       confirmLabel: '跳过并获橘',
       cancelLabel: '正常摸牌',
@@ -68,10 +65,8 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 20,
     });
     if (!confirmed) {
-      delete st.localVars[CONFIRM_KEY];
       return; // 不发动 → 正常摸牌
     }
-    delete st.localVars[CONFIRM_KEY];
 
     // 获得 1 枚橘 + 跳过摸牌阶段
     await addJu(st, ownerId);

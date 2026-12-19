@@ -45,8 +45,6 @@ import { countFactions } from '../util/player-query';
 
 const DISPLAY_NAME = '自守';
 
-/** localVars key:玩家是否发动自守(true=发动)。 */
-const CONFIRMED_KEY = '自守/confirmed';
 /** 询问 requestType:是否发动自守 */
 const CONFIRM_RT = '界自守/confirm';
 /** 询问 requestType:弃牌阶段(自守惩罚) */
@@ -56,8 +54,6 @@ const DISCARD_RT = '界自守/弃牌';
 const ACTIVE_VAR = '自守/active';
 /** turn.vars key:本回合 owner 是否对其他角色造成过伤害。回合结束自动清空。 */
 const DMG_VAR = '自守/damageDealt';
-/** localVars key:玩家选择的弃牌 cardIds。 */
-const DISCARD_KEY = '自守/discardCards';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -98,14 +94,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === DISCARD_RT) {
-        const ids = params.cardIds as string[] | undefined;
-        if (Array.isArray(ids)) st.localVars[DISCARD_KEY] = ids;
-      }
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 
@@ -125,7 +114,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: `是否发动自守?(多摸 ${x} 张牌;若本回合对其他角色造成过伤害,结束阶段弃 ${x} 张)`,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -179,7 +167,6 @@ export function onInit(skill: Skill, state: GameState) {
       // 询问玩家选 discardCount 张手牌弃置(强制:不可跳过;
       // 超时/空回应由 askMandatoryCardChoice 兜底手牌前 N 张,不放弃弃牌义务)
       const cardIds = await askMandatoryCardChoice(ctx.state, DISCARD_RT, ownerId, {
-        resultKey: DISCARD_KEY,
         count: discardCount,
         title: `自守:本回合对其他角色造成过伤害,弃 ${discardCount} 张牌`,
         timeout: 30,

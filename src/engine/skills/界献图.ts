@@ -46,8 +46,6 @@ const dmgKey = (currentPlayer: number) => `${SKILL_ID}/damage/${currentPlayer}`;
 const GIVE_CARDS_KEY = `${SKILL_ID}/giveCards`;
 /** localVars key:当前要给 N 张(N 用于校验) */
 const GIVE_N_VAR = `${SKILL_ID}/giveN`;
-/** localVars key:各种 confirm 结果 */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
 
 /** requestType 常量 */
 const TRIGGER_RT = `${SKILL_ID}/trigger`; // 是否发动
@@ -99,9 +97,7 @@ export function onInit(skill: Skill, state: GameState) {
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
       if (!rt) return;
-      if (rt === TRIGGER_RT || rt === DRAW2_RT || rt === DRAW1_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === GIVE_CARDS_RT) {
+      if (rt === GIVE_CARDS_RT) {
         const cardIds = params.cardIds as Json[] | undefined;
         st.localVars[GIVE_CARDS_KEY] = Array.isArray(cardIds)
           ? cardIds.filter((id): id is string => typeof id === 'string')
@@ -127,7 +123,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1) 是否发动献图(非锁定技,默认不发动)
     const triggered = await askConfirm(st, TRIGGER_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: `是否发动献图?(摸至多两张牌,然后交给 ${st.players[currentPlayer]?.name} 等量牌)`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -135,10 +130,8 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!triggered) {
-      delete st.localVars[CONFIRM_KEY];
       return;
     }
-    delete st.localVars[CONFIRM_KEY];
 
     await pushFrame(st, SKILL_ID, ownerId, { target: currentPlayer });
 
@@ -146,7 +139,6 @@ export function onInit(skill: Skill, state: GameState) {
     let drawN: number;
     // defaultChoice:true → 超时(undefined)按默认摸 2,仅显式取消进少摸分支
     const draw2 = await askConfirm(st, DRAW2_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '献图:摸几张牌?(确认=2张,取消=少一些)',
       confirmLabel: '摸 2 张',
       cancelLabel: '少一些',
@@ -158,7 +150,6 @@ export function onInit(skill: Skill, state: GameState) {
     } else {
       // defaultChoice:true → 超时(undefined)默认摸 1,仅显式取消摸 0
       const draw1 = await askConfirm(st, DRAW1_RT, ownerId, {
-        confirmedKey: CONFIRM_KEY,
         title: '献图:摸 1 张牌?(确认=1张,取消=0张/不摸)',
         confirmLabel: '摸 1 张',
         cancelLabel: '不摸',
@@ -167,7 +158,6 @@ export function onInit(skill: Skill, state: GameState) {
       });
       drawN = draw1 ? 1 : 0;
     }
-    delete st.localVars[CONFIRM_KEY];
 
     if (drawN === 0) {
       // 不摸也不给,等同不发动(给牌数记 0,后续不触发失血)

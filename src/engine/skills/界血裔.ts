@@ -43,8 +43,6 @@ const YI_PREFIX = `${SKILL_ID}/裔:`;
 const INIT_KEY = (ownerId: number) => `${SKILL_ID}/init/${ownerId}`;
 /** "出牌阶段开始时是否发动"请求回应的 requestType */
 const USE_RT = `${SKILL_ID}/use`;
-/** localVars key:玩家发动选择(respond 写,after-hook 读) */
-const USE_CHOICE_KEY = `${SKILL_ID}/useChoice`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -148,14 +146,12 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动
       const choice = await askConfirm(st, USE_RT, ownerId, {
-        confirmedKey: USE_CHOICE_KEY,
         title: '血裔:是否移除 1 枚裔标记并摸一张牌?',
         confirmLabel: '移除裔并摸牌',
         cancelLabel: '不发动',
         defaultChoice: false,
         timeout: 20,
       });
-      delete st.localVars[USE_CHOICE_KEY];
       if (choice !== true) return; // 不发动
 
       // 移除 1 裔 + 摸 1 牌
@@ -167,7 +163,7 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── respond action:处理 confirm 询问(是否发动血裔) ──
-  registerConfirmRespond(state, skill.id, ownerId, USE_RT, USE_CHOICE_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, USE_RT, {
     mismatchError: '当前不是血裔询问',
     wrongTypeError: '当前不是血裔询问',
   });

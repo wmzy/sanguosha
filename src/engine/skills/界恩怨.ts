@@ -45,8 +45,6 @@ const SKILL_ID = '界恩怨';
 const DISPLAY_NAME = '恩怨';
 
 // localVars 键
-const A_CONFIRM_KEY = `${SKILL_ID}/aConfirmed`; // 法正 confirm(effect A)
-const B_CONFIRM_KEY = `${SKILL_ID}/bConfirmed`; // 法正 confirm(effect B)
 const B_SOURCE_CHOICE_KEY = `${SKILL_ID}/bSourceChoice`; // 来源 confirm(effect B:'card'|'lose')
 const B_CARD_KEY = `${SKILL_ID}/bCardId`; // 来源选的红牌 cardId
 
@@ -179,11 +177,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (s: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(s, seatId);
-      if (rt === RT_A_CONFIRM) {
-        s.localVars[A_CONFIRM_KEY] = params.choice === true;
-      } else if (rt === RT_B_CONFIRM) {
-        s.localVars[B_CONFIRM_KEY] = params.choice === true;
-      } else if (rt === RT_B_SOURCE) {
+      if (rt === RT_B_SOURCE) {
         // choice=true → 选项 1(交红色手牌);choice=false → 选项 2(失去 1 体力)
         s.localVars[B_SOURCE_CHOICE_KEY] = params.choice === true ? 'card' : 'lose';
       } else if (rt === RT_B_CARD) {
@@ -205,7 +199,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问法正是否发动(可选)
     const aConfirmed = await askConfirm(ctx.state, RT_A_CONFIRM, ownerId, {
-      confirmedKey: A_CONFIRM_KEY,
       title: `恩怨:获得 ${ctx.state.players[from].name ?? `P${from}`} 至少 2 张牌,是否令其摸 1 张?`,
       confirmLabel: '令其摸 1 张',
       cancelLabel: '不发动',
@@ -230,7 +223,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问法正是否发动(可选)
     const bConfirmed = await askConfirm(ctx.state, RT_B_CONFIRM, ownerId, {
-      confirmedKey: B_CONFIRM_KEY,
       title: '恩怨:受到伤害后,是否令来源选交红牌或失去 1 体力?',
       confirmLabel: '令来源选择',
       cancelLabel: '不发动',

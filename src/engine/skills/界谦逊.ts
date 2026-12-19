@@ -34,7 +34,7 @@ import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/sk
 import { JIEQIANXUN_REMOVED_KEY } from '../rules/vars-keys';
 
 const CONFIRM_RT = '界谦逊/trigger';
-const CONFIRMED_KEY = '界谦逊/confirmed';
+
 // 移出区 vars 键名(调用 移出至暂存区/归还暂存牌 atom 时传入)
 const EXILE_VARS_KEY = JIEQIANXUN_REMOVED_KEY;
 
@@ -90,7 +90,6 @@ export function onInit(skill: Skill, state: GameState) {
     if (self.hand.length === 0) return; // 无手牌可移出,跳过
 
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: `是否发动谦逊?(${reason};将所有手牌移出游戏直到回合结束)`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -113,7 +112,7 @@ export function onInit(skill: Skill, state: GameState) {
   }
 
   // respond:回答谦逊确认
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是谦逊确认',
     wrongTypeError: '当前不是请求回应',
   });

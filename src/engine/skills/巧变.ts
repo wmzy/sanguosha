@@ -38,7 +38,16 @@ import { registerAction, registerBeforeHook, hasBlockingPending } from '../core/
 import { skipPhase } from '../rules/skip-phase';
 import { fieldCardIds, moveFieldCard } from '../flows/field-card';
 import { tuxiStealCards } from './突袭';
-import { currentRequestType, firstCardId, firstTarget, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import {
+  askConfirm,
+  askResponse,
+  currentRequestType,
+  firstCardId,
+  firstCardIdOf,
+  firstTarget,
+  makeConfirmMount,
+  requireRequestType,
+} from '../util/skillRuntime';
 
 const SKILL_NAME = '巧变';
 
@@ -86,22 +95,13 @@ export async function askConfirmToSkipPhase(
   skillName: string,
   title: string,
 ): Promise<boolean> {
-  const confirmedKey = `${skillName}/confirmed`;
-  delete ctx.state.localVars[confirmedKey];
-  await applyAtom(ctx.state, {
-    type: '请求回应',
-    requestType: `${skillName}/confirm`,
-    target: ownerId,
-    prompt: {
-      type: 'confirm',
-      title,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-    },
+  return askConfirm(ctx.state, `${skillName}/confirm`, ownerId, {
+    title,
+    confirmLabel: '发动',
+    cancelLabel: '不发动',
     defaultChoice: false,
     timeout: 10,
   });
-  return ctx.state.localVars[confirmedKey] === true;
 }
 
 /** 选要弃的手牌(skillName/discard 询问),返回所选牌 id(未选返回 undefined) */
@@ -111,12 +111,7 @@ export async function askDiscardCardForSkip(
   skillName: string,
   phase: string,
 ): Promise<string | undefined> {
-  const discardKey = `${skillName}/discardCardId`;
-  delete ctx.state.localVars[discardKey];
-  await applyAtom(ctx.state, {
-    type: '请求回应',
-    requestType: `${skillName}/discard`,
-    target: ownerId,
+  const result = await askResponse(ctx.state, `${skillName}/discard`, ownerId, {
     prompt: {
       type: 'distribute',
       mode: 'select',
@@ -127,9 +122,7 @@ export async function askDiscardCardForSkip(
     },
     timeout: 15,
   });
-  const discardCardId = ctx.state.localVars[discardKey] as string | undefined;
-  delete ctx.state.localVars[discardKey];
-  return discardCardId;
+  return firstCardIdOf(result);
 }
 
 /**
@@ -297,7 +290,8 @@ export function qiaobianRequestTypes(skillName: string): string[] {
   ];
 }
 
-/** 巧变系 respond 执行:把各询问回应写入 localVars(标/界共用;界版 mode 询问各自处理) */
+/** 巧变系 respond 执行:把附加效果的询问回应写入 localVars(标/界共用;
+ *  界版 mode 询问各自处理;confirm/discard 已走 askConfirm/askResponse 的 result 通道) */
 export function handleQiaobianRespond(
   st: GameState,
   ownerId: number,
@@ -305,15 +299,6 @@ export function handleQiaobianRespond(
   params: Record<string, Json>,
 ): void {
   const rt = currentRequestType(st, ownerId);
-  if (rt === `${skillName}/confirm`) {
-    st.localVars[`${skillName}/confirmed`] = params.choice === true;
-    return;
-  }
-  if (rt === `${skillName}/discard`) {
-    const id = firstCardId(params);
-    if (id) st.localVars[`${skillName}/discardCardId`] = id;
-    return;
-  }
   if (rt === `${skillName}/steal-targets`) {
     const targets = params.targets as number[] | undefined;
     if (Array.isArray(targets)) st.localVars[`${skillName}/stealTargets`] = targets;

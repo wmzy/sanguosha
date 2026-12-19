@@ -35,7 +35,6 @@ const BASE_VAR = '博图/base'; // turn.vars:本回合弃牌堆基线长度
 const LAST_ROUND_KEY = '博图/lastRound'; // player.vars:计数所在轮次
 const COUNT_KEY = '博图/count'; // player.vars:本轮已发动次数
 const CONFIRM_RT = '博图/confirm';
-const CONFIRMED_KEY = '博图/confirmed';
 
 /** 存活角色数 */
 function aliveCount(state: GameState): number {
@@ -56,7 +55,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:吕蒙确认是否执行额外回合 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是博图确认',
   });
 
@@ -105,7 +104,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否执行额外回合
       const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '博图:本回合弃牌堆已含四种花色,是否执行一个额外回合?',
         description: `每轮限 ${x} 次(已用 ${used} 次)`,
         confirmLabel: '执行额外回合',
@@ -113,7 +111,6 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: 20,
       });
-      delete st.localVars[CONFIRMED_KEY];
       if (!confirmed) return; // 不发动 → 放行正常回合结束
 
       // 计数 +1(永久 vars,不被 per-turn 清理波及)

@@ -43,7 +43,7 @@ const STATE_KEY = '贞良/态';
 
 const YIN_CONFIRM_RT = '贞良/阴/confirm';
 const YIN_TARGET_RT = '贞良/阴/选目标';
-const YIN_CONFIRMED_KEY = '贞良/阴/confirmed';
+
 const YIN_TARGET_KEY = '贞良/阴/目标';
 /** localVars:卢植使用/打出的牌 id → 颜色(供 移动牌 触发时查色)。 */
 const USED_COLORS_KEY = '贞良/阴/usedColors';
@@ -102,9 +102,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === YIN_CONFIRM_RT) {
-        st.localVars[YIN_CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === YIN_TARGET_RT) {
+      if (rt === YIN_TARGET_RT) {
         const t = firstTarget(params);
         if (typeof t === 'number') st.localVars[YIN_TARGET_KEY] = t;
       }
@@ -215,7 +213,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(st, YIN_CONFIRM_RT, ownerId, {
-      confirmedKey: YIN_CONFIRMED_KEY,
       title: '贞良(阴):是否令一名角色摸一张牌?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -223,7 +220,6 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!confirmed) return; // 不发动 → 不翻转
-    delete st.localVars[YIN_CONFIRMED_KEY];
 
     // 选择摸牌角色(任意存活角色,含自己)
     delete st.localVars[YIN_TARGET_KEY];

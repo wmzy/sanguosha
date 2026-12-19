@@ -18,22 +18,16 @@
 import type { SkillModule } from '../types';
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
-import {
-  getDistanceAttackRange,
-  LIEGONG_CONFIRMED_KEY,
-  LIEGONG_CONFIRM_KEY,
-} from '../rules/vars-keys';
+import { getDistanceAttackRange, LIEGONG_CONFIRM_KEY } from '../rules/vars-keys';
 import { createLiegongSkill, type LiegongOptions } from './铁骑';
 
 const TAG = '烈弓/禁闪';
-const CONFIRM = LIEGONG_CONFIRMED_KEY;
 
 const OPTIONS: LiegongOptions = {
   name: '烈弓',
   description:
     '使用杀指定目标后,若其手牌数不小于你的体力值或不大于你的攻击范围,可令其不能抵消此杀',
   confirmRt: LIEGONG_CONFIRM_KEY,
-  confirmKey: CONFIRM,
   confirmTitle: '是否发动烈弓(令目标不能出闪)?',
   // 弹窗标题与询问文案不同(全角问号,保留原字面量)
   mountTitle: '是否发动烈弓？',

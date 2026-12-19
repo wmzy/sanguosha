@@ -27,7 +27,6 @@ import {
 } from '../rules/vars-keys';
 
 const TAG = JIEJIANCHU_DODGE_BLOCKED_KEY;
-const CONFIRM = '界鞬出/confirmed';
 const PICK = '界鞬出/选牌'; // 选牌询问的 requestType
 /** target→杀cardId 映射:目标选了基本牌,应"获得此杀"(成为目标 + 移动牌 hook 消费) */
 const GAIN = '界鞬出/获得杀';
@@ -39,7 +38,6 @@ const OPTIONS: JianchuOptions = {
     '使用杀指定目标后,可弃其一张牌:基本牌则其获得此杀;非基本牌则其不能抵消此杀且本回合出杀次数+1',
   tag: TAG,
   confirmRt: JIEJIANCHU_CONFIRM_KEY,
-  confirmedKey: CONFIRM,
   pickRt: PICK,
   pickTitle:
     '界鞬出:选择弃置的一张牌(基本牌→获得此杀;非基本牌→不能抵消且对方本回合出杀+1)',

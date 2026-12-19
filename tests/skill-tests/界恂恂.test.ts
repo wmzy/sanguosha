@@ -10,14 +10,13 @@
 //   3. respond validate:ARRANGE 下含观察范围外的牌 → 拒绝
 //   4. respond validate:ARRANGE 下 top/bottom 含重复牌 → 拒绝
 //   4b. respond validate:ARRANGE 下 top 张数≠2 → 拒绝(OL 官方须恰好2张置顶)
-//   5. respond execute:CONFIRM choice=true → 写入 localVars
-//   6. 端到端:摸牌阶段开始 → confirm → arrange(2 顶 2 底) → 牌堆重排
-//   7. 端到端:2 张置顶(指定顺序) → 牌堆重排
-//   8. 端到端:2 张置顶(另一组,含底牌顺序) → 牌堆重排
-//   9. 端到端:confirm=false → 牌堆不变
-//  10. 端到端:牌堆不足 4 张 → 观看可用张数(2 顶 1 底)
-//  11. 端到端:牌堆为空 → 不触发
-//  12. 端到端:其他玩家的摸牌阶段不触发本玩家
+//   5. 端到端:摸牌阶段开始 → confirm → arrange(2 顶 2 底) → 牌堆重排
+//   6. 端到端:2 张置顶(指定顺序) → 牌堆重排
+//   7. 端到端:2 张置顶(另一组,含底牌顺序) → 牌堆重排
+//   8. 端到端:confirm=false → 牌堆不变
+//   9. 端到端:牌堆不足 4 张 → 观看可用张数(2 顶 1 底)
+//  10. 端到端:牌堆为空 → 不触发
+//  11. 端到端:其他玩家的摸牌阶段不触发本玩家
 //
 // 牌堆方向:deck[0]=牌堆底(最后摸),deck[len-1]=牌堆顶(最先摸)。
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -209,32 +208,6 @@ describe('界恂恂', () => {
       actionType: 'respond',
       params: { top: [], bottom: ['a', 'b', 'c', 'd'] },
     });
-  });
-
-  // ─── respond execute ─────────────────────────
-
-  it('respond:CONFIRM choice=true 写入 localVars', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P1', skills: ['界恂恂'] }),
-        makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P1 = harness.player('P1');
-
-    injectPending(state, 0, '界恂恂/confirm', { type: 'confirm', title: '是否发动?' });
-
-    await P1.expectAccepted({
-      skillId: '界恂恂',
-      actionType: 'respond',
-      params: { choice: true },
-    });
-    await harness.waitForStable();
-    expect(state.localVars['恂恂/confirmed']).toBe(true);
   });
 
   // ─── 端到端 ─────────────────────────────────

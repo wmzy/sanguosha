@@ -62,8 +62,6 @@ const DISPLAY_NAME = '双雄';
 
 /** localVars key:正常开始的摸牌阶段所属玩家(被跳过时不设,镜像 界将驰/截辎) */
 const NORMAL_KEY = '界双雄/normalDrawPhase';
-/** localVars key:是否发动(true=发动) */
-const ACTIVATE_KEY = '界双雄/activate';
 /** localVars key:玩家选择弃置的手牌 cardId */
 const DISCARD_KEY = '界双雄/discardCard';
 /** turn.vars key:弃置牌的颜色(红/黑),供后端 transform validate + 前端 activeWhen 读 */
@@ -146,9 +144,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === ACTIVATE_RT) {
-        st.localVars[ACTIVATE_KEY] = params.choice === true;
-      } else if (rt === PICK_RT) {
+      if (rt === PICK_RT) {
         if (typeof params.cardId === 'string') {
           st.localVars[DISCARD_KEY] = params.cardId;
         }
@@ -189,7 +185,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动双雄
     const activated = await askConfirm(ctx.state, ACTIVATE_RT, ownerId, {
-      confirmedKey: ACTIVATE_KEY,
       title: '是否发动双雄?(弃置一张牌,本回合可将与之颜色不同的牌当决斗使用)',
       confirmLabel: '发动',
       cancelLabel: '不发动',

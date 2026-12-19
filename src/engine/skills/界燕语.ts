@@ -48,10 +48,6 @@ const LOST_SHA_KEY = `${SKILL_ID}/lostShaThisPhase`;
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 /** 询问 requestType:选一名男性角色 */
 const TARGET_RT = `${SKILL_ID}/target`;
-/** localVars key:owner 是否确认发动(true/false) */
-const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
-/** localVars key:owner 选中的男性角色座次(number) */
-const TARGET_KEY = `${SKILL_ID}/targetChoice`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -112,13 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === TARGET_RT) {
-        st.localVars[TARGET_KEY] = params.target;
-      }
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 
@@ -171,7 +161,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否发动(非锁定技,默认不发动)
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动燕语?(令一名男性角色摸两张牌)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -179,7 +168,6 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!confirmed) return;
-    delete st.localVars[CONFIRMED_KEY];
 
     // 2. 选一名男性角色
     const target = await askChooseTarget(st, TARGET_RT, ownerId, {
@@ -187,7 +175,6 @@ export function onInit(skill: Skill, state: GameState) {
       filter: (view, t) =>
         view.players[t]?.alive === true && getGender(view.players[t].character) === '男',
       timeout: 15,
-      resultKey: TARGET_KEY,
     });
     if (typeof target !== 'number') return;
     if (!st.players[target]?.alive) return;

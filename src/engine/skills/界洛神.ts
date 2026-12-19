@@ -11,8 +11,8 @@
 //     在弃牌阶段/弃牌超时统一读取点把仍在手牌中的豁免牌数加进手牌上限。
 //
 // 判定主循环/respond/onMount 复用标版洛神导出的 createLuoshenSkill 工厂
-// (差异仅 名称/描述/询问 requestType/豁免回调;确认键 '洛神/confirmed' 与
-//  judgeType '洛神' 两版共享——标/界甄姬只会拥有一版洛神)。
+// (差异仅 名称/描述/询问 requestType/豁免回调;judgeType '洛神' 两版共享——
+//  标/界甄姬只会拥有一版洛神)。
 //
 // 判定牌时序:消费方 hook 挂在「判定牌生效后」,在 runJudgeFlow 收尾(把判定牌移入弃牌堆)之前跑。
 // 因此洛神的 判定牌生效后 hook 读 frameCards(此时判定牌还在处理区);随后 runJudgeFlow 收尾把

@@ -11,7 +11,7 @@
 //      确认 → 触发「阶段结束」(弃牌) 推进到回合结束,并 cancel 当前「阶段开始」(弃牌)。
 //      回合管理的 阶段结束 after hook 检测到 state.phase 已偏离 '弃牌' → 跳过弃牌 pending 创建。
 //      (与兵粮寸断/乐不思蜀「跳过阶段」同构,差异:克己条件由自身检测,非延时锦囊判定标签。)
-//   3) respond action:玩家确认/取消 → 写 localVars['克己/confirmed']。
+//   3) respond action:玩家确认/取消 → 结果经等待型 atom result 传递(askConfirm 读取)。
 //
 // 本文件同时导出 createKejiSkill 工厂(克己族共享实现),界克己 复用之,仅注入
 // 键前缀/文案/出牌阶段限定守卫差异(键空间按技能 id 隔离;界版严格按官方"出牌阶段内"判定)。
@@ -48,8 +48,7 @@ export function createKejiSkill(opts: KejiOptions) {
   /** turn.vars key:本回合是否使用/打出过杀(移动牌 after 写,阶段开始 before 读)。
    *  随「回合结束」atom 的 state.turn.vars = {} 自动清空。 */
   const PLAYED_SLASH_VAR = `${SKILL_ID}/playedSlash`;
-  /** localVars key:克己确认结果(respond 写,before 读) */
-  const CONFIRMED_VAR = `${SKILL_ID}/confirmed`;
+
   /** 请求回应 requestType */
   const CONFIRM_REQUEST = `${SKILL_ID}/confirm`;
 
@@ -65,8 +64,8 @@ export function createKejiSkill(opts: KejiOptions) {
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
-    // ── respond:被询问「是否发动克己」时回应,写 localVars 标记结果 ──
-    registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, CONFIRMED_VAR, {
+    // ── respond:被询问「是否发动克己」时回应;结果经等待型 atom result 传递 ──
+    registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, {
       mismatchError: `当前不是${opts.displayName}确认`,
     });
 
@@ -94,7 +93,6 @@ export function createKejiSkill(opts: KejiOptions) {
       // 询问是否发动克己(跳过弃牌阶段)
       // 玩家选不发动 / 超时(defaultChoice=false) → 不干预,正常进入弃牌阶段
       const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-        confirmedKey: CONFIRMED_VAR,
         title: opts.confirmTitle,
         confirmLabel: '跳过',
         cancelLabel: '不跳过',

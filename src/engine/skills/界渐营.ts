@@ -54,8 +54,6 @@ const LAST_RANK_KEY = `${SKILL_ID}/lastRank`;
 const TRANSFORM_USED_KEY = `${SKILL_ID}/transform/usedThisTurn`;
 /** 询问 requestType:渐营是否摸一张 */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-/** localVars key:owner 是否确认摸牌 */
-const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
 
 /** 渐营第二段允许声明的目标牌名(基本牌) */
 const ALLOWED_NAMES: ReadonlySet<string> = new Set(['杀', '闪', '桃', '酒']);
@@ -178,7 +176,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 在"摸一张牌"询问下的回应 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是渐营询问',
   });
 
@@ -246,7 +244,6 @@ async function checkAndPromptDraw(st: GameState, ownerId: number, card: Card): P
 
   // 匹配 → 询问是否摸一张
   const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: '是否发动渐营?(此牌与上一张花色或点数相同,可摸一张)',
     confirmLabel: '摸一张',
     cancelLabel: '不发动',
@@ -257,7 +254,6 @@ async function checkAndPromptDraw(st: GameState, ownerId: number, card: Card): P
   if (confirmed) {
     await applyAtom(st, { type: '摸牌', player: ownerId, count: 1 });
   }
-  delete st.localVars[CONFIRMED_KEY];
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {

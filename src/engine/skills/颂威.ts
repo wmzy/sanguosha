@@ -15,7 +15,6 @@ import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 
 const CONFIRM_RT = '颂威/confirm';
-const CONFIRMED_KEY = '颂威/confirmed';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -30,7 +29,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:曹丕回应是否发动颂威 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是颂威确认',
   });
 
@@ -57,7 +56,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否摸牌
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: `颂威:${judgePlayer.name} 判定牌为${judgeCard.suit}${judgeCard.rank},是否摸一张牌?`,
       confirmLabel: '摸牌',
       cancelLabel: '不摸',

@@ -39,7 +39,6 @@ const _SKILL_NAME = '界补益';
 const DISPLAY_NAME = '补益';
 const CONFIRM_RT = '界补益/confirm'; // 是否发动
 const PICK_RT = '界补益/pick'; // 选目标一张牌
-const CONFIRM_KEY = '界补益/confirmed';
 
 /** 列出濒死目标可选的牌(装备区明牌 + 手牌张数)。 */
 function listTargetCards(
@@ -113,9 +112,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_RT) {
+      if (rt === PICK_RT) {
         writePickResult(st, params);
       }
     },
@@ -138,14 +135,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: `补益:是否选择 ${targetPlayer.name} 的一张牌?若非基本牌,弃置之并回复1点体力`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 15,
     });
-    delete ctx.state.localVars[CONFIRM_KEY];
     if (!confirmed) return;
 
     // 二次检查:target 仍在濒死

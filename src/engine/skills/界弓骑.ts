@@ -45,9 +45,9 @@ import { PICK_RESULT_KEY, GONGQI_ACTIVE_VIEW_KEY, SLASH_EXEMPT_SUIT_KEY } from '
 import {
   askConfirm,
   askResponse,
+  firstTargetOf,
   currentRequestType,
   engineCanPlayNowReason,
-  firstTarget,
   defineConfirmAction,
   requireRequestType,
 } from '../util/skillRuntime';
@@ -67,10 +67,6 @@ const SUIT_VAR = `${SKILL_ID}/suit`;
 const CONFIRM_RT = `${SKILL_ID}/confirm`; // 是否弃他人牌
 const TARGET_RT = `${SKILL_ID}/选目标`; // 选他人
 const PICK_CARD_RT = `${SKILL_ID}/选牌`; // 选他人的牌
-
-// localVars 键
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-const TARGET_KEY = `${SKILL_ID}/target`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -191,34 +187,21 @@ export function onInit(skill: Skill, state: GameState) {
       return null;
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] =
-          params.choice === true || params.confirmed === true;
+      if (currentRequestType(st, ownerId) !== PICK_CARD_RT) return;
+      // 选牌面板结果(与过河拆桥/反馈共用 '选牌/结果' 契约)
+      const zone = params.zone;
+      if (zone === 'equipment') {
+        if (typeof params.cardId !== 'string') return;
+      } else if (zone === 'hand') {
+        if (typeof params.handIndex !== 'number') return;
+      } else {
         return;
       }
-      if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-        return;
-      }
-      if (rt === PICK_CARD_RT) {
-        // 选牌面板结果(与过河拆桥/反馈共用 '选牌/结果' 契约)
-        const zone = params.zone;
-        if (zone === 'equipment') {
-          if (typeof params.cardId !== 'string') return;
-        } else if (zone === 'hand') {
-          if (typeof params.handIndex !== 'number') return;
-        } else {
-          return;
-        }
-        st.localVars[PICK_RESULT_KEY] = {
-          zone: params.zone,
-          cardId: params.cardId ?? null,
-          handIndex: params.handIndex ?? null,
-        };
-        return;
-      }
+      st.localVars[PICK_RESULT_KEY] = {
+        zone: params.zone,
+        cardId: params.cardId ?? null,
+        handIndex: params.handIndex ?? null,
+      };
     },
   );
 }
@@ -230,25 +213,20 @@ async function maybeDiscardOthersCard(
 ): Promise<void> {
   // 1. confirm 询问是否弃他人牌
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRM_KEY,
     title: '弓骑:弃置的牌为装备,是否弃一名其他角色一张牌?',
     confirmLabel: '弃牌',
     cancelLabel: '不弃',
     defaultChoice: false,
     timeout: 10,
   });
-  if (!confirmed) {
-    delete state.localVars[CONFIRM_KEY];
-    return;
-  }
-  delete state.localVars[CONFIRM_KEY];
+  if (!confirmed) return;
 
   // 2. 二次校验:自身存活 + 仍有可弃目标
   if (!state.players[ownerId]?.alive) return;
   if (!hasValidTargets(state, ownerId)) return;
 
   // 3. 选目标(其他存活且有牌的角色)
-  const targetIdx = await askResponse<number | undefined>(state, TARGET_RT, ownerId, {
+  const targetResult = await askResponse(state, TARGET_RT, ownerId, {
     prompt: {
       type: 'choosePlayer',
       title: '弓骑:选择要弃置其一张牌的其他角色',
@@ -260,9 +238,9 @@ async function maybeDiscardOthersCard(
         hasDiscardableCards(state.players[t]),
     },
     timeout: 20,
-    resultKey: TARGET_KEY,
   });
-  if (typeof targetIdx !== 'number') return;
+  const targetIdx = firstTargetOf(targetResult);
+  if (targetIdx === undefined) return;
 
   const target = state.players[targetIdx];
   if (!target?.alive || !hasDiscardableCards(target)) return;

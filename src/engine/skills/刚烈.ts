@@ -15,14 +15,7 @@ import type { GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
-import {
-  askConfirm,
-  currentRequestType,
-  makeConfirmMount,
-  registerOnDamagedAsTarget,
-  registerRespondForAllSeats,
-  requireRequestType,
-} from '../util/skillRuntime';
+import { askConfirm, makeConfirmMount, registerOnDamagedAsTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 
 const CONFIRM_REQUEST = '刚烈/confirm';
 const CHOOSE_REQUEST = '刚烈/choose';
@@ -57,10 +50,7 @@ export function onInit(skill: Skill, state: GameState) {
       return check.error;
     },
     async (st: GameState, seatId: number, params: Record<string, Json>) => {
-      const requestType = currentRequestType(st, seatId);
-      if (requestType === CONFIRM_REQUEST) {
-        st.localVars['刚烈/confirmed'] = params.choice === true;
-      } else {
+      {
         // CHOOSE_REQUEST: choice=true → 弃两张手牌;choice=false/缺省 → 受 1 点伤害
         st.localVars['刚烈/choice'] = params.choice === true ? 'discard' : 'damage';
       }
@@ -80,7 +70,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动刚烈(不是锁定技,可选择不发动)
     const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: '刚烈/confirmed',
       title: '是否发动刚烈?',
       confirmLabel: '发动',
       cancelLabel: '不发动',

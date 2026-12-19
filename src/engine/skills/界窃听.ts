@@ -45,10 +45,6 @@ const TRIGGER_RT = `${SKILL_ID}/trigger`;
 const STEAL_OR_DRAW_RT = `${SKILL_ID}/stealOrDraw`;
 /** 询问 RT:夺装备路径下,选 target 装备区一张牌(pickTargetCard) */
 const PICK_EQUIP_RT = `${SKILL_ID}/pickEquip`;
-/** localVars:trigger confirm 结果(true/false) */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-/** localVars:steal-or-draw confirm 结果(true=夺装备,false=摸牌) */
-const STEAL_CHOICE_KEY = `${SKILL_ID}/stealChoice`;
 /** localVars:pickEquip 结果({zone,cardId}) */
 const PICK_RESULT_KEY = `${SKILL_ID}/pickResult`;
 /** localVars:暂存 turnPlayer 座次 */
@@ -177,11 +173,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === TRIGGER_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === STEAL_OR_DRAW_RT) {
-        st.localVars[STEAL_CHOICE_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_EQUIP_RT) {
+      if (rt === PICK_EQUIP_RT) {
         st.localVars[PICK_RESULT_KEY] = {
           zone: params.zone,
           cardId: params.cardId ?? null,
@@ -248,7 +240,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问:是否发动窃听?
     const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: `窃听:${ctx.state.players[turnPlayer]?.name ?? `P${turnPlayer}`} 本回合${noDamage ? '未' : '已'}对其他角色造成伤害,${noCardUse ? '未' : '已'}使用过牌。是否发动?`,
       description: choices === 2 ? '可选两项(夺装备+摸牌)' : '可选一项(夺装备或摸牌)',
       confirmLabel: '发动',
@@ -258,12 +249,10 @@ export function onInit(skill: Skill, state: GameState) {
     });
 
     if (!triggered) {
-      delete ctx.state.localVars[CONFIRM_KEY];
       delete ctx.state.localVars[TURN_PLAYER_KEY];
       delete ctx.state.localVars[CHOICES_KEY];
       return { kind: 'pass' };
     }
-    delete ctx.state.localVars[CONFIRM_KEY];
 
     // 二次校验:turnPlayer / owner 仍存活
     if (!ctx.state.players[turnPlayer]?.alive || !ctx.state.players[ownerId]?.alive) {
@@ -280,14 +269,12 @@ export function onInit(skill: Skill, state: GameState) {
       // 选一项:有装备询问,无装备则只能摸牌
       if (hasEquip) {
         const steal = await askConfirm(ctx.state, STEAL_OR_DRAW_RT, ownerId, {
-          confirmedKey: STEAL_CHOICE_KEY,
           title: '窃听:夺一张装备?(确认=夺装备,取消=摸一张牌)',
           confirmLabel: '夺装备',
           cancelLabel: '摸一张牌',
           defaultChoice: false,
           timeout: 15,
         });
-        delete ctx.state.localVars[STEAL_CHOICE_KEY];
         if (steal) {
           await executeStealEquip(ctx.state, ownerId, turnPlayer);
         } else {

@@ -40,7 +40,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 const BASE_VAR = '界再起/base'; // turn.vars:本回合弃牌堆基线长度
@@ -48,7 +48,6 @@ const X_VAR = '界再起/x'; // localVars:本次最大目标数(供 chooseTarget
 const TRIGGER_RT = '界再起/trigger'; // 孟获确认是否发动
 const CHOOSE_TARGETS_RT = '界再起/chooseTargets'; // 孟获选目标(多选)
 const OPTION_RT_PREFIX = '界再起/option/'; // +targetIdx → 目标选选项(独立 requestType)
-const TRIGGER_CONFIRMED_KEY = '界再起/confirmed';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -114,12 +113,7 @@ export function onInit(skill: Skill, state: GameState) {
 
       return '当前不是界再起询问';
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, seatId);
-      if (rt === TRIGGER_RT) {
-        st.localVars[TRIGGER_CONFIRMED_KEY] =
-          params.choice === true || params.confirmed === true;
-      }
+    async (_st: GameState, _seatId: number, _params: Record<string, Json>): Promise<void> => {
       // CHOOSE_TARGETS_RT / OPTION_RT_PREFIX+seatId:回应内容由等待方读 请求回应 返回值 result
     },
   );
@@ -152,7 +146,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 1) 询问孟获是否发动(描述"你可以"= 可选)
       const confirmed = await askConfirm(st, TRIGGER_RT, ownerId, {
-        confirmedKey: TRIGGER_CONFIRMED_KEY,
         title: `界再起:本回合置入弃牌堆 ${x} 张红色牌。是否令至多 ${maxTargets} 名角色各选一项?`,
         description: '选项:1.摸一张牌;2.令孟获回复1点体力',
         confirmLabel: '发动',
@@ -160,7 +153,6 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: 20,
       });
-      delete st.localVars[TRIGGER_CONFIRMED_KEY];
       if (!confirmed) return; // 不发动 / 超时
 
       // 2) 选 0..maxTargets 名目标(可含自己;存活即可)

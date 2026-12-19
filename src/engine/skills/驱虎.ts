@@ -115,9 +115,7 @@ export function onInit(skill: Skill, state: GameState) {
       },
       async (st: GameState, params: Record<string, Json>): Promise<void> => {
         const reqType = currentRequestType(st, pid);
-        if (reqType === '驱虎/拼点') {
-          st.localVars['驱虎/targetCard'] = params.cardId;
-        } else if (reqType === '驱虎/选目标') {
+        if (reqType === '驱虎/选目标') {
           st.localVars['驱虎/victim'] = params.target;
         }
       },

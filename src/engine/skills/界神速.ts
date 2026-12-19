@@ -27,9 +27,8 @@ import { registerAction, registerBeforeHook } from '../core/skill';
 import { registerFlipSkipTurnHooks } from '../flows/face-down';
 import { skipPhase } from '../rules/skip-phase';
 import {
-  currentRequestType,
-  firstCardId,
-  firstTarget,
+  askResponse,
+  firstCardIdOf,
   makeConfirmMount,
   requireRequestType,
 } from '../util/skillRuntime';
@@ -44,12 +43,7 @@ import {
   askShensuKillTarget,
   runShensuVirtualSlash,
 } from './神速';
-import {
-  JIESHENSU_TARGET_KEY,
-  SHENSU_CONFIRMED_KEY,
-  SHENSU_EQUIP_CARD_KEY,
-  SHENSU_TARGET_KEY,
-} from '../rules/vars-keys';
+import { JIESHENSU_TARGET_KEY } from '../rules/vars-keys';
 
 // 请求类型(requestType)——保持 神速/ 前缀(界版键名约定)
 const OPT1_RT = '界神速/opt1'; // 选项1 confirm
@@ -60,11 +54,6 @@ const EQUIP_RT = '界神速/equip'; // 选项2 选弃装备
 
 // 标签(与标版共用的 '神速/' 前缀标签从 ./神速 import;此为界版独有)
 const SKIP_DISCARD_TAG = '神速/跳过弃牌';
-
-// localVars 键
-const CONFIRMED_KEY = SHENSU_CONFIRMED_KEY;
-const TARGET_KEY = SHENSU_TARGET_KEY;
-const EQUIP_KEY = SHENSU_EQUIP_CARD_KEY;
 
 // per-turn 标记(后缀 /usedThisTurn 由 回合结束 atom 自动清理)
 const USED_KEY = '神速/usedThisTurn';
@@ -94,19 +83,7 @@ export function onInit(skill: Skill, state: GameState) {
       requireRequestType(s, ownerId, ALL_RTS, {
         mismatchError: '当前不是界神速询问',
       }).error,
-    async (s, params) => {
-      const rt = currentRequestType(s, ownerId) ?? '';
-      if (rt === OPT1_RT || rt === OPT2_RT || rt === OPT3_RT) {
-        s.localVars[CONFIRMED_KEY] = params.choice === true;
-      } else if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') s.localVars[TARGET_KEY] = t;
-      } else if (rt === EQUIP_RT) {
-        // 兼容 distribute/select 的 cardIds 数组与单 cardId
-        const id = firstCardId(params);
-        if (id) s.localVars[EQUIP_KEY] = id;
-      }
-    },
+    async () => {},
   );
 
   // ── 主逻辑:判定阶段 before-hook,统一询问并结算 ──────────────
@@ -161,11 +138,7 @@ export function onInit(skill: Skill, state: GameState) {
         // 选项2:选装备 → 选目标 → 弃装备 + 加跳过出牌标签 → 虚拟杀
         // (先确认目标再弃装备,避免超时/无目标白付弃牌代价)
         if (opt2 && self.alive) {
-          delete ctx.state.localVars[EQUIP_KEY];
-          await applyAtom(ctx.state, {
-            type: '请求回应',
-            requestType: EQUIP_RT,
-            target: ownerId,
+          const equipResult = await askResponse(ctx.state, EQUIP_RT, ownerId, {
             prompt: {
               type: 'distribute',
               mode: 'select',
@@ -176,8 +149,7 @@ export function onInit(skill: Skill, state: GameState) {
             },
             timeout: 15,
           });
-          const equipCardIdRaw = ctx.state.localVars[EQUIP_KEY] as string | undefined;
-          delete ctx.state.localVars[EQUIP_KEY];
+          const equipCardIdRaw = firstCardIdOf(equipResult);
           if (equipCardIdRaw && equipmentCardIds(ctx.state.players[ownerId]).includes(equipCardIdRaw)) {
             const target = await askShensuKillTarget(ctx.state, ownerId, TARGET_RT, '界神速②');
             if (typeof target === 'number' && ctx.state.players[target]?.alive) {

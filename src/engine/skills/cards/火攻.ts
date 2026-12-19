@@ -3,14 +3,15 @@
 // resolve（单目标）：询问无懈可击 → 请求目标展示手牌 → 使用者弃同花色 → 火焰伤害。
 //
 // 跨玩家 respond（展示/弃牌）仍保留在 skill 中（按 requestType 分流）。
-// resolve 内部通过 localVars 与 respond action 通信。
+// resolve 通过 askResponse 的返回值(等待型 atom result)读取回应；跨询问的展示花色
+// 存 localVars 供弃牌 respond 的 validate 校验(respond execute 不写结果)。
 
 import { applyAtom } from '../../core/apply';
 import { runDamageFlow } from '../../flows/damage';
 import type { CardEffect, Card, GameState, ResolveCtx } from '../../types';
 import {
   askResponse,
-  currentRequestType,
+  firstCardIdOf,
   firstTarget,
   requireRequestType,
 } from '../../util/skillRuntime';
@@ -22,33 +23,28 @@ async function resolveFireAttack(ctx: ResolveCtx): Promise<void> {
   const targetPlayer = state.players[target];
   if (!targetPlayer || targetPlayer.hand.length === 0) return;
 
-  // 清理上轮残留
-  delete state.localVars['火攻/展示'];
+  // 清理上轮残留(展示花色是下一次弃牌询问 validate 的跨询问状态,由本函数写入)
   delete state.localVars['火攻/展示花色'];
-  delete state.localVars['火攻/弃牌'];
 
   // ── 1) 请求目标展示一张手牌 ──
   const revealFallback = targetPlayer.hand[0];
-  let revealed = await askResponse<{ cardId: string; suit: string }>(
-    state,
-    '火攻/展示',
-    target,
-    {
-      prompt: {
-        type: 'useCard',
-        title: '火攻:展示一张手牌',
-        cardFilter: { filter: () => true, min: 1, max: 1 },
-      },
-      timeout: 15,
-      resultKey: '火攻/展示',
+  const revealResult = await askResponse(state, '火攻/展示', target, {
+    prompt: {
+      type: 'useCard',
+      title: '火攻:展示一张手牌',
+      cardFilter: { filter: () => true, min: 1, max: 1 },
     },
-  );
-  if (!revealed) {
+    timeout: 15,
+  });
+  const revealCardId = firstCardIdOf(revealResult);
+  let revealed: { cardId: string; suit: string };
+  if (revealCardId) {
+    revealed = { cardId: revealCardId, suit: state.cardMap[revealCardId]?.suit ?? '' };
+  } else {
     const rc = state.cardMap[revealFallback];
     revealed = { cardId: revealFallback, suit: rc?.suit ?? '' };
-    state.localVars['火攻/展示'] = revealed;
-    state.localVars['火攻/展示花色'] = revealed.suit;
   }
+  state.localVars['火攻/展示花色'] = revealed.suit;
   // 展示广播:全员可见被展示牌的牌面(牌仍在目标手牌,不移动)。
   // 与 界火计/义绝/攻心 一致走 展示 atom——否则使用者以外的人完全看不到目标展示了什么,
   // 使用者也只从弃牌询问标题得知花色、看不到具体牌面。
@@ -68,7 +64,6 @@ async function resolveFireAttack(ctx: ResolveCtx): Promise<void> {
 
   await askFireDiscardAndDamage(state, source, target, cardId, {
     requestType: '火攻/弃牌',
-    discardKey: '火攻/弃牌',
     titlePrefix: '火攻',
     matchValue: revealedSuit,
     matchKey: 'suit',
@@ -83,8 +78,6 @@ async function resolveFireAttack(ctx: ResolveCtx): Promise<void> {
 export interface FireDiscardAskOptions {
   /** 询问 requestType,同时决定 respond 路由(标版→火攻卡效果,界版→界火计技能)。 */
   requestType: string;
-  /** localVars 弃牌结果键(即 requestType 同名键)。 */
-  discardKey: string;
   /** 询问标题前缀。 */
   titlePrefix: string;
   /** 展示牌匹配值(标版=花色,界版=颜色)。 */
@@ -103,7 +96,7 @@ export async function askFireDiscardAndDamage(
   cardId: string,
   opts: FireDiscardAskOptions,
 ): Promise<void> {
-  const discardId = await askResponse<string>(state, opts.requestType, source, {
+  const result = await askResponse(state, opts.requestType, source, {
     prompt: {
       type: 'useCard',
       title: `${opts.titlePrefix}:弃置一张 ${opts.matchValue} 手牌对其造成1点火焰伤害(不弃则无效)`,
@@ -114,8 +107,8 @@ export async function askFireDiscardAndDamage(
       },
     },
     timeout: 15,
-    resultKey: opts.discardKey,
   });
+  const discardId = firstCardIdOf(result);
   // 使用者弃了 → 造成 1 点火焰伤害;没弃(超时)→ 无事发生
   if (discardId && state.players[target]?.alive) {
     await applyAtom(state, { type: '弃置', player: source, cardIds: [discardId], voluntary: true });
@@ -165,17 +158,7 @@ export const fireAttackEffect: CardEffect = {
       }
       return null;
     },
-    execute: async (state, ownerId, params) => {
-      const reqType = currentRequestType(state, ownerId);
-      const cardId = params.cardId as string;
-      const card = state.cardMap[cardId];
-      if (reqType === '火攻/展示') {
-        state.localVars['火攻/展示'] = { cardId, suit: card?.suit ?? '' };
-        state.localVars['火攻/展示花色'] = card?.suit ?? '';
-      } else {
-        state.localVars['火攻/弃牌'] = cardId;
-      }
-    },
+    execute: async () => {},
   },
   prompt: {
     type: 'useCardAndTarget',

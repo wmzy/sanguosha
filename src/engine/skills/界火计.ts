@@ -148,7 +148,6 @@ export function onInit(skill: Skill, state: GameState) {
             // 清理上轮残留
             delete state.localVars['界火计/展示'];
             delete state.localVars['界火计/展示颜色'];
-            delete state.localVars['界火计/弃牌'];
 
             // ── 1) 随机展示目标一张手牌(界版:目标无选择权) ──
             // pickRandom 空数组返回 undefined;上方 hand.length>0 守卫保证非空,必取到
@@ -178,7 +177,6 @@ export function onInit(skill: Skill, state: GameState) {
               if (hasMatch) {
                 await askFireDiscardAndDamage(state, from, target, cardId, {
                   requestType: '界火计/弃牌',
-                  discardKey: '界火计/弃牌',
                   titlePrefix: '界火计',
                   matchValue: revealedColor,
                   matchKey: 'color',
@@ -237,10 +235,7 @@ export function onInit(skill: Skill, state: GameState) {
         return '必须弃置与展示牌相同颜色的手牌';
       return null;
     },
-    async (state: GameState, params: Record<string, Json>) => {
-      const cardId = params.cardId as string;
-      state.localVars['界火计/弃牌'] = cardId;
-    },
+    async () => {},
   );
 
 }

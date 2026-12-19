@@ -40,7 +40,7 @@ import { JIEJIJIANG_SLASHED_KEY } from '../rules/vars-keys';
 
 // localVars keys(界激将新增被动触发)
 const REQUEST_TYPE = '界激将/drawChoice';
-const CONFIRMED_VAR = '界激将/confirmed';
+
 // 每回合限一次标记:存 state.turn.vars(回合结束 atom 清空 turn.vars → 自动复位)
 const PER_TURN_VAR = '界激将/triggered';
 // use(代使用)路径的 requestType / killTarget 常量(对齐 标激将/乱武 风格)
@@ -72,7 +72,6 @@ async function offerLordDraw(
   // 询问蜀角色是否令主公摸1张(描述"可以"=可选;选择权在该蜀角色)
   if (
     await askConfirm(state, REQUEST_TYPE, triggerIdx, {
-      confirmedKey: CONFIRMED_VAR,
       title: `界激将:是否令${lordName}摸一张牌?`,
       confirmLabel: '令主公摸牌',
       cancelLabel: '不发动',
@@ -188,8 +187,7 @@ export function onInit(skill: Skill, state: GameState): void {
     },
     extraRequestTypes: [REQUEST_TYPE],
     // 被动型(drawChoice):记录是否令主公摸牌
-    onExtraRequest: (st, _seat, _requestType, params) => {
-      st.localVars[CONFIRMED_VAR] = params.choice === true || params.confirmed === true;
+    onExtraRequest: (_st, _seat, _requestType, _params) => {
     },
   };
   registerJijiangRespondActions(state, skill, respondOptions);

@@ -45,7 +45,6 @@ import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util
 import { lostHealth } from '../util/player-query';
 
 const CONFIRM_RT = '界伤逝/confirm';
-const CONFIRM_KEY = '伤逝/confirmed';
 
 /** 检查并可能触发伤逝:手牌 < X 时询问,确认则摸至 X 张。 */
 async function checkTrigger(state: GameState, ownerId: number): Promise<void> {
@@ -58,7 +57,6 @@ async function checkTrigger(state: GameState, ownerId: number): Promise<void> {
 
   // 询问是否发动
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRM_KEY,
     title: `伤逝:是否将手牌摸至 ${X} 张?(当前 ${hand} 张,已损失 ${X} 体力)`,
     confirmLabel: '摸牌',
     cancelLabel: '不发动',
@@ -89,7 +87,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:玩家在「伤逝/confirm」询问下的确认/取消
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRM_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是伤逝确认',
   });
 

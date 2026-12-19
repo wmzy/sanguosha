@@ -55,8 +55,6 @@ import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requ
 const SKILL_ID = '界利驭';
 const DISPLAY_NAME = '利驭';
 
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-const DUEL_TARGET_KEY = `${SKILL_ID}/duelTarget`;
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const PICK_RT = `${SKILL_ID}/选牌`;
 const CHOOSE_DUEL_RT = `${SKILL_ID}/chooseDuelTarget`;
@@ -100,12 +98,8 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (s, pid: number, params: Record<string, Json>): Promise<void> => {
       const requestType = currentRequestType(s, pid);
-      if (requestType === CONFIRM_RT) {
-        s.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (requestType === PICK_RT) {
+      if (requestType === PICK_RT) {
         writePickResult(s, params);
-      } else if (requestType === CHOOSE_DUEL_RT) {
-        s.localVars[DUEL_TARGET_KEY] = params.target;
       }
     },
   );
@@ -137,7 +131,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否发动利驭
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '是否发动利驭?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -145,7 +138,6 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 10,
     });
     if (!confirmed) return;
-    delete ctx.state.localVars[CONFIRM_KEY];
 
     // 2. 弹选牌面板:从受伤目标区域选一张牌获得(手牌+装备+判定区)
     const targetBefore = ctx.state.players[target];
@@ -184,7 +176,6 @@ export function onInit(skill: Skill, state: GameState) {
         t !== ownerId && t !== target && view.players[t]?.alive === true,
       defaultChoice: candidates[0],
       timeout: 15,
-      resultKey: DUEL_TARGET_KEY,
     });
     if (typeof duelTarget !== 'number') return;
     if (duelTarget === ownerId || duelTarget === target) return;

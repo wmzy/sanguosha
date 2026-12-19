@@ -40,9 +40,7 @@ const CONFIRM_RT = '箜声/confirm'; // 准备阶段:是否置牌
 const SELECT_RT = '箜声/select'; // 准备阶段:选牌
 const TARGET_RT = '箜声/target'; // 结束阶段:选使用装备的角色
 
-const CONFIRMED_KEY = '箜声/confirmed';
 const SELECT_KEY = '箜声/selected';
-const TARGET_KEY = '箜声/target';
 
 /** 读取 owner 的箜声牌列表 */
 function kongshengCards(state: GameState, player: number): string[] {
@@ -70,7 +68,6 @@ async function performKongshengPrepare(
 
   // 1) 是否发动
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: '是否发动箜声?(将任意张牌置于武将牌上)',
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -78,10 +75,8 @@ async function performKongshengPrepare(
     timeout: 15,
   });
   if (!confirmed) {
-    delete state.localVars[CONFIRMED_KEY];
     return;
   }
-  delete state.localVars[CONFIRMED_KEY];
 
   // 2) 选牌(任意张手牌)
   delete state.localVars[SELECT_KEY];
@@ -147,7 +142,6 @@ async function performKongshengEnd(
     title: '箜声:令一名角色使用剩余(装备)牌并失去1点体力',
     filter: (_view, t) => state.players[t]?.alive === true,
     timeout: 30,
-    resultKey: TARGET_KEY,
   });
   if (typeof target !== 'number' || !state.players[target]?.alive) return;
 
@@ -221,15 +215,9 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] =
-          params.choice === true || params.confirmed === true;
-      } else if (rt === SELECT_RT) {
+      if (rt === SELECT_RT) {
         const ids = normalizeCardIds(params);
         if (ids.length > 0) st.localVars[SELECT_KEY] = ids;
-      } else if (rt === TARGET_RT) {
-        const t = params.target;
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
       }
     },
   );

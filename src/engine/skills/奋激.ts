@@ -32,7 +32,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
-import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { FENJI_CONFIRM_KEY } from '../rules/vars-keys';
 
@@ -69,11 +69,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (check.error) return check.error;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId) ?? '';
-      if (rt.startsWith(CONFIRM_RT_PREFIX)) {
-        st.localVars[rt] = params.choice === true || params.confirmed === true;
-      }
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 
@@ -85,14 +81,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     const rt = `${CONFIRM_RT_PREFIX}/${target}`;
     const confirmed = await askConfirm(st, rt, ownerId, {
-      confirmedKey: rt,
       title: `是否发动奋激?(失去1点体力令 ${st.players[target]?.name ?? `P${target}`} 摸两张牌)`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 10,
     });
-    delete st.localVars[rt];
     if (!confirmed) return;
 
     // 失去1点体力(可能进入濒死;不屈可救)

@@ -30,7 +30,6 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const PICK_RT = `${SKILL_ID}/pick`;
 const CHOOSE_TARGET_RT = `${SKILL_ID}/chooseTarget`;
 
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
 const PICK_KEY = `${SKILL_ID}/pick`; // { gained: string[]; topOrder: string[] }
 const TARGET_KEY = `${SKILL_ID}/target`;
 const EXPECTED_GAIN_KEY = `${SKILL_ID}/expectedGain`; // number
@@ -109,9 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_RT) {
+      if (rt === PICK_RT) {
         st.localVars[PICK_KEY] = {
           gained: params.gained ?? [],
           topOrder: params.topOrder ?? [],
@@ -183,7 +180,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否发动
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: `是否发动罪论?(满足 ${x} 项,获得 ${gainCount} 张)`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -191,10 +187,8 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (!confirmed) {
-      delete st.localVars[CONFIRM_KEY];
       return;
     }
-    delete st.localVars[CONFIRM_KEY];
 
     // 2. 询问挑选(获得X张 + 剩余任意顺序置顶)
     st.localVars[OBSERVED_KEY] = observed;

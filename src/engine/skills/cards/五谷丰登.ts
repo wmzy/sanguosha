@@ -12,7 +12,7 @@ import { applyAtom } from '../../core/apply'
 import { frameCards } from '../../core/frame';
 import { peekTop } from '../../core/deck';
 import type { CardEffect, ResolveCtx } from '../../types';
-import { askResponse, requireRequestType, toPromptCards } from '../../util/skillRuntime';
+import { askResponse, firstCardIdOf, requireRequestType, toPromptCards } from '../../util/skillRuntime';
 import { alivePlayersClockwiseFrom } from '../../util/player-query';
 
 /** 选牌面板：弹 pickProcessingCard pending，超时兜底选候选列表第一张 */
@@ -27,15 +27,15 @@ async function runPickProcessingCard(
 
   const cards = toPromptCards(state, available);
 
-  const pickedId = await askResponse<string>(state, '五谷丰登/select', target, {
+  const result = await askResponse(state, '五谷丰登/select', target, {
     prompt: {
       type: 'pickProcessingCard',
       title: '五谷丰登:选择 1 张牌',
       cards,
     },
     timeout: 20,
-    resultKey: '五谷丰登/选择',
   });
+  const pickedId = firstCardIdOf(result);
   const stillAvailable = revealedIds.filter((id) => frameCards(state).includes(id));
   const cardId = pickedId && stillAvailable.includes(pickedId) ? pickedId : stillAvailable[0];
   if (cardId) {
@@ -122,7 +122,6 @@ async function onSettleBountifulHarvest(
   }
   delete state.localVars['五谷丰登/亮牌'];
   delete state.localVars['五谷丰登/已翻牌'];
-  delete state.localVars['五谷丰登/选择'];
 }
 
 export const bountifulHarvestEffect: CardEffect = {
@@ -148,10 +147,7 @@ export const bountifulHarvestEffect: CardEffect = {
       if (!frameCards(state).includes(cardId)) return '该牌已被选走';
       return null;
     },
-    execute: async (state, _ownerId, params) => {
-      const cardId = params.cardId as string;
-      state.localVars['五谷丰登/选择'] = cardId;
-    },
+    execute: async () => {},
   },
   prompt: {
     type: 'useCard',

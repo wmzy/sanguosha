@@ -25,8 +25,6 @@ const DISPLAY_NAME = '殚心';
 
 /** 请求回应类型:是否发动殚心 */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-/** localVars key:玩家选择(布尔) */
-const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
 /** player.vars key:已修改"矫诏"的累计次数(number,跨回合永久) */
 const MOD_COUNT_KEY = `${SKILL_ID}/修改次数`;
 
@@ -49,7 +47,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:玩家在「殚心/confirm」询问下的选择(choice=true/false)
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是殚心询问',
   });
 
@@ -62,14 +60,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动(可选)
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '殚心:是否发动?(摸X张牌并修改"矫诏",X为已修改次数)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 15,
     });
-    delete ctx.state.localVars[CONFIRMED_KEY];
     if (!confirmed) return;
 
     // 摸 X 张牌(X = 当前修改次数,即修改前的次数)

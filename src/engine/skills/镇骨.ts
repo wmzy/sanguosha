@@ -39,8 +39,6 @@ const TARGET_KEY = '镇骨/目标';
 const PHASE_KEY = '镇骨/阶段';
 /** localVars key:选目标询问结果(number) */
 const CHOOSE_LV = '镇骨/chooseTarget';
-/** localVars key:弃牌询问 cardIds 结果 */
-const DISCARD_LV = '镇骨/discardCards';
 
 /** requestType:选目标询问(前缀=skillId,见 T1) */
 const CHOOSE_RT = '镇骨/选目标';
@@ -86,7 +84,6 @@ async function adjustHand(state: GameState, ownerId: number, target: number): Pr
     const excess = targetHand - ownerHand;
     // 强制选牌询问四段(询问 + 超时兜底)收敛于 askMandatoryCardChoice
     const cardIds = await askMandatoryCardChoice(state, DISCARD_RT, target, {
-      resultKey: DISCARD_LV,
       count: excess,
       title: `镇骨:手牌调整,弃 ${excess} 张牌`,
       timeout: 30,
@@ -150,9 +147,6 @@ export function onInit(skill: Skill, state: GameState): void {
         if (rt === CHOOSE_RT) {
           const t = firstTarget(params);
           if (typeof t === 'number') st.localVars[CHOOSE_LV] = t;
-        } else if (rt === DISCARD_RT) {
-          const ids = params.cardIds as string[] | undefined;
-          if (Array.isArray(ids)) st.localVars[DISCARD_LV] = ids;
         }
       },
     );

@@ -37,13 +37,11 @@ import { applyAtom } from '../core/apply';
 import { startTurn } from '../flows/turn';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import { clearPerTurnStateProjected } from '../rules/turn-usage';
-import { askChooseTarget, askConfirm, askResponse, currentRequestType, makeConfirmMount, registerPhaseStartHook, requireRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askConfirm, askResponse, firstCardIdOf, makeConfirmMount, registerPhaseStartHook, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 // localVars keys(标/界共用 '放权/' 前缀,保持与测试断言一致)
-const TRIGGERED_KEY = '放权/triggered';
 const ACTIVE_KEY = '放权/active';
-const DISCARD_CARD_KEY = '放权/discardCard';
 const EXTRA_TARGET_KEY = '放权/extraTarget';
 const ORIGINAL_NEXT_KEY = '放权/originalNext';
 
@@ -114,16 +112,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
         }
         return '当前不是放权回应';
       },
-      async (s: GameState, params: Record<string, Json>) => {
-        const rt = currentRequestType(s, ownerId);
-        if (rt === TRIGGER_RT) {
-          s.localVars[TRIGGERED_KEY] = params.choice === true || params.confirmed === true;
-        } else if (rt === DISCARD_RT) {
-          s.localVars[DISCARD_CARD_KEY] = params.cardId;
-        } else if (rt === CHOOSE_TARGET_RT) {
-          s.localVars[EXTRA_TARGET_KEY] = params.target;
-        }
-      },
+      async () => {},
     );
 
     // ── 阶段开始(出牌) before:询问是否放权(跳过出牌) ──
@@ -138,7 +127,6 @@ export function createFangquanSkill(opts: FangquanOptions) {
 
         // 询问是否发动放权(标/界标题逐字不同,经 opts.triggerTitle 注入)
         const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
-          confirmedKey: TRIGGERED_KEY,
           title: opts.triggerTitle,
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -174,28 +162,27 @@ export function createFangquanSkill(opts: FangquanOptions) {
 
           // 请求弃一张手牌(放权代价):必须支付,未支付(无手牌/超时/不回应)则不发动额外回合
           if (self.hand.length === 0) return; // 无手牌无法支付代价 → 不发动,放行正常弃牌阶段
-          const discardCardId = await askResponse<string | undefined>(st, DISCARD_RT, ownerId, {
+          const discardResult = await askResponse(st, DISCARD_RT, ownerId, {
             prompt: {
               type: 'useCard',
               title: '放权:弃置一张手牌',
               cardFilter: { filter: () => true, min: 1, max: 1 },
             },
             timeout: 15,
-            resultKey: DISCARD_CARD_KEY,
           });
+          const discardCardId = firstCardIdOf(discardResult);
           if (!discardCardId || !self.hand.includes(discardCardId)) {
             return; // 超时/不回应 → 未支付代价,不发动额外回合,放行正常弃牌阶段
           }
           await applyAtom(st, { type: '弃置', player: ownerId, cardIds: [discardCardId], voluntary: true });
 
           // 请求选额外回合目标(排除自己、排除死亡)。
-          // askChooseTarget 读后即删结果键,有效目标须重写 EXTRA_TARGET_KEY 供回合结束时消费。
+          // askChooseTarget 返回有效目标后写入 EXTRA_TARGET_KEY 供回合结束时消费。
           const extraTarget = await askChooseTarget(st, CHOOSE_TARGET_RT, ownerId, {
             title: '放权:选择一名其他角色进行一个额外回合',
             filter: (view: GameView, target: number) =>
               target !== ownerId && view.players[target]?.alive === true,
             timeout: 15,
-            resultKey: EXTRA_TARGET_KEY,
           });
           if (typeof extraTarget === 'number' && st.players[extraTarget]?.alive) {
             st.localVars[EXTRA_TARGET_KEY] = extraTarget;
@@ -257,15 +244,15 @@ export function createFangquanSkill(opts: FangquanOptions) {
 
           // 请求弃一张手牌:必须支付,未支付(无手牌/超时/不回应)则不发动额外回合
           if (self.hand.length === 0) return; // 无手牌无法支付代价 → 不发动,放行正常回合结束
-          const discardCardId = await askResponse<string | undefined>(st, DISCARD_RT, ownerId, {
+          const discardResult = await askResponse(st, DISCARD_RT, ownerId, {
             prompt: {
               type: 'useCard',
               title: '放权:弃置一张手牌',
               cardFilter: { filter: () => true, min: 1, max: 1 },
             },
             timeout: 15,
-            resultKey: DISCARD_CARD_KEY,
           });
+          const discardCardId = firstCardIdOf(discardResult);
           if (!discardCardId || !self.hand.includes(discardCardId)) {
             return; // 超时/不回应 → 未支付代价,不发动额外回合,放行正常回合结束
           }
@@ -277,7 +264,6 @@ export function createFangquanSkill(opts: FangquanOptions) {
             filter: (view: GameView, target: number) =>
               target !== ownerId && view.players[target]?.alive === true,
             timeout: 15,
-            resultKey: EXTRA_TARGET_KEY,
           });
           if (
             typeof extraTarget !== 'number' ||
@@ -289,7 +275,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
           }
 
           // 记录正常下家(currentPlayerIndex 已被 end action 的 下一玩家 推进到正常下家)。
-          // askChooseTarget 读后已删 EXTRA_TARGET_KEY,此处重写以供「情况2」识别额外目标。
+          // 记录额外目标以供「情况2」识别。
           const originalNext = st.currentPlayerIndex;
           st.localVars[EXTRA_TARGET_KEY] = extraTarget;
           st.localVars[ORIGINAL_NEXT_KEY] = originalNext;

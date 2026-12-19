@@ -29,7 +29,7 @@ import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 const CONFIRM_RT = '征荣/confirm';
 const PICK_TARGET_RT = '征荣/选目标';
 const PICK_CARD_RT = '征荣/选牌';
-const CONFIRMED_KEY = '征荣/confirmed';
+
 const TARGET_KEY = '征荣/目标';
 /** 荣标记 id 前缀(鸿举 共用)。 */
 export const RONG_PREFIX = '征荣/荣:';
@@ -90,9 +90,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_TARGET_RT) {
+      if (rt === PICK_TARGET_RT) {
         const target = params.target ?? params.choice;
         if (typeof target === 'number') st.localVars[TARGET_KEY] = target;
       } else if (rt === PICK_CARD_RT) {
@@ -134,7 +132,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动征荣?(将一名手牌数不小于你的目标的一张牌置为荣)',
       confirmLabel: '发动',
       cancelLabel: '不发动',

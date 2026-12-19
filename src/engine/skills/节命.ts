@@ -19,13 +19,11 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { currentRequestType, requireRequestType, askConfirm, askChooseTarget, defineConfirmAction, firstTarget } from '../util/skillRuntime';
-import { JIEMING_CONFIRMED_KEY, JIEMING_TARGET_KEY } from '../rules/vars-keys';
+import { requireRequestType, askConfirm, askChooseTarget, defineConfirmAction } from '../util/skillRuntime';
+import { JIEMING_TARGET_KEY } from '../rules/vars-keys';
 
 const CONFIRM_RT = '节命/confirm';
 const TARGET_RT = JIEMING_TARGET_KEY;
-const CONFIRMED_KEY = JIEMING_CONFIRMED_KEY;
-const TARGET_KEY = JIEMING_TARGET_KEY;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -50,14 +48,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是节命询问',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true;
-      } else if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      }
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 
@@ -77,7 +68,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '是否发动节命?(令一名角色将手牌摸至体力上限)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -92,7 +82,6 @@ export function onInit(skill: Skill, state: GameState) {
         filter: (_view: GameView, t: number) =>
           ctx.state.players[t]?.alive === true,
         timeout: 15,
-        resultKey: TARGET_KEY,
       });
       if (typeof target !== 'number') continue;
       if (!ctx.state.players[target]?.alive) continue;

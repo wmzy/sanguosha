@@ -16,7 +16,7 @@ import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
 // 内部 requestType/localVars 键名保持原前缀「遗计/」,不改为「界遗计/」
 const CONFIRM_RT = '界遗计/giveConfirm'; // 界郭嘉:是否交牌
 const GIVE_RT = '界遗计/giveCard'; // 界郭嘉:选牌+选目标(至多 2 张给至多 2 人)
-const CONFIRMED_KEY = '遗计/confirmed';
+
 const ALLOC_KEY = IJI_ALLOCATION_KEY;
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
@@ -70,9 +70,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === GIVE_RT) {
+      if (rt === GIVE_RT) {
         st.localVars[ALLOC_KEY] =
           (params.allocation) ?? null;
       }
@@ -100,7 +98,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 3) 询问是否交牌(可选)
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '遗计:是否将至多两张手牌交给至多两名其他角色?',
         confirmLabel: '交牌',
         cancelLabel: '不交',
@@ -108,7 +105,6 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 15,
       });
       if (!confirmed) {
-        delete ctx.state.localVars[CONFIRMED_KEY];
         continue;
       }
 
@@ -134,7 +130,6 @@ export function onInit(skill: Skill, state: GameState) {
       });
 
       const allocation = ctx.state.localVars[ALLOC_KEY] as Allocation | null;
-      delete ctx.state.localVars[CONFIRMED_KEY];
       delete ctx.state.localVars[ALLOC_KEY];
 
       // 5) 给予牌(再次校验,防止状态变化)

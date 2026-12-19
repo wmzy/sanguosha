@@ -32,7 +32,8 @@
 //
 // 跨 atom 通信:
 //   - target.vars['界破军/移出']:被破军移出的牌列表(per-target),由 移出至暂存区 写、归还暂存牌 读
-//   - localVars:四个询问的结果(confirm/cardIds),由 respond 写、主流程读
+//   - localVars:选牌结果 LV_CARDS 与询问上下文 CTX_TARGET/CTX_X(主流程写、respond validate/执行读);
+//     发动 confirm 的结果经等待型 atom result 传递
 //
 // 命名:文件名/loader key/character skill name 均为 '界破军'(避开标破军冲突,标破军尚未实现);
 //   内部 Skill.name = '破军'(OL 官方技能名,玩家可见)。
@@ -67,7 +68,6 @@ const RT_ASK_USE = `${SKILL_ID}/askUse`; // 发动?
 const RT_ASK_CARDS = `${SKILL_ID}/askCards`; // 选目标的 1~X 张牌
 
 /** localVars 键 */
-const LV_USE = `${SKILL_ID}/use`; // boolean
 const LV_CARDS = `${SKILL_ID}/cards`; // string[]
 
 /** 询问上下文(由主流程写、respond validate 读) */
@@ -128,9 +128,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === RT_ASK_USE) {
-        st.localVars[LV_USE] = params.choice === true;
-      } else if (rt === RT_ASK_CARDS) {
+      if (rt === RT_ASK_CARDS) {
         st.localVars[LV_CARDS] = params.cardIds;
       }
     },
@@ -157,7 +155,6 @@ export function onInit(skill: Skill, state: GameState) {
     try {
       // ── 1. 询问发动 ──
       const useConfirmed = await askConfirm(ctx.state, RT_ASK_USE, ownerId, {
-        confirmedKey: LV_USE,
         title: `是否发动破军?(将 ${targetPlayer.name} 至多 ${X} 张牌移出游戏直到回合结束)`,
         confirmLabel: '发动',
         cancelLabel: '不发动',

@@ -45,7 +45,7 @@ import {
   requireRequestType,
   askConfirm,
   askResponse,
-  currentRequestType,
+  firstCardIdOf,
 } from '../util/skillRuntime';
 import {
   beigeDamageTarget,
@@ -55,8 +55,6 @@ import {
 
 const START_RT = '界悲歌/chooseStart';
 const DISCARD_RT = '界悲歌/chooseDiscard';
-const START_KEY = '界悲歌/start';
-const DISCARD_CARD_KEY = '界悲歌/discardCard';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -91,16 +89,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === START_RT) {
-        // confirm:true=发动;false/undefined=不发动
-        st.localVars[START_KEY] = params.choice === true;
-      } else if (rt === DISCARD_RT) {
-        // cardId 为字符串=弃该牌;undefined=不弃
-        st.localVars[DISCARD_CARD_KEY] = params.cardId;
-      }
-    },
+    async () => {},
   );
 
   // ── 判定牌生效后 after hook:捕获判定牌花色+点数+cardId(标/界共享,judgeType='界悲歌')──
@@ -114,14 +103,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动界悲歌(不发动=不判定)
     const start = await askConfirm(ctx.state, START_RT, ownerId, {
-      confirmedKey: START_KEY,
       title: '界悲歌:是否令受伤角色判定?',
       confirmLabel: '发动(判定)',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 15,
     });
-    delete ctx.state.localVars[START_KEY];
     if (!start) return; // 不发动
 
     // 判定(受伤角色);牌堆空则无法判定,界悲歌效果不触发
@@ -137,8 +124,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 询问是否弃一张牌(可选,目的是触发"花色/点数相同"奖励)
     let discardCardId: string | undefined;
     if (ctx.state.players[ownerId].hand.length > 0) {
-      discardCardId = await askResponse<string>(ctx.state, DISCARD_RT, ownerId, {
-        resultKey: DISCARD_CARD_KEY,
+      const result = await askResponse(ctx.state, DISCARD_RT, ownerId, {
         prompt: {
           type: 'useCard',
           title: '界悲歌:是否弃置一张牌?(花色同获判定牌,点数同获弃置牌)',
@@ -146,7 +132,8 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: 15,
       });
-      if (typeof discardCardId === 'string') {
+      discardCardId = firstCardIdOf(result);
+      if (discardCardId) {
         // 弃置代价
         await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [discardCardId], voluntary: true });
       }

@@ -47,8 +47,6 @@ import { isSlashCard, ownsCard } from '../util/player-query';
 const SKILL_ID = '界明策';
 const DISPLAY_NAME = '明策';
 
-/** localVars key:target 对选项询问的回应(false=选项②摸牌, true=选项①出杀) */
-const CHOICE_KEY = '明策/choice';
 /** target 选项询问 requestType */
 const CHOICE_RT = '界明策/choice';
 
@@ -154,14 +152,12 @@ export function onInit(skill: Skill, state: GameState): void {
 
         // 2) 询问 target 选择:confirm=选项①出杀,cancel/超时=选项②摸牌
         const choseSlash = await askConfirm(st, CHOICE_RT, target, {
-          confirmedKey: CHOICE_KEY,
           title: `明策:选择一项(确认=对 ${killTarget + 1} 号视为使用一张杀,若造成伤害再各摸一张;取消=你与陈宫各摸一张)`,
           confirmLabel: '①视为出杀',
           cancelLabel: '②双方各摸一张',
           defaultChoice: false, // 超时默认选项②摸牌
           timeout: 20,
         });
-        delete st.localVars[CHOICE_KEY];
 
         if (choseSlash) {
           // 选项 ①:target 视为对 killTarget 使用一张杀
@@ -186,7 +182,7 @@ export function onInit(skill: Skill, state: GameState): void {
   //    confirm → choice=true(选项①);cancel/超时 → choice=false(选项②))
   for (const pl of state.players) {
     const seat = pl.index;
-    registerConfirmRespond(state, skill.id, seat, CHOICE_RT, CHOICE_KEY, {
+    registerConfirmRespond(state, skill.id, seat, CHOICE_RT, {
       mismatchError: '当前不是明策询问',
     });
   }

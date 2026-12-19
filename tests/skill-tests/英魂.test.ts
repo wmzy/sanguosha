@@ -7,6 +7,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   SkillTestHarness,
+  fireTimeoutAndWait,
   waitForStable,
   makeCard,
   makePlayer as sharedMakePlayer,
@@ -466,10 +467,9 @@ describe('英魂', () => {
   });
 
   // ─── 回归(2026-08-27):弃牌校验缺去重 ──────────────────────
-  // 旧校验只查「恰好 N 张 + 全在自己手牌」,ids=[a,a] 且 need=2 时通过 →
-  // 弃置 atom 把同 id push 进弃牌堆两次(复制牌)。修复:追加 Set 去重,
-  // 重复提交不写 DISCARD_KEY → 走 mandatory 兜底(手牌首张起补弃),无复制。
-  it('目标弃牌回应重复 id → 拦截并兜底补弃,弃牌堆无复制', async () => {
+  // 重复 id 会被 respond validate 拒绝(状态不变);强制型询问超时后由
+  // askMandatoryCardChoice 兜底从手牌首张补弃,弃置 atom 不会把同 id push 两次。
+  it('目标弃牌回应重复 id → validate 拒绝,超时兜底补弃,弃牌堆无复制', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({
@@ -512,9 +512,16 @@ describe('英魂', () => {
     await waitForStable(harness.state); // 弃牌询问(弃2)
     P1.expectPending('请求回应');
 
-    // 重复 id:[p1a, p1a] 数量=2 但重复 → 去重校验拦截,不写 DISCARD_KEY
-    await P1.respond('英魂', { cardIds: ['p1a', 'p1a'] });
-    await harness.waitForStable();
+    // 重复 id:[p1a, p1a] 数量=2 但重复 → validate 拒绝(状态不变)
+    await P1.expectRejected({
+      skillId: '英魂',
+      actionType: 'respond',
+      params: { cardIds: ['p1a', 'p1a'] },
+    });
+    expect(harness.state.players[1].hand).toEqual(['p1a', 'p1b', 'd1']);
+    expect(harness.state.pendingSlots.has(1)).toBe(true);
+    // 强制型询问超时 → askMandatoryCardChoice 兜底从手牌首张补弃 2 张
+    await fireTimeoutAndWait(harness.state);
 
     // 兜底从手牌首张起补弃 2 张(p1a, p1b):P1 原2张 +摸1 -弃2 = 1 张(仅剩 d1)
     expect(harness.state.players[1].hand).toEqual(['d1']);

@@ -37,8 +37,6 @@ const DISPLAY_NAME = '纵适';
 
 /** confirm 请求类型:owner 选择是否获得拼点牌。 */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-/** localVars key:存 confirm 结果(true/false)。 */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -54,7 +52,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 确认是否获得拼点牌 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRM_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是纵适回应',
   });
 
@@ -94,11 +92,9 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问 owner 是否获得
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: win ? '纵适:是否获得点数较小的拼点牌?' : '纵适:是否获得你的拼点牌?',
       timeout: 30,
     });
-    delete ctx.state.localVars[CONFIRM_KEY];
     if (!confirmed) return;
 
     // 牌可能已被其他技能取走(confirm 期间)→ 再次校验

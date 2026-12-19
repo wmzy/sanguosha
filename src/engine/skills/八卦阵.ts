@@ -25,7 +25,7 @@ export interface BaguaDodgeOptions {
   /** Skill.name(玩家可见技能名) */
   name: string;
   description: string;
-  /** requestType/localVars 键/虚拟闪 id/判定 标签前缀(防具版 '八卦阵' / 卧龙诸葛 '八阵') */
+  /** requestType/虚拟闪 id/判定 标签前缀(防具版 '八卦阵' / 卧龙诸葛 '八阵') */
   prefix: string;
   /** 询问是否发动的 confirm 标题(八阵带 '(判定,红色视为出闪)' 后缀) */
   confirmTitle: string;
@@ -38,7 +38,6 @@ export interface BaguaDodgeOptions {
 /** 八卦阵族共享实现:八卦阵(防具技)与八阵(锁定技)仅生效条件与文案不同,流程完全一致。 */
 export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
   const CONFIRM_RT = `${opts.prefix}/confirm`;
-  const CONFIRMED_KEY = `${opts.prefix}/confirmed`;
 
   return {
     createSkill(id: string, ownerId: number): Skill {
@@ -49,8 +48,8 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
 
     onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
-      // respond:被询问"是否发动"时回应,设 localVars 标记结果
-      registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+      // respond:被询问"是否发动"时回应;结果经等待型 atom result 传递
+      registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
         mismatchError: `当前不是${opts.prefix}确认`,
       });
 
@@ -67,7 +66,6 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
 
           // 询问是否发动
           const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-            confirmedKey: CONFIRMED_KEY,
             title: opts.confirmTitle,
             confirmLabel: '发动',
             cancelLabel: '不发动',

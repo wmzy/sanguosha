@@ -35,7 +35,7 @@ import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType
 const USED_KEY = '奋威/used';
 const CONFIRM_RT = '奋威/confirm';
 const CHOOSE_RT = '奋威/choose';
-const CONFIRMED_KEY = '奋威/confirmed';
+
 const CHOSEN_KEY = '奋威/chosenTargets';
 const INVALID_PREFIX = '奋威/无效/';
 const PROCESSED_PREFIX = '奋威/已处理/';
@@ -62,7 +62,6 @@ async function runFenweiPanel(
 ): Promise<number[] | null> {
   // 1) 询问是否发动奋威
   const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: `是否发动奋威?(限定技:令${skillName}对任意个目标无效)`,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -122,9 +121,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === CHOOSE_RT) {
+      if (rt === CHOOSE_RT) {
         const targets = params.targets as number[] | undefined;
         if (Array.isArray(targets)) st.localVars[CHOSEN_KEY] = targets;
       }

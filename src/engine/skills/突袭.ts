@@ -29,7 +29,6 @@ import {
 
 const PREFIX = '突袭';
 const TRIGGER_RT = `${PREFIX}/trigger`;
-const TRIGGERED_KEY = `${PREFIX}/triggered`;
 
 /**
  * 注册突袭族 respond action:处理 trigger(confirm)与 select(choosePlayer)两类询问,
@@ -43,7 +42,6 @@ export function registerTuxiRespond(
 ): void {
   const TRIGGER_RT = `${prefix}/trigger`;
   const SELECT_RT = `${prefix}/select`;
-  const TRIGGERED_KEY = `${prefix}/triggered`;
   const TARGETS_KEY = `${prefix}/targets`;
   registerAction(
     state,
@@ -56,9 +54,7 @@ export function registerTuxiRespond(
       }).error,
     async (s, params) => {
       const rt = currentRequestType(s, ownerId);
-      if (rt === TRIGGER_RT) {
-        s.localVars[TRIGGERED_KEY] = params.choice === true;
-      } else if (rt === SELECT_RT) {
+      if (rt === SELECT_RT) {
         // dispatch 入口已统一补齐 targets/target 两种形状(core/index.ts normalizeTargetShape),直接读 targets
         s.localVars[TARGETS_KEY] = (params.targets) ?? [];
       }
@@ -153,7 +149,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动突袭
       const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
-        confirmedKey: TRIGGERED_KEY,
         title: '是否发动突袭?(放弃摸牌,获得至多两名角色各一张手牌)',
         confirmLabel: '发动',
         cancelLabel: '不发动',

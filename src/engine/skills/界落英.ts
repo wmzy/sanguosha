@@ -37,12 +37,11 @@ import {
   registerConfirmRespond,
   registerPhaseStartHook,
 } from '../util/skillRuntime';
-import { JIEJIUSHI_FLIP_BACK_KEY, JIUSHI_FLIP_CHOICE_KEY } from '../rules/vars-keys';
+import { JIEJIUSHI_FLIP_BACK_KEY } from '../rules/vars-keys';
 
 const _SKILL_ID = '界落英';
 const DISPLAY_NAME = '落英';
 const CHOOSE_RT = '界落英/choose';
-const CHOICE_KEY = '落英/choice';
 /** 回合外累计获得的"落英"牌数(供界酒诗翻回正面触发器读取)。在曹植回合开始时清零。 */
 const OUTSIDE_GAIN_COUNT_KEY = '落英/外得计数';
 
@@ -85,14 +84,12 @@ async function askAndGain(
   if (!self?.alive) return 0;
 
   const want = await askConfirm(state, CHOOSE_RT, ownerId, {
-    confirmedKey: CHOICE_KEY,
     title: `落英:是否获得 ${clubCardIds.length} 张梅花牌?`,
     confirmLabel: '获得',
     cancelLabel: '不获得',
     defaultChoice: false,
     timeout: 10,
   });
-  delete state.localVars[CHOICE_KEY];
   if (!want) return 0;
 
   let gained = 0;
@@ -147,14 +144,12 @@ async function recordGainAndMaybeFlipBack(
 
   // 询问是否翻回正面
   const flip = await askConfirm(state, JIEJIUSHI_FLIP_BACK_KEY, ownerId, {
-    confirmedKey: JIUSHI_FLIP_CHOICE_KEY,
     title: `酒诗:回合外累计获得 ${newCount} 张"落英"牌(≥体力上限 ${self.maxHealth}),是否翻至正面?`,
     confirmLabel: '翻至正面',
     cancelLabel: '保持背面',
     defaultChoice: false,
     timeout: 10,
   });
-  delete state.localVars[JIUSHI_FLIP_CHOICE_KEY];
   if (!flip) return;
 
   // 翻回正面:清除所有 '/翻面' 后缀标签 + 补发「翻面后」(faceDown=false) 时机。
@@ -168,7 +163,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:玩家在「落英/choose」询问下的选择 ──
-  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, CHOICE_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, {
     mismatchError: '当前不是落英选择',
   });
 

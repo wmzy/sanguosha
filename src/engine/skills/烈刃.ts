@@ -25,18 +25,14 @@ import { registerAfterHook } from '../core/skill';
 import { pickRandom } from '../util/rng';
 import {
   askConfirm,
-  currentRequestType,
   defineConfirmAction,
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
 
 const CONFIRM_RT = '烈刃/confirm';
-const CONFIRMED_KEY = '烈刃/confirmed';
 const OWNER_PD_RT = '烈刃/选牌';
-const OWNER_CARD_KEY = '烈刃/ownerCard';
 const VICTIM_PD_RT = '烈刃/拼点';
-const VICTIM_CARD_KEY = '烈刃/victimCard';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -84,16 +80,7 @@ export function onInit(skill: Skill, state: GameState) {
       // requireRequestType 已保证 reqType ∈ 三者之一,此处不可达
       return '当前不是烈刃回应';
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-      const reqType = currentRequestType(st, seatId);
-      if (reqType === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (reqType === OWNER_PD_RT) {
-        st.localVars[OWNER_CARD_KEY] = params.cardId;
-      } else if (reqType === VICTIM_PD_RT) {
-        st.localVars[VICTIM_CARD_KEY] = params.cardId;
-      }
-    },
+    async () => {},
   );
 
   // ── 造成伤害 after-hook:烈刃主逻辑 ──
@@ -118,7 +105,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 1. 询问是否发动烈刃
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: `是否发动烈刃,与 ${victimPlayer.name} 拼点?`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -134,7 +120,6 @@ export function onInit(skill: Skill, state: GameState) {
     // 2a. owner 选拼点牌(询问封装于 flows/rank.askRankCard)
     const ownerCardId = await askRankCard(ctx.state, {
       requestType: OWNER_PD_RT,
-      answerKey: OWNER_CARD_KEY,
       target: ownerId,
       title: '烈刃:请选择一张拼点牌',
       timeout: 30,
@@ -144,7 +129,6 @@ export function onInit(skill: Skill, state: GameState) {
     // 2b. 受害者 选拼点牌(询问封装于 flows/rank.askRankCard)
     const victimCardId = await askRankCard(ctx.state, {
       requestType: VICTIM_PD_RT,
-      answerKey: VICTIM_CARD_KEY,
       target: victim,
       title: `烈刃:与 ${ctx.state.players[ownerId].name} 拼点,请出一张手牌`,
       timeout: 30,

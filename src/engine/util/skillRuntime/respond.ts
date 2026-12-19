@@ -3,19 +3,28 @@
 // 收敛 skills/ 下逐字复制的样板:
 //   requireRequestType:respond validate 的「读 pending slot → 断言 请求回应 → 比对 requestType」三连;
 //   requireHandCard:respond validate 的「cardId 在手牌 + cardMap 查名」两连(桃/酒 求援族);
-//   registerConfirmRespond:confirm 型 respond 三件套;
-//   registerChoiceRespond:confirm 二选一 → 枚举值 respond 三件套(勤学/志继/崩坏 模式);
-//   askConfirm / askResponse:询问三段(delete 键残值 → applyAtom(请求回应) → 读键);
-//   askChooseTarget:单目标选择询问三段式(askResponse 的 choosePlayer 特化);
-//   askMandatoryCardChoice:强制选牌询问四段(询问 + 超时兜底 hand.slice);
+//   registerConfirmRespond:confirm 型 respond 注册(validate + 空 execute;结果走等待型 atom 的 result);
+//   registerChoiceRespond:confirm 二选一 respond 注册(同上;枚举映射由调用方按 confirmResultOf 派生);
+//   confirmResultOf / firstCardIdOf / cardIdsOf / firstTargetOf / optionOf:等待型 atom result 字段读取工具;
+//   askConfirm / askResponse:请求回应询问(applyAtom 后读返回值 result,不经 localVars);
+//   askChooseTarget:单目标选择询问(askResponse 的 choosePlayer 特化,返回 firstTargetOf(result));
+//   askMandatoryCardChoice:强制选牌询问(询问 + 超时兜底 hand.slice);
 //   currentRequestType:读座次当前 pending 的 requestType;
 //   hasNullifyWindow:无懈可击广播窗口扫描(看破/界看破/解围 转化 validate 共用);
 //   blockedByOtherPending:其他阻塞型 pending 扫描(与 hasNullifyWindow 并列,同三技能共用);
 //   registerRespondForAllSeats:respond 注册到全部座次的 for 循环样板(鞬出 骨架)。
 // 命名:函数/类型英文;业务字面量(atom 类型 '请求回应'/错误文案)保持中文。
-import type { ActionPrompt, GameView, GameState, Json, ParamSchema } from '../../types';
+import type {
+  ActionPrompt,
+  GameView,
+  GameState,
+  Json,
+  ParamSchema,
+  PendingResult,
+} from '../../types';
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
+import { firstCardId, firstTarget, normalizeCardIds } from './misc';
 import { optional, pBoolean, pObject } from '../paramSchema';
 
 // ────────────────────────── respond validate 样板 ──────────────────────────
@@ -62,7 +71,7 @@ export type RequestTypeCheck =
  * });
  * ```
  * 精确列表命中优先;列表不命中(或为空)才按序尝试前缀,首个 startsWith 命中
- * 返回实际命中的完整 rt(供 execute 按 rt 写 localVars 键,如 奋激 的 localVars[rt])。
+ * 返回实际命中的完整 rt(供 validate/execute 按 rt 分支处理,如 奋激 按 rt 区分目标)。
  */
 export function requireRequestType(
   state: GameState,
@@ -121,6 +130,41 @@ export function requireHandCard(
   return null;
 }
 
+// ────────────────────────── 等待型 atom result 读取工具 ──────────────────────────
+
+/**
+ * 等待型 atom(请求回应 等)返回值 result 的 confirm 归一:
+ *   - null/undefined(超时/跳过/atom 被取消/无回应)→ null,由调用方按默认值兜底;
+ *   - 否则 result.choice === true 或 result.confirmed === true(客户端两种键名形态),
+ *     `{}` 等缺省回应 → false(取消)。
+ * 替代旧 respond execute 写 localVars[confirmedKey] + 等待方读键的布尔中继。
+ */
+export function confirmResultOf(result: PendingResult | undefined): boolean | null {
+  if (result == null) return null;
+  return result.choice === true || result.confirmed === true;
+}
+
+/** result 单卡 id:cardIds[0] 优先,回落单数 cardId;未回应/无 → undefined。 */
+export function firstCardIdOf(result: PendingResult | undefined): string | undefined {
+  return result == null ? undefined : firstCardId(result);
+}
+
+/** result 多卡 id 列表:cardIds 数组优先,回落单数 cardId;未回应/无 → []。 */
+export function cardIdsOf(result: PendingResult | undefined): string[] {
+  return result == null ? [] : normalizeCardIds(result);
+}
+
+/** result 单目标座次:targets[0] 优先,回落单数 target;未回应/无 → undefined。 */
+export function firstTargetOf(result: PendingResult | undefined): number | undefined {
+  return result == null ? undefined : firstTarget(result);
+}
+
+/** result 字符串 option(chooseOption 类回应);未回应/无/非字符串 → undefined。 */
+export function optionOf(result: PendingResult | undefined): string | undefined {
+  const value = result?.option;
+  return typeof value === 'string' ? value : undefined;
+}
+
 // ────────────────────────── confirm 型询问/respond 样板 ──────────────────────────
 
 /** confirm 型 respond 的 params 形状:choice / confirmed 是客户端两种键名形态,都可缺省(缺省 = 取消)。 */
@@ -137,10 +181,11 @@ export interface ConfirmRespondOptions {
 }
 
 /**
- * 注册 confirm 型 respond action(单一 confirm 询问的完整三件套):
+ * 注册 confirm 型 respond action(单一 confirm 询问):
  *   validate = requireRequestType(单 requestType);
- *   execute  = localVars[confirmedKey] = choice===true || confirmed===true
- * (choice/confirmed 是客户端两种键名形态,一并接受)。
+ *   execute  = 空操作——回应参数由 dispatch 在 execute 成功后写入等待型 atom 的
+ *   result(choice/confirmed 是客户端两种键名形态,一并接受),等待方经
+ *   confirmResultOf(applyAtom 返回值.result) 或 askConfirm 读取。
  * 仅适用于「该 respond 只处理一个 confirm 询问」的形态;confirm 之外还分支
  * 选牌/选人/额外参数校验的 respond(反馈/寒冰剑/界利驭/界强识 模式)不适用,
  * 仍由各技能手写分支。返回 unloader(registerAction 原样透传)。
@@ -150,7 +195,6 @@ export function registerConfirmRespond(
   skillId: string,
   ownerId: number,
   requestType: string,
-  confirmedKey: string,
   opts: ConfirmRespondOptions = {},
 ): () => void {
   return registerAction(
@@ -164,9 +208,7 @@ export function registerConfirmRespond(
         ...(opts.noSlotError !== undefined ? { noSlotError: opts.noSlotError } : {}),
         ...(opts.wrongTypeError !== undefined ? { wrongTypeError: opts.wrongTypeError } : {}),
       }).error,
-    async (st, params) => {
-      st.localVars[confirmedKey] = params.choice === true || params.confirmed === true;
-    },
+    async () => {},
     undefined,
     CONFIRM_PARAMS,
   );
@@ -179,14 +221,13 @@ export interface ChoiceRespondOptions {
 }
 
 /**
- * 注册「confirm 二选一 → 枚举值」respond action(与 registerConfirmRespond 同构,
- * 差异仅 execute 写入的不是 boolean,而是 confirmed ? trueValue : falseValue):
+ * 注册「confirm 二选一」respond action(与 registerConfirmRespond 同构):
  *   validate = requireRequestType(单 requestType);
- *   execute  = localVars[choiceKey] = (choice===true||confirmed===true) ? trueValue : falseValue
+ *   execute  = 空操作——回应参数由 dispatch 写入等待型 atom 的 result,等待方经
+ *   confirmResultOf(result) === true 判定确认,再自行映射 true/false 到两个业务枚举值
  * (choice/confirmed 是客户端两种键名形态,一并接受,同 registerConfirmRespond)。
- * 收敛 confirm 询问的「确认/取消映射到两个枚举值」样板:
- *   勤学/志继 `choice===true ? 'draw' : 'heal'`、崩坏 `? 'maxHealth' : 'health'`、
- *   刚烈 `? 'discard' : 'damage'`。
+ * 收敛「确认/取消映射到两个枚举值」的注册样板:
+ *   勤学/志继 `choice===true ? 'draw' : 'heal'`、崩坏 `? 'maxHealth' : 'health'`。
  * 仅适用于「该 respond 只处理一个 confirm 二选一」的形态;confirm 之外还分支
  * 选牌/选人的 respond(刚烈 双 requestType 分流)不适用,仍由技能手写。
  * 返回 unloader(registerAction 原样透传)。
@@ -196,9 +237,6 @@ export function registerChoiceRespond(
   skillId: string,
   ownerId: number,
   requestType: string,
-  choiceKey: string,
-  trueValue: Json,
-  falseValue: Json,
   opts: ChoiceRespondOptions = {},
 ): () => void {
   return registerAction(
@@ -210,10 +248,7 @@ export function registerChoiceRespond(
       requireRequestType(st, ownerId, [requestType], {
         mismatchError: opts.mismatchError ?? `当前不是${skillId}选择`,
       }).error,
-    async (st, params) => {
-      st.localVars[choiceKey] =
-        params.choice === true || params.confirmed === true ? trueValue : falseValue;
-    },
+    async () => {},
     undefined,
     CONFIRM_PARAMS,
   );
@@ -221,8 +256,6 @@ export function registerChoiceRespond(
 
 /** askConfirm 可选项(title/文案/超时各技能现状不同,逐字透传,不得统一)。 */
 export interface AskConfirmOptions {
-  /** localVars 确认键:询问前 delete 清残值;回应后由 respond execute 写入。 */
-  confirmedKey: string;
   /** prompt.title */
   title: string;
   /** prompt.description(可选) */
@@ -231,18 +264,19 @@ export interface AskConfirmOptions {
   confirmLabel?: string;
   /** prompt.cancelLabel(可选) */
   cancelLabel?: string;
-  /** 超时默认选择。请求回应.onTimeout 仅对弃牌型询问写 localVars,confirm 型超时
-   *  不写 → 确认键 undefined 时按本值兜底(undefined==default 模式,同 制霸/洛神)。 */
+  /** 超时/跳过(result 为 null)时的默认选择。请求回应.onTimeout 不代答 confirm,
+   *  超时 → result=null → 按本值兜底(defaultChoice === true 才为 true)。 */
   defaultChoice?: boolean;
   /** 超时秒数(各技能不同:再起/反馈/寒冰剑/界利驭 10、克己/界强识 15、博图 20) */
   timeout?: number;
 }
 
 /**
- * confirm 型询问三段样板:delete 确认键残值 → applyAtom(请求回应,confirm prompt)
- * → 读确认键并归一为 boolean(超时未设键按 defaultChoice 兜底)。
- * 读后不删确认键:屯田 的「判定牌生效后」hook 在本函数返回后仍需读取;
- * 需要收尾清理的调用方(博图/界利驭/界强识)自行 delete。
+ * confirm 型询问:applyAtom(请求回应,confirm prompt) → 读等待型 atom 的返回值 result,
+ * 经 confirmResultOf 归一为 boolean(超时/跳过 result=null 按 defaultChoice 兜底;
+ * `{}` 等无 choice/confirmed 的回应视为取消)。
+ * 跨函数记忆(如 屯田「判定牌生效后」hook 需知是否确认)由调用方存入 player.vars
+ * 或帧参数,不得再经 localVars 中继。
  */
 export async function askConfirm(
   state: GameState,
@@ -250,8 +284,7 @@ export async function askConfirm(
   target: number,
   opts: AskConfirmOptions,
 ): Promise<boolean> {
-  delete state.localVars[opts.confirmedKey];
-  await applyAtom(state, {
+  const applied = await applyAtom(state, {
     type: '请求回应',
     requestType,
     target,
@@ -265,9 +298,7 @@ export async function askConfirm(
     ...(opts.defaultChoice !== undefined ? { defaultChoice: opts.defaultChoice } : {}),
     ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
   });
-  const answer = state.localVars[opts.confirmedKey];
-  if (answer === undefined) return opts.defaultChoice === true;
-  return answer === true;
+  return confirmResultOf(applied?.result) ?? (opts.defaultChoice === true);
 }
 
 // ────────────────────────── 请求回应通用三段式 ──────────────────────────
@@ -279,26 +310,22 @@ export interface AskResponseOptions {
   timeout?: number;
   /** 超时/跳过的缺省回应(透传 atom defaultChoice) */
   defaultChoice?: Json;
-  /** localVars 结果键;缺省由 requestType 派生:`${requestType}/回应结果`。
-   *  respond execute 写入的键必须与此一致才能读到。 */
-  resultKey?: string;
   /** 强制型询问(前端隐藏"不回应"按钮;headless 不生成 skip)。弃牌/给牌义务型选用。 */
   mandatory?: boolean;
 }
 
-/** 请求回应三段式:delete 结果键残值 → applyAtom({type:'请求回应',…})
- * → 读键 → delete 键(返回回应值,未回应为 undefined)。
- *  各技能 respond execute「写 localVars 键、编排函数读后即删」的公共骨架
- *  (界弓骑选目标、界荐言声明/选目标、放权弃牌/选额外目标等)。 */
-export async function askResponse<T = Json | undefined>(
+/** 请求回应询问:applyAtom({type:'请求回应',…}) 后返回等待型 atom 的返回值 result
+ *  (dispatch 在 respond execute 成功后写入的回应参数;超时/跳过/取消为 null)。
+ *  respond execute 不再写 localVars 结果键,调用方用 confirmResultOf /
+ *  firstCardIdOf / cardIdsOf / firstTargetOf / optionOf 读取字段
+ *  (界弓骑选目标、界荐言声明/选目标、放权弃牌/选额外目标、化身 选项等)。 */
+export async function askResponse(
   state: GameState,
   requestType: string,
   target: number,
   opts: AskResponseOptions,
-): Promise<T | undefined> {
-  const key = opts.resultKey ?? `${requestType}/回应结果`;
-  delete state.localVars[key];
-  await applyAtom(state, {
+): Promise<PendingResult> {
+  const applied = await applyAtom(state, {
     type: '请求回应',
     requestType,
     target,
@@ -307,9 +334,7 @@ export async function askResponse<T = Json | undefined>(
     ...(opts.defaultChoice !== undefined ? { defaultChoice: opts.defaultChoice } : {}),
     ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
   });
-  const result = state.localVars[key] as T | undefined;
-  delete state.localVars[key];
-  return result;
+  return applied?.result ?? null;
 }
 
 // ────────────────────────── 单目标选择询问 ──────────────────────────
@@ -328,26 +353,20 @@ export interface AskChooseTargetOptions {
   timeout?: number;
   /** 超时/跳过的缺省回应(透传 atom defaultChoice) */
   defaultChoice?: Json;
-  /** localVars 结果键;缺省由 requestType 派生:`${requestType}/目标`。
-   *  respond execute 写入的键必须与此一致才能读到。 */
-  resultKey?: string;
 }
 
-/** 单目标选择询问三段式(askResponse 的 choosePlayer 特化):delete 结果键残值
- *  → applyAtom(请求回应,choosePlayer prompt)→ 读键 → delete 键,返回选中的
- *  座次号(未回应为 undefined)。
- *
- *  契约:**respond execute 不变**——调用方技能自己的 respond 继续往 resultKey 写
- *  `firstTarget(params)`;本 helper 只收敛编排侧三段式(delete 键 → applyAtom →
- *  读键 → delete 键)。多目标(读 targets 数组)/超时兜底 -1 等变体不要用本
- *  helper,仍由各技能手写。 */
+/** 单目标选择询问(askResponse 的 choosePlayer 特化):applyAtom(请求回应,choosePlayer prompt)
+ * → 从返回值 result 读 firstTargetOf(result),返回选中的座次号(未回应为 undefined)。
+ *  respond execute 不再写 localVars;调用方技能自己的 respond 只需保留 validate,
+ *  execute 可为空操作(回应参数由 dispatch 写入等待型 atom 的 result)。
+ *  多目标(读 targets 数组)/超时兜底 -1 等变体不要用本 helper,仍由各技能手写。 */
 export async function askChooseTarget(
   state: GameState,
   requestType: string,
   ownerId: number,
   opts: AskChooseTargetOptions,
 ): Promise<number | undefined> {
-  return askResponse<number>(state, requestType, ownerId, {
+  const result = await askResponse(state, requestType, ownerId, {
     prompt: {
       type: 'choosePlayer',
       title: opts.title,
@@ -355,17 +374,15 @@ export async function askChooseTarget(
       max: opts.max ?? 1,
       ...(opts.filter ? { filter: opts.filter } : {}),
     },
-    resultKey: opts.resultKey ?? `${requestType}/目标`,
     ...(opts.defaultChoice !== undefined ? { defaultChoice: opts.defaultChoice } : {}),
     ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
   });
+  return firstTargetOf(result);
 }
 
 // ────────────────────────── 强制选牌询问(弃牌/给牌义务) ──────────────────────────
 
 export interface MandatoryCardChoiceOptions {
-  /** localVars 结果键:询问前 delete 清残值;respond execute 写入选中的 cardIds。 */
-  resultKey: string;
   /** 选牌数(prompt cardFilter min=max)与超时兜底张数。 */
   count: number;
   /** prompt.title */
@@ -374,31 +391,31 @@ export interface MandatoryCardChoiceOptions {
   timeout?: number;
 }
 
-/** 强制选牌询问四段样板:delete 结果键残值 → applyAtom(请求回应,useCard prompt,
- *  mandatory=true,filter 恒真,min=max=count)→ 读键 → delete 键 → 超时/空回应
- * 兜底 hand.slice(0, count)(不放弃选牌义务;请求回应.onTimeout 对 mandatory 不处理,
+/** 强制选牌询问:applyAtom(请求回应,useCard prompt,mandatory=true,filter 恒真,
+ * min=max=count)→ 从返回值 result 读 cardIdsOf(result) → 超时/空回应兜底
+ * hand.slice(0, count)(不放弃选牌义务;请求回应.onTimeout 对 mandatory 不处理,
  * 由本函数统一兜底)。
  *  仅做「询问 + 兜底」,返回选中的 cardIds;后续 atom 由调用方执行——弃置(英魂/进趋/
  * 界自守 等)、给予(好施)、voluntary 代价弃置(缔盟)语义各异,不收敛。
  *  回应合法性(cardIds 均在手牌、张数恰为 count、无重复)由各技能自己的 respond
- * validate 保证;兜底条件按「空/非数组」判定,与可达路径上的原逐站点行为等价。 */
+ * validate 保证;兜底条件按「结果为空」判定,与可达路径上的原逐站点行为等价。 */
 export async function askMandatoryCardChoice(
   state: GameState,
   requestType: string,
   target: number,
   opts: MandatoryCardChoiceOptions,
 ): Promise<string[]> {
-  const ids = await askResponse<string[] | undefined>(state, requestType, target, {
+  const result = await askResponse(state, requestType, target, {
     prompt: {
       type: 'useCard',
       title: opts.title,
       cardFilter: { filter: () => true, min: opts.count, max: opts.count },
     },
-    resultKey: opts.resultKey,
     mandatory: true,
     ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
   });
-  if (Array.isArray(ids) && ids.length > 0) return ids;
+  const ids = cardIdsOf(result);
+  if (ids.length > 0) return ids;
   return state.players[target]?.hand.slice(0, opts.count) ?? [];
 }
 

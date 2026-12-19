@@ -23,8 +23,6 @@ import { requireRequestType, askConfirm, registerRespondForAllSeats, engineCanPl
 
 /** 目标二选一请求类型。 */
 const CHOICE_REQUEST = '界反间/choice';
-/** 目标选择结果 localVars key。true = 选项1(弃同色);false/undefined = 选项2(失体力)。 */
-const CHOICE_KEY = '反间/choice';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -83,7 +81,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // ── 目标二选一(选项1=弃同色,选项2=失体力)──
       const choseDiscard = await askConfirm(st, CHOICE_REQUEST, target, {
-        confirmedKey: CHOICE_KEY,
         title: '反间:展示所有手牌弃置同色牌，或失去1点体力',
         confirmLabel: '展示并弃置同色牌',
         cancelLabel: '失去1点体力',
@@ -128,8 +125,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof params.choice !== 'boolean') return '需要选择一项';
       return null;
     },
-    async (st: GameState, _seatId: number, params: Record<string, Json>) => {
-      st.localVars[CHOICE_KEY] = params.choice === true;
+    async (_st: GameState, _seatId: number, _params: Record<string, Json>) => {
     },
   );
 }

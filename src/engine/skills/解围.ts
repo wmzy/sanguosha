@@ -47,7 +47,7 @@ const DISCARD_RT = '解围/discard';
 const SOURCE_PLAYER_RT = '解围/source-player';
 const SOURCE_CARD_RT = '解围/source-card';
 const DEST_PLAYER_RT = '解围/dest-player';
-const CONFIRMED_KEY = '解围/confirmed';
+
 const DISCARD_KEY = '解围/discardCardId';
 const SOURCE_PLAYER_KEY = '解围/sourcePlayer';
 const DEST_PLAYER_KEY = '解围/destPlayer';
@@ -93,7 +93,6 @@ export function onInit(skill: Skill, state: GameState) {
     const cardId = params.cardId as string;
     const shadowId = shadowIdOf(cardId);
     const self = state.players[ownerId];
-  
     // 装备区的装备牌:先移除装备技能(若有),再卸下到手牌(产生 ViewEvent),
     // 再走「当作」(当作要求牌在手牌)。
     const equipSlotEntry = Object.entries(self.equipment).find(([, id]) => id === cardId);
@@ -107,7 +106,6 @@ export function onInit(skill: Skill, state: GameState) {
       }
       await applyAtom(state, { type: '卸下', player: ownerId, slot });
     }
-  
     // 通过「当作」atom 走完整 pipeline(产生 ViewEvent,保证 processedView 同步)
     await applyAtom(state, {
       type: '当作',
@@ -123,7 +121,6 @@ export function onInit(skill: Skill, state: GameState) {
     const sId = shadowIdOf(cardId);
     const self = state.players[ownerId];
     const origSlot = params['_origSlot'] as EquipSlot | undefined;
-  
     // 删除影子卡
     removeCard(state, sId);
     const idx = self.hand.indexOf(sId);
@@ -182,7 +179,6 @@ export function onInit(skill: Skill, state: GameState) {
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
       if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true;
         return;
       }
       if (rt === DISCARD_RT) {
@@ -234,7 +230,6 @@ export function onInit(skill: Skill, state: GameState) {
     try {
       // 步骤 1:确认是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '解围:是否弃置一张牌移动场上的一张牌?',
         confirmLabel: '发动',
         cancelLabel: '不发动',

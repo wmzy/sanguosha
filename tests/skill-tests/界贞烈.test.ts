@@ -387,12 +387,10 @@ describe('界贞烈', () => {
       await harness.waitForStable();
     }
 
-    // 断言:P0 死亡;杀入弃牌堆;贞烈无效标记在失体后已写(无效仍生效);
-    // 且从未询问选项(localVars 无 贞烈/choice)
+    // 断言:P0 死亡;杀入弃牌堆;贞烈无效标记在失体后已写(无效仍生效);且从未询问选项
     expect(harness.state.players[0].alive).toBe(false);
     expect(harness.state.players[0].health).toBe(0);
     expect(harness.state.zones.discardPile).toContain('k7');
     expect(harness.state.localVars['贞烈/无效/k7/0']).toBe(true);
-    expect(harness.state.localVars['贞烈/choice']).toBeUndefined();
   });
 });

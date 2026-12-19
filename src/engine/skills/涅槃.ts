@@ -30,7 +30,7 @@ import type { SkillModule } from '../types';
 
 /** 涅槃族差异参数(标/界共享实现,差异全部显式注入)。 */
 export interface NiepanOptions {
-  /** 技能 id(= 键空间前缀:confirm requestType/confirmed/used;标 '涅槃' / 界 '界涅槃') */
+  /** 技能 id(= 键空间前缀:confirm requestType/used;标 '涅槃' / 界 '界涅槃') */
   skillId: string;
   /** 玩家可见技能名(Skill.name + onMount 按钮 label) */
   displayName: string;
@@ -50,7 +50,6 @@ export function createNiepanSkill(opts: NiepanOptions) {
   // 键名遵循 `${SKILL_ID}/…` 局部技能名模板约定。
   const SKILL_ID = opts.skillId;
   const CONFIRM_RT = `${SKILL_ID}/confirm`;
-  const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
   const USED_KEY = `${SKILL_ID}/used`;
   const TARGET_HEALTH = 3;
 
@@ -67,7 +66,7 @@ export function createNiepanSkill(opts: NiepanOptions) {
     const ownerId = skill.ownerId;
 
     // ── respond:庞统回应是否发动涅槃 ──
-    registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+    registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
       mismatchError: opts.mismatchError,
     });
 
@@ -83,7 +82,6 @@ export function createNiepanSkill(opts: NiepanOptions) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: opts.confirmTitle,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -146,7 +144,6 @@ export function createNiepanSkill(opts: NiepanOptions) {
         let selected: string | undefined;
         for (const skillName of choosableSkills) {
           const takeSkill = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-            confirmedKey: CONFIRMED_KEY,
             title: `${opts.displayName}:是否获得「${skillName}」?`,
             confirmLabel: '获得',
             cancelLabel: '不要',
@@ -155,10 +152,8 @@ export function createNiepanSkill(opts: NiepanOptions) {
           });
           if (takeSkill) {
             selected = skillName;
-            delete ctx.state.localVars[CONFIRMED_KEY];
             break;
           }
-          delete ctx.state.localVars[CONFIRMED_KEY];
         }
         // 全部拒绝时默认获得第一个(界涅槃为 八阵)
         selected ??= choosableSkills[0];

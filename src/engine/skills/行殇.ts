@@ -22,7 +22,6 @@ import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/sk
 import { equipmentCardIds } from '../util/player-query';
 
 const CONFIRM_RT = '行殇/confirm';
-const CONFIRMED_KEY = '行殇/confirmed';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -37,7 +36,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:曹丕回应是否发动行殇 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是行殇确认',
   });
 
@@ -64,7 +63,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动(FAQ:行殇主动发动,可不发动)
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: `是否发动行殇?(从 ${ctx.state.players[deadIdx]?.name ?? `P${deadIdx}`} 获得 ${total} 张牌)`,
         confirmLabel: '发动',
         cancelLabel: '不发动',

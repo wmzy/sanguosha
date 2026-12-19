@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   SkillTestHarness,
+  fireTimeoutAndWait,
   makeCard,
   makePlayer as sharedMakePlayer,
   makeState,
@@ -393,9 +394,9 @@ describe('界好施', () => {
   });
 
   // ─── 回归(2026-08-27):GIVE_RT 缺同族校验(镜像标版好施守卫) ──
-  // 旧 execute 裸写 GIVE_KEY,异常 cardIds(他人牌/重复)会让 给予 atom validate 抛错,
-  // 打断技能结算。修复:恰好 N 张 + 全在自己手牌 + 去重,非法不写 → 走兜底给牌。
-  it('给牌回应含他人牌 → 守卫拦截,兜底从手牌首张给 3 张,被动照常激活', async () => {
+  // 异常 cardIds(他人牌/重复)由 validateHaoshiDrawRespond 拒绝(状态不变);
+  // 强制型询问超时后由 askMandatoryCardChoice 兜底从手牌首张给牌,被动照常激活。
+  it('给牌回应含他人牌 → validate 拒绝,超时兜底从手牌首张给 3 张,被动照常激活', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({
@@ -434,9 +435,16 @@ describe('界好施', () => {
     await P0.triggerAction('回合管理', 'start');
     await P0.respond('界好施', { choice: true });
 
-    // 手牌=7 > 5 → 给3张;异常提交含 P1 的牌 p1a(不在鲁肃手中)→ 守卫拦截
-    await P0.respond('界好施', { cardIds: ['p1a', 'd1', 'd2'] });
-    await harness.waitForStable();
+    // 手牌=7 > 5 → 给3张;异常提交含 P1 的牌 p1a(不在鲁肃手中)→ validate 拒绝(状态不变)
+    await P0.expectRejected({
+      skillId: '界好施',
+      actionType: 'respond',
+      params: { cardIds: ['p1a', 'd1', 'd2'] },
+    });
+    expect(harness.state.players[1].hand).toEqual(['p1a']);
+    expect(harness.state.pendingSlots.has(0)).toBe(true);
+    // 强制型询问超时 → askMandatoryCardChoice 兜底从手牌首张给 3 张
+    await fireTimeoutAndWait(harness.state);
 
     // 兜底:手牌首张起的 h1/h2/h3 给 P1;鲁肃剩 d1..d4
     expect(harness.state.players[1].hand).toEqual(expect.arrayContaining(['h1', 'h2', 'h3']));
@@ -448,7 +456,7 @@ describe('界好施', () => {
     expect(harness.state.localVars['界好施/被动激活']).toBe(true);
   });
 
-  it('给牌回应重复 id → 守卫拦截,兜底给牌(不中断结算)', async () => {
+  it('给牌回应重复 id → validate 拒绝,超时兜底给牌(不中断结算)', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({
@@ -486,9 +494,16 @@ describe('界好施', () => {
     await P0.triggerAction('回合管理', 'start');
     await P0.respond('界好施', { choice: true });
 
-    // [d1,d1,d2] 数量=3 但含重复 → 去重守卫拦截(修复前:第二次 给予 d1 抛错中断)
-    await P0.respond('界好施', { cardIds: ['d1', 'd1', 'd2'] });
-    await harness.waitForStable();
+    // [d1,d1,d2] 数量=3 但含重复 → validate 拒绝(状态不变)
+    await P0.expectRejected({
+      skillId: '界好施',
+      actionType: 'respond',
+      params: { cardIds: ['d1', 'd1', 'd2'] },
+    });
+    expect(harness.state.players[0].hand.length).toBe(7);
+    expect(harness.state.pendingSlots.has(0)).toBe(true);
+    // 强制型询问超时 → askMandatoryCardChoice 兜底给牌
+    await fireTimeoutAndWait(harness.state);
 
     // 兜底给 h1/h2/h3,P1 恰收 3 张且无复制
     expect(harness.state.players[1].hand).toEqual(['h1', 'h2', 'h3']);

@@ -39,7 +39,6 @@ import { SHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerJudgeCardHook, registerPhaseStartHook, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
 
 const CONFIRM_RT = '双雄/confirm';
-const TRIGGERED_KEY = '双雄/triggered';
 /** turn.vars + view.turnUsage:拼点判定牌颜色(红/黑),供后端 transform validate + 前端 activeWhen 读 */
 const COLOR_KEY = SHUANGXIONG_COLOR_VIEW_KEY;
 
@@ -86,7 +85,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 confirm(是否发动)询问
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, TRIGGERED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是双雄询问',
   });
 
@@ -105,7 +104,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动双雄
       const triggered = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: TRIGGERED_KEY,
         title: '是否发动双雄?(放弃摸牌,进行判定,获得判定牌,本回合异色手牌当决斗)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -117,9 +115,6 @@ export function onInit(skill: Skill, state: GameState) {
       // 进行一次判定(judgeType='双雄'):从牌堆翻一张,鬼才/鬼道可在 afterApply 阶段改判,
       // 本技能的 after hook 在判定牌生效后获得判定牌并记颜色
       await runJudgeFlow(ctx.state, ownerId, '双雄');
-
-      // 清理询问期 localVars
-      delete ctx.state.localVars[TRIGGERED_KEY];
 
       // 跳过默认摸牌(直接型):阶段结束(摸牌)+ cancel
       return skipPhase(ctx.state, { player: ownerId, phase: '摸牌' });

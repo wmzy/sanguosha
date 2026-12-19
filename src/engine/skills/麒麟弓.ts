@@ -17,7 +17,7 @@ export function createSkill(id: string, ownerId: number): Skill {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // ── respond:玩家确认是否发动 ──
-  registerConfirmRespond(state, skill.id, ownerId, '麒麟弓/confirm', '麒麟弓/confirmed', {
+  registerConfirmRespond(state, skill.id, ownerId, '麒麟弓/confirm', {
     mismatchError: '当前不是麒麟弓窗口',
     wrongTypeError: '当前不是麒麟弓窗口',
   });
@@ -49,23 +49,18 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, '麒麟弓/confirm', ownerId, {
-        confirmedKey: '麒麟弓/confirmed',
         title: '麒麟弓:是否弃目标1匹马?',
         confirmLabel: '弃马',
         cancelLabel: '不发动',
         timeout: 10,
       });
-      if (!confirmed) {
-        delete ctx.state.localVars['麒麟弓/confirmed'];
-        return;
-      }
+      if (!confirmed) return;
 
       // 弃目标1匹马(进攻马优先;若无则防御马)
       const mountId = target.equipment[ownedMounts[0]];
       if (mountId) {
         await applyAtom(ctx.state, { type: '弃置', player: targetIdx, cardIds: [mountId] });
       }
-      delete ctx.state.localVars['麒麟弓/confirmed'];
       // 不返回 cancel——伤害正常结算
     }, { ownerIs: 'source' },
   );

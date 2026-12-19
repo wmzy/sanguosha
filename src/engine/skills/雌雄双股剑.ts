@@ -24,8 +24,6 @@ import { getGender } from '../data/character-meta';
 const CONFIRM_REQUEST = '雌雄双股剑/confirm';
 /** target 选择(弃牌/让对方摸牌)的询问 requestType */
 const CHOICE_REQUEST = '雌雄双股剑/choice';
-/** localVars key:owner confirm 结果(true=发动) */
-const CONFIRMED_VAR = '雌雄双股剑/confirmed';
 /** localVars key:target 选择弃置的 cardId(未设/超时=让对方摸牌) */
 const CHOICE_VAR = '雌雄双股剑/discardId';
 
@@ -73,9 +71,7 @@ export function onInit(skill: Skill, state: GameState) {
       },
       async (st: GameState, params: Record<string, Json>) => {
         const reqType = currentRequestType(st, pid);
-        if (reqType === CONFIRM_REQUEST) {
-          st.localVars[CONFIRMED_VAR] = params.choice === true;
-        } else if (reqType === CHOICE_REQUEST) {
+        if (reqType === CHOICE_REQUEST) {
           // cardId 缺省时写入 null,与"未设(超时)"区分仍视为让对方摸牌
           st.localVars[CHOICE_VAR] = (params.cardId) ?? null;
         }
@@ -111,7 +107,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // owner 是否发动(你可以)
       const activated = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-        confirmedKey: CONFIRMED_VAR,
         title: '雌雄双股剑:是否发动?(令目标弃1手牌,或你摸1张牌)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -119,10 +114,8 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 10,
       });
       if (!activated) {
-        delete ctx.state.localVars[CONFIRMED_VAR];
         return;
       }
-      delete ctx.state.localVars[CONFIRMED_VAR];
 
       // target 无手牌 → 只能令 owner 摸1(无法选择弃牌)
       if (target.hand.length === 0) {

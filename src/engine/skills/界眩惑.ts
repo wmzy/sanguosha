@@ -37,22 +37,12 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { runUseFlow } from '../flows/use-card';
-import { currentRequestType, askConfirm, askResponse, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, cardIdsOf, confirmResultOf, defineConfirmAction, firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 
 const SKILL_ID = '界眩惑';
 const DISPLAY_NAME = '眩惑';
-
-// localVars 键(法正侧)
-const TRIGGER_KEY = `${SKILL_ID}/triggered`; // confirm: 是否发动
-const TARGET_KEY = `${SKILL_ID}/target`; // X: 接收两张牌的角色
-const CARDS_KEY = `${SKILL_ID}/cards`; // 法正交给 X 的两张牌 cardId[]
-const VICTIM_KEY = `${SKILL_ID}/victim`; // Y: 选项 1 法正指定的杀目标
-const PICK_KEY = `${SKILL_ID}/pickHand`; // 选项 2 法正选的卡 cardId
-// localVars 键(X 侧)
-const XCHOICE_KEY = `${SKILL_ID}/xchoice`; // X 的选择: 'kill' | 'gain'
-const SLASH_KEY = `${SKILL_ID}/slashCardId`; // X 选的杀牌 cardId
 
 // 询问 requestType
 const RT_TRIGGER = `${SKILL_ID}/trigger`; // 法正 confirm 是否发动
@@ -117,7 +107,7 @@ async function runOptionKill(
   X: number,
 ): Promise<void> {
   // 法正选 Y (≠X 的存活角色,可为法正自己)
-  const Y = await askResponse<number>(state, RT_VICTIM, ownerId, {
+  const yResult = await askResponse(state, RT_VICTIM, ownerId, {
     prompt: {
       type: 'choosePlayer',
       title: '眩惑:指定 X 出杀的目标 Y(可为法正自己)',
@@ -127,21 +117,21 @@ async function runOptionKill(
         target !== X && view.players[target]?.alive === true,
     },
     timeout: 15,
-    resultKey: VICTIM_KEY,
   });
-  if (typeof Y !== 'number' || Y < 0 || !state.players[Y]?.alive) return;
+  const Y = firstTargetOf(yResult);
+  if (Y === undefined || Y < 0 || !state.players[Y]?.alive) return;
 
   // X 选一张杀
-  const slashId = await askResponse<string>(state, RT_SLASH, X, {
+  const slashResult = await askResponse(state, RT_SLASH, X, {
     prompt: {
       type: 'useCard',
       title: '眩惑:选择一张【杀】使用',
       cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
     },
     timeout: 15,
-    resultKey: SLASH_KEY,
   });
-  if (typeof slashId !== 'string' || !state.players[X]?.hand.includes(slashId)) return;
+  const slashId = firstCardIdOf(slashResult);
+  if (slashId === undefined || !state.players[X]?.hand.includes(slashId)) return;
 
   await runSlashResolution(state, X, Y, slashId);
 }
@@ -157,7 +147,7 @@ async function runOptionGain(
   for (let i = 0; i < 2; i++) {
     if (xp.hand.length === 0) break;
     const rt = i === 0 ? RT_PICK0 : RT_PICK1;
-    const picked = await askResponse<string | undefined>(state, rt, ownerId, {
+    const pickedResult = await askResponse(state, rt, ownerId, {
       prompt: {
         type: 'pickTargetCard',
         title: `眩惑:观看 X 手牌,选第 ${i + 1} 张获得`,
@@ -171,9 +161,9 @@ async function runOptionGain(
         handCount: 0,
       },
       timeout: 20,
-      resultKey: `${PICK_KEY}${i}`,
     });
-    if (typeof picked === 'string' && xp.hand.includes(picked)) {
+    const picked = firstCardIdOf(pickedResult);
+    if (picked !== undefined && xp.hand.includes(picked)) {
       await applyAtom(state, {
         type: '获得',
         player: ownerId,
@@ -214,33 +204,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
         return null;
       },
-      async (s, params) => {
-        const rt = currentRequestType(s, seatId);
-        if (rt === RT_TRIGGER) {
-          s.localVars[TRIGGER_KEY] = params.choice === true;
-        } else if (rt === RT_TARGET) {
-          const t = typeof params.target === 'number' ? params.target : undefined;
-          const arr = Array.isArray(params.targets) ? (params.targets as number[]) : undefined;
-          s.localVars[TARGET_KEY] = t ?? arr?.[0] ?? -1;
-        } else if (rt === RT_CARDS) {
-          const ids = params.cardIds as string[] | undefined;
-          s.localVars[CARDS_KEY] = Array.isArray(ids) ? ids : [];
-        } else if (rt === RT_VICTIM) {
-          const t = typeof params.target === 'number' ? params.target : undefined;
-          const arr = Array.isArray(params.targets) ? (params.targets as number[]) : undefined;
-          s.localVars[VICTIM_KEY] = t ?? arr?.[0] ?? -1;
-        } else if (rt === RT_PICK0 || rt === RT_PICK1) {
-          // 法正选 X 手牌中的具体 cardId(prompt.equipment 已暴露 cardId)
-          const cardId = typeof params.cardId === 'string' ? params.cardId : '';
-          s.localVars[`${PICK_KEY}${rt === RT_PICK0 ? 0 : 1}`] = cardId;
-        } else if (rt === RT_XCHOICE) {
-          // choice=true → 选项 1(出杀);choice=false → 选项 2(被获得)
-          s.localVars[XCHOICE_KEY] = params.choice === true ? 'kill' : 'gain';
-        } else if (rt === RT_SLASH) {
-          const cardId = typeof params.cardId === 'string' ? params.cardId : '';
-          s.localVars[SLASH_KEY] = cardId;
-        }
-      },
+      async () => {},
     );
   }
 
@@ -265,7 +229,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 1. 询问是否发动
       const triggered = await askConfirm(ctx.state, RT_TRIGGER, ownerId, {
-        confirmedKey: TRIGGER_KEY,
         title: '是否发动眩惑?(交给一名其他角色两张牌)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -275,7 +238,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!triggered) return;
 
       // 2. 法正选目标 X
-      const X = await askResponse<number>(ctx.state, RT_TARGET, ownerId, {
+      const xResult = await askResponse(ctx.state, RT_TARGET, ownerId, {
         prompt: {
           type: 'choosePlayer',
           title: '眩惑:选择接收两张牌的角色',
@@ -285,12 +248,12 @@ export function onInit(skill: Skill, state: GameState) {
             target !== ownerId && view.players[target]?.alive === true,
         },
         timeout: 15,
-        resultKey: TARGET_KEY,
       });
-      if (typeof X !== 'number' || X < 0 || !ctx.state.players[X]?.alive) return;
+      const X = firstTargetOf(xResult);
+      if (X === undefined || X < 0 || !ctx.state.players[X]?.alive) return;
 
       // 3. 法正选 2 张手牌
-      const cards = await askResponse<string[] | undefined>(ctx.state, RT_CARDS, ownerId, {
+      const cardsResult = await askResponse(ctx.state, RT_CARDS, ownerId, {
         prompt: {
           type: 'distribute',
           mode: 'select',
@@ -300,9 +263,9 @@ export function onInit(skill: Skill, state: GameState) {
           maxTotal: 2,
         },
         timeout: 20,
-        resultKey: CARDS_KEY,
       });
-      if (!Array.isArray(cards) || cards.length !== 2) return;
+      const cards = cardIdsOf(cardsResult);
+      if (cards.length !== 2) return;
       const validCards = cards.filter((id) => self.hand.includes(id));
       if (validCards.length !== 2) return;
       // 防御:不允许重复选同一张牌(如 ['c1','c1']),否则第二次「移动牌」会因牌已离开手牌而失败
@@ -327,7 +290,7 @@ export function onInit(skill: Skill, state: GameState) {
 
         let choice: 'kill' | 'gain';
         if (optKill && optGain) {
-          const xc = await askResponse(ctx.state, RT_XCHOICE, X, {
+          const xcResult = await askResponse(ctx.state, RT_XCHOICE, X, {
             prompt: {
               type: 'confirm',
               title:
@@ -337,9 +300,8 @@ export function onInit(skill: Skill, state: GameState) {
             },
             defaultChoice: false,
             timeout: 15,
-            resultKey: XCHOICE_KEY,
           });
-          choice = xc === 'kill' ? 'kill' : 'gain';
+          choice = confirmResultOf(xcResult) === true ? 'kill' : 'gain';
         } else {
           choice = optKill ? 'kill' : 'gain';
         }

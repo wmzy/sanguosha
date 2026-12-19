@@ -4,7 +4,7 @@
 // 实现机制:
 //   1. 弃置 afterHook:当 state.phase==='弃牌' 时,记录该玩家本阶段弃置的牌到 localVars。
 //   2. 阶段结束(弃牌) beforeHook:对"其他角色"(非自己)若有弃牌记录,询问是否发动固政:
-//      a. 请求回应(固政/确认):是否发动 → confirmed
+//      a. askConfirm(固政/确认):是否发动 → confirmed
 //      b. 若确认且弃牌 >1 张:请求回应(固政/选牌):选一张返回该角色
 //      c. 移动牌:所选牌 弃牌堆→该角色手牌;其余牌 弃牌堆→自己手牌
 //   3. respond action:处理 确认/选牌 两步回应(分支按当前 pending requestType)。
@@ -26,13 +26,16 @@ import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
-import { requireRequestType, askConfirm, currentRequestType } from '../util/skillRuntime';
+import {
+  askConfirm,
+  askResponse,
+  firstCardIdOf,
+  requireRequestType,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 const CONFIRM_REQUEST = '固政/确认';
 const PICK_REQUEST = '固政/选牌';
-const CONFIRM_KEY = '固政/确认结果';
-const PICK_KEY = '固政/所选牌';
 /** localVars key 前缀:固政/弃牌/<player> = 该玩家本弃牌阶段弃置的 cardIds */
 function discardKey(player: number): string {
   return `固政/弃牌/${player}`;
@@ -43,15 +46,12 @@ export interface GuzhengFlowOptions {
   /** 技能名(结算帧标签/询问文案前缀;标 '固政' / 界 '界固政') */
   skillName: string;
   confirmRequest: string;
-  confirmKey: string;
   pickRequest: string;
-  pickKey: string;
   /** 选牌询问标题 */
   pickTitle: string;
-  /** 获得其余弃牌模式:'always' = 必得(标) / 'ask' = 询问(界,需 restRequest/restKey) */
+  /** 获得其余弃牌模式:'always' = 必得(标) / 'ask' = 询问(界,需 restRequest) */
   restMode: 'always' | 'ask';
   restRequest?: string;
-  restKey?: string;
 }
 
 /**
@@ -70,7 +70,6 @@ export async function runGuzhengFlow(
 
   // ── 第一步:是否发动 ──
   const confirmed = await askConfirm(st, opts.confirmRequest, ownerId, {
-    confirmedKey: opts.confirmKey,
     title: `是否发动${opts.skillName}?(${st.players[player]?.name ?? ''} 弃置了 ${cardIds.length} 张牌)`,
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -95,11 +94,7 @@ export async function runGuzhengFlow(
     // 只有一张:自动选定
     chosen = available[0];
   } else {
-    delete st.localVars[opts.pickKey];
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: opts.pickRequest,
-      target: ownerId,
+    const pickResult = await askResponse(st, opts.pickRequest, ownerId, {
       prompt: {
         type: 'pickProcessingCard',
         title: opts.pickTitle,
@@ -111,7 +106,7 @@ export async function runGuzhengFlow(
       defaultChoice: available[0],
       timeout: 30,
     });
-    const picked = st.localVars[opts.pickKey] as string | undefined;
+    const picked = firstCardIdOf(pickResult);
     chosen = picked && available.includes(picked) ? picked : available[0];
   }
 
@@ -129,7 +124,6 @@ export async function runGuzhengFlow(
     if (opts.restMode === 'ask') {
       // 界版:是否获得其余(可选)
       const getRest = await askConfirm(st, opts.restRequest!, ownerId, {
-        confirmedKey: opts.restKey!,
         title: `是否获得其余 ${rest.length} 张牌?`,
         confirmLabel: '获得',
         cancelLabel: '不获得',
@@ -204,9 +198,7 @@ export function onInit(skill: Skill, state: GameState) {
       await runGuzhengFlow(st, ownerId, player, cardIds, {
         skillName: '固政',
         confirmRequest: CONFIRM_REQUEST,
-        confirmKey: CONFIRM_KEY,
         pickRequest: PICK_REQUEST,
-        pickKey: PICK_KEY,
         pickTitle: '固政:选择一张牌返回其手牌(其余你将获得)',
         restMode: 'always',
       });
@@ -234,14 +226,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof cardId !== 'string') return '需要选择一张牌';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_REQUEST) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_REQUEST) {
-        st.localVars[PICK_KEY] = params.cardId;
-      }
-    },
+    async () => {},
   );
 
 }

@@ -37,7 +37,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { hasSkillModule } from './registry';
 import type { SkillModule } from '../types';
-import { askChooseTarget, currentRequestType, requireRequestType, askConfirm } from '../util/skillRuntime';
+import { askChooseTarget, requireRequestType, askConfirm } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { findNextAlive } from '../util/player-query';
 
@@ -45,8 +45,6 @@ const _SKILL_ID = '界直言';
 const DISPLAY_NAME = '直言';
 const CONFIRM_RT = '界直言/confirm';
 const TARGET_RT = '界直言/target';
-const CONFIRM_KEY = '界直言/confirmed';
-const TARGET_KEY = '界直言/target';
 
 /** candidate 是否为 target 的上家(下一个存活玩家 === target) */
 function isUpstreamOf(state: GameState, candidate: number, target: number): boolean {
@@ -84,7 +82,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // ── 第一步:是否发动直言 ──
     const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: `是否发动直言?(${isSelf ? '你的' : '上家的'}结束阶段)`,
       description:
         '令一名角色摸一张牌并展示之:装备牌→其使用之并回复1点体力;非装备牌且其体力不等于你→其失去1点体力',
@@ -94,17 +91,14 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 15,
     });
     if (confirmed !== true) {
-      delete st.localVars[CONFIRM_KEY];
       return;
     }
-    delete st.localVars[CONFIRM_KEY];
 
     // ── 第二步:选目标(任意存活角色,含自己)──
     const target = await askChooseTarget(st, TARGET_RT, ownerId, {
       title: '直言:选择一名角色摸一张牌并展示之',
       filter: (_view, t) => st.players[t]?.alive === true,
       timeout: 30,
-      resultKey: TARGET_KEY,
     });
     if (typeof target !== 'number' || !st.players[target]?.alive) return;
 
@@ -185,14 +179,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!st.players[target]?.alive) return '目标不合法';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === TARGET_RT) {
-        const t = params.target;
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      }
+    async (_st: GameState, _params: Record<string, Json>) => {
     },
   );
 

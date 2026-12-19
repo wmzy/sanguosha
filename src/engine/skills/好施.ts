@@ -10,11 +10,12 @@
 //     询问鲁肃选择 floor(handCount/2) 张牌给予该角色(给予 atom)。
 //   - 每回合限一次:`${prefix}/usedThisTurn`(once-per-turn)防重入,由「回合结束」atom 自动清空。
 //
-// 本文件同时导出好施族共享核心(registerHaoshiDrawHooks/applyHaoshiDrawRespond):
-// 标/界的摸牌 before/after hooks 与 respond 的 confirm/target/give 三分支逐字相同,
-// 仅 localVars/requestType 键前缀不同('好施' vs '界好施',同对局两版共存时键空间隔离),
-// 询问文案不含前缀(标/界官方同名,玩家可见文案一致)。界好施.ts 消费这些导出,
-// 只写"直到下回合开始的被动给牌"差异段。
+// 本文件同时导出好施族共享核心(registerHaoshiDrawHooks/validateHaoshiDrawRespond):
+// 标/界的摸牌 before/after hooks 逐字相同;respond 的 confirm/target/give 结果均走
+// 等待型 atom 的 result(不再经 localVars 中继),给牌回应合法性由共享 validate 校验
+// (恰好 N 张、全为本人手牌、无重复)。仅 requestType 键前缀不同('好施' vs '界好施',
+// 同对局两版共存时键空间隔离),询问文案不含前缀(标/界官方同名,玩家可见文案一致)。
+// 界好施.ts 消费这些导出,只写"直到下回合开始的被动给牌"差异段。
 import type {
   FrontendAPI,
   GameView,
@@ -36,10 +37,8 @@ import {
   askConfirm,
   askMandatoryCardChoice,
   defineConfirmAction,
-  firstTarget,
   isOwnDrawPhaseDraw,
   requireRequestType,
-  currentRequestType,
 } from '../util/skillRuntime';
 
 const PREFIX = '好施';
@@ -73,10 +72,7 @@ export function registerHaoshiDrawHooks(
   const CONFIRM_RT = `${prefix}/confirm`;
   const CHOOSE_TARGET_RT = `${prefix}/target`;
   const GIVE_RT = `${prefix}/give`;
-  const CONFIRMED_KEY = `${prefix}/confirmed`;
   const ACTIVE_KEY = `${prefix}/active`; // before 设,after 读,确保仅对好施的摸牌生效
-  const TARGET_KEY = `${prefix}/chosenTarget`;
-  const GIVE_KEY = `${prefix}/giveCards`;
 
   // ── 摸牌 before hook:摸牌阶段询问,发动则额外摸两张 ──
   registerBeforeHook(
@@ -92,7 +88,6 @@ export function registerHaoshiDrawHooks(
 
       // 询问是否发动
       const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRMED_KEY,
         title: '是否发动好施?(额外摸两张牌)',
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -152,7 +147,6 @@ export function registerHaoshiDrawHooks(
           title: '好施:选择手牌最少的角色(给予手牌)',
           filter: (_view: GameView, t: number) => candidates.includes(t),
           timeout: 15,
-          resultKey: TARGET_KEY,
         });
         if (typeof chosen !== 'number') return;
         target = chosen;
@@ -162,7 +156,6 @@ export function registerHaoshiDrawHooks(
       // 前端走多选弃牌式 UI 提交 {cardIds};
       // 超时/空回应由 askMandatoryCardChoice 兜底手牌前 N 张,不放弃给牌义务)
       const giveCards = await askMandatoryCardChoice(st, GIVE_RT, ownerId, {
-        resultKey: GIVE_KEY,
         count: giveCount,
         title: `好施:选择 ${giveCount} 张牌交给 ${st.players[target].name}`,
         timeout: 30,
@@ -178,57 +171,42 @@ export function registerHaoshiDrawHooks(
 }
 
 /**
- * 好施族 respond execute 的 confirm/target/give 三分支(标/界逐字相同):
- * 把回应写入 prefix 派生的 localVars 键。give 分支校验「恰好 N 张且全为本人手牌」
- * (strictGiveIds=true 时额外拒绝重复牌,界版守卫)——非法提交不写 GIVE_KEY,
- * 让 after-hook 走兜底给牌,防 给予 atom validate 抛错打断技能结算。
- *
- * @returns rt 是否属于好施族三分支(已消费;界版据此继续判断 passiveGive 分支)。
+ * 好施族「给牌」回应校验(标/界共用):
+ * 恰好 N 张(取当前 pending 询问 prompt.cardFilter.min)、全部为本人手牌、无重复。
+ * 返回错误文案(validate 拒绝,状态不变);非给牌询问返回 null。
+ * 非法回应被 validate 拒绝后,等待方超时仍由 askMandatoryCardChoice 兜底手牌前 N 张;
+ * 合法回应参数由 dispatch 写入等待型 atom result,execute 无需再写 localVars。
  */
-export function applyHaoshiDrawRespond(
+export function validateHaoshiDrawRespond(
   st: GameState,
   seat: number,
   rt: string | undefined,
   params: Record<string, Json>,
   prefix: string,
-  strictGiveIds = false,
-): boolean {
-  const CONFIRM_RT = `${prefix}/confirm`;
-  const CHOOSE_TARGET_RT = `${prefix}/target`;
-  const GIVE_RT = `${prefix}/give`;
-  const CONFIRMED_KEY = `${prefix}/confirmed`;
-  const TARGET_KEY = `${prefix}/chosenTarget`;
-  const GIVE_KEY = `${prefix}/giveCards`;
-
-  if (rt === CONFIRM_RT) {
-    st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-    return true;
+): string | null {
+  if (rt !== `${prefix}/give`) return null;
+  const slot = st.pendingSlots.get(seat);
+  const need = (
+    slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
+  )?.prompt?.cardFilter?.min;
+  if (typeof need !== 'number') return '缺少给牌询问';
+  const rawCardIds = params['cardIds'];
+  const rawIds: Json[] = Array.isArray(rawCardIds)
+    ? rawCardIds
+    : typeof params['cardId'] === 'string'
+      ? [params['cardId']]
+      : [];
+  if (rawIds.length !== need) return `需要给出 ${need} 张牌`;
+  const self = st.players[seat];
+  if (!self) return '玩家不存在';
+  const seen = new Set<string>();
+  for (const raw of rawIds) {
+    if (typeof raw !== 'string') return '牌参数不合法';
+    if (seen.has(raw)) return '不能选择重复的牌';
+    seen.add(raw);
+    if (!self.hand.includes(raw)) return '牌不在手牌中';
   }
-  if (rt === CHOOSE_TARGET_RT) {
-    const t = firstTarget(params);
-    if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-    return true;
-  }
-  if (rt === GIVE_RT) {
-    const ids = params.cardIds as string[] | undefined;
-    // 校验:恰好 N 张、全部为本人手牌(、无重复——strictGiveIds)
-    const need = (
-      st.pendingSlots.get(seat)?.atom as
-        | { prompt?: { cardFilter?: { min?: number } } }
-        | undefined
-    )?.prompt?.cardFilter?.min;
-    if (
-      Array.isArray(ids) &&
-      typeof need === 'number' &&
-      ids.length === need &&
-      (!strictGiveIds || new Set(ids).size === ids.length) &&
-      ids.every((id) => st.players[seat]?.hand.includes(id))
-    ) {
-      st.localVars[GIVE_KEY] = ids;
-    }
-    return true;
-  }
-  return false;
+  return null;
 }
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -244,20 +222,20 @@ export function createSkill(id: string, ownerId: number): Skill {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  // ── respond action:处理 confirm/target/give 三种询问(三分支为标/界共享实现)──
+  // ── respond action:处理 confirm/target/give 三种询问(给牌校验为标/界共享实现)──
   registerAction(
     state,
     skill.id,
     ownerId,
     'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT, GIVE_RT], {
+    (st: GameState, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT, GIVE_RT], {
         mismatchError: '当前不是好施询问',
-      }).error;
+      });
+      if (check.error) return check.error;
+      return validateHaoshiDrawRespond(st, ownerId, check.requestType ?? undefined, params, PREFIX);
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      applyHaoshiDrawRespond(st, ownerId, currentRequestType(st, ownerId), params, PREFIX);
-    },
+    async () => {},
   );
 
   // ── 摸牌 before/after hooks:发动 +2 摸、>5 分半给最少者(标/界共享实现)──

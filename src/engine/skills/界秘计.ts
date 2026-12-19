@@ -48,9 +48,6 @@ const GIVE_TARGET_RT = '界秘计/giveTarget'; // 选目标
 const GIVE_CARDS_RT = '界秘计/giveCards'; // 选 0..X 张手牌
 
 /** localVars key */
-const CONFIRM_KEY = '界秘计/confirmed';
-const GIVE_CONFIRM_KEY = '界秘计/giveConfirmed';
-const GIVE_TARGET_KEY = '界秘计/giveTarget';
 const GIVE_CARDS_KEY = '界秘计/giveCards';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -109,14 +106,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === GIVE_CONFIRM_RT) {
-        st.localVars[GIVE_CONFIRM_KEY] =
-          params.choice === true || params.confirmed === true;
-      } else if (rt === GIVE_TARGET_RT) {
-        st.localVars[GIVE_TARGET_KEY] = params.target;
-      } else if (rt === GIVE_CARDS_RT) {
+      if (rt === GIVE_CARDS_RT) {
         st.localVars[GIVE_CARDS_KEY] = normalizeCardIds(params).filter(
           (id): id is string => typeof id === 'string',
         );
@@ -171,7 +161,6 @@ async function runMijiOnce(
   // 1) (可选)发动确认
   if (askActivate) {
     const activated = await askConfirm(state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: `秘计:是否摸 ${x} 张牌(X=已损失体力)?然后可交给其他角色至多 ${x} 张牌`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -179,10 +168,8 @@ async function runMijiOnce(
       timeout: 15,
     });
     if (!activated) {
-      delete state.localVars[CONFIRM_KEY];
       return;
     }
-    delete state.localVars[CONFIRM_KEY];
   }
 
   // 2) 摸 X 张牌
@@ -193,7 +180,6 @@ async function runMijiOnce(
 
   // 3) 是否分发
   const giveConfirmed = await askConfirm(state, GIVE_CONFIRM_RT, ownerId, {
-    confirmedKey: GIVE_CONFIRM_KEY,
     title: `秘计:是否交给其他角色至多 ${x} 张牌?`,
     confirmLabel: '分发',
     cancelLabel: '不分发',
@@ -201,10 +187,8 @@ async function runMijiOnce(
     timeout: 15,
   });
   if (!giveConfirmed) {
-    delete state.localVars[GIVE_CONFIRM_KEY];
     return;
   }
-  delete state.localVars[GIVE_CONFIRM_KEY];
 
   // 4) 选目标(其他存活角色)
   const aliveOthers = state.players.filter((p) => p.alive && p.index !== ownerId);
@@ -214,7 +198,6 @@ async function runMijiOnce(
     filter: (_view: GameView, t: number) =>
       t !== ownerId && state.players[t]?.alive === true,
     timeout: 20,
-    resultKey: GIVE_TARGET_KEY,
   });
   if (typeof target !== 'number' || target === ownerId) return;
   if (!state.players[target]?.alive) return;

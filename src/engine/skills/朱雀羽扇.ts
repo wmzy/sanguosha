@@ -46,8 +46,6 @@ function isNormalSlash(
 
 /** owner 是否发动 confirm 询问的 requestType(客户端按首段路由回 skillId='朱雀羽扇') */
 const CONFIRM_REQUEST = '朱雀羽扇/confirm';
-/** localVars key:confirm 结果(true=发动) */
-const CONFIRMED_VAR = '朱雀羽扇/confirmed';
 /** localVars key 前缀:被羽扇临时改性的牌 → 原 damageType(null=原本无属性)。 */
 const ORIG_PREFIX = '朱雀羽扇/origType:';
 function origTypeKey(cardId: string): string {
@@ -121,7 +119,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
   registerTransformAction(state, skill.id, ownerId, TRANSFORM_OPTIONS);
 
   // ── respond action:owner 回应「使用普通杀时是否发动」的 confirm 询问 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, CONFIRMED_VAR, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, {
     mismatchError: '当前不是朱雀羽扇询问',
   });
 
@@ -139,16 +137,14 @@ export function onInit(skill: Skill, state: GameState): () => void {
     // 动态装备校核:owner 武器槽仍是朱雀羽扇(装备可能同帧被换下)
     if (!equippedWeaponIs(ctx.state, ownerId, '朱雀羽扇')) return;
 
-    // 询问是否发动(默认不发动;超时不回应 → CONFIRMED_VAR 未设 → 不发动)
+    // 询问是否发动(默认不发动;超时不回应 → 确认结果为 null → 不发动)
     const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: CONFIRMED_VAR,
       title: '朱雀羽扇:是否发动,将此【杀】改为火【杀】?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 10,
     });
-    delete ctx.state.localVars[CONFIRMED_VAR];
     if (!confirmed) return;
 
     // 转化:原卡属性改为火焰,仅本次使用有效(离开处理区时还原)。

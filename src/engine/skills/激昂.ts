@@ -32,7 +32,6 @@ import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 
 const CONFIRM_RT = '激昂/confirm';
-const CONFIRMED_KEY = '激昂/confirmed';
 
 /** 判定是否为激昂可触发场景(决斗或红色杀);标/界激昂共用。
  *  allowVirtualFallback:仅「成为目标」hook 需要——虚拟决斗(离间)无实体牌,
@@ -65,7 +64,7 @@ export function createSkill(id: string, ownerId: number): Skill {
 /** 激昂族第一段(使用/被使用 决斗或红杀 → 询问摸一张牌)差异参数 */
 export interface JiangFirstStageOptions {
   /** requestType/localVars 键前缀(标 '激昂' / 界 '界激昂'):
-   *  confirm 询问键 / confirmed 结果键 / source 去重键均由工厂派生,标/界键隔离 */
+   *  confirm 询问键 / source 去重键均由工厂派生,标/界键隔离 */
   keyPrefix: string;
 }
 
@@ -82,7 +81,6 @@ export function registerJiangFirstStage(
   opts: JiangFirstStageOptions,
 ): () => void {
   const confirmRt = `${opts.keyPrefix}/confirm`;
-  const confirmedKey = `${opts.keyPrefix}/confirmed`;
   /** source 情形去重:已为本 cardId 触发过(localVars 标记,键含 cardId) */
   const srcDoneKey = (cardId: string): string => `${opts.keyPrefix}/src/${cardId}`;
 
@@ -104,7 +102,6 @@ export function registerJiangFirstStage(
 
     // 询问是否发动(可选)
     const confirmed = await askConfirm(ctx.state, confirmRt, ownerId, {
-      confirmedKey,
       title: '是否发动激昂?(摸一张牌)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -122,7 +119,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:孙策本人回应是否发动激昂 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRMED_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是激昂确认',
   });
 

@@ -33,11 +33,11 @@ import { applyAtom } from '../core/apply';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { registerAction, registerAfterHook, declareAlternativeResponse } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, currentRequestType, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
 
 /** 护驾族差异参数(标/界共享实现,差异全部显式注入)。 */
 export interface HujiaOptions {
-  /** 技能 id(= 键空间前缀:出闪/drawChoice requestType、confirmed/triggered vars;标 '护驾' / 界 '界护驾') */
+  /** 技能 id(= 键空间前缀:出闪/drawChoice requestType、triggered 标记;标 '护驾' / 界 '界护驾') */
   skillId: string;
   /** 玩家可见技能名(Skill.name + onMount 按钮 label;标 '护驾' / 界 '界护驾') */
   displayName: string;
@@ -60,8 +60,6 @@ export function createHujiaSkill(opts: HujiaOptions) {
   // ── 界版被动触发专用键 ──
   /** "是否令曹操摸牌"询问 requestType */
   const REQUEST_TYPE = `${SKILL_ID}/drawChoice`;
-  /** "是否令曹操摸牌"确认结果 localVars 键 */
-  const CONFIRMED_VAR = `${SKILL_ID}/confirmed`;
   /** 每回合限一次标记:存 state.turn.vars(回合结束 atom 清空 turn.vars → 自动复位) */
   const PER_TURN_VAR = `${SKILL_ID}/triggered`;
 
@@ -194,7 +192,6 @@ export function createHujiaSkill(opts: HujiaOptions) {
 
           // 询问魏角色是否令曹操摸1张(描述"可以"=可选;选择权在该魏角色)
           const confirmed = await askConfirm(ctx.state, REQUEST_TYPE, sourceIdx, {
-            confirmedKey: CONFIRMED_VAR,
             title: `${SKILL_ID}:是否令${lord.name}摸一张牌?`,
             confirmLabel: '令曹操摸牌',
             cancelLabel: '不发动',
@@ -245,13 +242,9 @@ export function createHujiaSkill(opts: HujiaOptions) {
           // 界版 drawChoice:回应"是否令曹操摸牌"(confirm,无 cardId)
           return null;
         },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
+        async (): Promise<void> => {
           // 出闪(DODGE_RT):回应成功本身即结果——等待方读 请求回应 返回值 result.cardId
-          // (cardId 为空 = 不出闪/拒绝护驾),这里无需记录。
-          if (currentRequestType(st, pid) === REQUEST_TYPE) {
-            // 回应"是否令曹操摸牌"(与出闪共用注册键,见上)
-            st.localVars[CONFIRMED_VAR] = params.choice === true || params.confirmed === true;
-          }
+          // (cardId 为空 = 不出闪/拒绝护驾);confirm 回应由 dispatch 写入 result。
         },
       );
     }

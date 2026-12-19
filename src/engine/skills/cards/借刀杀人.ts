@@ -7,8 +7,8 @@
 //
 // 双目标特殊处理：targets=[A]（武器持有者），killTarget=B 存入 localVars。
 // resolve 通过 localVars[KILL_TARGET_VAR] 读取 B。
-// A 的「出杀」选择由本文件的 respond 字段(被 play-card 按卡名注册到每个座次)写入
-// localVars[CHOICE_VAR] = { cardId, targets }。
+// A 的「出杀」选择由本文件的 respond 字段(被 play-card 按卡名注册到每个座次)提交,
+// dispatch 写回等待型 atom 的 result,resolve 经 askResponse 返回值读取。
 
 import type { Card, GameState, GameView } from '../../types';
 import { applyAtom } from '../../core/apply';
@@ -17,13 +17,11 @@ import { isCardBanned } from '../../skills/cards/validate';
 import type { CardEffect, ResolveCtx } from '../../types';
 import { inAttackRange } from '../../rules/distance';
 import { slashTargetMax } from '../../rules/slash-target';
-import { askResponse, requireRequestType, requireHandCard } from '../../util/skillRuntime';
+import { askResponse, firstCardIdOf, requireRequestType, requireHandCard } from '../../util/skillRuntime';
 import { canUseSlash } from './杀';
 
 /** 请求 A 出杀问询的 requestType */
 const REQUEST_TYPE = '借刀杀人/出杀';
-/** localVars key:A 的出杀选择(cardId+targets);不设 = 交出武器 */
-const CHOICE_VAR = '借刀杀人/出杀选择';
 /** localVars key:发起者指定的杀目标 B */
 const KILL_TARGET_VAR = '借刀杀人/killTarget';
 
@@ -53,29 +51,26 @@ async function resolveBorrowedSword(ctx: ResolveCtx): Promise<void> {
     maxByCard[cardId] = slashTargetMax(state, target, cardId);
   }
   const responseCandidates = [...new Set(Object.values(candidatesByCard).flat())];
-  const choice = await askResponse<{ cardId: string; targets: number[] }>(
-    state,
-    REQUEST_TYPE,
-    target,
-    {
-      prompt: {
-        type: 'useCardAndTarget',
-        title: `借刀杀人:对 ${killTargetName} 使用一张杀,或交出武器`,
-        cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
-        targetFilter: {
-          min: 1,
-          max: 3,
-          candidates: responseCandidates,
-          required: [killTarget],
-          candidatesByCard,
-          maxByCard,
-          filter: () => true,
-        },
+  const result = await askResponse(state, REQUEST_TYPE, target, {
+    prompt: {
+      type: 'useCardAndTarget',
+      title: `借刀杀人:对 ${killTargetName} 使用一张杀,或交出武器`,
+      cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
+      targetFilter: {
+        min: 1,
+        max: 3,
+        candidates: responseCandidates,
+        required: [killTarget],
+        candidatesByCard,
+        maxByCard,
+        filter: () => true,
       },
-      timeout: 20,
-      resultKey: CHOICE_VAR,
     },
-  );
+    timeout: 20,
+  });
+  const cardId = firstCardIdOf(result);
+  const targets = result && Array.isArray(result.targets) ? (result.targets as number[]) : undefined;
+  const choice = cardId !== undefined && targets !== undefined ? { cardId, targets } : undefined;
 
   if (choice) {
     // respond.validate 已保证:杀在手、killTarget ∈ targets、全部在攻击范围、A 未被禁出牌。
@@ -172,14 +167,7 @@ export const borrowedSwordEffect: CardEffect = {
       if (slashCheck) return slashCheck;
       return null;
     },
-    execute: async (state, ownerId, params) => {
-      const cardId = params.cardId as string | undefined;
-      const targets = params.targets as number[] | undefined;
-      // 不传 = 交武器,localVars 不设选择 → resolve 走交武器分支
-      if (typeof cardId === 'string' && Array.isArray(targets)) {
-        state.localVars[CHOICE_VAR] = { cardId, targets };
-      }
-    },
+    execute: async () => {},
   },
   prompt: {
     type: 'useCardAndTarget',

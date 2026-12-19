@@ -23,7 +23,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import {
   askConfirm,
-  currentRequestType,
+  askResponse,
   makeConfirmMount,
   requireRequestType,
 } from '../util/skillRuntime';
@@ -62,8 +62,6 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
   const confirmRt = `${opts.skillId}/confirm`;
   const arrangeRt = `${opts.skillId}/arrange`;
   const varsId = opts.varsPrefix ?? opts.skillId;
-  const confirmedKey = `${varsId}/confirmed`;
-  const arrangeKey = `${varsId}/arrangement`;
   const allBottomKey = `${varsId}/全置底`;
   const phase = opts.phase ?? '准备';
 
@@ -80,7 +78,6 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
 
     // 询问是否发动
     const confirmed = await askConfirm(state, confirmRt, ownerId, {
-      confirmedKey,
       title: `是否发动${opts.name}?`,
       description:
         typeof opts.confirmDescription === 'function'
@@ -101,15 +98,11 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
     const observed = deck.slice(-drawCount);
 
     // 询问排列
-    delete state.localVars[arrangeKey];
     const arrangeDescription =
       opts.arrangeDescription === undefined
         ? '选择留在牌堆顶的牌(顺序即摸牌顺序)与置于牌堆底的牌'
         : opts.arrangeDescription;
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: arrangeRt,
-      target: ownerId,
+    const arrangement = await askResponse(state, arrangeRt, ownerId, {
       prompt: {
         type: 'distribute',
         title:
@@ -126,14 +119,8 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
       timeout: 30,
     });
 
-    const arrangement = state.localVars[arrangeKey] as
-      | { top: string[]; bottom: string[] }
-      | undefined;
-    delete state.localVars[arrangeKey];
-    delete state.localVars[confirmedKey];
-
-    const top = arrangement?.top ?? [];
-    const bottom = arrangement?.bottom ?? [];
+    const top = Array.isArray(arrangement?.top) ? (arrangement.top as string[]) : [];
+    const bottom = Array.isArray(arrangement?.bottom) ? (arrangement.bottom as string[]) : [];
     // 校验划分:top+bottom 必须恰好是 observed 的一个无重复划分
     // (带 requiredTop 时 respond 已拒非法划分,此处兜底同校验 top 张数)
     const observedSet = new Set(observed);
@@ -180,8 +167,9 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
       // 不改走 registerConfirmRespond:confirm 与 arrange 共用同一注册键
       // (skillId, ownerId, 'respond')(registerAction 单键覆盖,两个注册只能存活一个),
       // 属 skillRuntime 注释「confirm 之外还分支…仍由各技能手写分支」的形态;
-      // requestType 读取走 currentRequestType(带 requiredTop 的划分校验另行反射
-      // pendingSlots 读 prompt.cardIds,见下)。
+      // requestType 读取走 requireRequestType 返回值(带 requiredTop 的划分校验另行反射
+      // pendingSlots 读 prompt.cardIds,见下);execute 为空操作——回应参数由 dispatch
+      // 写入等待型 atom 的 result,等待方经 askConfirm/askResponse 读取。
       registerAction(
         state,
         skill.id,
@@ -222,17 +210,7 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
           }
           return null;
         },
-        async (state, params) => {
-          const requestType = currentRequestType(state, ownerId);
-          if (requestType === confirmRt) {
-            state.localVars[confirmedKey] = params.choice === true || params.confirmed === true;
-          } else if (requestType === arrangeRt) {
-            state.localVars[arrangeKey] = {
-              top: params.top ?? [],
-              bottom: params.bottom ?? [],
-            };
-          }
-        },
+        async () => {},
       );
 
       // 阶段开始 after-hook:按 phase 分支(观星族 准备 / 恂恂 摸牌 = 主入口;

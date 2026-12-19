@@ -4,7 +4,7 @@
 //
 // 流程:
 //   阶段开始(准备) after-hook → 询问是否发动 → 循环:
-//     判定 → 判定牌生效后 hook 读判定牌花色并存 localVars →
+//     判定 → 按判定牌花色判断(由 runJudgeFlow 返回判定牌) →
 //     黑色:把判定牌从弃牌堆移到手牌(获得)→ 询问是否继续 → 继续:重复 / 停止:退出
 //     红色:退出循环
 //
@@ -13,15 +13,14 @@
 // 判定牌移入弃牌堆。洛神主循环在 runJudgeFlow 返回后,从弃牌堆顶读判定牌。
 //
 // 本文件同时导出 createLuoshenSkill 工厂(洛神族共享实现),界洛神 复用之,
-// 仅注入 名称/描述/询问 requestType/手牌上限豁免 差异参数(确认键 '洛神/confirmed'
-// 与 judgeType '洛神' 两版共享——标/界甄姬只会拥有一版洛神)。
+// 仅注入 名称/描述/询问 requestType/手牌上限豁免 差异参数(询问结果经等待型 atom result
+// 传递;judgeType '洛神' 两版共享——标/界甄姬只会拥有一版洛神)。
 import type { FrontendAPI, Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
-import { LUOSHEN_CONFIRMED_KEY } from '../rules/vars-keys';
 
 /** 洛神族(被动技)差异参数 */
 export interface LuoshenOptions {
@@ -56,7 +55,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
     onInit(skill: Skill, state: GameState) {
       const ownerId = skill.ownerId;
 
-      // respond:被询问"是否发动洛神/是否继续"时回应,设 localVars 标记结果
+      // respond:被询问"是否发动洛神/是否继续"时回应;结果经等待型 atom result 传递
       registerAction(
         state,
         skill.id,
@@ -67,13 +66,12 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
             mismatchError: '当前不是洛神询问',
           }).error;
         },
-        async (state, params) => {
-          // 两个询问共用 confirmed 标记:发动 confirm + 继续 continue
-          state.localVars[LUOSHEN_CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
+        async () => {
+          // 两个询问(发动 confirm + 继续 continue)的结果经等待型 atom result 传递
         },
       );
 
-      // 判定牌生效后 hook:读判定牌花色,把结果存 localVars(供主循环消费)
+      // 判定牌生效后 hook:读取本次判定牌(结果由 runJudgeFlow 返回,不经 localVars)
       // 注意:此 hook 在 runJudgeFlow 收尾(判定牌入弃牌堆)之前运行,判定牌仍在 frameCards
       registerAfterHook(state, skill.id, ownerId, '判定牌生效后', async (ctx) => {
         const atom = ctx.atom;
@@ -99,7 +97,6 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
 
         // 询问是否发动洛神
         const start = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
-          confirmedKey: LUOSHEN_CONFIRMED_KEY,
           title: '是否发动洛神?',
           confirmLabel: '发动',
           cancelLabel: '不发动',
@@ -112,7 +109,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
         let keepGoing = true;
         while (keepGoing) {
           if (ctx.state.zones.deck.length === 0) break;
-          // 判定:判定 atom 把判定牌移入处理区,after-hook 读花色存 localVars,
+          // 判定:判定 atom 把判定牌移入处理区,runJudgeFlow 返回判定牌 id,
           // def.afterHooks 把判定牌移入弃牌堆。
           const judgeCardId = await runJudgeFlow(ctx.state, ownerId, '洛神');
           const result =
@@ -133,10 +130,9 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
           opts.onJudgeCardGained?.(ctx.state, judgeCardId);
 
           // 询问是否继续
-          // defaultChoice=true:超时(未设 localVars)应按「继续」处理,
-          // 故仅在玩家明确选择停止(confirmed===false)时退出,与 制霸 defaultChoice=true 模式一致。
+          // defaultChoice=true:超时(result=null)按「继续」处理,
+          // 仅在玩家明确选择停止(choice/confirmed=false)时退出,与 制霸 defaultChoice=true 模式一致。
           keepGoing = await askConfirm(ctx.state, opts.continueRt, ownerId, {
-            confirmedKey: LUOSHEN_CONFIRMED_KEY,
             title: '判定为黑色,是否继续洛神?',
             confirmLabel: '继续',
             cancelLabel: '停止',
@@ -144,7 +140,6 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
             timeout: 10,
           });
         }
-        delete ctx.state.localVars[LUOSHEN_CONFIRMED_KEY];
       }, { ownerIs: 'player' });
     },
 

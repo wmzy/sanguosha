@@ -5,16 +5,15 @@
 //
 // 验证:
 //   1. respond validate:无 pending → 拒绝
-//   2. respond execute:落英/choose 询问下写 choice 入 localVars
-//   3. 端到端:其他玩家弃置 ♣牌 → 询问 → confirm → 曹植获得(弃牌堆空、手牌+1)
-//   4. 端到端:其他玩家弃置 ♣牌 → 询问 → 取消 → 牌正常留弃牌堆
-//   5. 端到端:其他玩家弃置 ♠牌 → 不触发(花色不符)
-//   6. 端到端:曹植自己弃置 ♣牌 → 不触发(自己不触发)
-//   7. 端到端:其他玩家判定 ♣牌 → 询问 → confirm → 曹植获得
-//   8. 端到端:其他玩家判定 ♥牌 → 不触发(花色不符)
-//   9. 端到端:曹植自己判定 ♣牌 → 不触发(自己不触发)
-//  10. 端到端:回合外累计获得 ≥ 体力上限张 ♣牌 且 背面朝上 → 触发翻回询问
-//  11. 端到端:正面朝上时即使外得≥上限 → 不触发翻回询问
+//   2. 端到端:其他玩家弃置 ♣牌 → 询问 → confirm → 曹植获得(弃牌堆空、手牌+1)
+//   3. 端到端:其他玩家弃置 ♣牌 → 询问 → 取消 → 牌正常留弃牌堆
+//   4. 端到端:其他玩家弃置 ♠牌 → 不触发(花色不符)
+//   5. 端到端:曹植自己弃置 ♣牌 → 不触发(自己不触发)
+//   6. 端到端:其他玩家判定 ♣牌 → 询问 → confirm → 曹植获得
+//   7. 端到端:其他玩家判定 ♥牌 → 不触发(花色不符)
+//   8. 端到端:曹植自己判定 ♣牌 → 不触发(自己不触发)
+//   9. 端到端:回合外累计获得 ≥ 体力上限张 ♣牌 且 背面朝上 → 触发翻回询问
+//  10. 端到端:正面朝上时即使外得≥上限 → 不触发翻回询问
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   SkillTestHarness,
@@ -60,48 +59,6 @@ describe('界落英', () => {
       actionType: 'respond',
       params: { choice: true },
     });
-  });
-
-  it('respond:落英/choose 询问下 choice=true 写入 localVars', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P0', skills: ['界落英'] }),
-        makePlayer({ index: 1, name: 'P1', skills: [] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P0 = harness.player('P0');
-
-    // 直接注入 fake pending(单元测试)
-    state.pendingSlots.set(0, {
-      atom: {
-        type: '请求回应',
-        requestType: '界落英/choose',
-        target: 0,
-        prompt: { type: 'confirm', title: '?' },
-      },
-      definition: undefined as never,
-      startTime: 0,
-      deadline: 100000,
-      createdSeq: 0,
-      isBlocking: true,
-      resolve: () => {},
-      isTimeout: false,
-      isPaused: false,
-      pause() {},
-      _fireTimeoutNow: undefined,
-    });
-
-    await P0.expectAccepted({
-      skillId: '界落英',
-      actionType: 'respond',
-      params: { choice: true },
-    });
-    await harness.waitForStable();
-    expect(state.localVars['落英/choice']).toBe(true);
   });
 
   // ─── 端到端:弃置路径 ─────────────────────────

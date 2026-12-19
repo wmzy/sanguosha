@@ -7,12 +7,11 @@
 // 验证:
 //   1. respond validate:无 pending → 拒绝
 //   2. respond validate:SELECT 下选非装备牌 → 拒绝
-//   3. respond execute:CONFIRM 下 choice 写入 localVars
-//   4. 端到端:P1 进入濒死 → P2(仁心,持装备) confirm → 弃装备+翻面+P1 回1体力
-//   5. 端到端:confirm=false → 不发动,P1 继续濒死求桃(P2 不弃牌不翻面)
-//   6. 端到端:P2 无装备牌 → 不询问仁心(P2 视角无 pending)
-//   7. 端到端:P2 装备区的装备牌可被弃(非仅手牌中的装备牌)
-//   8. 端到端:多个装备候选 → 询问选牌(selectCard)
+//   3. 端到端:P1 进入濒死 → P2(仁心,持装备) confirm → 弃装备+翻面+P1 回1体力
+//   4. 端到端:confirm=false → 不发动,P1 继续濒死求桃(P2 不弃牌不翻面)
+//   5. 端到端:P2 无装备牌 → 不询问仁心(P2 视角无 pending)
+//   6. 端到端:P2 装备区的装备牌可被弃(非仅手牌中的装备牌)
+//   7. 端到端:多个装备候选 → 询问选牌(selectCard)
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, playerMakerStrict, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
@@ -104,32 +103,6 @@ describe('界仁心', () => {
       actionType: 'respond',
       params: { cardId: 'a' },
     });
-  });
-
-  // ─── respond execute ─────────────────────────
-
-  it('respond:CONFIRM 下 choice=true 写入 localVars', async () => {
-    const state: GameState = makeState({
-      players: [
-        makePlayer({ index: 0, name: 'P1', skills: ['界仁心'] }),
-        makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
-      ],
-      cardMap: {},
-      currentPlayerIndex: 0,
-      phase: '出牌',
-    });
-    await harness.setup(state);
-    const P1 = harness.player('P1');
-
-    injectPending(state, 0, '界仁心/confirm', { type: 'confirm', title: '是否发动?' });
-
-    await P1.expectAccepted({
-      skillId: '界仁心',
-      actionType: 'respond',
-      params: { choice: true },
-    });
-    await harness.waitForStable();
-    expect(state.localVars['仁心/confirmed']).toBe(true);
   });
 
   // ─── 端到端 ─────────────────────────────────

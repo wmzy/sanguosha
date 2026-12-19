@@ -34,18 +34,16 @@ import { registerBeforeHook } from '../core/skill';
 import { registerAttackRangeExemptor, effectiveDistance } from '../rules/distance';
 import { getCardValue } from '../flows/rank';
 import { createLiegongSkill, type LiegongOptions } from './铁骑';
-import { JIELIEGONG_CONFIRMED_KEY, JIELIEGONG_CONFIRM_KEY } from '../rules/vars-keys';
+import { JIELIEGONG_CONFIRM_KEY } from '../rules/vars-keys';
 
 const TAG_BLOCK = '界烈弓/禁闪';
 const TAG_BONUS = '界烈弓/加伤';
-const CONFIRM = JIELIEGONG_CONFIRMED_KEY;
 
 const OPTIONS: LiegongOptions = {
   name: '界烈弓',
   description:
     '你的杀攻击范围为此杀点数;指定目标后,若其手牌数不大于你,其不能抵消;若其体力值不小于你,伤害+1',
   confirmRt: JIELIEGONG_CONFIRM_KEY,
-  confirmKey: CONFIRM,
   confirmTitle: '是否发动烈弓?',
   mismatchError: '当前不是界烈弓确认',
   dodgeBlockTag: TAG_BLOCK,

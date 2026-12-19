@@ -13,7 +13,8 @@
 //        · 不同 → 请求回应(choosePlayer)选攻击范围内包含自己的角色 →
 //          runPickTargetCardPanel 弃置该角色区域一张牌(discard 模式)
 //      两步"你可以"均为可选;不选则牌留在牌堆顶。
-//   3. respond action 处理三种 requestType(confirm/target/discard),按当前 pending 分支写 localVars。
+//   3. respond action 处理三种 requestType(confirm/target/discard);confirm/discard 结果经等待型
+//      atom result 传递,target 分支仍按当前 pending 写 localVars(供共享选目标流程读取)。
 //
 // 类别判断:cardMap 的 type 字段(基本牌/锦囊牌/装备牌)。
 // "交给一名角色"含自己(FAQ 明确)。
@@ -27,7 +28,7 @@ import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 
 /** localVars keys */
-const CONFIRMED_KEY = '涯角/confirmed';
+
 const TARGET_KEY = '涯角/target';
 
 /** 请求回应 requestTypes */
@@ -72,9 +73,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>) => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === TARGET_RT) {
+      if (rt === TARGET_RT) {
         st.localVars[TARGET_KEY] = params.target ?? null;
       } else if (rt === DISCARD_RT) {
         // pickTargetCard 选牌结果:由 选牌面板.ts 的 runPickTargetCardPanel 读取
@@ -99,7 +98,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // ── 第一步:询问是否发动涯角 ──
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: '是否发动涯角?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -150,7 +148,6 @@ export function onInit(skill: Skill, state: GameState) {
         filter: (_view, t) =>
           ctx.state.players[t]?.alive === true && inAttackRange(ctx.state, t, ownerId),
         timeout: 20,
-        resultKey: TARGET_KEY,
       });
       if (typeof discardTarget !== 'number') return;
       const target = ctx.state.players[discardTarget];
@@ -164,7 +161,6 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     // 清理
-    delete ctx.state.localVars[CONFIRMED_KEY];
     delete ctx.state.localVars[TARGET_KEY];
   });
 

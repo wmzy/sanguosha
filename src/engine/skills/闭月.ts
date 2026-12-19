@@ -33,8 +33,6 @@ export interface EndPhaseDrawOptions {
   description: string;
   /** confirm 询问的 requestType(技能名/xxx 命名空间,标/界键隔离) */
   requestType: string;
-  /** 记录确认结果的 localVars 键 */
-  confirmedKey: string;
   /** 摸牌张数:在阶段开始(回合结束)时按 owner 状态求值(标版恒 1;界版无手牌 2,否则 1) */
   drawCount: (self: PlayerState) => number;
   /** onMount defineAction 的 confirm 标题(标版与询问文案一致;界版无"(摸X张牌)"后缀) */
@@ -57,7 +55,7 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
       const ownerId = skill.ownerId;
 
       // ── confirm respond:貂蝉本人回应是否发动闭月 ──
-      registerConfirmRespond(state, skill.id, ownerId, opts.requestType, opts.confirmedKey, {
+      registerConfirmRespond(state, skill.id, ownerId, opts.requestType, {
         mismatchError: '当前不是闭月确认',
       });
 
@@ -81,7 +79,6 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
 
           // 询问是否发动闭月
           const confirmed = await askConfirm(ctx.state, opts.requestType, ownerId, {
-            confirmedKey: opts.confirmedKey,
             title: `是否发动${opts.name}?(摸${countLabel})`,
             confirmLabel: '发动',
             cancelLabel: '不发动',
@@ -107,7 +104,6 @@ const OPTIONS: EndPhaseDrawOptions = {
   name: '闭月',
   description: '回合结束阶段,你可以摸一张牌',
   requestType: '闭月/confirm',
-  confirmedKey: '闭月/confirmed',
   drawCount: () => 1,
   mountTitle: '是否发动闭月?(摸一张牌)',
 };

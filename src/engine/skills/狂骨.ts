@@ -45,8 +45,6 @@ export function createKuangguSkill(opts: KuangguOptions) {
   const CONFIRM_REQUEST = `${opts.skillId}/confirm`;
   /** 二选一(回复体力 / 摸牌)的 requestType */
   const CHOOSE_REQUEST = `${opts.skillId}/choose`;
-  /** localVars key:是否发动(respond 写,hook 读) */
-  const CONFIRMED_KEY = `${opts.skillId}/confirmed`;
   /** localVars key:二选一结果 'heal' | 'draw'(respond 写,hook 读) */
   const CHOICE_KEY = `${opts.skillId}/choice`;
 
@@ -79,9 +77,7 @@ export function createKuangguSkill(opts: KuangguOptions) {
         },
         async (st: GameState, params: Record<string, Json>) => {
           const rt = currentRequestType(st, ownerId);
-          if (rt === CONFIRM_REQUEST) {
-            st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-          } else if (rt === CHOOSE_REQUEST) {
+          if (rt === CHOOSE_REQUEST) {
             // choice=true(确认)→ 回复体力;choice=false(取消)/缺省 → 摸牌
             st.localVars[CHOICE_KEY] = params.choice === true ? 'heal' : 'draw';
           }
@@ -112,7 +108,6 @@ export function createKuangguSkill(opts: KuangguOptions) {
 
           // 1. 询问是否发动狂骨(可选触发:官方「你可以」)
           const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-            confirmedKey: CONFIRMED_KEY,
             title: `是否发动${opts.displayName}?(第 ${i + 1}/${amount} 点伤害)`,
             confirmLabel: '发动',
             cancelLabel: '不发动',

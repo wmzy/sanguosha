@@ -16,19 +16,13 @@
 //
 // 本文件同时导出 createZhijiSkill 工厂(志继族共享实现),界志继 复用之,
 // 仅注入 描述/询问 requestType/触发阶段 差异参数(觉醒标记与选择键共享
-// '志继/awakened'、'志继/choice'——同一角色只会拥有一版志继)。
+// '志继/awakened'——同一角色只会拥有一版志继)。
 import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import {
-  isAwakened,
-  markAwakened,
-  ZHIJI_CHOICE_KEY,
-  ZHIJI_AWAKENED_KEY,
-} from '../rules/vars-keys';
-import { defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import { isAwakened, markAwakened, ZHIJI_AWAKENED_KEY } from '../rules/vars-keys';
+import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
 
-const CHOICE_KEY = ZHIJI_CHOICE_KEY;
 const AWAKENED_KEY = ZHIJI_AWAKENED_KEY;
 
 /** 志继族(觉醒技)差异参数 */
@@ -53,24 +47,16 @@ async function awakenZhiji(state: GameState, ownerId: number, chooseRt: string):
   markAwakened(state, ownerId, AWAKENED_KEY);
 
   // 1. 二选一(强制)
-  delete state.localVars[CHOICE_KEY];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType: chooseRt,
-    target: ownerId,
-    prompt: {
-      type: 'confirm',
-      title: '志继:摸两张牌,还是回复1点体力?',
-      confirmLabel: '摸两张牌',
-      cancelLabel: '回复1点体力',
-    },
+  const confirmed = await askConfirm(state, chooseRt, ownerId, {
+    title: '志继:摸两张牌,还是回复1点体力?',
+    confirmLabel: '摸两张牌',
+    cancelLabel: '回复1点体力',
     defaultChoice: false,
     timeout: 30,
   });
-  const choice = state.localVars[CHOICE_KEY] as string | undefined;
 
   // 2. 执行选择
-  if (choice === 'draw') {
+  if (confirmed) {
     await applyAtom(state, { type: '摸牌', player: ownerId, count: 2 });
   } else {
     // 回复1点(不超过上限;已满血则跳过)
@@ -107,7 +93,7 @@ export function createZhijiSkill(opts: ZhijiOptions) {
 
       // ── respond:姜维二选一(摸两张牌 / 回复1点体力)──
       // choice=true → 摸两张牌;choice=false → 回复1点体力
-      registerChoiceRespond(state, skill.id, ownerId, opts.chooseRt, CHOICE_KEY, 'draw', 'heal', {
+      registerChoiceRespond(state, skill.id, ownerId, opts.chooseRt, {
         mismatchError: '当前不是志继选择',
       });
 

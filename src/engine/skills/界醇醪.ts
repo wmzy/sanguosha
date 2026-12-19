@@ -139,14 +139,13 @@ export function onInit(skill: Skill, state: GameState) {
       const x = computeX(s, ownerId);
       const list = getAleTokenIds(s, ownerId);
       // 移去前 X 张醇(物理牌仍留弃牌堆,"移去"= 从醇 earmark 列表删除)
-      const removed = list.splice(0, x);
+      list.splice(0, x);
       s.players[ownerId].vars[醇_KEY] = list;
       // 增加本轮使用计数
       const used = (s.players[ownerId].vars[USED_ROUND_KEY] as number | undefined) ?? 0;
       s.players[ownerId].vars[USED_ROUND_KEY] = used + 1;
-      // 标记已救援(用 removed 个 cardId 作记录,便于追溯)
+      // 标记已救援(求桃循环据此判定救援生效)
       s.localVars[QIUTAO_SAVED_KEY] = true;
-      s.localVars['醇醪/lastUsed'] = removed;
     },
   );
 

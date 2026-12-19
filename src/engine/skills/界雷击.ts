@@ -29,16 +29,15 @@ import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { isCancelled } from '../core/frame';
-import { currentRequestType, askConfirm, askChooseTarget, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askChooseTarget, requireRequestType } from '../util/skillRuntime';
 
 const _SKILL_ID = '界雷击';
 const DISPLAY_NAME = '雷击';
 /** 是否发动判定(yes/no) */
 const JUDGE_RT = '界雷击/judge';
-const JUDGE_KEY = '界雷击/judgeChoice';
+
 /** 选择雷电伤害目标(或放弃) */
 const TARGET_RT = '界雷击/target';
-const TARGET_KEY = '界雷击/target';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -56,7 +55,6 @@ async function chooseDamageTarget(state: GameState, ownerId: number): Promise<nu
     title: '界雷击:选择雷电伤害目标(或放弃)',
     filter: (view, t) => view.players[t]?.alive === true,
     timeout: 20,
-    resultKey: TARGET_KEY,
   });
   return typeof t === 'number' ? t : null;
 }
@@ -68,14 +66,12 @@ async function run雷击Flow(state: GameState, ownerId: number, triggerDesc: str
 
   // ── 步骤 1:询问是否判定 ──────────────────────────────
   const judgeChoice = await askConfirm(state, JUDGE_RT, ownerId, {
-    confirmedKey: JUDGE_KEY,
     title: `界雷击:是否判定?(${triggerDesc})`,
     confirmLabel: '判定',
     cancelLabel: '不判定',
     defaultChoice: false,
     timeout: 20,
   });
-  delete state.localVars[JUDGE_KEY];
   if (judgeChoice !== true) return; // 放弃发动
 
   // ── 步骤 2:判定自己(界鬼道可在判定改判阶段替换判定牌) ──
@@ -143,14 +139,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === JUDGE_RT) {
-        st.localVars[JUDGE_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === TARGET_RT) {
-        const target = params.target;
-        st.localVars[TARGET_KEY] = typeof target === 'number' ? target : null;
-      }
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
     },
   );
 

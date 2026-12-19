@@ -7,7 +7,7 @@
 //
 // 实现:复用 闭月.ts 导出的 createEndPhaseDrawSkill 工厂(respond 注册/回合结束
 // after-hook/onMount 骨架逐字同标版),仅注入差异参数:
-//   1. requestType/localVars 键独立('界闭月/…',与标版键隔离);
+//   1. requestType 键独立('界闭月/…',与标版键隔离);
 //   2. 摸牌张数 drawCount:hook 触发瞬间读 self.hand.length(此时为回合结束阶段开始,
 //      弃牌阶段已结束,手牌数已稳定)——0 张 → 2 张,否则 → 1 张(询问标题随之动态);
 //   3. onMount confirm 标题无"(摸X张牌)"后缀。
@@ -21,7 +21,6 @@ const OPTIONS: EndPhaseDrawOptions = {
   name: '闭月',
   description: '结束阶段,若你没有手牌,你可以摸两张牌,否则你可以摸一张牌',
   requestType: `${SKILL_ID}/confirm`,
-  confirmedKey: `${SKILL_ID}/confirmed`,
   drawCount: (self) => (self.hand.length === 0 ? 2 : 1),
   mountTitle: '是否发动闭月?',
 };

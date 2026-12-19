@@ -42,8 +42,6 @@ const BAN_VAR = WANGLIE_PLAY_BLOCKED_KEY;
 const UNRESPONDABLE_VAR = '往烈/不可响应';
 /** 询问 requestType:是否发动往烈。 */
 const CHOOSE_RT = '往烈/choose';
-/** localVars:玩家是否选择发动(choice=true=发动)。 */
-const CHOICE_KEY = '往烈/choice';
 
 /** 判断牌是否为基本牌或普通锦囊牌(延时/响应锦囊排除)。 */
 function isBasicOrNormalTrick(card: Card | undefined): boolean {
@@ -85,7 +83,7 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ─── respond:玩家在 往烈/choose 询问下的选择 ────────────
-  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, CHOICE_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CHOOSE_RT, {
     mismatchError: '当前不是往烈选择',
   });
 
@@ -116,7 +114,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const choice = await askConfirm(ctx.state, CHOOSE_RT, ownerId, {
-      confirmedKey: CHOICE_KEY,
       title: '是否发动往烈,令此牌不能被响应,然后本阶段不能再使用牌?',
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -128,7 +125,6 @@ export function onInit(skill: Skill, state: GameState) {
       ctx.state.localVars[UNRESPONDABLE_VAR] = atom.cardId;
       ctx.state.turn.vars[BAN_VAR] = ownerId;
     }
-    delete ctx.state.localVars[CHOICE_KEY];
   }, { ownerIs: 'source' });
 
   // ─── before-hook on 询问闪:不可响应的杀 → cancel 询问闪 ──

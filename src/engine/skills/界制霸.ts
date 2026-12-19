@@ -61,11 +61,6 @@ const REFUSE_RT = `${SKILL_ID}/refuse`; // 觉醒后孙策是否拒绝盟友发�
 const RESP_CARD_RT = `${SKILL_ID}/respCard`; // 被拼点方选一张拼点牌(useCard)
 const TAKE_RT = `${SKILL_ID}/take`; // 孙策是否获得两张拼点牌(confirm)
 
-// localVars 键
-const REFUSE_KEY = `${SKILL_ID}/refuseResult`; // true=接受, false=拒绝
-const RESP_CARD_KEY = `${SKILL_ID}/respCardId`;
-const TAKE_KEY = `${SKILL_ID}/takeResult`;
-
 export function createSkill(id: string, ownerId: number): Skill {
   return {
     id,
@@ -90,11 +85,8 @@ export function onInit(skill: Skill, state: GameState) {
     usedKey: ALLY_USED,
     frameName: SKILL_ID,
     refuseRT: REFUSE_RT,
-    refuseKey: REFUSE_KEY,
     respCardRT: RESP_CARD_RT,
-    respCardKey: RESP_CARD_KEY,
     takeRT: TAKE_RT,
-    takeKey: TAKE_KEY,
     takeTitle: '制霸:对方拼点没赢,是否获得两张拼点牌?',
     respCardLordOnly: false,
   };
@@ -148,7 +140,6 @@ export function onInit(skill: Skill, state: GameState) {
         // 2) 询问目标选拼点牌(询问封装于 flows/rank.askRankCard)
         const targetCardId = await askRankCard(st, {
           requestType: RESP_CARD_RT,
-          answerKey: RESP_CARD_KEY,
           target: targetIdx,
           title: `制霸:${st.players[ownerId].name} 与你拼点,请出一张手牌`,
           timeout: 30,

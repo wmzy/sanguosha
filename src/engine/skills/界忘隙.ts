@@ -33,7 +33,7 @@ const _SKILL_ID = '界忘隙';
 const DISPLAY_NAME = '忘隙';
 const CONFIRM_RT = '界忘隙/confirm';
 const PICK_RT = '界忘隙/pick';
-const CONFIRMED_KEY = '忘隙/confirmed';
+
 const PICK_KEY = '忘隙/pickChoice';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -75,9 +75,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PICK_RT) {
+      if (rt === PICK_RT) {
         const ids = (params.cardIds as string[] | undefined) ?? [];
         st.localVars[PICK_KEY] = ids[0] ?? null;
       }
@@ -90,7 +88,6 @@ export function onInit(skill: Skill, state: GameState) {
     if (!state.players[other]?.alive) return;
 
     const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRMED_KEY,
       title: `忘隙:是否摸两张牌并交给 P${other} 一张?`,
       confirmLabel: '发动',
       cancelLabel: '不发动',
@@ -98,10 +95,8 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: 10,
     });
     if (!confirmed) {
-      delete state.localVars[CONFIRMED_KEY];
       return;
     }
-    delete state.localVars[CONFIRMED_KEY];
 
     const totalAvail = state.zones.deck.length + state.zones.discardPile.length;
     if (totalAvail === 0) return;

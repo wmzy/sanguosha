@@ -38,8 +38,6 @@ const SKILL_ID = '恃才';
 const USED_TYPES_VAR = '恃才/已用类型';
 /** turn.vars:待触发的 effective cardId(string[])。 */
 const PENDING_VAR = '恃才/待触发';
-/** localVars:恃才发动确认结果。 */
-const CONFIRM_KEY = '恃才/confirmed';
 /** 帧参数 key:使用时记录的实体卡 id(转化牌为原卡,真实牌即本体)。 */
 const EFFECTIVE_ID_KEY = '恃才/effectiveCardId';
 /** 询问 requestType(T1:前缀 = skillId)。 */
@@ -58,7 +56,7 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:恃才发动确认(恃才/confirm) ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, CONFIRM_KEY, {
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_RT, {
     mismatchError: '当前不是恃才询问',
   });
 
@@ -101,18 +99,13 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      confirmedKey: CONFIRM_KEY,
       title: '是否发动恃才?(将此牌置于牌堆顶,然后摸一张牌)',
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
       timeout: 15,
     });
-    if (confirmed !== true) {
-      delete ctx.state.localVars[CONFIRM_KEY];
-      return;
-    }
-    delete ctx.state.localVars[CONFIRM_KEY];
+    if (confirmed !== true) return;
 
     // 将此牌置于牌堆顶
     const st = ctx.state;

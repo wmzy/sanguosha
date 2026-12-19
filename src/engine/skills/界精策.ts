@@ -49,8 +49,6 @@ const DISPLAY_NAME = '精策';
 const USED_SUITS_PREFIX = `${SKILL_ID}/usedSuits:`;
 /** turn.vars key 前缀:本回合 owner 使用过的牌类型集合(string[]);后缀 <ownerId>。 */
 const USED_TYPES_PREFIX = `${SKILL_ID}/usedTypes:`;
-/** localVars key:摸牌询问的确认结果(respond 写,before 读) */
-const CONFIRMED_VAR = `${SKILL_ID}/confirmed`;
 /** 请求回应 requestType */
 const CONFIRM_REQUEST = `${SKILL_ID}/confirm`;
 
@@ -122,8 +120,8 @@ function syncHandLimitBonus(state: GameState, ownerId: number): void {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  // ── respond:被询问「是否摸X张」时回应,写 localVars 标记结果 ──
-  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, CONFIRMED_VAR, {
+  // ── respond:被询问「是否摸X张」时回应;结果经等待型 atom result 传递 ──
+  registerConfirmRespond(state, skill.id, ownerId, CONFIRM_REQUEST, {
     mismatchError: '当前不是精策确认',
   });
 
@@ -164,7 +162,6 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动:玩家选不摸 / 超时(defaultChoice=false) → 跳过
     const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
-      confirmedKey: CONFIRMED_VAR,
       title: `精策:是否摸 ${X} 张牌?(本回合已使用 ${X} 种类型的牌)`,
       confirmLabel: '摸牌',
       cancelLabel: '不摸',

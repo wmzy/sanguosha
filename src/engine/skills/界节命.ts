@@ -39,26 +39,12 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import {
-  currentRequestType,
-  askConfirm,
-  askChooseTarget,
-  askMandatoryCardChoice,
-  normalizeCardIds,
-  makeConfirmMount,
-  firstTarget,
-  registerRespondForAllSeats,
-  requireRequestType,
-} from '../util/skillRuntime';
-import { JIEMING_CONFIRMED_KEY, JIEMING_TARGET_KEY } from '../rules/vars-keys';
+import { askConfirm, askChooseTarget, askMandatoryCardChoice, normalizeCardIds, makeConfirmMount, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 
 // 内部 requestType/localVars 键名保持原前缀「节命/」,不改为「界节命/」
 const CONFIRM_RT = '界节命/confirm';
 const TARGET_RT = '界节命/target';
 const DISCARD_RT = '界节命/discard';
-const CONFIRMED_KEY = JIEMING_CONFIRMED_KEY;
-const TARGET_KEY = JIEMING_TARGET_KEY;
-const DISCARD_KEY = '节命/discardCards';
 // 标记某次伤害的节命已在「受到伤害后」触发,供「死亡时」去重(避免伤害致死双重触发)。
 const DAMAGE_HANDLED_KEY = '节命/伤害已触发';
 
@@ -76,7 +62,6 @@ export function createSkill(id: string, ownerId: number): Skill {
 async function runJieMing(state: GameState, ownerId: number): Promise<void> {
   // 询问是否发动
   const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
-    confirmedKey: CONFIRMED_KEY,
     title: '是否发动节命?(令一名角色摸X张牌,然后将手牌弃至X张)',
     confirmLabel: '发动',
     cancelLabel: '不发动',
@@ -90,7 +75,6 @@ async function runJieMing(state: GameState, ownerId: number): Promise<void> {
     title: '节命:选择一名角色(摸X张牌,然后将手牌弃至X张)',
     filter: (_view: GameView, t: number) => state.players[t]?.alive === true,
     timeout: 15,
-    resultKey: TARGET_KEY,
   });
   if (typeof target !== 'number') return;
   const targetPlayer = state.players[target];
@@ -110,7 +94,6 @@ async function runJieMing(state: GameState, ownerId: number): Promise<void> {
   if (excess > 0) {
     // 强制选牌询问四段(询问 + 超时兜底)收敛于 askMandatoryCardChoice
     const discardIds = await askMandatoryCardChoice(state, DISCARD_RT, target, {
-      resultKey: DISCARD_KEY,
       count: excess,
       title: `节命:需弃置 ${excess} 张手牌(将手牌弃至 ${x} 张)`,
       timeout: 15,
@@ -153,17 +136,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, seatId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true;
-      } else if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      } else if (rt === DISCARD_RT) {
-        const cardIds = normalizeCardIds(params);
-        if (cardIds.length > 0) st.localVars[DISCARD_KEY] = cardIds;
-      }
+    async (_st: GameState, _seatId: number, _params: Record<string, Json>): Promise<void> => {
     },
   );
 

@@ -78,10 +78,7 @@ export function onInit(skill: Skill, state: GameState) {
     },
     async (state, params) => {
       const requestType = currentRequestType(state, ownerId);
-      if (requestType === '青龙偃月刀/confirm') {
-        state.localVars['青龙偃月刀/confirmed'] =
-          params.choice === true || params.confirmed === true;
-      } else if (requestType === '青龙偃月刀/useKill') {
+      if (requestType === '青龙偃月刀/useKill') {
         state.localVars['青龙偃月刀/killCardId'] = params.cardId;
       }
     },
@@ -102,7 +99,6 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 第一步:询问是否追杀
       const confirmed = await askConfirm(ctx.state, '青龙偃月刀/confirm', ownerId, {
-        confirmedKey: '青龙偃月刀/confirmed',
         title: '青龙偃月刀:是否追杀?',
         confirmLabel: '追杀',
         cancelLabel: '不追杀',
@@ -110,7 +106,6 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 10,
       });
       if (!confirmed) return;
-      delete ctx.state.localVars['青龙偃月刀/confirmed'];
 
       // 第二步:让 owner 选一张杀牌
       delete ctx.state.localVars['青龙偃月刀/killCardId'];

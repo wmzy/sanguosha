@@ -40,7 +40,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { askRankCard, runRankCompareFlow } from '../flows/rank';
-import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import {
   registerAction,
@@ -58,13 +58,6 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const OWNER_CARD_RT = `${SKILL_ID}/ownerCard`;
 /** 询问 RT:目标 选拼点牌 */
 const TARGET_CARD_RT = `${SKILL_ID}/targetCard`;
-
-/** localVars key:confirm 结果 */
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
-/** localVars key:owner 拼点牌 cardId */
-const OWNER_CARD_KEY = `${SKILL_ID}/ownerCardId`;
-/** localVars key:目标拼点牌 cardId */
-const TARGET_CARD_KEY = `${SKILL_ID}/targetCardId`;
 
 /** 限制 key:写在被限制玩家 vars 上,'/usedThisTurn' 后缀由「回合结束」atom 自动清空。 */
 const RESTRICTED_KEY = `${SKILL_ID}/restricted/usedThisTurn`;
@@ -105,14 +98,7 @@ export function onInit(skill: Skill, state: GameState): void {
       }
       return '当前不是惴恐询问';
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true;
-      } else if (rt === OWNER_CARD_RT) {
-        st.localVars[OWNER_CARD_KEY] = params.cardId;
-      }
-    },
+    async () => {},
   );
 
   // ── respond:目标拼点牌。为所有非 owner 座次注册(validate 严格校验 requestType) ──
@@ -136,12 +122,7 @@ export function onInit(skill: Skill, state: GameState): void {
         if (!st.players[pid]?.hand.includes(cardId)) return '拼点牌不在你的手牌中';
         return null;
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, pid);
-        if (rt === TARGET_CARD_RT) {
-          st.localVars[TARGET_CARD_KEY] = params.cardId;
-        }
-      },
+      async () => {},
     );
   }
 
@@ -192,7 +173,6 @@ export function onInit(skill: Skill, state: GameState): void {
 
       // 1) confirm:是否发动惴恐
       const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
-        confirmedKey: CONFIRM_KEY,
         title: `惴恐:是否与 ${target.name} 拼点?`,
         confirmLabel: '发动',
         cancelLabel: '不发动',
@@ -200,7 +180,6 @@ export function onInit(skill: Skill, state: GameState): void {
         timeout: 15,
       });
       if (!confirmed) return;
-      delete st.localVars[CONFIRM_KEY];
 
       // confirm 后再次校验(target 可能在此期间失去手牌)
       if (target.hand.length === 0) return;
@@ -208,7 +187,6 @@ export function onInit(skill: Skill, state: GameState): void {
       // 2) owner 选拼点牌(询问封装于 flows/rank.askRankCard)
       const ownerCardId = await askRankCard(st, {
         requestType: OWNER_CARD_RT,
-        answerKey: OWNER_CARD_KEY,
         target: ownerId,
         title: '惴恐:选择一张拼点牌',
         timeout: 20,
@@ -219,7 +197,6 @@ export function onInit(skill: Skill, state: GameState): void {
       //    回应牌无效时回落目标第一张手牌,兜底仍无效返回 undefined)
       const targetCardId = await askRankCard(st, {
         requestType: TARGET_CARD_RT,
-        answerKey: TARGET_CARD_KEY,
         target: turnPlayer,
         title: `惴恐:与 ${self.name} 拼点,请出一张手牌`,
         timeout: 20,
