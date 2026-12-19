@@ -31,12 +31,27 @@ function tracker(state: GameState): RunTracker {
   return t;
 }
 
-function release(t: RunTracker): void {
+/** 稳定点监听:active run 归零(完成或挂起)时同步回调,先于 whenIdle 等待者的续体。
+ *  供「最后一次 notify 之后」才落地的收尾变更补发视图增量——如 runVirtualSlash 在
+ *  runUseFlow 返回后才删除虚拟牌,其后没有任何 atom notify,逐 notify 的发布抓不到它。 */
+const idleListeners = new WeakMap<GameState, Set<() => void>>();
+
+export function addIdleListener(state: GameState, listener: () => void): void {
+  let listeners = idleListeners.get(state);
+  if (!listeners) {
+    listeners = new Set();
+    idleListeners.set(state, listeners);
+  }
+  listeners.add(listener);
+}
+
+function release(state: GameState, t: RunTracker): void {
   t.active -= 1;
   // 先记账再唤醒:waiters 的续体是微任务,此时 active 已是本次归零后的值。
   t.idleCount += 1;
   if (t.active > 0) return;
   t.active = 0;
+  for (const listener of idleListeners.get(state) ?? []) listener();
   const idle = t.idle;
   t.idle = null;
   idle?.resolve();
@@ -50,7 +65,7 @@ export function beginRun(state: GameState): () => void {
   return () => {
     if (ended) return;
     ended = true;
-    release(t);
+    release(state, t);
   };
 }
 
@@ -135,7 +150,7 @@ export function createSlotGroup(state: GameState, count: number): SlotGroup {
       // slot 在 Promise executor 内同步创建;remaining===0 说明已同步全部 resolve,无需挂起。
       if (remaining === 0 || t.active === 0) return;
       credited = true;
-      release(t);
+      release(state, t);
     },
     slotResolved() {
       remaining -= 1;

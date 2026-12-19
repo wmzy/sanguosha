@@ -247,7 +247,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 回合开始 after-hook:初始化(首次)/ 询问行动(自己回合) ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
     const st = ctx.state;
-    if (!st.players[ownerId]?.alive) return;
     // 首次触发(任意玩家的首个回合开始 ≈ 游戏开始):初始化化身
     if (!st.localVars[INIT_KEY(ownerId)]) {
       st.localVars[INIT_KEY(ownerId)] = true;
@@ -258,16 +257,13 @@ export function onInit(skill: Skill, state: GameState) {
     const atom = ctx.atom;
     if (atom.player !== ownerId) return;
     await offerTurnAction(st, ownerId);
-  });
+  }, { requireAlive: true });
 
   // ── 回合结束后 after-hook:自己回合结束后 → 询问行动(化身②)──
   // 文档 game.md「回合结束后」:化身② 时机(已离开回合内,区别于 回合结束 的回合内时机)。
   registerAfterHook(state, skill.id, ownerId, '回合结束后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
-    if (!ctx.state.players[ownerId]?.alive) return;
     await offerTurnAction(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player', requireAlive: true });
 
 }
 

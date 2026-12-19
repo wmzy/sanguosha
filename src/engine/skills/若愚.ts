@@ -41,8 +41,6 @@ export function createAwakenLordSkill(opts: AwakenLordOptions) {
       const ownerId = skill.ownerId;
 
       registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-        const atom = ctx.atom;
-        if (atom.player !== ownerId) return;
         // 觉醒技:整局一次
         if (ctx.state.players[ownerId]?.vars[opts.awakenedKey]) return;
         const self = ctx.state.players[ownerId];
@@ -74,7 +72,7 @@ export function createAwakenLordSkill(opts: AwakenLordOptions) {
 
         // 3. 永久获得"激将"
         await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: '激将' });
-      });
+      }, { ownerIs: 'player' });
 
     },
 

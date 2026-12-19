@@ -31,7 +31,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import { registerAction, hasBlockingPending } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { PICK_RESULT_KEY } from '../rules/vars-keys';

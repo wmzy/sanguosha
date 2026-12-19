@@ -75,13 +75,12 @@ export function onInit(skill: Skill, state: GameState) {
   //   主公首回合开始 ≈ 游戏开始,此时所有座次的 怀橘 实例同步初始化。
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
     const st = ctx.state;
-    if (!st.players[ownerId]?.alive) return;
     if (st.localVars[INIT_KEY(ownerId)]) return; // 仅首次触发
     st.localVars[INIT_KEY(ownerId)] = true;
     await addJu(st, ownerId);
     await addJu(st, ownerId);
     await addJu(st, ownerId);
-  });
+  }, { requireAlive: true });
 
   // ── 橘免伤:before-hook on 受到伤害时,目标有橘 → 移除 1 枚橘 + cancel(完全防止) ──
   //   cancel 语义:编排函数跳到 伤害结算结束后,目标不扣体力(完全防止)。

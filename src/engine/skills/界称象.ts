@@ -111,7 +111,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 造成伤害 after:每点伤害触发一次 ──
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const amount = atom.amount ?? 0;
     if (amount <= 0) return;
 
@@ -209,7 +208,7 @@ export function onInit(skill: Skill, state: GameState) {
         ctx.state.players[ownerId].vars[BONUS_KEY] = 1;
       }
     }
-  });
+  }, { ownerIs: 'target' });
 
 }
 

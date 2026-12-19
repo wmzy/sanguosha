@@ -34,7 +34,7 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import {
   currentRequestType,

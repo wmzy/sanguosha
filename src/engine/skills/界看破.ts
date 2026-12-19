@@ -28,7 +28,7 @@
 //   循环检测到已抵消即退出(无新窗口)。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import {
   mountTransformAction,
   registerTransformAction,

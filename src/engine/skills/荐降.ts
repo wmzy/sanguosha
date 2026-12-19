@@ -82,7 +82,6 @@ export function onInit(skill: Skill, state: GameState) {
   // 成为目标后:自己成为其他角色使用牌的目标 → 可选令最少手牌者摸一张
   registerAfterHook(state, skill.id, ownerId, '成为目标后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if (atom.source === ownerId) return; // 仅"其他角色"
     if (!ctx.state.players[ownerId]?.alive) return;
 
@@ -131,7 +130,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (ctx.state.players[target]?.alive) {
       await applyAtom(ctx.state, { type: '摸牌', player: target, count: 1 });
     }
-  });
+  }, { ownerIs: 'target' });
 
 }
 

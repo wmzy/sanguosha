@@ -5,7 +5,8 @@ import { popFrame, pushFrame, setFrameCancelled } from '../../src/engine/core/fr
 import { registerAfterHook, registerBeforeHook } from '../../src/engine/core/skill';
 import { buildView } from '../../src/engine/view/buildView';
 import { createGameState, type Card, type GameState, type Json } from '../../src/engine/types';
-import { runUseFlow, registerDelayedTrickHooks } from '../../src/engine/skills/cards/use-card';
+import { runUseFlow } from '../../src/engine/flows/use-card';
+import { registerDelayedTrickHooks } from '../../src/engine/skills/cards/use-card';
 import { createSkill as createLijun, onInit as initLijun } from '../../src/engine/skills/立军';
 import { createSkill as createShicai, onInit as initShicai } from '../../src/engine/skills/恃才';
 import { createSkill as createWansha, onInit as initWansha } from '../../src/engine/skills/界完杀';

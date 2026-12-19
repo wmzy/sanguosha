@@ -111,9 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 主效果:指定目标后 after-hook ──
   registerAfterHook(state, skill.id, ownerId, '指定目标后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '指定目标后') return;
-    if (atom.source !== ownerId) return; // 王基使用的牌
+    const atom = ctx.atom; // 王基使用的牌
     // 回合内:仅自己回合触发
     if (ctx.state.currentPlayerIndex !== ownerId) return;
     const self = ctx.state.players[ownerId];
@@ -180,7 +178,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 6. 累加奇制发动次数(供进趋读取)
     const prev = getQizhiCount(ctx.state.turn.vars) ?? 0;
     ctx.state.turn.vars[COUNT_VAR] = prev + 1;
-  });
+  }, { ownerIs: 'source' });
 
 }
 

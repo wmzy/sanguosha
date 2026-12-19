@@ -3,13 +3,18 @@
 // 与请求回应的区别:出牌窗口不要求玩家做任何特定动作。玩家可自由出牌/用技/结束回合,
 // 每次操作都 resolve 当前窗口(回合管理的 IIFE 循环重建它)。超时则结束回合。
 // isBlocking=false 让 hasBlockingPending / 前端 isPerspectiveAwaiting 跳过它。
-import type { AtomDefinition, ViewEventSplit } from '../types';
+import type { AtomDefinition, PendingResult, ViewEventSplit } from '../types';
 import { broadcast } from './_helpers';
 import { applyAtom } from '../core/apply';
 
 const DEFAULT_TIMEOUT_SEC = 50;
 
-export const 出牌窗口: AtomDefinition<{ player: number; timeout?: number }> = {
+export const 出牌窗口: AtomDefinition<{
+  player: number;
+  timeout?: number;
+  /** 结束本次窗口的那次操作的 params(dispatch 收槽写入);超时为 null。见 PendingResult。 */
+  result?: PendingResult;
+}> = {
   type: '出牌窗口',
   validate(state, atom) {
     if (!state.players[atom.player]) return `player not found`;

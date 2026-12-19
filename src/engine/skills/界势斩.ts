@@ -30,7 +30,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { registerAction } from '../core/skill';
 import { engineCanPlayNowReason } from '../util/skillRuntime';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 
 const SKILL_ID = '界势斩';

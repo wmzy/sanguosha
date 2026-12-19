@@ -132,8 +132,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
-      if (atom.player !== ownerId) return;
       if (atom.phase !== '回合结束') return;
       const st = ctx.state;
       if (!st.players[ownerId]?.alive) return;
@@ -150,7 +148,7 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 主动询问是否发动(描述"你可以"= 可选)
       await runMijiOnce(st, ownerId, /* askActivate */ true);
-    },
+    }, { ownerIs: 'player' },
   );
 
 }

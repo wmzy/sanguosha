@@ -8,6 +8,7 @@ import type {
   ActionPrompt,
   AtomDefinition,
   Card,
+  PendingResult,
   PlayerState,
   ViewEvent,
   ViewEventSplit,
@@ -188,7 +189,10 @@ export const 发牌: AtomDefinition<{
       ownerViews.set(p.index, {
         type: '发牌',
         handSize,
-        ...(p.index === bonusSeat ? { bonusCount } : {}),
+        // ownerView 也必须带 bonusSeat/bonusCount(主公额外 1 张是公开信息):
+        // applyView 按 event.bonusSeat 计算每个玩家的发牌数;缺了会把主公当普通
+        // 4 张 → 主公视角 handCount -1、deckCount +1,与 buildView 分叉。
+        ...(bonusSeat !== undefined ? { bonusSeat, bonusCount } : {}),
         cards,
       });
     }
@@ -229,6 +233,7 @@ export const 选将询问: AtomDefinition<{
   target: number;
   candidates: Array<{ name: string; skills: string[] }>;
   prompt?: ActionPrompt;
+  result?: PendingResult;
 }> = {
   type: '选将询问',
   validate(state, atom) {

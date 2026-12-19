@@ -248,6 +248,73 @@ describe('server/persistence', () => {
     });
   });
 
+  describe('快照在稳定点序列化(debounce 期间的状态变更不渗入落盘内容)', () => {
+    it('saveRoom 返回后继续改动活状态,落盘仍是调用时刻的快照', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const state = makeState();
+      state.players[0].hand = ['c1'];
+      await saveRoom(
+        roomId,
+        { roomName: '稳定点', maxPlayers: 2, hostId: null, debug: false },
+        state,
+        [],
+        false,
+      );
+
+      // 引擎在 debounce 窗口内恢复结算:就地改动仍是同一批引用的活状态
+      state.players[0].hand.push('c2');
+      state.cardMap['c2'] = makeCard('c2');
+      state.seq += 1;
+
+      // 越过 DEBOUNCE_MS(1000ms)触发定时写,再等房间串行链落盘
+      vi.advanceTimersByTime(1001);
+      await flushPendingWrites();
+
+      const loaded = await loadRoom(roomId);
+      expect(loaded).not.toBeNull();
+      expect(loaded!.state.players[0].hand).toEqual(['c1']);
+      expect(loaded!.state.cardMap['c2']).toBeUndefined();
+      expect(loaded!.state.seq).toBe(state.seq - 1);
+    });
+
+    const poisonCases: Array<[string, (state: GameState) => void]> = [
+      [
+        'BigInt',
+        (state) => {
+          (state.localVars as unknown as Record<string, unknown>)['坏值'] = 1n;
+        },
+      ],
+      [
+        '循环引用',
+        (state) => {
+          const loop: Record<string, unknown> = {};
+          loop['self'] = loop;
+          (state.localVars as unknown as Record<string, unknown>)['循环'] = loop;
+        },
+      ],
+    ];
+
+    it.each(poisonCases)('state 含不可序列化值(%s)时 saveRoom 不抛错且不落盘', async (_label, poison) => {
+      for (const immediate of [false, true]) {
+        const state = makeState();
+        poison(state);
+        await expect(
+          saveRoom(
+            roomId,
+            { roomName: '坏快照', maxPlayers: 2, hostId: null, debug: false },
+            state,
+            [],
+            immediate,
+          ),
+        ).resolves.toBeUndefined();
+        expect(pendingWriteCount()).toBe(0);
+        await flushPendingWrites();
+        expect(await loadRoom(roomId)).toBeNull();
+        expect(existsSync(join(TEST_DATA_DIR, `${roomId}.json`))).toBe(false);
+      }
+    });
+  });
+
   describe('loadRoom 边界', () => {
     it('不存在的房间返回 null', async () => {
       const loaded = await loadRoom('definitely-not-exist-xyz');

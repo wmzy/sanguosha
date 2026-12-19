@@ -60,10 +60,11 @@ describe('武圣', () => {
     // 转化:红桃当杀(useSkill='杀', 杀 id='c1#武圣')
     await P1.transformThenUse('武圣', { cardId: 'c1' }, '杀', { cardId: 'c1#武圣', targets: [1] });
 
-    // 影子卡应已建立
-    expect(harness.state.cardMap['c1#武圣']).toBeDefined();
-    expect(harness.state.cardMap['c1#武圣'].name).toBe('杀');
-    expect(harness.state.cardMap['c1#武圣'].shadowOf).toBe('c1');
+    // 影子卡应已建立(结算完成后影子随牌入弃牌堆、条目已删,按发布到视图的牌面验证)
+    const shadow = harness.lastPublishedCard('c1#武圣');
+    expect(shadow).toBeDefined();
+    expect(shadow?.name).toBe('杀');
+    expect(shadow?.shadowOf).toBe('c1');
     // P2 不闪 → 扣血
     await P2.pass();
     expect(harness.state.players[1].health).toBe(3);
@@ -251,12 +252,12 @@ describe('武圣', () => {
 
     await P1.transformThenUse('武圣', { cardId: 'd1' }, '杀', { cardId: 'd1#武圣', targets: [1] });
 
-    const shadow = harness.state.cardMap['d1#武圣'];
-    expect(shadow.name).toBe('杀');
+    const shadow = harness.lastPublishedCard('d1#武圣');
+    expect(shadow?.name).toBe('杀');
     // 单张转化:保留原花色(♦ 不被退化为 ♥)与颜色
-    expect(shadow.suit).toBe('♦');
-    expect(shadow.color).toBe('红');
-    expect(shadow.shadowOf).toBe('d1');
+    expect(shadow?.suit).toBe('♦');
+    expect(shadow?.color).toBe('红');
+    expect(shadow?.shadowOf).toBe('d1');
     // P2 不闪 → 扣血(验证 ♦ 红牌走完整出杀流程)
     await P2.pass();
     expect(harness.state.players[1].health).toBe(3);

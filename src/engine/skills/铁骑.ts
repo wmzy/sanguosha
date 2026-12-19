@@ -53,7 +53,6 @@ export function registerDodgeBlockHook(
     '询问闪',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       const target = atom.target;
       if (target === undefined) return;
       const player = ctx.state.players[target];
@@ -61,7 +60,7 @@ export function registerDodgeBlockHook(
       // 清标签(仅本次杀有效)+ cancel 询问闪 → 处理区无闪 → 造成伤害
       await applyAtom(ctx.state, { type: '去标签', player: target, tag });
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'source' },
   );
 }
 
@@ -107,7 +106,6 @@ export function createTieqiSkill(opts: TieqiOptions) {
       // ── 指定目标 after:自己出杀指定目标 → 询问是否发动 → 判定 ──
       registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.source !== ownerId) return;
         if (atom.target === undefined) return;
         const target = atom.target;
         // 仅对杀触发(cardId 缺省时容错放过——避免误拦无牌事件)
@@ -136,7 +134,7 @@ export function createTieqiSkill(opts: TieqiOptions) {
         // 记录当前目标,供 判定牌生效后 hook 读取
         ctx.state.localVars[TARGET_VAR] = target;
         await runJudgeFlow(ctx.state, ownerId, '铁骑');
-      });
+      }, { ownerIs: 'source' });
 
       // ── 判定牌生效后:judgeType==='铁骑' → 读判定牌 → 族差异效果 ──
       registerAfterHook(state, skill.id, ownerId, '判定牌生效后', async (ctx) => {
@@ -244,7 +242,6 @@ export function createLiegongSkill(opts: LiegongOptions) {
       // ── 指定目标 after:自己出杀指定目标 → 条件判定 → 询问是否发动 ──
       registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.source !== ownerId) return;
         if (atom.target === undefined) return;
         const target = atom.target;
         // 仅对杀触发(cardId 缺省时容错放过——避免误拦无牌事件)
@@ -269,7 +266,7 @@ export function createLiegongSkill(opts: LiegongOptions) {
         if (!confirmed) return;
 
         await opts.onConfirmed(ctx.state, self, targetPlayer, target);
-      });
+      }, { ownerIs: 'source' });
 
       // ── 询问闪 before:目标有禁闪标签 → 去标签 + cancel(强制命中)──
       registerDodgeBlockHook(state, skill.id, ownerId, opts.dodgeBlockTag);

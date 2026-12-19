@@ -8,7 +8,7 @@
 //
 // 实现要点:
 //   - 触发:陷入濒死 after-hook(target===ownerId 且 未用过伏枥)。
-//     陷入濒死 atom 由 系统规则.runDyingFlow 在 造成伤害/失去体力 后触发,
+//     陷入濒死 atom 由 flows/death.ts 的 runDyingFlow 在 造成伤害/失去体力 后触发,
 //     本 hook 在 runDyingFlow 进入求桃循环前运行,救活后 health>0 → 循环退出,廖化不死。
 //   - X = 全场存活玩家的不同势力数量(魏/蜀/吴/群)。
 //   - 回复至 X:applyAtom(回复体力, amount = max(0, X - cur_health))。
@@ -67,8 +67,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 陷入濒死 after-hook:伏枥主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '陷入濒死', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     // 限定技:整局一次
     if (ctx.state.players[ownerId]?.vars[USED_KEY]) return;
     const self = ctx.state.players[ownerId];
@@ -125,16 +123,15 @@ export function onInit(skill: Skill, state: GameState) {
         await flipFaceDown(ctx.state, ownerId, '伏枥');
       }
     }
-  });
+  }, { ownerIs: 'target' });
 
   // ── 造成伤害 after-hook:累计 owner 造成的伤害数 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     const cur = (ctx.state.players[ownerId].vars[DMG_DEALT_KEY] as number | undefined) ?? 0;
     ctx.state.players[ownerId].vars[DMG_DEALT_KEY] = cur + (atom.amount ?? 0);
-  });
+  }, { ownerIs: 'source' });
 
   // ── 翻面:下一回合跳过(共用 face-down 通用版 hook 对,机制同据守/放逐)──
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '伏枥');

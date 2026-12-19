@@ -65,8 +65,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 使用时 after-hook:首次使用某类型 → 占用类型 + 标记 eligible ──
   registerAfterHook(state, skill.id, ownerId, '使用时', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '使用时') return;
-    if (atom.source !== ownerId) return;
     const card = ctx.state.cardMap[atom.cardId];
     if (!card) return;
     const type = card.type;
@@ -85,14 +83,11 @@ export function onInit(skill: Skill, state: GameState) {
       key: EFFECTIVE_ID_KEY,
       value: effectiveCardId(ctx.state, atom.cardId),
     });
-  });
+  }, { ownerIs: 'source' });
 
   // ── 使用结算结束后 after-hook:eligible 牌 → 询问置顶摸牌 ──
   registerAfterHook(state, skill.id, ownerId, '使用结算结束后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '使用结算结束后') return;
-    if (atom.source !== ownerId) return;
-    if (!ctx.state.players[ownerId]?.alive) return;
 
     // 实体卡 id:优先用 使用时 记入帧参数的原卡 id(转化牌兼容);
     // 无记录(如纯虚拟使用)回退 cardMap 反查
@@ -148,7 +143,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 摸一张牌(寸目会自动改为从牌堆底摸)
     await applyAtom(st, { type: '摸牌', player: ownerId, count: 1 });
-  });
+  }, { ownerIs: 'source', requireAlive: true });
 
 }
 

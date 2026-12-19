@@ -183,14 +183,13 @@ export function onInit(skill: Skill, state: GameState) {
   // 阶段开始 after-hook:按 phase 分支到 准备/结束 逻辑
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (ctx.state.currentPlayerIndex !== ownerId) return;
     if (atom.phase === '准备') {
       await performKongshengPrepare(ctx.state, ownerId);
     } else if (atom.phase === '回合结束') {
       await performKongshengEnd(ctx.state, ownerId);
     }
-  });
+  }, {  });
 
   // respond:处理 confirm / select / target 三步回应(均由周妃本人回应)
   registerAction(

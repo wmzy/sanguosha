@@ -19,7 +19,7 @@
 //   内部 Skill.name = '诛害'(OL 官方技能名,玩家可见)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
@@ -130,7 +130,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
       if (atom.phase !== '回合结束') return;
       const player = atom.player;
       if (typeof player !== 'number') return;
@@ -185,7 +184,7 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 执行杀结算
       await runSlashResolution(ctx.state, ownerId, player, killCardId);
-    },
+    }, {  },
   );
 
 }

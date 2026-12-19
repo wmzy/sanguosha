@@ -25,6 +25,7 @@ import type {
   EquipSlot,
   GameState,
   GameView,
+  PendingResult,
   ViewEvent,
   ViewEventSplit,
 } from '../types';
@@ -265,7 +266,7 @@ const CARD_ASK_TIMEOUT_SEC = 15;
 export function makeCardAskAtom(
   type: keyof typeof ASK_CARD_NAME,
   cardName: string,
-): AtomDefinition<{ target: number; source: number }> {
+): AtomDefinition<{ target: number; source: number; result?: PendingResult }> {
   const prompt: ActionPrompt = {
     type: 'useCard',
     title: `是否出${cardName}`,

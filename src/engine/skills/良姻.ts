@@ -190,11 +190,10 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '移出至暂存区',
     async (ctx) => {
-      if (!ctx.state.players[ownerId]?.alive) return;
       if (ctx.state.turn.vars[triggeredKey(ownerId)]) return;
       ctx.state.turn.vars[triggeredKey(ownerId)] = true;
       await performLiangyin(ctx.state, ownerId);
-    },
+    }, { requireAlive: true },
   );
 
   // 归还暂存牌 after-hook(牌移入游戏)
@@ -204,11 +203,10 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '归还暂存牌',
     async (ctx) => {
-      if (!ctx.state.players[ownerId]?.alive) return;
       if (ctx.state.turn.vars[triggeredKey(ownerId)]) return;
       ctx.state.turn.vars[triggeredKey(ownerId)] = true;
       await performLiangyin(ctx.state, ownerId);
-    },
+    }, { requireAlive: true },
   );
 
   // respond:注册到全部座次(弃牌询问可能落到目标座次)。按 requestType 分支。

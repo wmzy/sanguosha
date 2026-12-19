@@ -12,12 +12,12 @@
 
 - **英文**：`src/engine/skill.ts`、`src/engine/atoms/damage.ts`、`src/server/room.ts`
 - **中文允许**（无法翻译的专有名词，或业务概念是中文本身）：
-  - 国家（引擎目录用英文）：`src/engine/characters/wei.ts`
-  - 人名/技能名/卡牌名：`src/engine/skills/雷击.ts`、`src/engine/skills/八卦阵.ts`、`tests/fixtures/诸葛连弩.ts`
-  - 文件聚合：`tests/scenarios/装备/八卦阵.test.ts`
+  - 国家（引擎目录用英文）：`src/engine/data/characters/wei.ts`
+  - 人名/技能名/卡牌名：`src/engine/skills/雷击.ts`、`src/engine/skills/八卦阵.ts`、`tests/skill-tests/诸葛连弩.test.ts`
+  - 文件聚合：`tests/skill-tests/八卦阵.test.ts`
 
 **反例**：`src/engine/skills/leiji.ts`（拼音）、`src/engine/skills/bagua.ts`（拼音）、`src/server/protocol-adapter/pendingToAction.ts`（业务协议适配器用拼音）→ 应为 `雷击.ts` / `八卦阵.ts` / `等待转动作.ts`。
-另：`src/shared/characters/魏.ts` 也不应使用——`shared/characters/` 目录已迁到 `src/engine/characters/`，且目录按势力（wei/shu/wu/qun）组织而非汉字。
+另：`src/shared/characters/魏.ts` 也不应使用——`shared/characters/` 目录已迁到 `src/engine/data/characters/`，且目录按势力（wei/shu/wu/qun）组织而非汉字。
 
 ### 2. 函数名 / 变量名 / 常量名 → 英文
 
@@ -44,7 +44,7 @@ const at: Atom = { type: 'draw', player, count: 2 }; // 字面量应是业务术
 
 **正例**：
 ```ts
-// SkillDef.id 与 name 一致（中文）
+// Skill.id 与 name 一致（中文）
 registerSkill({ id: '奸雄', name: '奸雄', ... });
 registerSkill({ id: '诸葛连弩', name: '诸葛连弩', ... });
 registerSkill({ id: '八卦阵', name: '八卦阵', ... });
@@ -183,7 +183,7 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 
 | 类别 | 命名 | 示例 |
 |---|---|---|
-| 文件名（具体技能/卡牌）| 中文 | `src/engine/skills/雷击.ts`、`tests/fixtures/诸葛连弩.ts` |
+| 文件名（具体技能/卡牌）| 中文 | `src/engine/skills/雷击.ts`、`tests/skill-tests/诸葛连弩.test.ts` |
 | 文件名（聚合/工具/协议）| 英文 | `src/engine/skill.ts`、`src/server/room.ts`、`_armorDamageBlock.ts` |
 | 函数名 / 变量名 / 常量名 | 英文 | `drawCards`、`initialHandSize`、`count` |
 | 业务标识符（角色/技能/卡牌/装备/装备效果）| **中文** | `'奸雄'`、`'诸葛连弩'`、`'八卦阵'` |
@@ -220,7 +220,7 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   曾出现 4 处按 `deck[0]` 当顶（判定/红颜/界红颜/五谷丰登）→ 观星/恂恂 置顶的牌对判定无效、
   判定牌与下一张摸牌不同源。新增取牌代码务必与 `摸牌` 同向。
 - **判定区延时锦囊的实体牌归属**：延时锦囊（乐不思蜀/兵粮寸断/闪电）在**使用时**实体牌就已入
-  弃牌堆（`use-card.ts` 的 delayed 分支），`pendingTricks` 只持牌面快照 `{ name, source, card }`。
+  弃牌堆（`flows/use-card.ts` 的 `runUseFlow` delayed 分支），`pendingTricks` 只持牌面快照 `{ name, source, card }`。
   任何「清空判定区」路径（顺手牵羊/过河拆桥选判定区、死亡 `系统处理牌`、涅槃/界涅槃、行殇）
   都**不得**再把这张实体牌 push/获得——否则弃牌堆同一张牌出现两次（重洗后同牌两个实例），
   或同时存在于弃牌堆与手牌（牌唯一归属不变量）。统一走 `src/engine/core/judge-zone.ts` 的
@@ -348,6 +348,41 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 - **跨模块业务 vars 键声明在 `rules/vars-keys.ts`**：被 ≥2 个模块读写的键（技能 ↔ 引擎原子/流程/视图，或
   标 ↔ 界）必须用 `vars-keys.ts` 的常量，禁止在别处再写同值字面量（`turnUsage-projection-meta.test.ts`
   守住常量值唯一）；只在本技能内部使用的键仍按「技能名/属性」就近写。
+- **cardMap 增量靠 `cardMapSync` 事件，发布点不用手写**：wire 视图（浏览器/无头/回放）的 `cardMap` 是副本，
+  只靠 `view/cardMapSync.ts` 发布的 `cardMapSync` 事件（upsert / removed）维护。引擎在每次
+  `notifyStateChange` 与 **run 归零的稳定点**（`core/run-tracker.ts` 的 `addIdleListener`，由
+  `core/notify.ts` 挂接）自动发布差异——技能在最后一个 atom 之后才改 cardMap（`runVirtualSlash` 删虚拟牌、
+  原地改牌）也由稳定点补发覆盖，不要手写这类视图事件。测试 harness 的 processedView 已去别名，
+  视图一致性对比真正覆盖 cardMap；影子卡随牌入弃牌堆后条目即删，测「转化产出的牌面」用
+  `harness.lastPublishedCard(id)`，不要断言结算后的 `state.cardMap[影子 id]`。
+- **增量视图必须与 `buildView` 收敛，生产环境有审计**：`src/server/session.ts` 每个稳定点轮转审计一个
+  视角（`scheduleViewAudit` → `diffViewConsistency`；距离判据另有 `diffDistanceParity` 单边对账），不一致
+  记 error 并向该视角重发基线；调试房逐 atom 全视角对账。新增 atom/ViewEvent 时 toViewEvents 与 applyView
+  必须对称，harness 的自动对比会当场报出（`disableAutoCompare` 只用于装置直接改状态的场景）。
+- **hook 守卫写成声明**：`register{Before,After}Hook(state, skillId, ownerId, atomType, handler, guard?)`，
+  `guard: HookGuard { ownerIs?: 'target' | 'source' | 'player' | 'from.player' | 'initiator'; requireAlive?: boolean }`
+  由派发器在调用 handler 前判定。「事件主体是本人 / 本人存活」用 guard 声明，不在 handler 首行手写。
+- **`applyAtom` 对无 hook、非等待型 atom 同步跑完**（`core/apply.ts` 的 `tryApplySync` 时序契约）：
+  `void applyAtom(...)` 之后立刻读 state / buildView 依赖它。不要依赖「await applyAtom 至少让出一个微任务」。
+- **等待型 atom 的结果读返回值 `result`，不经 `state.localVars` 中继**：`(await applyAtom(state, { type: '请求回应', … })).result`
+  是回应的 params（respond / 主动动作 execute 成功后由 dispatch 写入 `slot.result`）；超时、跳过、`preResolve` 判 skip、
+  execute 抛错都是 `null`。respond 的 execute 只做效果，不再写「某某已选」之类的结果键。「从起点逆时针逐座次询问」
+  的求援类循环用 `util/skillRuntime/poll.ts` 的 `pollSeats`（`ask` 返回 `'next' | 'stop' | 座次`），已迁移：求桃、护驾、
+  激将、蛊惑、界蛊惑、界焚城；不同构的循环（界解烦 / 界再起）保留各自写法、只读 `result`。仍被其它模块当「场景
+  探针」读的键（如 `救援` 读 `求桃/已救`）保留，不要顺手删。
+- **action params 的形状用 schema 声明**：`registerAction(..., rollback?, paramsSchema?)`，组合子在
+  `util/paramSchema.ts`（`pObject` / `pString` / `pSeat` / `pSeats` / `pNumber` / `pBoolean` / `pLiteral` /
+  `pArray` / `optional` / `pUnion`）。dispatch 先于 `validate` 运行，失败原因形如
+  `参数不合法:targets[0] 应为座次`。卡牌 use/respond、`registerTransformAction`、
+  `registerConfirmRespond` / `registerChoiceRespond` 已统一接入；手写 `registerAction` 的新动作按同一方式声明
+  形状，业务判据（是否在手牌、射程）仍留在 validate。
+- **层间导入边界由 eslint 守住**（`eslint.config.mjs` 的 `engineBoundary`，见 `docs/architecture/引擎架构.md` §9）：
+  依赖方向 types → core/atoms/rules → flows → skills。出牌编排 `runUseFlow` / `runSettlementPhase` 在
+  `flows/use-card.ts`，濒死 `runDyingFlow` / `canRescueWith` 在 `flows/death.ts`；skills 之外的层不得 import
+  `skills/*`（卡牌层 `skills/cards` 除外），flows 不得 import view/data。违例改设计，不加 ignores 例外。
+- **持久化快照在稳定点同步序列化**：`src/server/persistence.ts` 的 `saveRoom` 在稳定点当场
+  `JSON.stringify(wrapper)`（序列化失败只记 error，不抛进引擎），只把文件写入推迟到空闲。不要对活引用
+  延迟序列化——之后的状态推进会污染快照。
 
 ## 测试
 
@@ -366,7 +401,7 @@ pnpm test:watch        # 监听模式
 
 - `src/client/` — 前端 React 应用（含 `headless/` 无头客户端与 AI 枚举）
 - `src/engine/` — 游戏引擎（纯逻辑）
-  - `skills/` — 武将与装备技能实现（`SkillDef`），按技能单文件（汉字命名），`skills/cards/` 为卡牌效果
+  - `skills/` — 武将与装备技能实现（`SkillModule`），按技能单文件（汉字命名），`skills/cards/` 为卡牌效果
   - `data/characters/` — 角色声明（`CharacterConfig`），按势力组织
   - `core/`、`atoms/`、`flows/`、`rules/`、`view/`、`types/` — 引擎核心（调度/原子操作/流程/规则/视图投影/类型）
   - `index.ts` — 引擎对外唯一入口（门面 re-export）

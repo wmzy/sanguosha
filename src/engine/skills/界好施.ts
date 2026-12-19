@@ -133,11 +133,9 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '回合开始',
     async (ctx): Promise<void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       delete ctx.state.localVars[PASSIVE_ACTIVE_KEY];
       delete ctx.state.localVars[RECIPIENT_KEY];
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ── 成为目标 after hook:鲁肃被杀指定时,触发被动 ──
@@ -148,7 +146,6 @@ export function onInit(skill: Skill, state: GameState) {
     '成为目标',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const st = ctx.state;
       if (!st.localVars[PASSIVE_ACTIVE_KEY]) return;
       const recipient = st.localVars[RECIPIENT_KEY] as number | undefined;
@@ -168,7 +165,7 @@ export function onInit(skill: Skill, state: GameState) {
       st.localVars[processedKey] = true;
 
       await triggerPassiveGive(st, ownerId, recipient);
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── 请求回应 before hook:鲁肃被普通锦囊指定时,触发被动 ──

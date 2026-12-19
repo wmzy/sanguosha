@@ -114,7 +114,6 @@ export function onInit(skill: Skill, state: GameState) {
   // 注意:本 hook 注册到 SKILL_ID + ownerId,仅在 owner 持有 巧说 实例时生效。
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '移动牌') return;
     if (atom.from.zone !== '手牌') return;
     if (atom.from.player !== ownerId) return;
     if (atom.to.zone !== '处理区') return;
@@ -123,7 +122,7 @@ export function onInit(skill: Skill, state: GameState) {
       delete ctx.state.turn.vars[WIN_NEXT_VAR];
       await projectTurnUsage(ctx.state, ownerId, SLASH_TARGET_TU, false);
     }
-  });
+  }, {  });
 }
 
 export function onMount(skill: Skill, api: FrontendAPI) {

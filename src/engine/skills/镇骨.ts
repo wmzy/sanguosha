@@ -161,7 +161,6 @@ export function onInit(skill: Skill, state: GameState): void {
   // ── 阶段开始(回合结束) after-hook:郝昭结束阶段选目标 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '回合结束') return;
     if (atom.player !== ownerId) return; // 仅自己的结束阶段
 
@@ -193,12 +192,11 @@ export function onInit(skill: Skill, state: GameState): void {
     // 记录跨回合状态
     ownerState.vars[TARGET_KEY] = target;
     ownerState.vars[PHASE_KEY] = '本回合';
-  });
+  }, {  });
 
   // ── 回合结束 after-hook:两段手牌调整 ──
   registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '回合结束') return;
 
     const ownerState = ctx.state.players[ownerId];
     if (!ownerState) return;
@@ -229,7 +227,7 @@ export function onInit(skill: Skill, state: GameState): void {
       delete ownerState.vars[PHASE_KEY];
       delete ownerState.vars[TARGET_KEY];
     }
-  });
+  }, {  });
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {

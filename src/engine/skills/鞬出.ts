@@ -159,7 +159,6 @@ export function createJianchuSkill(opts: JianchuOptions) {
       // ── 指定目标 after:自己出杀指定目标 → 询问是否发动 → 目标选牌弃置 ──
       registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.source !== ownerId) return;
         if (atom.target === undefined) return;
         const target = atom.target;
         if (atom.cardId === undefined) return; // 无牌事件容错放过
@@ -192,7 +191,7 @@ export function createJianchuSkill(opts: JianchuOptions) {
 
         // 目标自选弃一张牌
         await askTargetToDiscard(ctx.state, ownerId, target, atom.cardId, opts);
-      });
+      }, { ownerIs: 'source' });
 
       // ── 成为目标 before:目标在获得杀名单 → cancel(此杀对该目标不生效)──
       // 不在此移动杀牌——杀.execute 收尾会无条件把杀牌 处理区→弃牌堆,直接拿走会造成
@@ -204,14 +203,13 @@ export function createJianchuSkill(opts: JianchuOptions) {
         '成为目标',
         async (ctx): Promise<HookResult | void> => {
           const atom = ctx.atom;
-          if (atom.source !== ownerId) return;
           const target = atom.target;
           if (target === undefined) return;
           const gainMap = ctx.state.localVars[opts.gainKey] as Record<number, string> | undefined;
           if (!gainMap || !(target in gainMap)) return;
           // 此杀不生效:cancel 成为目标 → 杀.execute 跳过该目标的询问闪/造成伤害
           return { kind: 'cancel' };
-        },
+        }, { ownerIs: 'source' },
       );
 
       // ── 移动牌 after:杀牌被收尾移入弃牌堆时,转给获得杀的目标(延迟拿取)──

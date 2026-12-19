@@ -2,7 +2,7 @@
 // 请求回应:通用等待型 atom — 等待 target 玩家回应
 // src/engine/atoms/请求回应.ts
 // 请求回应:通用等待型 atom — 等待 target 玩家回应
-import type { ActionPrompt, AtomDefinition, Card, Json, ViewEventSplit } from '../types';
+import type { ActionPrompt, AtomDefinition, Card, Json, PendingResult, ViewEventSplit } from '../types';
 import { broadcast } from './_helpers';
 
 import { applyAtom } from '../core/apply';
@@ -69,6 +69,8 @@ export const 请求回应: AtomDefinition<{
   /** 强制型回应(如英魂弃牌):前端隐藏"不回应"按钮 + 走多牌选择 UI,headless 不生成 skip。
    *  超时后由调用方(技能自身)负责 auto-discard——请求回应.onTimeout 对 mandatory 不做处理。 */
   mandatory?: boolean;
+  /** dispatch 在 respond execute 成功后写入(见 PendingResult);等待方读 applyAtom 返回值。 */
+  result?: PendingResult;
 }> = {
   type: '请求回应',
   validate(state, atom) {

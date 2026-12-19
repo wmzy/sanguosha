@@ -85,7 +85,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
       if (atom.phase !== '弃牌') return;
       if (atom.player !== ownerId) return;
       const st = ctx.state;
@@ -107,7 +106,7 @@ export function onInit(skill: Skill, state: GameState) {
       });
       delete st.localVars[DISCARD_COUNT];
       await applyAtom(st, { type: '弃置', player: ownerId, cardIds });
-    },
+    }, {  },
   );
 
   // ── respond:玩家选择弃置的牌(写 localVars,实际弃置由 after-hook 统一执行) ──

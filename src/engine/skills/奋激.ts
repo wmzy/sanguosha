@@ -13,7 +13,7 @@
 //   1. 触发目标 = atom.player(弃置)或 atom.from(获得);任意角色,含周泰自己。
 //   2. 周泰本人被询问是否发动(requestType 含目标座次,以隔离多目标并行触发)。
 //   3. 确认发动 → applyAtom(失去体力, 周泰, 1) → 若周泰存活则 applyAtom(摸牌, 目标, 2)。
-//      周泰失去体力可能进入濒死(由系统规则 runDyingFlow 处理;不屈可救)。
+//      周泰失去体力可能进入濒死(由 flows/death.ts 的 runDyingFlow 处理;不屈可救)。
 //      若周泰因此死亡,后续摸牌不执行(目标无收益)。
 //
 // 关键点:
@@ -114,14 +114,13 @@ export function onInit(skill: Skill, state: GameState) {
     '弃置',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '弃置') return;
       if (typeof atom.player !== 'number') return;
       const player = ctx.state.players[atom.player];
       if (!player) return;
       ctx.state.localVars[DISCARD_HAND_KEY] = atom.cardIds.filter((id) =>
         player.hand.includes(id),
       );
-    },
+    }, {  },
   );
 
   // ── 弃置 after-hook:一名角色的手牌被弃置后 ──
@@ -132,7 +131,6 @@ export function onInit(skill: Skill, state: GameState) {
     '弃置',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '弃置') return;
       if (typeof atom.player !== 'number') return;
       // 主动弃牌(玩家自己选择弃牌作为技能代价)不触发奋激
       if ((atom as { voluntary?: boolean }).voluntary === true) {
@@ -144,7 +142,7 @@ export function onInit(skill: Skill, state: GameState) {
       delete ctx.state.localVars[DISCARD_HAND_KEY];
       if (!handCards || handCards.length === 0) return;
       await tryFenji(ctx, atom.player);
-    },
+    }, {  },
   );
 
   // ── 获得 before-hook:快照被获得的牌是否来自手牌 ──
@@ -157,11 +155,10 @@ export function onInit(skill: Skill, state: GameState) {
     '获得',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '获得') return;
       if (atom.from === undefined) return;
       const fromP = ctx.state.players[atom.from];
       ctx.state.localVars[OBTAIN_HAND_KEY] = fromP?.hand.includes(atom.cardId) ?? false;
-    },
+    }, {  },
   );
 
   // ── 获得 after-hook:一名角色的手牌被获得后 ──
@@ -174,7 +171,6 @@ export function onInit(skill: Skill, state: GameState) {
     '获得',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '获得') return;
       if (atom.from === undefined || typeof atom.from !== 'number') {
         delete ctx.state.localVars[OBTAIN_HAND_KEY];
         return;
@@ -183,7 +179,7 @@ export function onInit(skill: Skill, state: GameState) {
       delete ctx.state.localVars[OBTAIN_HAND_KEY];
       if (!fromHand) return; // 非手牌获得不触发(官方"当一名角色的手牌被获得")
       await tryFenji(ctx, atom.from);
-    },
+    }, {  },
   );
 }
 

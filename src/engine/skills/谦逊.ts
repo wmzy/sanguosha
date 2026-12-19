@@ -39,11 +39,10 @@ export function onInit(skill: Skill, state: GameState) {
     '添加延时锦囊',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (atom.trick?.name !== '乐不思蜀') return;
       // 陆逊不能成为乐不思蜀的目标 → 不放置延时锦囊
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ── 顺手牵羊:拦截「获得」(仅限顺手牵羊发起的获得)──

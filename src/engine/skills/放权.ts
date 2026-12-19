@@ -216,7 +216,6 @@ export function createFangquanSkill(opts: FangquanOptions) {
       '回合结束',
       async (ctx): Promise<HookResult | void> => {
         const atom = ctx.atom;
-        if (atom.type !== '回合结束') return;
         const st = ctx.state;
         const player = atom.player;
         if (typeof player !== 'number') return;
@@ -328,7 +327,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
 
           return { kind: 'cancel' };
         }
-      },
+      }, {  },
     );
 
   }

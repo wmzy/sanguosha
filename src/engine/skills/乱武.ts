@@ -31,7 +31,7 @@
 import type { Card, FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import { defaultPlayActive } from '../rules/action-active';
 import { registerAction } from '../core/skill';
 import { effectiveDistance } from '../rules/distance';

@@ -42,12 +42,10 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '询问杀',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       // 仅南蛮入侵结算中(决斗等也用 询问杀,需区分)
       if (topFrame(ctx.state)?.skillId !== '南蛮入侵') return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ─── 效果A(2) + 效果B:南蛮入侵的伤害结算 ───

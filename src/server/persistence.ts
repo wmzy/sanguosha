@@ -20,7 +20,8 @@ const log = createLogger('persistence');
 
 const DEBOUNCE_MS = 1000;
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const pendingWrappers = new Map<string, PersistedWrapper>();
+/** debounce 中各房间待写的快照:已是稳定点序列化好的 JSON(见 saveRoom),定时器只负责写盘。 */
+const pendingWrappers = new Map<string, string>();
 
 /** 每房间所有快照写入、flush 与删除共享一条串行链(错误抛给调用方)。 */
 const { chains: roomChains, enqueue: enqueueRoom } = createRoomSerialChain('roomChains');
@@ -82,10 +83,10 @@ function filePath(roomId: string): string {
   return join(ROOMS_DATA_DIR, `${roomId}.json`);
 }
 
-async function writeNow(roomId: string, wrapper: PersistedWrapper): Promise<void> {
+async function writeNow(roomId: string, json: string): Promise<void> {
   const path = filePath(roomId);
   try {
-    await writeFileAtomic(path, JSON.stringify(wrapper));
+    await writeFileAtomic(path, json);
   } catch (err) {
     log.err(`save failed for room ${roomId}`, err);
     throw normalizeError(err);
@@ -100,13 +101,13 @@ async function writeNow(roomId: string, wrapper: PersistedWrapper): Promise<void
  *  后发起」的合法竞态误判为已删除而丢写(门控竞态用例依赖写入必达 fs.writeFile)。 */
 function writeWrapperGuarded(
   roomId: string,
-  wrapper: PersistedWrapper,
+  json: string,
   recheckTombstone = true,
 ): Promise<void> {
   return enqueueRoom(roomId, async () => {
     if (recheckTombstone && deletedRoomIds.has(roomId)) return;
     await ensureDir();
-    await writeNow(roomId, wrapper);
+    await writeNow(roomId, json);
   });
 }
 
@@ -243,6 +244,13 @@ export async function saveRoom(
 ): Promise<void> {
   // 墓碑检查必须在构造快照前完成;目录创建也放入串行操作,避免删除期间 mkdir/写盘。
   if (deletedRoomIds.has(roomId)) return;
+  // 快照在稳定点同步序列化,debounce/immediate 推迟的只有「写文件」这一步:sanitizeState
+  // 是浅展开,wrapper.state 仍持有 players/cardMap/zones/turn 等的活引用;若等到定时器
+  // 触发才 stringify,引擎在 DEBOUNCE_MS 内恢复结算时落盘的就是半结算状态,而同一份
+  // wrapper 里的 seed/actionLog/snapshotAtMs/pending 仍描述早先的稳定点 —— restoreState
+  // 按它重放并 diffRestoredState 比对时产生假不一致(SGS_RESTORE_STRICT=1 下直接抛错)。
+  // saveRoom 在引擎 onStateChange 调用栈内同步执行:序列化失败绝不能抛进引擎,与 writeNow
+  // 写盘失败同样只记日志、放弃本次写入。
   const wrapper: PersistedWrapper = {
     roomName: meta.roomName,
     maxPlayers: meta.maxPlayers,
@@ -266,6 +274,13 @@ export async function saveRoom(
     savedAt: Date.now(),
     engineBuildId: BUILD_ID,
   };
+  let json: string;
+  try {
+    json = JSON.stringify(wrapper);
+  } catch (err) {
+    log.err(`serialize failed for room ${roomId}`, err);
+    return;
+  }
 
   if (immediate) {
     const existing = pendingTimers.get(roomId);
@@ -274,21 +289,20 @@ export async function saveRoom(
       pendingTimers.delete(roomId);
     }
     pendingWrappers.delete(roomId);
-    return writeWrapperGuarded(roomId, wrapper, false);
+    return writeWrapperGuarded(roomId, json, false);
   }
 
   // 只保留最新 debounce 快照。timer 身份检查可防止已清除的旧回调回写。
-  pendingWrappers.set(roomId, wrapper);
+  pendingWrappers.set(roomId, json);
   const existing = pendingTimers.get(roomId);
   if (existing) clearTimeout(existing);
   const timer = setTimeout(() => {
     if (pendingTimers.get(roomId) !== timer) return;
     pendingTimers.delete(roomId);
-    const current = pendingWrappers.get(roomId);
-    if (!current || current !== wrapper) return;
+    if (pendingWrappers.get(roomId) !== json) return;
     pendingWrappers.delete(roomId);
     if (deletedRoomIds.has(roomId)) return;
-    void writeWrapperGuarded(roomId, wrapper).catch(() => {
+    void writeWrapperGuarded(roomId, json).catch(() => {
       // writeNow 已记录错误;定时写失败不得产生未处理 rejection,也不得毒化后续队列。
     });
   }, DEBOUNCE_MS);
@@ -359,13 +373,13 @@ export async function listPersistedRooms(): Promise<string[]> {
 
 export async function flushPendingWrites(): Promise<void> {
   const pending: Promise<unknown>[] = [];
-  for (const [roomId, wrapper] of pendingWrappers) {
+  for (const [roomId, json] of pendingWrappers) {
     const timer = pendingTimers.get(roomId);
     if (timer) clearTimeout(timer);
     pendingTimers.delete(roomId);
     pendingWrappers.delete(roomId);
     if (deletedRoomIds.has(roomId)) continue;
-    pending.push(writeWrapperGuarded(roomId, wrapper));
+    pending.push(writeWrapperGuarded(roomId, json));
   }
   // 快照本身可能在 flush 扫描后才进入房间链;等待当前链尾即可确保本次 flush 的所有排队 IO 完成。
   for (const chain of roomChains.values()) pending.push(chain);

@@ -65,7 +65,6 @@ export function onInit(skill: Skill, state: GameState) {
   //     标版节命无"死亡时"条款,故荀彧因伤害死亡(无人救)时此处 alive=false → 不触发。
   registerAfterHook(state, skill.id, ownerId, '伤害结算结束后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const amount = atom.amount ?? 0;
     if (amount <= 0) return;
     const self = ctx.state.players[ownerId];
@@ -106,7 +105,7 @@ export function onInit(skill: Skill, state: GameState) {
         await applyAtom(ctx.state, { type: '摸牌', player: target, count: drawCount });
       }
     }
-  });
+  }, { ownerIs: 'target' });
 
 }
 

@@ -42,7 +42,6 @@ export function onInit(skill: Skill, state: GameState) {
     '检测有效性',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if (!armorIsTengjia(ctx.state)) return;
       const cardId = atom.cardId;
       if (!cardId) return;
@@ -55,7 +54,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (isNormalSlash || isAOE) {
         return { kind: 'cancel' };
       }
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ② 受到伤害时:火焰伤害 +1
@@ -66,12 +65,11 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if (!armorIsTengjia(ctx.state)) return;
       if (atom.damageType !== '火焰') return;
       const baseAmount = atom.amount ?? 1;
       return { kind: 'modify', atom: { ...ctx.atom, amount: baseAmount + 1 } as typeof ctx.atom };
-    },
+    }, { ownerIs: 'target' },
   );
 
 }

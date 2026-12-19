@@ -46,7 +46,7 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
@@ -111,7 +111,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if (atom.target === undefined || atom.target === ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     // 必须是【杀】造成的伤害(转化杀的影子卡 name 仍为 '杀')
@@ -206,7 +205,7 @@ export function onInit(skill: Skill, state: GameState) {
     } finally {
       await popFrame(ctx.state);
     }
-  });
+  }, { ownerIs: 'source' });
 }
 
 export const onMount = makeConfirmMount('respond', {

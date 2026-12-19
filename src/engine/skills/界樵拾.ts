@@ -59,7 +59,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(回合结束 = 结束阶段) after-hook:任意玩家的结束阶段都触发 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '回合结束') return; // 结束阶段 = engine phase '回合结束'
     const currentPlayer = atom.player;
     if (typeof currentPlayer !== 'number') return;
@@ -100,7 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (ownerHand !== turnHand) {
       st.localVars[DISABLED_KEY(ownerId)] = st.turn.round;
     }
-  });
+  }, {  });
 
 }
 

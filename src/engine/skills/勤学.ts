@@ -43,8 +43,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始 after-hook:勤学主逻辑(准备 或 回合结束)──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     if (atom.phase !== '准备' && atom.phase !== '回合结束') return;
     // 觉醒技:整局一次
     if (isAwakened(ctx.state.players[ownerId]?.vars, AWAKENED_KEY)) return;
@@ -92,7 +90,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 3. 永久获得"攻心"(衍生技)
     await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: '攻心' });
-  });
+  }, { ownerIs: 'player' });
 
 }
 

@@ -12,6 +12,7 @@
 // 保守全纳入(后端 validate 兜底),candidates 退化为「所有存活」。共用本投影后
 // filter 与前端 UI 看到同一字段集;新增字段只改这一处。
 import type { GameState, GameView, Json } from '../types';
+import { PRE_SELECT_HEALTH } from '../types';
 import { getDistanceAttackMod, getDistanceDefenseMod, getDistanceAttackRange } from '../rules/vars-keys';
 
 export interface ProjectPlayerOpts {
@@ -42,8 +43,11 @@ export function projectPlayer(
     name: hideChar ? (p.nickname ?? p.name) : p.name,
     character: hideChar ? '' : p.character,
     faction: hideChar ? undefined : p.faction,
-    health: p.health,
-    maxHealth: p.maxHealth,
+    // 体力同属角色保密字段:分配武将 apply 已把所选武将的体力上限写入 state,
+    // 非本人视角直接投影会泄漏隐藏武将的体力,也与增量视图(红化事件不改体力)分叉;
+    // 选将期投影选前占位值,选将结束由 亮将 原子统一公开。
+    health: hideChar ? PRE_SELECT_HEALTH : p.health,
+    maxHealth: hideChar ? PRE_SELECT_HEALTH : p.maxHealth,
     alive: p.alive,
     equipment: { ...p.equipment },
     skills: hideChar ? [] : [...p.skills],

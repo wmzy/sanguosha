@@ -89,13 +89,12 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 游戏开始初始化(化身/界巧变先例):'回合开始' after-hook,首次触发加 3 点护甲 ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
     const st = ctx.state;
-    if (!st.players[ownerId]?.alive) return;
     if (st.localVars[INIT_KEY(ownerId)]) return;
     st.localVars[INIT_KEY(ownerId)] = true;
     await addArmor(st, ownerId);
     await addArmor(st, ownerId);
     await addArmor(st, ownerId);
-  });
+  }, { requireAlive: true });
 
   // ── 护甲减伤:before-hook on 受到伤害时,吸收伤害、扣减护甲 ──
   registerBeforeHook(
@@ -105,7 +104,6 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const amount = atom.amount ?? 0;
       if (amount <= 0) return;
       const armor = armorCount(ctx.state, ownerId);
@@ -115,7 +113,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 先扣减护甲 mark(经 去标记 atom,view 同步),再 modify atom
       await removeArmor(ctx.state, ownerId, absorbed);
       return { kind: 'modify', atom: { ...ctx.atom, amount: newAmount } as typeof ctx.atom };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── 首伤回血/再伤失血:after-hook on 受到伤害后 ──
@@ -126,7 +124,6 @@ export function onInit(skill: Skill, state: GameState) {
   //   owner 未被救活(死亡)时 alive=false,下方 !alive 检查跳过回血。
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const finalAmount = atom.amount ?? 0;
     if (finalAmount <= 0) return; // 全吸收 → 不计
 
@@ -141,7 +138,7 @@ export function onInit(skill: Skill, state: GameState) {
       await applyAtom(ctx.state, { type: '失去体力', target: ownerId, amount: 1 });
     }
     self.vars[DAMAGE_COUNT_KEY] = count + 1;
-  });
+  }, { ownerIs: 'target' });
 
 }
 

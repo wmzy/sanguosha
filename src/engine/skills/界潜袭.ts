@@ -163,8 +163,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(准备) after-hook:潜袭主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     if (atom.phase !== '准备') return;
     if (!ctx.state.players[ownerId]?.alive) return;
 
@@ -251,7 +249,7 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     await popFrame(ctx.state);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 禁色 before-hook:请求回应(覆盖出牌型 prompt) ──
   registerBeforeHook(
@@ -343,7 +341,6 @@ export function onInit(skill: Skill, state: GameState) {
     '造成伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if ((atom.amount ?? 0) <= 0) return;
       const cardId = atom.cardId;
       if (typeof cardId !== 'string') return;
@@ -353,14 +350,12 @@ export function onInit(skill: Skill, state: GameState) {
         kind: 'modify',
         atom: { ...ctx.atom, amount: (atom.amount ?? 0) + 1 } as typeof ctx.atom,
       };
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ── 回合结束 after-hook:清所有玩家的界潜袭禁色标签 ──
   //    仅 owner 自己的回合结束触发(禁色标签绑本回合,潜袭在 owner 回合准备阶段加)。
   registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     for (const p of ctx.state.players) {
       for (const tag of ALL_TAGS) {
         if (p.tags.includes(tag)) {
@@ -368,7 +363,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
       }
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

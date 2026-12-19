@@ -138,9 +138,7 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 主效果:指定目标 after-hook ──
   registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '指定目标') return;
-    if (atom.source !== ownerId) return; // 徐盛使用的杀
+    const atom = ctx.atom; // 徐盛使用的杀
     if (!isSlashCardById(ctx.state, atom.cardId)) return; // 仅杀触发
     const target = atom.target;
     if (typeof target !== 'number') return;
@@ -213,7 +211,7 @@ export function onInit(skill: Skill, state: GameState) {
     } finally {
       await popFrame(ctx.state);
     }
-  });
+  }, { ownerIs: 'source' });
 
   // ── 增伤效果:造成伤害 before-hook ──
   registerBeforeHook(
@@ -222,8 +220,7 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '造成伤害时',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.source !== ownerId) return; // 徐盛造成的伤害
+      const atom = ctx.atom; // 徐盛造成的伤害
       if (!isSlashCardById(ctx.state, atom.cardId)) return; // 仅杀伤害
       const target = atom.target;
       if (typeof target !== 'number') return;
@@ -240,13 +237,12 @@ export function onInit(skill: Skill, state: GameState) {
         kind: 'modify',
         atom: { ...ctx.atom, amount: amount + 1 },
       };
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ── 回合结束 after-hook:归还所有破军移出的牌 ──
   registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '回合结束') return;
     const turnOwner = atom.player;
     // 遍历所有玩家,归还"移出所在回合 = 当前回合主"的暂存牌。
     // 破军可能在他人回合触发(借刀杀人/乱武 逼徐盛出杀),故按 EXILE_TURN_KEY
@@ -262,7 +258,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       delete p.vars[EXILE_TURN_KEY];
     }
-  });
+  }, {  });
 
 }
 

@@ -40,7 +40,6 @@ export function onInit(skill: Skill, state: GameState) {
     '检测有效性',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const source = atom.source;
       if (source === undefined || source === ownerId) return; // 仅其他角色
       const cardId = atom.cardId;
@@ -64,7 +63,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (sourcePlayer.hand.length >= selfPlayer.hand.length) {
         return { kind: 'cancel' };
       }
-    },
+    }, { ownerIs: 'target' },
   );
 
 }

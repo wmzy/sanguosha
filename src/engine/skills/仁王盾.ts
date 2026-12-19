@@ -22,7 +22,6 @@ export function onInit(skill: Skill, state: GameState) {
     '检测有效性',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const killCardId = atom.cardId;
       if (!killCardId) return;
       const killCard = ctx.state.cardMap[killCardId];
@@ -32,6 +31,6 @@ export function onInit(skill: Skill, state: GameState) {
       if (killCard.color === '黑') {
         return { kind: 'cancel' };
       }
-    },
+    }, { ownerIs: 'target' },
   );
 }

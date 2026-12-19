@@ -78,8 +78,6 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '询问闪',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if (ctx.state.turn.vars[ACTIVE_VAR] !== ownerId) return;
       // 从帧 params 读当前杀的 cardId(杀.execute pushFrame 时传入)
       const cardId = ctx.params?.cardId as string | undefined;
@@ -89,14 +87,13 @@ export function onInit(skill: Skill, state: GameState) {
       if (card?.name !== '杀') return;
       if (card.color !== '红') return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ─── 失去体力 after-hook:摸3张 + (若出牌阶段)激活红色杀增益 ──────────
   //    挂在'失去体力'而非'受到伤害'(诈降只对失去体力触发,不对伤害触发)。
   registerAfterHook(state, skill.id, ownerId, '失去体力', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
 
     // 1. 摸3张牌(无条件——任何阶段失去体力都摸)
@@ -108,7 +105,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 投影到 view.turnUsage,供前端 viewSlashMax/viewDistance 推断(通用前缀 key)
       await projectSlashExtra(ctx.state, ownerId, '诈降', 1);
     }
-  });
+  }, { ownerIs: 'target' });
 
   // provider/exemptor/hook 是 WeakMap 注册表,需显式卸载;hooks 随 state-bound 注册表自动清理。
 }

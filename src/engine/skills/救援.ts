@@ -9,7 +9,7 @@
 // 关键点:
 //   - 主公技:仅孙权为主公(ownerId===0,主公固定 0 号位,见 选将.ts)时生效。
 //     参考激将/若愚的主公判定。非主公座次时 hook 注册但不触发。
-//   - "其他吴势力角色对你使用【桃】的回复值+1":引擎濒死求桃流程(系统规则.runDyingFlow)
+//   - "其他吴势力角色对你使用【桃】的回复值+1":引擎濒死求桃流程(flows/death.ts 的 runDyingFlow)
 //     在有人出桃救援时 apply 回复体力{target=濒死者=孙权, source=救援者}。
 //     桃/酒/急救.respond 均 设 localVars['求桃/已救']=true,runDyingFlow 在 applyAtom
 //     返回后才清除此标志,故本 after-hook 执行时该标志仍为 true——以此精确识别
@@ -39,8 +39,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   registerAfterHook(state, skill.id, ownerId, '回复体力', async (ctx) => {
     const atom = ctx.atom;
-    // 仅当被回复者是孙权本人(被救援)
-    if (atom.target !== ownerId) return;
     // 主公技:仅孙权为主公(座次 0)时生效
     if (ownerId !== 0) return;
     // 必须是"其他角色"救援(source 存在且非本人);bonus 回复体力无 source,自动不再触发
@@ -55,7 +53,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 孙权(桃的目标)额外回复1点体力(受 maxHealth 钳制;不携带 source 以避免重入)
     await applyAtom(ctx.state, { type: '回复体力', target: ownerId, amount: 1 });
-  });
+  }, { ownerIs: 'target' });
 
 }
 

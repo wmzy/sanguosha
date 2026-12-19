@@ -38,9 +38,7 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 死亡时 after:蔡文姬死亡时(系统处理牌之前),移除杀手全部武将技 ──
   // killer 由 死亡时 atom 携带(runDeathFlow 从 localVars['死亡/killer'] 透传)。
   registerAfterHook(state, skill.id, ownerId, '死亡时', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '死亡时') return;
-    if (atom.player !== ownerId) return; // 仅蔡文姬本人死亡时触发
+    const atom = ctx.atom; // 仅蔡文姬本人死亡时触发
 
     const killer = atom.killer;
     if (killer === undefined) return; // 无来源(如体力致死)
@@ -62,7 +60,7 @@ export function onInit(skill: Skill, state: GameState) {
     for (const skillId of toRemove) {
       await applyAtom(ctx.state, { type: '移除技能', player: killer, skillId });
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

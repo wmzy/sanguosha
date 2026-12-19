@@ -139,12 +139,11 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 游戏开始初始化(化身先例):'回合开始' after-hook,首次触发加 2 枚"变" ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
     const st = ctx.state;
-    if (!st.players[ownerId]?.alive) return;
     if (st.localVars[INIT_KEY(ownerId)]) return;
     st.localVars[INIT_KEY(ownerId)] = true;
     await addBian(st, ownerId);
     await addBian(st, ownerId);
-  });
+  }, { requireAlive: true });
 
   // ── 阶段开始 before hook:可跳过阶段的主逻辑 ──
   registerBeforeHook(
@@ -237,8 +236,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始 after hook:结束阶段手牌数检查,符合条件 +1 "变" ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     if (atom.phase !== '回合结束') return; // "结束阶段" = phase '回合结束'
     const st = ctx.state;
     const self = st.players[ownerId];
@@ -250,7 +247,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (history.includes(current)) return;
     await addBian(st, ownerId);
     appendHistory(st, ownerId, current);
-  });
+  }, { ownerIs: 'player' });
 
 }
 

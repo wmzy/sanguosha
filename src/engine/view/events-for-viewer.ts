@@ -2,8 +2,8 @@
 import type { GameState, GameEventEnvelope } from '../types';
 
 export function eventsForViewer(state: GameState, viewer: number, sinceSeq = 0): GameEventEnvelope[] {
-  // atomHistory 的 seq 单调递增(applyAtom / notifyPendingResolved / pushNotify / pendingChanged
-  // 都是先 state.seq += 1 再 push;回滚同步截断 history + 回退 seq;服务端裁剪只从头部摘除),
+  // atomHistory 的 seq 单调递增(applyAtom / notifyPendingResolved / pushNotify / pendingChanged /
+  // cardMap 的 viewSync 都是先 state.seq += 1 再 push;回滚同步截断 history + 回退 seq;服务端裁剪只从头部摘除),
   // 故二分定位首个 seq > sinceSeq 的条目,跳过水位以下的前缀(广播/重连每个连接各扫一遍)。
   // NaN 水位:比较恒为 false → lo 停在 0,与线性版(恒不跳过)一致。
   const history = state.atomHistory;
@@ -18,7 +18,8 @@ export function eventsForViewer(state: GameState, viewer: number, sinceSeq = 0):
   for (let i = lo; i < history.length; i++) {
     const entry = history[i];
     const envelope: GameEventEnvelope = { seq: entry.seq, timestamp: entry.timestamp };
-    if (entry.kind === 'atom') {
+    // viewSync(cardMap 增量)不分 owner:ownerViews 为空表,恒落到 othersView。
+    if (entry.kind === 'atom' || entry.kind === 'viewSync') {
       const owner = entry.viewEvents.ownerViews.get(viewer);
       const event = owner === null ? null : owner ?? entry.viewEvents.othersView;
       if (event) envelope.view = event;

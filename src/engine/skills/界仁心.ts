@@ -10,7 +10,7 @@
 //
 // 实现要点:
 //   - 触发时机:陷入濒死 after-hook(target ≠ ownerId, target.health ≤ 0)。
-//     陷入濒死 atom 由系统规则 runDyingFlow 在 造成伤害/失去体力 后触发;
+//     陷入濒死 atom 由 flows/death.ts 的 runDyingFlow 在 造成伤害/失去体力 后触发;
 //     本 hook 在 runDyingFlow 进入求桃循环前运行,救活后 health>0 → 循环退出。
 //   - 前置检查:仁心 owner 持有至少一张装备牌(手牌或装备区),否则跳过询问。
 //   - 弃置装备牌:接受 cardId 参数,validate 校验 cardId 在 owner 手牌或装备区,

@@ -88,7 +88,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 造成伤害 after-hook:ownerId 受伤 → 询问 → 抽牌 ──
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const amount = atom.amount ?? 0;
     if (amount <= 0) return;
     const st = ctx.state;
@@ -116,7 +115,7 @@ export function onInit(skill: Skill, state: GameState) {
     const pool = getHuashenPool(player.vars) ?? [];
     pool.push(drawn);
     player.vars[POOL_KEY] = pool;
-  });
+  }, { ownerIs: 'target' });
 
 }
 

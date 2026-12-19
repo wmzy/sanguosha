@@ -156,9 +156,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── 触发 A:询问闪 after hook(界张角打出闪后触发) ───────────
   registerAfterHook(state, skill.id, ownerId, '询问闪', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '询问闪') return;
-    if (atom.target !== ownerId) return;
 
     const me = ctx.state.players[ownerId];
     if (!me?.alive) return;
@@ -167,7 +164,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (!isCancelled(ctx.state, (ctx.frame.params.cardId as string) ?? '', ownerId)) return;
 
     await run雷击Flow(ctx.state, ownerId, '已使用/打出闪');
-  });
+  }, { ownerIs: 'target' });
 
   // ─── 触发 B:添加延时锦囊 after hook(界张角使用闪电后触发) ────
   registerAfterHook(
@@ -177,9 +174,6 @@ export function onInit(skill: Skill, state: GameState) {
     '添加延时锦囊',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '添加延时锦囊') return;
-      // 仅当界张角对自己使用闪电(自己判定区放置闪电,且 source 是自己)
-      if (atom.player !== ownerId) return;
       if (atom.trick?.name !== '闪电') return;
       if (atom.trick?.source !== ownerId) return;
 
@@ -187,7 +181,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!me?.alive) return;
 
       await run雷击Flow(ctx.state, ownerId, '已使用闪电');
-    },
+    }, { ownerIs: 'player' },
   );
 
 }

@@ -57,8 +57,16 @@ const STICKY_REVEAL_TYPES = new Set(['展示', '展示结束']);
  * (EventBanner 需 card 字段,ActionOverlay 需 target),进入播放队列只是 duration 空转,
  * 会阻塞后续牌操作事件的展示。让它们退出 banner 队列(仅响音效 + 进历史条),
  * 回合切换不再串行累积数百毫秒延迟。
+ * cardMapSync 同理:纯 cardMap 数据同步(无卡牌/目标,横幅本就不渲染),duration 0 仍会被
+ * 播放器抬到 MIN_VISIBLE_MS(400ms)空占定时槽,故一并归入结构事件。
  */
-const STRUCTURAL_TYPES = new Set(['回合开始', '回合结束', '阶段开始', '阶段结束']);
+const STRUCTURAL_TYPES = new Set([
+  '回合开始',
+  '回合结束',
+  '阶段开始',
+  '阶段结束',
+  'cardMapSync',
+]);
 
 function isStructural(event: ViewEvent): boolean {
   return STRUCTURAL_TYPES.has(event.type);

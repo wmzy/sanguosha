@@ -101,7 +101,6 @@ const OPTIONS: LiegongOptions = {
       '造成伤害时',
       async (ctx): Promise<HookResult | void> => {
         const atom = ctx.atom;
-        if (atom.source !== ownerId) return;
         if ((atom.amount ?? 0) <= 0) return;
         const targetIdx = atom.target;
         if (targetIdx === undefined) return;
@@ -117,7 +116,7 @@ const OPTIONS: LiegongOptions = {
           kind: 'modify',
           atom: { ...ctx.atom, amount: (atom.amount ?? 0) + 1 } as typeof ctx.atom,
         };
-      },
+      }, { ownerIs: 'source' },
     );
   },
 };

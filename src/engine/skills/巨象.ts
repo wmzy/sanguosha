@@ -44,12 +44,10 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '询问杀',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       // 仅南蛮入侵结算中(决斗等也用 询问杀,需区分)
       if (topFrame(ctx.state)?.skillId !== '南蛮入侵') return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ─── 效果A(2):南蛮入侵对祝融造成的伤害无效 ───
@@ -60,11 +58,10 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if (!atom.cardId) return;
       if (ctx.state.cardMap[atom.cardId]?.name !== '南蛮入侵') return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ─── 效果B:其他角色使用的南蛮入侵结算后进弃牌堆时,祝融获得它 ───

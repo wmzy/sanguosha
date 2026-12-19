@@ -125,13 +125,12 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 重置 lostSha 计数 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     const self = ctx.state.players[ownerId];
     if (!self) return;
     await setPlayerVarUsage(ctx.state, ownerId, LOST_SHA_KEY, 0);
-  });
+  }, {  });
 
   // ── 移动牌 after-hook:owner 手牌中的【杀】移出 → lostSha +1 ──
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
@@ -163,7 +162,6 @@ export function onInit(skill: Skill, state: GameState) {
   //   before-hook 先于 atom apply 与所有 after-hook,return void = 不 cancel,阶段正常推进。
   registerBeforeHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     const st = ctx.state;
@@ -196,7 +194,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 3. 目标摸 2 张
     await applyAtom(st, { type: '摸牌', player: target, count: 2 });
-  });
+  }, {  });
 
 }
 

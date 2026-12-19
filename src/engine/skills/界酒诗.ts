@@ -39,7 +39,7 @@ import {
   registerAfterHook,
   hasBlockingPending,
 } from '../core/skill';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { JIEJIUSHI_FLIP_BACK_KEY, JIUSHI_FLIP_CHOICE_KEY } from '../rules/vars-keys';
@@ -153,7 +153,6 @@ export function onInit(skill: Skill, state: GameState) {
   // 故保留手写两行守卫(target/amount)。
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
 
     const self = ctx.state.players[ownerId];
@@ -172,7 +171,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (!flip) return;
 
     await flipBackToFaceUp(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'target' });
 
 }
 

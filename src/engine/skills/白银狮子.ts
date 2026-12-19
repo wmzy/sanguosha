@@ -30,11 +30,10 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if ((atom.amount ?? 0) <= 1) return;
       if (!equippedSilverLion(ctx.state, ownerId)) return;
       return { kind: 'modify', atom: { ...ctx.atom, amount: 1 } as typeof ctx.atom };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── 失去装备区里的白银狮子 → 回复 1 点体力(锁定技,无条件)──
@@ -58,10 +57,9 @@ export function onInit(skill: Skill, state: GameState) {
   // 路径 2:弃置(过河拆桥/寒冰剑/麒麟弓/制衡 等直接弃装备)
   registerBeforeHook(state, skill.id, ownerId, '弃置', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const armorId = equippedSilverLion(ctx.state, ownerId);
     if (armorId && (atom.cardIds ?? []).includes(armorId)) ctx.state.localVars[loseKey] = true;
-  });
+  }, { ownerIs: 'player' });
   // 路径 3:获得(顺手牵羊/反馈 从装备区顺走)
   registerBeforeHook(state, skill.id, ownerId, '获得', async (ctx) => {
     const atom = ctx.atom;
@@ -90,10 +88,8 @@ export function onInit(skill: Skill, state: GameState) {
     await healIfLost(ctx.state);
   });
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     await healIfLost(ctx.state);
-  });
+  }, { ownerIs: 'player' });
   registerAfterHook(state, skill.id, ownerId, '获得', async (ctx) => {
     const atom = ctx.atom;
     if (atom.from !== ownerId) return;

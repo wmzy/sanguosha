@@ -51,8 +51,6 @@ export function onInit(skill: Skill, state: GameState) {
   //   界版变化:回合内弃置杀时也触发(标版仅回合外)
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '弃置') return;
-    if (atom.player !== ownerId) return;
 
     if (ctx.state.currentPlayerIndex === ownerId) {
       // 界版:回合内仅当弃置的牌含【杀】时触发
@@ -64,7 +62,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 标版:回合外任何弃置都触发
       await triggerTunTianOutOfTurn(ctx, ownerId, CONFIRM_RT, title('弃置'));
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

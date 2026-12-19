@@ -36,7 +36,7 @@ import {
   registerOnOwnSlashDodged,
   makeConfirmMount,
 } from '../util/skillRuntime';
-import { runUseFlow, chargeOnSettle } from './cards/use-card';
+import { runUseFlow, chargeOnSettle } from '../flows/use-card';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {

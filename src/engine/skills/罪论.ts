@@ -126,7 +126,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(回合结束) after-hook:罪论主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx): Promise<void> => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '回合结束') return;
     if (atom.player !== ownerId) return;
 
@@ -254,7 +253,7 @@ export function onInit(skill: Skill, state: GameState) {
         });
       }
     }
-  });
+  }, {  });
 
 }
 

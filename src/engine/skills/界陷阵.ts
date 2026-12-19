@@ -149,7 +149,6 @@ export function onInit(skill: Skill, state: GameState) {
     '指定目标',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       const winTarget = ctx.state.turn.vars[WIN_VAR];
       if (typeof winTarget !== 'number') return;
       if (atom.target !== winTarget) return;
@@ -161,7 +160,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (card?.name !== '杀') return;
       // winTarget 的防具技能实例 → 临时卸载并记录(已记录则不重复)
       stripTargetArmor(ctx.state, ownerId, winTarget);
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ─── 恢复被临时卸载的 winTarget 防具(两个时机:造成伤害后 / 被抵消) ──
@@ -184,7 +183,6 @@ export function onInit(skill: Skill, state: GameState) {
     '成为目标',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       const lostTarget = ctx.state.turn.vars[LOST_VAR];
       if (typeof lostTarget !== 'number') return;
       if (atom.target !== lostTarget) return;
@@ -194,7 +192,7 @@ export function onInit(skill: Skill, state: GameState) {
       const card = ctx.state.cardMap[cardId];
       if (card?.name !== '杀') return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'source' },
   );
 }
 

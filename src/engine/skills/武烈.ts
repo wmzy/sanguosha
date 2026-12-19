@@ -113,8 +113,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
-      if (atom.player !== ownerId) return;
       if (atom.phase !== '回合结束') return;
       const st = ctx.state;
       const self = st.players[ownerId];
@@ -200,7 +198,7 @@ export function onInit(skill: Skill, state: GameState) {
         const lieMark: Mark = { id: LIE_MARK_ID, scope: t, payload: { source: ownerId } };
         await applyAtom(st, { type: '加标记', player: t, mark: lieMark });
       }
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ── 造成伤害 before-hook:目标有「烈」→ 移去1枚「烈」+ 防止此伤害 ──

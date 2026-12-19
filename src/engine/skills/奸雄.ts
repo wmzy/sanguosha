@@ -57,7 +57,6 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
     // 造成伤害 after:曹操受伤后询问是否发动
     registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       // 清除上一轮残留的 wantCard:若上次记录的牌被其他 hook(如天妒)截走、
       // 从未进入弃牌堆,移动牌 hook 不会删除它;此处不清理会在后续该牌入弃牌堆时被误拿。
       delete ctx.state.localVars[WANTCARD_KEY];
@@ -97,7 +96,7 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
         }
       }
       delete ctx.state.localVars[CHOICE_KEY];
-    });
+    }, { ownerIs: 'target' });
 
     // 移动牌 after:延迟拿取伤害牌——当 wantCard 指定的牌被移入弃牌堆时,转为曹操手牌
     registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {

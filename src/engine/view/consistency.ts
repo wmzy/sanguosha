@@ -3,13 +3,18 @@
 //
 // 运行时使用方:
 //   - 测试 harness:每次 processAllEvents 后自动对比(默认开启);
-//   - 调试会话(session):维护每个 viewer 的影子视图,在每个状态变更后对比并记录漂移。
+//   - 会话(session)两档:debug 房逐 atom 对比全部 viewer 的影子视图,只记日志;
+//     生产房逐稳定点对账单个轮转 viewer,漂移时记日志并重发基线自愈。
+//   - 距离判据对账(diffDistanceParity):引擎侧 rules/distance.ts 与 view 侧
+//     rules/viewDistance.ts 两套手工维护的距离实现,运行时逐座次对核对。
 // 对比口径必须与客户端 reducer 的实际更新字段一致,否则会产出误报:
 //   - log 由 actionLog / toViewLog 两条来源生成,不参与对比;
 //   - deadline/deadlineTotalMs 读取实时时钟,不参与对比;
 //   - turn.vars 是已知架构差异(buildView 投影内部用量键,applyView 只同步 turnUsage);
 //   - pending 的 prompt 只对 target viewer 比,observer 的标题文案是展示装饰。
 import type { ActionPrompt, GameState, GameView } from '../types';
+import { effectiveDistance, inAttackRange } from '../rules/distance';
+import { viewCanAttack, viewEffectiveDistance } from '../rules/viewDistance';
 import { buildView } from './buildView';
 
 /** 规范化 prompt 用于对比:只留 type/title/min/max,丢弃 filter 函数(不可比) */
@@ -145,19 +150,64 @@ export function deepDiff(expected: unknown, actual: unknown, path = ''): string[
 }
 
 /**
- * 对比单个 viewer 的增量视图与 buildView(state, viewer)(权威全量)。
- * 不一致时抛出含所有差异的详细错误。
- * 这是 toViewEvents/applyView 契约的自动验证器:增量视图必须收敛于全量视图。
+ * 对比单个 viewer 的增量视图与 buildView(state, viewer)(权威全量),返回全部差异路径
+ * (空数组 = 一致)。这是 toViewEvents/applyView 契约的自动验证器:增量视图必须收敛于全量视图。
+ * authoritative:调用方已经算好的 buildView(state, viewer)——同一稳定点还要拿它做距离对账时
+ * 传入复用,省一次全量投影;缺省现算。
  */
-export function assertViewConsistency(view: GameView, state: GameState, viewer: number): void {
-  const baseline = buildView(state, viewer);
-  const expected = normalizeViewForCompare(baseline);
-  const actual = normalizeViewForCompare(view);
-  const diffs = deepDiff(expected, actual);
-  if (diffs.length === 0) return;
+export function diffViewConsistency(
+  view: GameView,
+  state: GameState,
+  viewer: number,
+  authoritative: GameView = buildView(state, viewer),
+): string[] {
+  return deepDiff(normalizeViewForCompare(authoritative), normalizeViewForCompare(view));
+}
+
+/** 差异列表 → 可读报告(assertViewConsistency 的错误文本与 session 的漂移日志共用同一格式)。 */
+export function formatViewDiffs(viewer: number, diffs: string[]): string {
   const header = `视图不一致 [viewer=${viewer}]:(buildView 权威 vs processedView 增量)
   这通常意味着某 atom 的 toViewEvents/applyView 与 apply 不对称。
   diff 基准 = buildView(state, ${viewer}),被比 = processedView`;
   const body = diffs.map((d, i) => `  ${i + 1}. ${d}`).join('\n');
-  throw new Error(`${header}\n${body}`);
+  return `${header}\n${body}`;
+}
+
+/** 断言版:有差异即抛出含全部差异的详细错误(测试 harness 用)。 */
+export function assertViewConsistency(view: GameView, state: GameState, viewer: number): void {
+  const diffs = diffViewConsistency(view, state, viewer);
+  if (diffs.length > 0) throw new Error(formatViewDiffs(viewer, diffs));
+}
+
+/**
+ * 引擎侧距离判据(rules/distance.ts,基于 GameState)与 view 侧(rules/viewDistance.ts,基于
+ * GameView 投影)的运行时对账:逐有序存活座次对比较「能否出杀」与「实际距离」,每个漂移
+ * 座次对返回一行可读文本(空数组 = 一致)。两套实现各写一份、只靠 tests 的静态/单元契约
+ * 锁同步,线上没有校验——会话的稳定点审计用它在真实对局里兜底。
+ *
+ * 只报 view 比引擎严的方向(引擎可及而 view 不可及,或 view 距离更长):这正是 view 漏投影的
+ * 症状——引擎放行但客户端目标置灰、无头枚举发不出动作。反方向(view 比引擎宽)是设计内差异,
+ * 不报:按牌豁免(成略/诈降/界武圣/界当先/界烈弓)的引擎豁免器没有 cardId 时恒不放行,view 侧
+ * 刻意「激活即放行」(前端 filter 感知不到选中牌的花色/点数),持技/激活期间两侧本就不相等。
+ */
+export function diffDistanceParity(state: GameState, view: GameView): string[] {
+  const players = view.players;
+  const diffs: string[] = [];
+  for (let from = 0; from < state.players.length; from++) {
+    if (!state.players[from].alive) continue;
+    for (let to = 0; to < state.players.length; to++) {
+      if (to === from || !state.players[to].alive) continue;
+      const engineAttack = inAttackRange(state, from, to);
+      const engineDist = effectiveDistance(state, from, to);
+      const viewAttack = viewCanAttack(players, from, to);
+      const viewDist = viewEffectiveDistance(players, from, to);
+      if ((!viewAttack && engineAttack) || viewDist > engineDist) {
+        diffs.push(
+          `距离判据漂移 ${from}→${to}: engine attack=${engineAttack} dist=${engineDist}, ` +
+            `view attack=${viewAttack} dist=${viewDist}`,
+        );
+      }
+    }
+  }
+  return diffs;
 }

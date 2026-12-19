@@ -172,7 +172,6 @@ describe('makeState', () => {
     expect(s.pendingSlots.size).toBe(0);
     expect(s.settlementStack).toEqual([]);
     expect(s.atomStack).toEqual([]);
-    expect(s.cardWrappers).toEqual({});
     expect(s.localVars).toEqual({});
     expect(s.actionLog).toEqual([]);
     expect(s.atomHistory).toEqual([]);

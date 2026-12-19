@@ -63,7 +63,6 @@ export function onInit(skill: Skill, state: GameState) {
   //   所有拼点技均经 runRankCompareFlow 发出 拼点后,本钩子统一消费。
   registerAfterHook(state, skill.id, ownerId, '拼点后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '拼点后') return;
 
     // owner 须为拼点参与方
     const isInitiator = atom.initiator === ownerId;
@@ -112,7 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
       from: { zone: '弃牌堆' },
       to: { zone: '手牌', player: ownerId },
     });
-  });
+  }, {  });
 
 }
 

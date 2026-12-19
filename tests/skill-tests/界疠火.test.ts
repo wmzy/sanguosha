@@ -126,7 +126,7 @@ describe('界疠火', () => {
       targets: [1],
     });
 
-    expect(harness.state.cardMap['ls1#界疠火'].damageType).toBe('火焰');
+    expect(harness.lastPublishedCard('ls1#界疠火')?.damageType).toBe('火焰');
     await P1.pass();
     // 触发代价
     await P0.respond('界疠火', { cardId: 'c0' });

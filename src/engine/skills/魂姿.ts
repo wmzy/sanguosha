@@ -38,8 +38,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     // 仅准备阶段触发(文档「准备阶段」)
     if (atom.phase !== '准备') return;
     // 觉醒技:整局一次
@@ -70,7 +68,7 @@ export function onInit(skill: Skill, state: GameState) {
     //    不在快照),错过时机,故在此显式调用英魂主逻辑。performYinghunPrepare 内有
     //    currentPlayer/health 门控,觉醒后孙策 health=1 < 新 maxHealth,条件满足会正常询问发动。
     await performYinghunPrepare(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
 }
 

@@ -38,7 +38,7 @@
 //   内部 Skill.name = '乱击'(OL 官方技能名,玩家可见)。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
-import { runUseFlow, chargeOnSettle } from './cards/use-card';
+import { runUseFlow, chargeOnSettle } from '../flows/use-card';
 import { askResponse, requireRequestType, registerTransformAction, mountTransformAction, engineCanPlayNowReason, firstTarget, type TransformActionOptions } from '../util/skillRuntime';
 import { alivePlayersClockwiseFrom } from '../util/player-query';
 import { OPTIONS } from './乱击';

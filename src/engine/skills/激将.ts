@@ -19,21 +19,25 @@
 //     '杀/respondKill'(复用 杀.respond)把杀牌移入处理区,调用方(决斗/南蛮)检查
 //     处理区判断已出。全部拒绝 → 主公承受原结算。
 //   - 代使用(requestType==='激将/出杀', 蜀角色 seat):主动激将时,蜀角色选杀+
-//     指定 killTarget,use execute 读 localVars['激将/出杀选择'] → runUseFlow(none)
-//     走完整杀结算,damageType 由 cardMap 自动传导(火杀/雷杀不丢)。
+//     指定 killTarget,use execute 读 请求回应 返回值 result(cardId+targets) →
+//     runUseFlow(none) 走完整杀结算,damageType 由 cardMap 自动传导(火杀/雷杀不丢)。
 import type { GameState, FrontendAPI, GameView, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame, frameCards } from '../core/frame';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import { registerAction, declareAlternativeResponse } from '../core/skill';
-import { engineCanPlayNow, defineConfirmAction, currentRequestType } from '../util/skillRuntime';
+import {
+  engineCanPlayNow,
+  defineConfirmAction,
+  currentRequestType,
+  pollSeats,
+} from '../util/skillRuntime';
 import { inAttackRange } from '../rules/distance';
 import { defaultPlayActive, isLordOwner } from '../rules/action-active';
 import { SLASH_RESPOND_KILL_KEY } from '../rules/vars-keys';
 
-// use(代使用)路径的 localVars 键 / requestType 常量(对齐 乱武/借刀杀人 风格)
+// 主动代使用 requestType / killTarget localVars 键常量
 const REQUEST_TYPE = '激将/出杀';
-const CHOICE_VAR = '激将/出杀选择';
 const KILL_TARGET_VAR = '激将/killTarget';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -51,8 +55,6 @@ export interface JijiangUseOptions {
   readonly displayName: string;
   /** 主动代使用 requestType('激将/出杀'|'界激将/出杀') */
   readonly requestType: string;
-  /** 代使用选择 localVars 键 */
-  readonly choiceVar: string;
   /** killTarget localVars 键 */
   readonly killTargetVar: string;
   /** use validate 失败文案 */
@@ -111,7 +113,7 @@ export function registerJijiangUseAction(
       // 请求回应:蜀角色选一张杀 + 指定目标(固定=killTarget),经 出杀 respond
       const killTargetName =
         typeof killTarget === 'number' ? (state.players[killTarget]?.name ?? '?') : '?';
-      await applyAtom(state, {
+      const response = await applyAtom(state, {
         type: '请求回应',
         requestType: opts.requestType,
         target,
@@ -130,17 +132,16 @@ export function registerJijiangUseAction(
         timeout: 15,
       });
 
-      const choice = state.localVars[opts.choiceVar] as
-        | { cardId: string; targets: number[] }
-        | undefined;
-      delete state.localVars[opts.choiceVar];
+      // 出杀选择 = 请求回应 返回值 result(cardId + targets);result == null = 未出杀
+      const cardId = response?.result?.cardId;
+      const targets = response?.result?.targets;
       delete state.localVars[opts.killTargetVar];
 
       // 官方:出杀 → 走完整杀结算(runUseFlow→杀.resolveSlash),
       //      damageType 由 cardMap 自动传导(火杀/雷杀不再丢失);
       //      不出杀无效果。
-      if (choice?.cardId && Array.isArray(choice.targets) && choice.targets.length > 0) {
-        await runUseFlow(state, target, choice.cardId, choice.targets, '杀');
+      if (typeof cardId === 'string' && Array.isArray(targets) && targets.length > 0) {
+        await runUseFlow(state, target, cardId, targets as number[], '杀');
       }
 
       await popFrame(state);
@@ -154,8 +155,6 @@ export interface JijiangRespondOptions {
   readonly displayName: string;
   /** 主动代使用 requestType('激将/出杀'|'界激将/出杀') */
   readonly useRequestType: string;
-  /** 代使用选择 localVars 键 */
-  readonly useChoiceVar: string;
   /** killTarget localVars 键 */
   readonly killTargetVar: string;
   /** 非激将询问的兜底文案 */
@@ -242,56 +241,54 @@ export function registerJijiangRespondActions(
         const atom = slot?.atom as { type: string; requestType?: string } | undefined;
         const rt = currentRequestType(st, seat);
 
-        // ── 响应型(代打出):逐个请求蜀角色出杀,第一个出杀即止 ──
+        // ── 响应型(代打出):逐个请求蜀角色出杀,第一个出杀即止(pollSeats) ──
         if (atom?.type === '询问杀') {
-          // 从主公起逆时针逐个询问蜀势力角色
-          const numPlayers = st.players.length;
-          for (let offset = 1; offset < numPlayers; offset++) {
-            const allyIdx = (seat - offset + numPlayers) % numPlayers;
-            const ally = st.players[allyIdx];
-            if (!ally?.alive) continue;
-            if (ally.faction !== '蜀') continue;
-            if (ally.hand.length === 0) continue;
+          // 从主公的下家起逆时针逐个询问蜀势力角色
+          await pollSeats(st, {
+            start: (seat - 1 + st.players.length) % st.players.length,
+            canAsk: (allyIdx) => {
+              const ally = st.players[allyIdx];
+              return (
+                allyIdx !== seat &&
+                ally?.alive === true &&
+                ally.faction === '蜀' &&
+                ally.hand.length > 0
+              );
+            },
+            ask: async (allyIdx) => {
+              // 询问该蜀势力角色是否打出杀(复用 '杀/respondKill' requestType,
+              // 蜀角色通过自身 '杀' 技能 respond 把杀牌移入处理区,视为主公打出)
+              await applyAtom(st, {
+                type: '请求回应',
+                requestType: SLASH_RESPOND_KILL_KEY,
+                target: allyIdx,
+                prompt: {
+                  type: 'useCard',
+                  title: `${opts.displayName}:主公(${st.players[seat]?.name ?? `P${seat}`})需要杀,是否打出一张杀?`,
+                  cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
+                },
+                timeout: 15,
+              });
 
-            // 询问该蜀势力角色是否打出杀(复用 '杀/respondKill' requestType,
-            // 蜀角色通过自身 '杀' 技能 respond 把杀牌移入处理区,视为主公打出)
-            await applyAtom(st, {
-              type: '请求回应',
-              requestType: SLASH_RESPOND_KILL_KEY,
-              target: allyIdx,
-              prompt: {
-                type: 'useCard',
-                title: `${opts.displayName}:主公(${st.players[seat]?.name ?? `P${seat}`})需要杀,是否打出一张杀?`,
-                cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
-              },
-              timeout: 15,
-            });
-
-            // 检查处理区:有杀 = 已出,激将结束(杀牌留在处理区供调用方检查)
-            const killCardId = frameCards(st).find((id) => {
-              const c = st.cardMap[id];
-              return c?.name === '杀';
-            });
-            if (killCardId) {
-              // 界版:记录替打的蜀角色(供 询问杀 after-hook 判定"替你打出"触发)
-              opts.onSubstituteKill?.(st, allyIdx);
-              return;
-            }
-            // 该角色拒绝/无杀,继续询问下一个
-          }
+              // 检查处理区:有杀 = 已出,激将结束(杀牌留在处理区供调用方检查)
+              const killCardId = frameCards(st).find((id) => {
+                const c = st.cardMap[id];
+                return c?.name === '杀';
+              });
+              if (killCardId) {
+                // 界版:记录替打的蜀角色(供 询问杀 after-hook 判定"替你打出"触发)
+                opts.onSubstituteKill?.(st, allyIdx);
+                return 'stop';
+              }
+              // 该角色拒绝/无杀,继续询问下一个
+              return 'next';
+            },
+          });
           // 全部拒绝:处理区无杀,execute 结束,主公承受原结算
           return;
         }
 
-        // ── 主动型(代使用):记录蜀角色的出杀选择 ──
-        if (rt === opts.useRequestType) {
-          st.localVars[opts.useChoiceVar] = {
-            cardId: params.cardId as string,
-            targets: params.targets as number[],
-          };
-          return;
-        }
-
+        // 主动型(代使用):回应成功即结果——等待方读 请求回应 返回值 result,这里无需记录。
         // ── 额外窗口(界版被动型):记录选择 ──
         if (rt !== undefined && opts.extraRequestTypes?.includes(rt)) {
           opts.onExtraRequest?.(st, seat, rt, params);
@@ -372,7 +369,6 @@ export function mountJijiangActions(
 const USE_OPTIONS: JijiangUseOptions = {
   displayName: '激将',
   requestType: REQUEST_TYPE,
-  choiceVar: CHOICE_VAR,
   killTargetVar: KILL_TARGET_VAR,
   useError: '现在不能使用激将',
 };
@@ -380,7 +376,6 @@ const USE_OPTIONS: JijiangUseOptions = {
 const RESPOND_OPTIONS: JijiangRespondOptions = {
   displayName: '激将',
   useRequestType: REQUEST_TYPE,
-  useChoiceVar: CHOICE_VAR,
   killTargetVar: KILL_TARGET_VAR,
   respondError: '当前不是激将询问',
 };

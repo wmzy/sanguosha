@@ -146,8 +146,7 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 阳:成为目标后 after-hook(严颜成为其他角色杀的目标) ──
   registerAfterHook(state, skill.id, ownerId, '成为目标后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.target !== ownerId) return; // 严颜成为目标
+    const atom = ctx.atom; // 严颜成为目标
     const source = atom.source;
     if (source === ownerId) return; // 仅"其他角色"
     if (!isSlashCardById(ctx.state, atom.cardId)) return; // 仅杀
@@ -185,12 +184,11 @@ export function onInit(skill: Skill, state: GameState) {
     // 翻转为阴
     ctx.state.players[ownerId].vars[STATE_KEY] = '阴';
     await syncStateView(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'target' });
 
   // ── 阴:指定目标后 after-hook(严颜使用杀指定目标) ──
   registerAfterHook(state, skill.id, ownerId, '指定目标后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.source !== ownerId) return; // 严颜使用的杀
+    const atom = ctx.atom; // 严颜使用的杀
     const target = atom.target;
     if (typeof target !== 'number') return;
     if (target === ownerId) return; // 杀不可指定自己(防御)
@@ -236,13 +234,12 @@ export function onInit(skill: Skill, state: GameState) {
     // 翻转为阳
     ctx.state.players[ownerId].vars[STATE_KEY] = '阳';
     await syncStateView(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'source' });
 
   // ── 回合开始:重新同步转换态到 view(回合结束会整体清空 turnUsage) ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-    if (ctx.atom.player !== ownerId) return;
     await syncStateView(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
 }
 

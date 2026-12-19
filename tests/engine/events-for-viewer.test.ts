@@ -17,7 +17,7 @@ function linearEventsForViewer(state: GameState, viewer: number, sinceSeq = 0): 
   for (const entry of state.atomHistory) {
     if (entry.seq <= sinceSeq) continue;
     const envelope: GameEventEnvelope = { seq: entry.seq, timestamp: entry.timestamp };
-    if (entry.kind === 'atom') {
+    if (entry.kind === 'atom' || entry.kind === 'viewSync') {
       const owner = entry.viewEvents.ownerViews.get(viewer);
       const event = owner === null ? null : owner ?? entry.viewEvents.othersView;
       if (event) envelope.view = event;
@@ -36,15 +36,15 @@ function linearEventsForViewer(state: GameState, viewer: number, sinceSeq = 0): 
 
 /**
  * 合成一段非递减 seq 的 history:含重复 seq(引擎实际不会产生,但契约上允许),
- * 覆盖四种条目形态——公开 atom / 对他人隐藏的 atom / 带 views 分支的 notify /
- * 仅带 pendingViews 的私有 notify,以及三者全空(会被丢弃)的条目。
+ * 覆盖五种条目形态——公开 atom / 对他人隐藏的 atom / viewSync(cardMap 增量) /
+ * 带 views 分支的 notify / 仅带 pendingViews 的私有 notify。
  */
 function buildHistory(): AppliedAtomEntry[] {
   const seqs = [1, 1, 2, 3, 3, 3, 4, 5, 6, 6, 7, 8, 9, 10, 10, 11, 12, 13, 14, 15];
   return seqs.map((seq, i): AppliedAtomEntry => {
     const viewer = i % 4;
     const timestamp = i * 100;
-    switch (i % 4) {
+    switch (i % 5) {
       case 0: {
         const viewEvent = { type: '摸牌', player: viewer, count: 1 } as never;
         return {
@@ -83,6 +83,16 @@ function buildHistory(): AppliedAtomEntry[] {
             ['2', { forP2: true }],
             ['3', { forP3: true }],
           ]),
+        };
+      case 3:
+        return {
+          kind: 'viewSync',
+          seq,
+          timestamp,
+          viewEvents: {
+            ownerViews: new Map(),
+            othersView: { type: 'cardMapSync', removed: [`c${i}`] },
+          },
         };
       default:
         return {

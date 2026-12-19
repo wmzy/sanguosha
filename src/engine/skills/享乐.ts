@@ -72,7 +72,6 @@ export function onInit(skill: Skill, state: GameState) {
     '检测有效性',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const source = atom.source;
       if (source === undefined || source === ownerId) return; // 仅其他角色
       const killCardId = atom.cardId;
@@ -112,7 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       // 没弃/超时 → 杀对刘禅无效
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
 }

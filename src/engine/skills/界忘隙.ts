@@ -149,7 +149,6 @@ export function onInit(skill: Skill, state: GameState) {
   // 造成伤害后:owner 是来源 → other = target
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if (atom.target === undefined || atom.target === ownerId) return;
     const amount = atom.amount ?? 0;
     if (amount <= 0) return;
@@ -157,14 +156,13 @@ export function onInit(skill: Skill, state: GameState) {
       if (!ctx.state.players[atom.target]?.alive) break;
       await forgetGapOnce(ctx.state, atom.target);
     }
-  });
+  }, { ownerIs: 'source' });
 
   // 受到伤害结算结束后:owner 是目标 → other = source
   //   用 时机8「伤害结算结束后」而非 时机6「受到伤害后」:濒死检查在 时机7,
   //   须等濒死结算(救人成功/死亡)之后再判定"该角色"存活与摸牌/给予。
   registerAfterHook(state, skill.id, ownerId, '伤害结算结束后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const source = atom.source;
     if (typeof source !== 'number' || source === ownerId || source < 0) return;
     const amount = atom.amount ?? 0;
@@ -173,7 +171,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!ctx.state.players[source]?.alive) break;
       await forgetGapOnce(ctx.state, source);
     }
-  });
+  }, { ownerIs: 'target' });
 
 }
 

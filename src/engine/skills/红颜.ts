@@ -34,9 +34,6 @@ export function registerSpadeToHeartJudgeHook(
   ownerId: number,
 ): () => void {
   return registerBeforeHook(state, skillId, ownerId, '判定', async (ctx): Promise<HookResult | void> => {
-    const atom = ctx.atom;
-    // 仅拥有者自己的判定:判定牌归其所有,红颜才生效
-    if (atom.player !== ownerId) return;
     const topId = peekTop(ctx.state);
     if (!topId) return;
     const card: Card | undefined = ctx.state.cardMap[topId];
@@ -45,7 +42,7 @@ export function registerSpadeToHeartJudgeHook(
     // 黑桃视为红桃:改花色 + 颜色(在翻开前生效,确保 toViewEvents 展示红桃)
     card.suit = '♥';
     card.color = '红';
-  });
+  }, { ownerIs: 'player' });
 }
 
 export function createSkill(id: string, ownerId: number): Skill {

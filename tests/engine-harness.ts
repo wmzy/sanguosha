@@ -23,12 +23,12 @@
 //   - 走 fireTimeout() 触发 onTimeout(语义最准,不需 fake timers)
 import type {
   ActionPrompt,
+  AppliedAtomEntry,
   Card,
   CardType,
   CardWrapper,
   ClientMessage,
   FrontendAPI,
-  GameEvent,
   GameState,
   GameView,
   Json,
@@ -48,6 +48,7 @@ import {
 } from '../src/engine/index';
 
 import { getAtomDef } from '../src/engine/core/atom';
+import { ensureCardMapSyncBaseline, publishCardMapChanges } from '../src/engine/view/cardMapSync';
 import { getSkillModule, isSkillModuleRegistered } from '../src/engine/skills/lifecycle';
 import {
   assertViewConsistency,
@@ -318,13 +319,16 @@ export class PlayerSession {
 
   /** 在 setup 完成后调用,用当前 state 创建 baseline view */
   initProcessedView(): void {
-    this._processedView = engineBuildView(this.harness.state, this.playerIndex);
+    this._processedView = buildDealiasedView(this.harness.state, this.playerIndex);
+    // 与 wire 一致:全量视图先于任何发布建立,此刻的 cardMap 即「已发布」基线(已有基线则不动);
+    // 其后的 cardMap 变化才会作为 cardMapSync 增量下发到各 processedView。
+    ensureCardMapSyncBaseline(this.harness.state);
   }
 
   /** 从当前 state 重建 processedView 并重置事件游标。
    *  用于测试中手动 mutate state 后重新同步视图。 */
   rebuildView(): void {
-    this._processedView = engineBuildView(this.harness.state, this.playerIndex);
+    this._processedView = buildDealiasedView(this.harness.state, this.playerIndex);
     this.lastEventIndex = this.harness.state.atomHistory.length;
   }
 
@@ -350,17 +354,15 @@ export class PlayerSession {
     return this.splitEventsForPlayer(all);
   }
 
-  /** 将全局 GameEvent 按 toViewEvents 分叉为当前玩家可见的 ViewEvent[] */
-  private splitEventsForPlayer(events: GameEvent[]): ViewEvent[] {
+  /** 将全局 AppliedAtomEntry 按 toViewEvents 分叉为当前玩家可见的 ViewEvent[] */
+  private splitEventsForPlayer(events: AppliedAtomEntry[]): ViewEvent[] {
     const result: ViewEvent[] = [];
     for (const e of events) {
-      if (e.kind === 'atom' && e.viewEvents) {
+      // viewSync(cardMap 增量)不分 owner:ownerViews 为空表,自然落到 othersView。
+      if (e.kind === 'atom' || e.kind === 'viewSync') {
         const owner = e.viewEvents.ownerViews.get(this.playerIndex);
         if (owner === null) continue; // 隐藏
         const viewEvent = owner ?? e.viewEvents.othersView;
-        if (viewEvent) result.push(viewEvent);
-      } else if (e.kind === 'atom') {
-        const viewEvent = e.viewEvents?.othersView;
         if (viewEvent) result.push(viewEvent);
       } else if (e.kind === 'notify') {
         const pending = e.pendingViews?.[String(this.playerIndex)];
@@ -814,7 +816,6 @@ export class SkillTestHarness {
   /** 初始化:重置引擎 → bootstrap state → 为每个玩家创建 session 并加载 onMount */
   async setup(state: GameState): Promise<void> {
     // 补全 state 缺失字段
-    if (!state.cardWrappers) state.cardWrappers = {};
     if (!state.atomStack) state.atomStack = [];
     if (!state.settlementStack) state.settlementStack = [];
     if (!state.startedAt) state.startedAt = Date.now();
@@ -879,6 +880,10 @@ export class SkillTestHarness {
   processAllEvents(): void {
     // 1. 引擎异常检查(高优先级:execute fire-and-forget 抛错最先暴露)
     assertNoEngineErrors(this._state);
+    // 取事件前先补发 cardMap 增量:测试直接 void applyAtom 驱动的链不受 run 追踪,其收尾
+    // 改牌(如 runVirtualSlash 删虚拟牌)之后没有稳定点可搭,只能由取事件的消费者补齐——
+    // 与 wire 端「取事件前增量已入历史」同一约定。
+    publishCardMapChanges(this._state);
     // 2. applyView 错误检查(各 session processEvents 中收集)
     const sessions = [...this.sessions.values()];
     for (const session of sessions) {
@@ -942,6 +947,21 @@ export class SkillTestHarness {
     return this._state;
   }
 
+  /** 某张牌最后一次发布到视图时的牌面(cardMapSync 的整卡覆盖)。影子卡(当作)/虚拟牌在
+   *  结算完成后已从 state.cardMap 删除(入弃牌堆还原为原卡 id / 虚拟牌不入堆),要验证
+   *  「转化产出的牌面」(名字/花色/点数/伤害类型)应看它发布时的样子,而不是结算后的权威表。 */
+  lastPublishedCard(cardId: string): Card | undefined {
+    let found: Card | undefined;
+    for (const entry of this.state.atomHistory) {
+      if (entry.kind !== 'viewSync') continue;
+      const event = entry.viewEvents.othersView;
+      if (event?.type !== 'cardMapSync') continue;
+      const { upsert } = event as { upsert?: Card[] };
+      for (const card of upsert ?? []) if (card.id === cardId) found = card;
+    }
+    return found;
+  }
+
   /** 从当前 state 重建所有 player session 的 processedView。
    *  用于测试中手动 mutate state 后重新同步视图。 */
   rebuildViews(): void {
@@ -950,9 +970,19 @@ export class SkillTestHarness {
     }
   }
 
-  get events(): GameEvent[] {
+  get events(): AppliedAtomEntry[] {
     return this.state.atomHistory;
   }
+}
+
+/** buildView 的 cardMap 直接别名 state.cardMap(进程内恒一致);不拆开别名的话
+ *  processedView 对 cardMap 的增删恒与权威相等,一致性对比覆盖不到 cardMapSync 增量。
+ *  浅拷贝只隔离 id 集合(新增/删除条目只能靠 applyView(cardMapSync)到达副本);
+ *  卡牌对象仍共享,原地改牌也同样由 cardMapSync 的整卡覆盖生效。 */
+function buildDealiasedView(state: GameState, viewer: number): GameView {
+  const view = engineBuildView(state, viewer);
+  view.cardMap = { ...view.cardMap };
+  return view;
 }
 
 // ─── 视图一致性自动对比 ────────────────────────────────────────

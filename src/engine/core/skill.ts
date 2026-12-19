@@ -11,14 +11,17 @@
 
 import type {
   ActionEntry,
+  Atom,
   AtomAfterContext,
   AtomBeforeContext,
   AtomHookEntry,
   AtomName,
   AtomOfName,
   GameState,
+  HookGuard,
   HookResult,
   Json,
+  ParamSchema,
   PendingSlot,
 } from '../types';
 import { TARGET_SYSTEM } from '../types';
@@ -223,6 +226,43 @@ export function getJudgeModifierMap(state: GameState): Map<number, AtomHookEntry
   return getRegistry(state).judgeModifiers;
 }
 
+/** 按 ownerIs 路径读 atom 上的「事件主体」座次;字段缺失返回 undefined(= 不匹配)。
+ *  Atom 联合无公共基类,各成员按需声明 target/source/player/initiator,故逐路径以 in 收窄读取;
+ *  ZoneLoc 仅「手牌」变体带 player(牌堆/弃牌堆/处理区无归属玩家),'获得' 的 from 是来源玩家座次
+ *  (number)而非 ZoneLoc——'from.player' 只认「手牌」的 from.player。 */
+function readEventOwner(atom: Atom, path: NonNullable<HookGuard['ownerIs']>): unknown {
+  switch (path) {
+    case 'from.player': {
+      const from = 'from' in atom ? atom.from : undefined;
+      return typeof from === 'object' && from.zone === '手牌' ? from.player : undefined;
+    }
+    case 'target':
+      return 'target' in atom ? atom.target : undefined;
+    case 'source':
+      return 'source' in atom ? atom.source : undefined;
+    case 'player':
+      return 'player' in atom ? atom.player : undefined;
+    case 'initiator':
+      return 'initiator' in atom ? atom.initiator : undefined;
+  }
+}
+
+/** 注册级守卫判定(HookGuard):派发器在调用 handler 之前调用,false = 跳过该 hook,
+ *  等价于 handler 首行的同名提前 return。无守卫恒通过(既有注册零行为变化)。
+ *  before 钩子由派发器按「当前折叠后的 atom」判定——handler 看到的 ctx.atom 就是它,
+ *  守卫与手写前置守卫必须读到同一个 atom。 */
+export function hookGuardPasses(
+  guard: HookGuard | undefined,
+  state: GameState,
+  ownerId: number,
+  atom: Atom,
+): boolean {
+  if (!guard) return true;
+  if (guard.requireAlive && state.players[ownerId]?.alive !== true) return false;
+  if (guard.ownerIs !== undefined && readEventOwner(atom, guard.ownerIs) !== ownerId) return false;
+  return true;
+}
+
 // ─── 替代回应能力声明(技能 onInit 内就近注册) ───────────────
 
 /**
@@ -274,6 +314,7 @@ export function hasDeclaredAlternativeResponse(
 /**
  * 注册一个 action(主动出牌/使用技能/回应/开始等)。
  * 内部封装 registerActionEntry;返回 unloader。
+ * paramsSchema:可选的 params 形状声明,dispatch 先于 validate 运行(见 util/paramSchema.ts)。
  */
 export function registerAction(
   state: GameState,
@@ -283,8 +324,17 @@ export function registerAction(
   validate: (state: GameState, params: Record<string, Json>) => string | null,
   execute: (state: GameState, params: Record<string, Json>) => Promise<void>,
   rollback?: (state: GameState, params: Record<string, Json>) => void | Promise<void>,
+  paramsSchema?: ParamSchema<unknown>,
 ): () => void {
-  registerActionEntry(state, { skillId, ownerId, actionType, validate, execute, rollback });
+  registerActionEntry(state, {
+    skillId,
+    ownerId,
+    actionType,
+    ...(paramsSchema ? { paramsSchema } : {}),
+    validate,
+    execute,
+    rollback,
+  });
   return () => unregisterActionEntry(state, skillId, ownerId, actionType);
 }
 
@@ -297,8 +347,9 @@ function registerHook(
   ownerId: number,
   atomType: string,
   handler: AtomHookEntry['handler'],
+  guard?: HookGuard,
 ): () => void {
-  const entry: AtomHookEntry = { skillId, ownerId, atomType, phase, handler };
+  const entry: AtomHookEntry = { skillId, ownerId, atomType, phase, guard, handler };
   const reg = getRegistry(state);
   const map = phase === 'before' ? reg.beforeHooks : reg.afterHooks;
   const list = map.get(atomType) ?? [];
@@ -317,6 +368,8 @@ function registerHook(
 /**
  * 注册一个 before atom 钩子。ownerId 在注册时绑定,handler 通过 ctx.ownerId 拿(无需闭包)。
  * before 钩子可返回 HookResult(pass/modify/cancel),after 钩子返回 void。
+ * guard:注册级守卫(事件主体 ownerIs/存活 requireAlive),派发器在调用 handler 前判定,
+ * 不通过则跳过该 hook(声明式的 handler 首行提前 return)。
  */
 export function registerBeforeHook<T extends AtomName>(
   state: GameState,
@@ -324,6 +377,7 @@ export function registerBeforeHook<T extends AtomName>(
   ownerId: number,
   atomType: T,
   handler: (ctx: AtomBeforeContext<AtomOfName<T>>) => Promise<HookResult | void>,
+  guard?: HookGuard,
 ): () => void {
   // handler 收窄到 AtomBeforeContext<T>(按 atomType);存储擦除为宽类型——
   // 注册表按 atomType 分发,运行时 ctx.atom 必然匹配 T,擦除安全。
@@ -334,11 +388,13 @@ export function registerBeforeHook<T extends AtomName>(
     ownerId,
     atomType,
     handler as AtomHookEntry['handler'],
+    guard,
   );
 }
 
 /**
  * 注册一个 after atom 钩子。ownerId 在注册时绑定。
+ * guard:注册级守卫(同 registerBeforeHook),不通过则跳过该 hook。
  */
 export function registerAfterHook<T extends AtomName>(
   state: GameState,
@@ -346,6 +402,7 @@ export function registerAfterHook<T extends AtomName>(
   ownerId: number,
   atomType: T,
   handler: (ctx: AtomAfterContext<AtomOfName<T>>) => Promise<void>,
+  guard?: HookGuard,
 ): () => void {
   return registerHook(
     'after',
@@ -354,6 +411,7 @@ export function registerAfterHook<T extends AtomName>(
     ownerId,
     atomType,
     handler as AtomHookEntry['handler'],
+    guard,
   );
 }
 

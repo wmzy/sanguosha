@@ -103,12 +103,10 @@ export function onInit(skill: Skill, state: GameState): () => void {
   //    消费 mark。此 hook 据此判定"酒杀伤害已造成",贴合官方"造成伤害后"语义。
   registerAfterHook(state, skill.id, ownerId, '去标记', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '去标记') return;
-    if (atom.player !== ownerId) return;
     if (atom.markId !== JIU_NEXT_KILL_BONUS_KEY) return;
     // 酒增伤已生效 → 本回合崩坏失效
     ctx.state.turn.vars[DISABLE_BENGHUAI_VAR] = true;
-  });
+  }, { ownerIs: 'player' });
 
   declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
   return () => {

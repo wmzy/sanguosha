@@ -30,9 +30,9 @@
 //
 // runQuestioning(质疑流程,各入口共用):
 //   a. 扣牌 atom:手牌→弃牌堆(面朝下,身份对他人隐藏),声明公开。记录 localVars。
-//   b. 质疑循环:从于吉下家起按座次 for 遍历每个其他存活角色 →
+//   b. 质疑循环:从于吉下家起逆时针逐个询问每个其他存活角色(pollSeats) →
 //        请求回应('蛊惑/质疑', target=该角色, confirm prompt)。
-//        respond(质疑)= 设 localVars['蛊惑/质疑者']; pass/超时 = 不质疑。
+//        respond(质疑)成功 = 请求回应 返回值 result 非 null; pass/超时(result=null)= 不质疑。
 //        首个质疑者即触发翻牌,后续不再询问(标准规则:质疑者 singular)。
 //   c. 结算分叉:
 //        - 无人质疑 → voided=false(按声明生效)。
@@ -72,12 +72,11 @@ import {
 import { viewCanAttack } from '../rules/viewDistance';
 import { viewCanSlash } from '../rules/action-active';
 import { USE_ACTION_PREFIX } from '../util/declaredActionType';
-import { registerRespondForAllSeats, engineCanPlayNowReason, viewAskedDodge, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { registerRespondForAllSeats, engineCanPlayNowReason, viewAskedDodge, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { canUseSlash } from './cards/杀';
 
 const REQUEST_TYPE = '蛊惑/质疑';
-const QUESTIONER_VAR = '蛊惑/质疑者';
 const DOWNCARD_VAR = GUHUO_WITHHELD_KEY;
 const DECLARE_VAR = GUHUO_DECLARED_KEY;
 const RESCUED_VAR = QIUTAO_SAVED_KEY;
@@ -186,29 +185,27 @@ async function runQuestioning(
   await applyAtom(state, { type: '扣牌', player: yuji, cardId, declaredName });
 
   // ② 质疑循环:从下家起逆时针逐个询问,首个质疑者即翻牌
-  const n = state.players.length;
   let questioner: number | undefined = undefined;
-  for (let step = 1; step < n; step++) {
-    const p = (yuji - step + n) % n;
-    if (p === yuji) continue;
-    if (!state.players[p]?.alive) continue;
-    delete state.localVars[QUESTIONER_VAR];
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: REQUEST_TYPE,
-      target: p,
-      prompt: {
-        type: 'confirm',
-        title: `是否质疑于吉声明为【${declaredName}】的蛊惑?`,
-      },
-      timeout: 20,
-    });
-    const q = state.localVars[QUESTIONER_VAR] as number | undefined;
-    if (q !== undefined) {
-      questioner = q;
-      break; // 首个质疑者触发翻牌,后续不再询问
-    }
-  }
+  await pollSeats(state, {
+    start: (yuji - 1 + state.players.length) % state.players.length,
+    canAsk: (p) => p !== yuji && state.players[p]?.alive === true,
+    ask: async (p) => {
+      const response = await applyAtom(state, {
+        type: '请求回应',
+        requestType: REQUEST_TYPE,
+        target: p,
+        prompt: {
+          type: 'confirm',
+          title: `是否质疑于吉声明为【${declaredName}】的蛊惑?`,
+        },
+        timeout: 20,
+      });
+      // respond(质疑)成功后 result 非 null(空参数为 {});pass/超时 = null → 不质疑
+      if (response?.result == null) return 'next';
+      questioner = p;
+      return 'stop'; // 首个质疑者触发翻牌,后续不再询问
+    },
+  });
 
   const downCard = state.localVars[DOWNCARD_VAR] as string;
   if (questioner === undefined) {
@@ -237,7 +234,6 @@ async function runQuestioning(
 function cleanupVars(state: GameState): void {
   delete state.localVars[DOWNCARD_VAR];
   delete state.localVars[DECLARE_VAR];
-  delete state.localVars[QUESTIONER_VAR];
 }
 
 /** 标版/界版共用入口的差异注入。 */
@@ -427,9 +423,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (!st.players[seat]?.alive) return '你已死亡';
       return null;
     },
-    async (st, seat) => {
-      st.localVars[QUESTIONER_VAR] = seat;
-    },
+    // 质疑结果由等待方读 请求回应 返回值 result:respond 成功 = 质疑,无需记录
+    async () => {},
   );
 }
 

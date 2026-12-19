@@ -113,7 +113,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(出牌) after-hook:其他角色出牌阶段开始 → 询问发动 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     const currentPlayer = atom.player;
     if (typeof currentPlayer !== 'number') return;
@@ -251,7 +250,7 @@ export function onInit(skill: Skill, state: GameState) {
     st.turn.vars[givenKey(currentPlayer)] = actuallyGiven;
 
     await popFrame(st);
-  });
+  }, {  });
 
   // ── 造成伤害 after-hook:统计 currentPlayer 出牌阶段造成的伤害 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
@@ -272,7 +271,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段结束(出牌) after-hook:失血检查 ──
   registerAfterHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '出牌') return;
     const currentPlayer = atom.player;
     if (typeof currentPlayer !== 'number') return;
@@ -291,7 +289,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 失去 1 点体力(非伤害,不触发反馈/奸雄/防具等)
     await applyAtom(st, { type: '失去体力', target: ownerId, amount: 1 });
-  });
+  }, {  });
 
 }
 

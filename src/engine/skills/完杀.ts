@@ -1,7 +1,7 @@
 // 完杀(贾诩·群·锁定技):在你的回合,除你以外,只有处于濒死状态的角色才能使用【桃】。
 //
 // 实现:before-hook 挂「请求回应」(requestType='桃/求桃')。
-//   runDyingFlow(系统规则.ts)按座次依次向每个存活玩家 dispatch 请求回应(桃/求桃)。
+//   runDyingFlow(flows/death.ts)按座次依次向每个存活玩家 dispatch 请求回应(桃/求桃)。
 //   贾诩回合内,被问询者既非贾诩本人、又非当前濒死者时,该请求被 cancel
 //   (applyAtom 在 before-hook cancel 后直接 return,不创建 pending slot——见
 //    index.ts applyAtom 的 cancelled 分支位于 def.pending 判定之前)。

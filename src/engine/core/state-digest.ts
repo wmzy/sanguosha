@@ -84,6 +84,8 @@ const EXCLUDED_STATE_KEYS = new Set([
   'pendingSlots',
   'actionLog',
   'settlementStack',
+  // 字段已删除;旧持久化快照仍带该键(恒为 {}),不比对以免重放校验误报
+  'cardWrappers',
 ]);
 
 export function projectState(

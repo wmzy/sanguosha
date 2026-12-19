@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildView } from '../../src/engine/index';
 import { createGameState, type GameView } from '../../src/engine/types';
+import { diffViewConsistency } from '../../src/engine/view/consistency';
 import { assertViewConsistency } from '../engine-harness';
 
 function makeState() {
@@ -41,5 +42,18 @@ describe('视图一致性检查覆盖玩家决策字段', () => {
     assertViewConsistency(view, state, 0);
     view.players[0].handCount = 1;
     expect(() => assertViewConsistency(view, state, 0)).toThrow('handCount');
+  });
+
+  it('diffViewConsistency 返回的差异与 assertViewConsistency 抛出的错误同源', () => {
+    const state = makeState();
+    const view = structuredClone(buildView(state, 0));
+    view.players[0].handCount = 1;
+    view.players[0].health = 2;
+    const diffs = diffViewConsistency(view, state, 0);
+    expect(diffs).toHaveLength(2);
+    for (const line of diffs) {
+      expect(() => assertViewConsistency(view, state, 0)).toThrow(line);
+    }
+    expect(diffViewConsistency(buildView(state, 0), state, 0)).toEqual([]);
   });
 });

@@ -135,7 +135,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 询问发动 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     const st = ctx.state;
@@ -240,7 +239,7 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     await popFrame(st);
-  });
+  }, {  });
 
   // ── 移动牌 after-hook:owner 出牌阶段内打出同类别的牌 → 询问摸一张 ──
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
@@ -293,13 +292,12 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段结束(出牌) after-hook:清除本阶段类别记录 ──
   registerAfterHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     const st = ctx.state;
     delete st.players[ownerId]?.vars[CATEGORY_KEY];
     delete st.players[ownerId]?.vars[REVEALED_KEY];
-  });
+  }, {  });
 
 }
 

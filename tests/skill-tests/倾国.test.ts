@@ -71,10 +71,11 @@ describe('倾国', () => {
     await harness.waitForStable();
     harness.processAllEvents();
 
-    // 影子闪应已建立
-    expect(harness.state.cardMap['c1#倾国']).toBeDefined();
-    expect(harness.state.cardMap['c1#倾国'].name).toBe('闪');
-    expect(harness.state.cardMap['c1#倾国'].shadowOf).toBe('c1');
+    // 影子闪应已建立(结算完成后影子条目已删,按发布到视图的牌面验证)
+    const shadow = harness.lastPublishedCard('c1#倾国');
+    expect(shadow).toBeDefined();
+    expect(shadow?.name).toBe('闪');
+    expect(shadow?.shadowOf).toBe('c1');
     // P1 不扣血(闪抵消了杀)
     expect(harness.state.players[0].health).toBe(4);
   });
@@ -113,7 +114,7 @@ describe('倾国', () => {
     await harness.waitForStable();
     harness.processAllEvents();
 
-    expect(harness.state.cardMap['c2#倾国'].name).toBe('闪');
+    expect(harness.lastPublishedCard('c2#倾国')?.name).toBe('闪');
     expect(harness.state.players[0].health).toBe(4);
   });
 

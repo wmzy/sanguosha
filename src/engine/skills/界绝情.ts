@@ -42,14 +42,13 @@ export function onInit(skill: Skill, state: GameState) {
     '伤害结算开始时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if (typeof atom.target !== 'number') return;
       const amount = atom.amount ?? 0;
       if (amount <= 0) return;
       // 将「造成的伤害」改为「失去体力」:直接 applyAtom 失去体力,然后 cancel 本次伤害流程
       await applyAtom(ctx.state, { type: '失去体力', target: atom.target, amount });
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'source' },
   );
 }
 

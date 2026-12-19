@@ -182,7 +182,6 @@ export function registerFlipSkipTurnHooks(
     '阶段开始',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
       const player = resolvePlayer(atom.player);
       if (player === undefined) return;
       const p = ctx.state.players[player];
@@ -203,7 +202,7 @@ export function registerFlipSkipTurnHooks(
       if (ctx.state.localVars[SKIP_FLAG] === player) {
         return { kind: 'cancel' };
       }
-    },
+    }, {  },
   );
 
   // ── 阶段结束 before hook:skipAll → 主动推进回合 ──
@@ -214,7 +213,6 @@ export function registerFlipSkipTurnHooks(
     '阶段结束',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段结束') return;
       const player = resolvePlayer(atom.player);
       if (player === undefined) return;
       if (ctx.state.localVars[SKIP_FLAG] !== player) return;
@@ -227,6 +225,6 @@ export function registerFlipSkipTurnHooks(
       await performSkipTurn(ctx.state, player);
 
       return { kind: 'cancel' };
-    },
+    }, {  },
   );
 }

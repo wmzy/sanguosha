@@ -153,11 +153,10 @@ export function onInit(skill: Skill, state: GameState) {
   //   本 after-hook 不执行 → 标记不设置 → 阶段结束 hook 见标记缺失 → 不触发
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '摸牌') return;
     if (atom.player !== ownerId) return;
     ctx.state.localVars[NORMAL_KEY] = ownerId;
-  });
+  }, {  });
 
   // ── 阶段结束(摸牌) before-hook:核心触发,询问并执行选择 ──
   // 必须用 before-hook(非 after-hook):回合管理 的 阶段结束(摸牌) after-hook 会把
@@ -171,7 +170,6 @@ export function onInit(skill: Skill, state: GameState) {
   // 窗口创建前完成。(镜像 截辎/界双雄 的同款手法)
   registerBeforeHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '摸牌') return;
     if (atom.player !== ownerId) return;
     // 跳过情形:阶段开始 after-hook 未执行 → 标记缺失 → 不触发
@@ -248,7 +246,7 @@ export function onInit(skill: Skill, state: GameState) {
     // '杀/extra/界将驰'=1 供 viewSlashMax 推断上限 +1(额定 1 + 额外 1 = 2)。
     await projectTurnUsage(ctx.state, ownerId, CHOICE2_VAR, true);
     await projectSlashExtra(ctx.state, ownerId, '界将驰', 1);
-  });
+  }, {  });
 }
 
 export function onMount(_skill: Skill, _api: FrontendAPI) {

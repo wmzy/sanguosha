@@ -14,7 +14,7 @@
 //
 //   钩子:registerAfterHook(state, skill.id, ownerId, '陷入濒死', handler)
 //   关键:不屈成功时周泰回复至1体力(点数不重复)。"创"牌累积于 player.vars['不屈/创牌']。
-//        runDyingFlow(系统规则.ts)在 陷入濒死 atom 后检查 localVars['不屈/存活'],
+//        runDyingFlow(flows/death.ts)在 陷入濒死 atom 后检查 localVars['不屈/存活'],
 //        命中则清标记并 return,跳过求桃循环与击杀。
 //
 // 与界不屈的差异:濒死置创+回复至1体力两版逐字相同(界不屈.ts 复用本文件导出的
@@ -54,8 +54,6 @@ export function registerBuquDyingHook(
   ownerId: number,
 ): () => void {
   return registerAfterHook(state, skillId, ownerId, '陷入濒死', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const self = ctx.state.players[ownerId];
     if (!self?.alive) return;
     // 牌堆为空则无法置创牌(无法判定)——不屈失败,周泰进入正常求桃/死亡流程
@@ -88,7 +86,7 @@ export function registerBuquDyingHook(
     }
     // 设存活标记供 runDyingFlow 跳过求桃+击杀
     ctx.state.localVars[SURVIVE_KEY] = ownerId;
-  });
+  }, { ownerIs: 'target' });
 }
 
 export function onInit(skill: Skill, state: GameState) {

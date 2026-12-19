@@ -35,11 +35,10 @@ const OPTIONS: DuanliangOptions = {
     //    同时同步到 view 侧 turnUsage,供前端 targetFilter 读取。
     registerAfterHook(state, skillId, ownerId, '造成伤害后', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if ((atom.amount ?? 0) <= 0) return;
       if (ctx.state.turn.vars[DMG_VAR]) return; // 已标记,避免重复投影
       await setTurnVarUsage(ctx.state, ownerId, DMG_VAR, true);
-    });
+    }, { ownerIs: 'source' });
   },
 };
 

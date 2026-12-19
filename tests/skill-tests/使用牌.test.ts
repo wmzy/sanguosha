@@ -31,7 +31,7 @@ import {
   findLegalTargets,
   validateCardUse,
 } from '../../src/engine/skills/cards/validate';
-import { runUseFlow } from '../../src/engine/skills/cards/use-card';
+import { runUseFlow } from '../../src/engine/flows/use-card';
 import { runPlayFlow } from '../../src/engine/skills/cards/play-card';
 
 // ─── 测试用牌效果（模块级，只注册一次） ──────────────────────

@@ -40,8 +40,9 @@ describe('界龙胆', () => {
       targets: [1],
     });
 
-    expect(harness.state.cardMap['d1#界龙胆'].name).toBe('杀');
-    expect(harness.state.cardMap['d1#界龙胆'].shadowOf).toBe('d1');
+    const slashShadow = harness.lastPublishedCard('d1#界龙胆');
+    expect(slashShadow?.name).toBe('杀');
+    expect(slashShadow?.shadowOf).toBe('d1');
 
     await P2.pass();
     expect(harness.state.players[1].health).toBe(3);
@@ -113,8 +114,9 @@ describe('界龙胆', () => {
     });
 
     // 影子卡为桃
-    expect(harness.state.cardMap['w1#界龙胆'].name).toBe('桃');
-    expect(harness.state.cardMap['w1#界龙胆'].shadowOf).toBe('w1');
+    const peachShadow = harness.lastPublishedCard('w1#界龙胆');
+    expect(peachShadow?.name).toBe('桃');
+    expect(peachShadow?.shadowOf).toBe('w1');
     // 回 1 血:2 → 3
     expect(harness.state.players[0].health).toBe(3);
     // 原卡(影子还原)进弃牌堆
@@ -153,7 +155,7 @@ describe('界龙胆', () => {
     });
 
     // 影子卡为酒,且已加 mark
-    expect(harness.state.cardMap['t1#界龙胆'].name).toBe('酒');
+    expect(harness.lastPublishedCard('t1#界龙胆')?.name).toBe('酒');
     expect(harness.state.players[0].marks.some((m) => m.id === '酒/nextKillDamageBonus')).toBe(
       true,
     );
@@ -196,7 +198,7 @@ describe('界龙胆', () => {
     await harness.waitForStable();
     harness.processAllEvents();
 
-    expect(harness.state.cardMap['d1#界龙胆'].name).toBe('杀');
+    expect(harness.lastPublishedCard('d1#界龙胆')?.name).toBe('杀');
     await P2.pass();
     expect(harness.state.players[1].health).toBe(3);
   });
@@ -232,7 +234,7 @@ describe('界龙胆', () => {
     await harness.waitForStable();
     harness.processAllEvents();
 
-    expect(harness.state.cardMap['w1#界龙胆'].name).toBe('桃');
+    expect(harness.lastPublishedCard('w1#界龙胆')?.name).toBe('桃');
     expect(harness.state.players[0].health).toBe(4);
   });
 

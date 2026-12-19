@@ -10,7 +10,9 @@ import { projectVisiblePending } from '../../src/engine/view/pending';
 import { applyAtom } from '../../src/engine/core/apply';
 import { waitForStable } from '../engine-harness';
 import { buildView } from '../../src/engine/view/buildView';
-import { createGameState } from '../../src/engine/types';
+import { diffViewConsistency } from '../../src/engine/view/consistency';
+import { create } from '../../src/engine/core/create';
+import { createGameState, PRE_SELECT_HEALTH } from '../../src/engine/types';
 import type { GameView, ViewEvent, Card, GameState, PlayerState } from '../../src/engine/types';
 
 /** 构造一个最小化 mock GameView 用于直接调用 applyView */
@@ -935,5 +937,65 @@ describe('buildView 选将期名牌:未分配武将的玩家投影原昵称(非�
     expect(v0.players[1].name).toBe('孙权');
     const vs = buildView(state, -1);
     expect(vs.players[1].name).toBe('孙权');
+  });
+});
+
+// ── buildView 选将期体力保密:非本人视角投影选前占位值 ──
+// Bug: projectPlayer 的 hideChar 隐藏了名牌/角色/势力/技能,却仍投影 p.health/maxHealth——
+// 分配武将.apply 已写入所选武将的真实体力上限,选将期 buildView(重连/旁观基线)泄漏隐藏
+// 武将的体力,且与增量视图(红化 分配武将 事件不改体力,停留在选前占位值)分叉。
+// 选前占位值与 create() 初始化玩家共用常量 PRE_SELECT_HEALTH。
+describe('buildView 选将期体力保密:非本人视角投影 PRE_SELECT_HEALTH', () => {
+  it('charSelecting=true 且玩家已分配 3 体力武将:非本人/旁观视角为占位值,本人视角为真实值', async () => {
+    const state = makeBareState();
+    state.charSelecting = true;
+    await applyAtom(state, { type: '分配武将', target: 1, character: '貂蝉', skills: [] });
+    expect(state.players[1].maxHealth).toBe(3);
+    // 他人视角:体力/上限都是占位值,不泄漏隐藏武将的体力
+    const v0 = buildView(state, 0);
+    expect(v0.players[1].health).toBe(PRE_SELECT_HEALTH);
+    expect(v0.players[1].maxHealth).toBe(PRE_SELECT_HEALTH);
+    expect(v0.players[1].character).toBe('');
+    // 旁观视角(viewer=-1)同理
+    const vs = buildView(state, -1);
+    expect(vs.players[1].health).toBe(PRE_SELECT_HEALTH);
+    expect(vs.players[1].maxHealth).toBe(PRE_SELECT_HEALTH);
+    // 本人视角:真实体力
+    const v1 = buildView(state, 1);
+    expect(v1.players[1].health).toBe(3);
+    expect(v1.players[1].maxHealth).toBe(3);
+    // 选将结束(亮将口径):所有视角恢复真实体力
+    state.charSelecting = false;
+    const v0After = buildView(state, 0);
+    expect(v0After.players[1].health).toBe(3);
+    expect(v0After.players[1].maxHealth).toBe(3);
+  });
+});
+
+// ── 发牌 atom: 主公额外 1 张的 ownerView 缺 bonusSeat ──
+// Bug: 发牌.toViewEvents 的 ownerViews 只带 bonusCount 不带 bonusSeat,而 applyView 读
+// event.bonusSeat 计算每个玩家的发牌数 → 主公本人视角把主公当普通 4 张(handCount -1、
+// deckCount +1),与 buildView 分叉(非主公视角走 othersView,带有 bonusSeat,不受影响)。
+describe('发牌 atom: 主公额外 1 张的 ownerView 携带 bonusSeat(与 buildView 一致)', () => {
+  it('主公视角与其他玩家视角:applyView 后 handCount/deckCount 与 buildView 一致', async () => {
+    const state = create({ characters: [], playerCount: 2, seed: 42, gameId: 'deal-test' });
+    await applyAtom(state, { type: '初始化洗牌', seed: 42 });
+    const before = [buildView(state, 0), buildView(state, 1)];
+    const atom = { type: '发牌' as const, handSize: 4, bonusSeat: 0, bonusCount: 1 };
+    const split = getAtomDef('发牌').toViewEvents(state, atom);
+    await applyAtom(state, atom);
+    for (const viewer of [0, 1]) {
+      const event = split.ownerViews.get(viewer) ?? split.othersView;
+      if (!event) throw new Error('发牌 缺少该视角的视图事件');
+      const view = viewReducer(before[viewer], event, 0);
+      const built = buildView(state, viewer);
+      // 主公 4+1 张,另一人 4 张
+      expect(view.players[0].handCount).toBe(5);
+      expect(view.players[1].handCount).toBe(4);
+      expect(view.players[0].handCount).toBe(built.players[0].handCount);
+      expect(view.players[1].handCount).toBe(built.players[1].handCount);
+      expect(view.zones!.deckCount).toBe(built.zones!.deckCount);
+      expect(diffViewConsistency(view, state, viewer)).toEqual([]);
+    }
   });
 });

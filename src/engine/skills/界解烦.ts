@@ -41,7 +41,7 @@ import {
 } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
 import { defaultPlayActive } from '../rules/action-active';
-import { currentRequestType, defineConfirmAction, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
+import { defineConfirmAction, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 const SKILL_ID = '界解烦';
@@ -54,9 +54,6 @@ const RESET_ON_END_VAR = `${SKILL_ID}/resetOnEnd`;
 
 // 询问 requestType(每个受影响角色独立):`界解烦/choose/<seatId>`
 const CHOOSE_RT_PREFIX = `${SKILL_ID}/choose/`;
-
-/** localVars key:受影响者 p 的选择结果。值 'discard' / 'draw' */
-const choiceKey = (p: number) => `${SKILL_ID}/choice/${p}`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -143,12 +140,11 @@ export function onInit(skill: Skill, state: GameState) {
 
           const weapons = weaponCardsInHand(st, p);
           const requestType = `${CHOOSE_RT_PREFIX}${p}`;
-          delete st.localVars[choiceKey(p)];
 
           // 默认选择:有武器→弃武器(选项1);无武器→令其摸牌(选项2)
           const defaultDiscard = weapons.length > 0;
 
-          await applyAtom(st, {
+          const response = await applyAtom(st, {
             type: '请求回应',
             requestType,
             target: p,
@@ -165,12 +161,14 @@ export function onInit(skill: Skill, state: GameState) {
             timeout: 20,
           });
 
-          // 读选择:choice='discard' → 弃武器;choice='draw' → 令摸牌。
-          // 超时(未设 localVars)按 defaultDiscard 处理(有武器→弃武器,无武器→令摸牌):
-          // 请求回应.onTimeout 对非 __弃牌 requestType 不写 localVars,故须在此显式回退,
-          // 与 defaultChoice 语义及 制霸/洛神 的 undefined==default 模式一致。
-          const stored = st.localVars[choiceKey(p)] as string | undefined;
-          const choiceDiscard = stored === undefined ? defaultDiscard : stored === 'discard';
+          // 读选择:respond 成功且 choice/confirmed=true → 弃武器;否则 → 令摸牌。
+          // 超时/跳过(result == null)按 defaultDiscard 处理(有武器→弃武器,无武器→令摸牌),
+          // 与 defaultChoice 语义一致。
+          const answered = response?.result;
+          const choiceDiscard =
+            answered == null
+              ? defaultDiscard
+              : answered.choice === true || answered.confirmed === true;
 
           if (choiceDiscard) {
             // 弃武器:再次校验仍有武器牌
@@ -191,10 +189,6 @@ export function onInit(skill: Skill, state: GameState) {
           }
         }
       } finally {
-        // 清理所有 choice localVars(防泄漏到下次发动)
-        for (const key of Object.keys(st.localVars)) {
-          if (key.startsWith(`${SKILL_ID}/choice/`)) delete st.localVars[key];
-        }
         await popFrame(st);
       }
     },
@@ -218,13 +212,8 @@ export function onInit(skill: Skill, state: GameState) {
         if (check.error) return check.error;
         return null;
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seatId) ?? '';
-        if (rt !== `${CHOOSE_RT_PREFIX}${seatId}`) return;
-        // choice=true / confirmed=true → discard;否则 → draw
-        st.localVars[choiceKey(seatId)] =
-          params.choice === true || params.confirmed === true ? 'discard' : 'draw';
-      },
+      // 回应内容由等待方读 请求回应 返回值 result(respond 成功即 result 非 null),这里无需记录
+      async () => {},
     );
   }
 
@@ -237,14 +226,11 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '回合结束',
     async (ctx): Promise<void> => {
-      const atom = ctx.atom;
-      if (atom.type !== '回合结束') return;
-      if (atom.player !== ownerId) return;
       if (ctx.state.turn.vars[RESET_ON_END_VAR] !== ownerId) return;
       // 清空限定技已用标记(视为未发动过)
       delete ctx.state.players[ownerId].vars[USED_KEY];
       // turn.vars 由 回合结束 atom apply 阶段清空(RESET_ON_END_VAR 随之消失)
-    },
+    }, { ownerIs: 'player' },
   );
 }
 

@@ -96,26 +96,23 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 造成伤害 after:春华受伤 → X 增加 ──
   registerAfterHook(state, skill.id, ownerId, '扣减体力后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     await checkTrigger(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'target' });
 
   // ── 失去体力 after:春华失去体力 → X 增加 ──
   registerAfterHook(state, skill.id, ownerId, '失去体力', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     await checkTrigger(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'target' });
 
   // ── 弃置 after:春华被弃牌(含手牌) → 手牌数减少 ──
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     if ((atom.cardIds ?? []).length === 0) return;
     await checkTrigger(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 获得 after:春华的牌被他人获得(顺手牵羊等"被偷/被拿") → 手牌数减少 ──
   // 注:获得 atom 自带 apply、不发 移动牌,
@@ -140,10 +137,8 @@ export function onInit(skill: Skill, state: GameState) {
   // 注:atom 直接把手牌/装备搬运到 vars[varsKey],不发 移动牌。cardIds 可能只含装备
   // (此时手牌未减),checkTrigger 的 hand<X 条件会自动过滤,无需在此精确判断。
   registerAfterHook(state, skill.id, ownerId, '移出至暂存区', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     await checkTrigger(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'target' });
 
   // ── 拼点扣置 after:春华参与拼点(天义/烈刃/巧说/惴恐/陷阵/驱虎/制霸) → 手牌数减少 ──
   // 注:拼点扣置 atom 把双方各一张手牌直接搬运到处理区(面朝下),不发 移动牌。
@@ -157,10 +152,8 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 装备 after:春华装备手牌中的装备牌 → 手牌数减少 ──
   // 注:装备 atom 自带 apply(手牌→装备区),不发 移动牌,故需独立 hook。
   registerAfterHook(state, skill.id, ownerId, '装备', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     await checkTrigger(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 移动牌 after:春华手牌被移走 → 手牌数减少 ──
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
@@ -186,10 +179,8 @@ export function onInit(skill: Skill, state: GameState) {
   // 覆盖杀/桃/锦囊等(经 runUseFlow)的手牌减少。桃等回复牌在此检查时,
   // X 已随回复更新(避免回复结算中途的瞬态误触发)。
   registerAfterHook(state, skill.id, ownerId, '使用结算结束后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     await checkTrigger(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'source' });
 
 }
 

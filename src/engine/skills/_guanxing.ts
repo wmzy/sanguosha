@@ -239,9 +239,6 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
       // 界版 回合结束 = 再次发动)
       registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.type !== '阶段开始') return;
-        if (atom.player !== ownerId) return;
-        if (!ctx.state.players[ownerId]?.alive) return;
 
         if (opts.retriggerAtEndPhase && atom.phase === '回合结束') {
           // 结束阶段(=phase '回合结束'):若「全置底」标志存在 → 再次发动(消费并清除,不再级联)
@@ -262,7 +259,7 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
         } else {
           await doGuanxing(ctx.state, ownerId);
         }
-      });
+      }, { ownerIs: 'player', requireAlive: true });
 
     },
 

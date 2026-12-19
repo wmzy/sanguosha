@@ -70,7 +70,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(回合结束) after-hook:phasePlayer 是自己或上家 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '回合结束') return;
     const st = ctx.state;
     const phasePlayer = atom.player ?? -1;
@@ -163,7 +162,7 @@ export function onInit(skill: Skill, state: GameState) {
         await applyAtom(st, { type: '失去体力', target, amount: 1 });
       }
     }
-  });
+  }, {  });
 
   // ── respond action:处理 confirm / target 两步回应 ──
   registerAction(

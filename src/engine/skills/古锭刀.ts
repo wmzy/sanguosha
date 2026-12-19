@@ -31,7 +31,6 @@ export function onInit(skill: Skill, state: GameState) {
     '造成伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       const baseAmount = atom.amount ?? 0;
       if (baseAmount <= 0) return;
 
@@ -55,7 +54,7 @@ export function onInit(skill: Skill, state: GameState) {
         kind: 'modify',
         atom: { ...ctx.atom, amount: baseAmount + 1 } as typeof ctx.atom,
       };
-    },
+    }, { ownerIs: 'source' },
   );
 
 }

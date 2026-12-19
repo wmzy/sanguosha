@@ -121,18 +121,13 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 延时锦囊:放置到陆逊判定区 → 触发(天然唯一目标) ──
   registerAfterHook(state, skill.id, ownerId, '添加延时锦囊', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '添加延时锦囊') return;
-    if (atom.player !== ownerId) return;
     await maybeOfferExile(ctx, `延时锦囊${atom.trick?.name ? `「${  atom.trick.name  }」` : ''}对你生效`);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 普通锦囊(他人使用,陆逊为唯一目标):「生效时」触发 ──
   //    「生效时」atom 在锦囊未被无懈抵消、确定将会生效时触发(见 atoms/生效时.ts)。
   //    覆盖所有普通锦囊:决斗 / 顺手牵羊 / 过河拆桥 / 火攻 / 借刀杀人 等。
-  registerAfterHook(state, skill.id, ownerId, '生效时', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '生效时') return;
-    if (atom.target !== ownerId) return; // 目标不是陆逊
+  registerAfterHook(state, skill.id, ownerId, '生效时', async (ctx) => { // 目标不是陆逊
     const frame = topFrame(ctx.state);
     if (!frame) return;
     if (frame.from === ownerId) return; // 自己使用的锦囊不触发
@@ -146,18 +141,16 @@ export function onInit(skill: Skill, state: GameState) {
     if (targets.length !== 1 || targets[0] !== ownerId) return;
     const scrollName = ctx.state.cardMap[scrollCardId]?.name ?? '普通锦囊';
     await maybeOfferExile(ctx, `「${scrollName}」对你生效`);
-  });
+  }, { ownerIs: 'target' });
 
   // ── 回合结束:归还此前移出游戏的手牌 ──
   registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '回合结束') return;
     const self = ctx.state.players[ownerId];
     if (!self) return;
     const exiled = self.vars[EXILE_VARS_KEY];
     if (!Array.isArray(exiled) || exiled.length === 0) return;
     await applyAtom(ctx.state, { type: '归还暂存牌', player: ownerId, varsKey: EXILE_VARS_KEY });
-  });
+  }, {  });
 
 }
 

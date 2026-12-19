@@ -43,9 +43,8 @@ const REQUEST_TYPE = '界激将/drawChoice';
 const CONFIRMED_VAR = '界激将/confirmed';
 // 每回合限一次标记:存 state.turn.vars(回合结束 atom 清空 turn.vars → 自动复位)
 const PER_TURN_VAR = '界激将/triggered';
-// use(代使用)路径的 localVars 键 / requestType 常量(对齐 标激将/乱武 风格)
+// use(代使用)路径的 requestType / killTarget 常量(对齐 标激将/乱武 风格)
 const USE_REQUEST_TYPE = JIEJIJIANG_SLASHED_KEY;
-const USE_CHOICE_VAR = '界激将/出杀选择';
 const USE_KILL_TARGET_VAR = '界激将/killTarget';
 // 代打出路径 localVars 键:主公被询问杀时,记录替主公打出杀的蜀角色座次
 // (询问杀 after-hook 读此键判定"替你打出"触发;代打出 execute 写,询问杀 hook 读后即删)
@@ -94,7 +93,6 @@ export function onInit(skill: Skill, state: GameState): void {
   registerJijiangUseAction(state, skill, {
     displayName: '界激将',
     requestType: USE_REQUEST_TYPE,
-    choiceVar: USE_CHOICE_VAR,
     killTargetVar: USE_KILL_TARGET_VAR,
     useError: '现在不能使用界激将',
   });
@@ -173,13 +171,13 @@ export function onInit(skill: Skill, state: GameState): void {
 
   // ── respond:注册到全座次,按 pending 内容分支 ────────────────
   //   atom.type==='询问杀'(主公 seat):响应型代打出(杀/respondKill 逐个询问,杀留处理区);
-  //   atom.requestType==='界激将/出杀'(蜀角色 seat):主动型代使用(选杀+指定 killTarget → capture);
-  //   atom.requestType==='界激将/drawChoice'(蜀角色 seat):被动触发(是否令主公摸1)。
+  //   atom.requestType==='界激将/出杀'(蜀角色 seat):主动型代使用(选杀+指定 killTarget,
+  //     结果经 请求回应 返回值 result 交等待方);
+  //   atom.requestType==='界激将/drawChoice'(蜀角色 seat):被动触发(是否令主公摸牌)。
   //   一个座次仅能有一个 respond action(registerAction 按座次去重),故合并到同一注册。
   const respondOptions: JijiangRespondOptions = {
     displayName: '界激将',
     useRequestType: USE_REQUEST_TYPE,
-    useChoiceVar: USE_CHOICE_VAR,
     killTargetVar: USE_KILL_TARGET_VAR,
     respondError: '当前不是界激将询问',
     // 代打出 execute:处理区出现杀后记录替打蜀角色(供 询问杀 after-hook 判定"替你打出"触发。

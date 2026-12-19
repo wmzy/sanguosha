@@ -21,7 +21,7 @@ import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import { createGameState } from '../../src/engine/types';
-import { canRescueWith } from '../../src/engine/skills/系统规则';
+import { canRescueWith } from '../../src/engine/flows/death';
 import { cardResponsePreResolveForTarget } from '../../src/engine/core/card-response-availability';
 import { declareAlternativeResponse, registerBeforeHook } from '../../src/engine/core/skill';
 

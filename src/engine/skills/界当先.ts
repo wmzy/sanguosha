@@ -145,8 +145,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 回合开始 after-hook:额外出牌阶段主逻辑(锁定技,自动触发) ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const self = ctx.state.players[ownerId];
     if (!self?.alive) return;
 
@@ -244,17 +242,16 @@ export function onInit(skill: Skill, state: GameState) {
     delete ctx.state.turn.vars[EXITING_KEY];
     delete ctx.state.turn.vars[NORANGE_KILL_KEY];
     delete ctx.state.turn.vars[NORANGE_ACTIVE_KEY];
-  });
+  }, { ownerIs: 'player' });
 
   // ── 造成伤害 after-hook:统计额外出牌阶段内 owner 造成的伤害 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     if (ctx.state.turn.vars[ACTIVE_KEY] !== true) return;
     const cur = (ctx.state.turn.vars[DMG_IN_PHASE_KEY] as number | undefined) ?? 0;
     ctx.state.turn.vars[DMG_IN_PHASE_KEY] = cur + (atom.amount ?? 0);
-  });
+  }, { ownerIs: 'source' });
 
   // ── 移动牌 after-hook:无距离杀离开手牌时清除标记(仅对该张杀生效) ──
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
@@ -279,8 +276,6 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '阶段结束',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       // 已在退出中:cancel 后续所有 阶段结束
       if (ctx.state.turn.vars[EXITING_KEY] === true) {
         return { kind: 'cancel' };
@@ -291,7 +286,7 @@ export function onInit(skill: Skill, state: GameState) {
         ctx.state.turn.vars[EXITING_KEY] = true;
         return { kind: 'cancel' };
       }
-    },
+    }, { ownerIs: 'player' },
   );
 
   registerBeforeHook(
@@ -300,11 +295,9 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '清过期标记',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (ctx.state.turn.vars[EXITING_KEY] !== true) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
   registerBeforeHook(
@@ -325,13 +318,11 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '回合结束',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (ctx.state.turn.vars[EXITING_KEY] !== true) return;
       // 清除 exiting 标志(避免影响后续正常 回合结束)
       delete ctx.state.turn.vars[EXITING_KEY];
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 }
 

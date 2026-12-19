@@ -306,7 +306,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 当前回合结束阶段:检查阴追踪,若其未失去此牌,owner 摸至四张 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
-    if (ctx.atom.type !== '阶段开始') return;
     if (ctx.atom.phase !== '回合结束') return;
     const ownerState = ctx.state.players[ownerId];
     const track = ownerState?.vars[YIN_TRACK_KEY] as YinTrack | undefined;
@@ -321,14 +320,12 @@ export function onInit(skill: Skill, state: GameState) {
         break; // 每回合只摸至四张一次
       }
     }
-  });
+  }, {  });
 
   // ── 回合开始:重新同步转换态到 view(回合结束会整体清空 turnUsage) ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-    if (ctx.atom.type !== '回合开始') return;
-    if (ctx.atom.player !== ownerId) return;
     await syncStateView(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
 }
 

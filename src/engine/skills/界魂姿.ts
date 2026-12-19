@@ -147,8 +147,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 准备阶段 after-hook:界魂姿觉醒主逻辑(界孙策在准备阶段触发,而非回合开始)──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     if (atom.phase === '准备') {
       await awaken(ctx.state, ownerId);
       return;
@@ -157,7 +155,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (atom.phase === '回合结束') {
       await endPhaseBonus(ctx.state, ownerId);
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

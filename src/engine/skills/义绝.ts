@@ -280,7 +280,6 @@ export function onInit(skill: Skill, state: GameState) {
     '造成伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if ((atom.amount ?? 0) <= 0) return;
       const target = atom.target;
       if (target === undefined) return;
@@ -295,14 +294,12 @@ export function onInit(skill: Skill, state: GameState) {
         kind: 'modify',
         atom: { ...ctx.atom, amount: (atom.amount ?? 0) + 1 } as typeof ctx.atom,
       };
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ── after-hook on '回合结束':清除所有玩家的义绝标签 ──
   //    仅 owner 自己的回合结束触发(义绝在 owner 回合使用,效果绑本回合)。
   registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     for (const p of ctx.state.players) {
       for (const tag of ALL_TAGS) {
         if (p.tags.includes(tag)) {
@@ -310,7 +307,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
       }
     }
-  });
+  }, { ownerIs: 'player' });
 }
 
 export function onMount(skill: Skill, api: FrontendAPI) {

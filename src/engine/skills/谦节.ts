@@ -41,10 +41,9 @@ export function onInit(skill: Skill, state: GameState) {
     '设横置',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (!atom.chained) return; // 仅阻止"进入"连环(chained=true);解除连环(chained=false)不拦
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ② 免疫延时锦囊(乐不思蜀/兵粮寸断/闪电):拦截"添加延时锦囊"
@@ -53,11 +52,9 @@ export function onInit(skill: Skill, state: GameState) {
     skill.id,
     ownerId,
     '添加延时锦囊',
-    async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
+    async (_ctx): Promise<HookResult | void> => {
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ③ 不能成为拼点目标:拦截"拼点选牌请求"
@@ -69,11 +66,10 @@ export function onInit(skill: Skill, state: GameState) {
     '请求回应',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const rt = atom.requestType;
       if (typeof rt !== 'string' || !rt.endsWith('/拼点')) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ④ 已废除的装备槽不可装装备(由谦节统一持有,保证决堰被移除后仍生效)
@@ -84,7 +80,6 @@ export function onInit(skill: Skill, state: GameState) {
     '装备',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       const card = ctx.state.cardMap[atom.cardId];
       if (!card) return;
       const slot = slotOf(card);
@@ -92,7 +87,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (ctx.state.players[ownerId]?.vars[ABOLISH_PREFIX + slot]) {
         return { kind: 'cancel' };
       }
-    },
+    }, { ownerIs: 'player' },
   );
 
 }

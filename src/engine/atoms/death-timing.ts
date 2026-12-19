@@ -168,7 +168,7 @@ export const 死亡后: AtomDefinition<DeathTimingAtom> = makeTimingAtom(
 
 // ── 濒死编排时机(对齐 出牌流程重设计.md 模块 C / neardeath.md) ────
 // 进入濒死状态时:事件标记型,validate 恒通过、apply 无副作用,
-// 只提供 before/after hook 注册点。由 系统规则.runDyingFlow 在濒死流程中发出。
+// 只提供 before/after hook 注册点。由 flows/death.ts 的 runDyingFlow 在濒死流程中发出。
 //
 // 与 陷入濒死 的分工://   - 陷入濒死(保留):濒死开始的系统通知。不屈/涅槃/伏枥/仁心等救援技 after-hook 挂此。
 //   - 进入濒死状态时(新增):补益/随势① 独立时机。在陷入濒死 + 不屈检查之后、求桃循环之前发出。

@@ -211,8 +211,16 @@ describe('状态摘要 — 规范化与排除项', () => {
     expect(() => digestState(withFn)).toThrow(/不可摘要的 function/);
 
     const withMap = makeState();
-    (withMap.cardWrappers as Record<string, unknown>).probe = new Map();
+    (withMap.localVars as Record<string, unknown>).probe = new Map();
     expect(() => digestState(withMap)).toThrow(/不可摘要的 Map/);
+  });
+
+  it('旧持久化快照残留的 cardWrappers 键(字段已删除)不参与比对', () => {
+    const fresh = makeState();
+    // 旧版本落盘的 state 副本带 cardWrappers: {};重放得到的 fresh state 已无此键
+    const stale = Object.assign({}, fresh, { cardWrappers: {} });
+    expect(diffRestoredState({ ...snapshotOf(fresh), state: stale }, fresh)).toBeNull();
+    expect(digestState(stale)).toBe(digestState(fresh));
   });
 
   it('projectState 包含 pending 投影但不含 pendingSlots 实体 / actionLog', () => {

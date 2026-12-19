@@ -93,7 +93,6 @@ export function createKuangguSkill(opts: KuangguOptions) {
       // amount=2(酒杀/裸衣)时可独立发动两次,每次各自询问是否发动+二选一。
       registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.source !== ownerId) return;
         const amount = atom.amount ?? 0;
         if (amount <= 0) return;
         if (atom.target === undefined) return;
@@ -148,7 +147,7 @@ export function createKuangguSkill(opts: KuangguOptions) {
             await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
           }
         }
-      });
+      }, { ownerIs: 'source' });
     },
 
     onMount(_skill: Skill, _api: FrontendAPI) {

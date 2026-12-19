@@ -116,7 +116,6 @@ const OPTIONS: TieqiOptions = {
       '询问闪',
       async (ctx): Promise<HookResult | void> => {
         const atom = ctx.atom;
-        if (atom.source !== ownerId) return;
         const target = atom.target;
         if (target === undefined) return;
 
@@ -163,19 +162,17 @@ const OPTIONS: TieqiOptions = {
         }
         // 没弃/超时 → 强制命中
         return { kind: 'cancel' };
-      },
+      }, { ownerIs: 'source' },
     );
 
     // ── 回合结束 after:界马超回合结束时清除目标的非锁定技失效标签 ──
-    registerAfterHook(state, skillId, ownerId, '回合结束', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return; // 仅自己回合结束
+    registerAfterHook(state, skillId, ownerId, '回合结束', async (ctx) => { // 仅自己回合结束
       for (const p of ctx.state.players) {
         if (p.tags.includes(SUPPRESSION_TAG)) {
           await applyAtom(ctx.state, { type: '去标签', player: p.index, tag: SUPPRESSION_TAG });
         }
       }
-    });
+    }, { ownerIs: 'player' });
   },
 };
 

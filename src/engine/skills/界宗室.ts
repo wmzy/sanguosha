@@ -85,7 +85,6 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const amount = atom.amount ?? 0;
       if (amount <= 0) return;
 
@@ -113,7 +112,7 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 3) 防止此伤害(cancel 原伤害)
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 }
 

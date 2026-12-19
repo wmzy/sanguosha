@@ -242,7 +242,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 成为目标 after:杀/决斗 触发点 ─────────────────────────
   registerAfterHook(state, skill.id, ownerId, '成为目标', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const sourceId = atom.source;
     if (sourceId === undefined || sourceId === ownerId) return; // "其他角色"
     const cardId = atom.cardId;
@@ -258,7 +257,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (isProcessedFor(ctx.state, cardId, ownerId)) return;
     ctx.state.localVars[processedKey(cardId, ownerId)] = true;
     await runZhenlie(ctx.state, ownerId, cardId, sourceId);
-  });
+  }, { ownerIs: 'target' });
 
   // ── 请求回应 before:普通锦囊 触发点(无懈窗口打开前) ───────
   registerBeforeHook(
@@ -305,8 +304,6 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '设横置',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       const frame = topFrame(ctx.state);
       if (frame?.skillId !== '铁索连环') return;
       if (frame.from === ownerId) return; // 自己用铁索连环不触发
@@ -321,7 +318,7 @@ export function onInit(skill: Skill, state: GameState) {
       await runZhenlie(ctx.state, ownerId, cardId, frame.from);
       // runZhenlie 令此牌无效后,本次设横置也须 cancel(下次进入由原语拦截)
       if (isInvalidFor(ctx.state, cardId, ownerId)) return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
 }

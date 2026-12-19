@@ -145,11 +145,10 @@ export function onInit(skill: Skill, state: GameState) {
   //    target≠ownerId(对其他角色)、amount>0(被抵消的 0 伤害不算)
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if (atom.target === undefined || atom.target === ownerId) return; // 仅对其他角色
     if ((atom.amount ?? 0) <= 0) return;
     ctx.state.turn.vars[DMG_VAR] = true;
-  });
+  }, { ownerIs: 'source' });
 
   // ── 阶段开始(回合结束) after-hook:发动过 + 造成过伤害 → 弃 X 张 ──
   registerAfterHook(
@@ -159,7 +158,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
       if (atom.phase !== '回合结束') return;
       if (atom.player !== ownerId) return;
 
@@ -189,7 +187,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (cardIds.length > 0) {
         await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds });
       }
-    },
+    }, {  },
   );
 
 }

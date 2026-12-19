@@ -17,8 +17,10 @@
 //                  (isAskedKillSlot/viewAskedKill/viewAskedDodge)、params 选牌/目标归一
 //                  (normalizeCardIds/firstCardId/firstTarget)、摸牌阶段守卫(isOwnDrawPhaseDraw)、
 //                  prompt 卡牌列表映射(toPromptCards)、confirm 型
-//                  defineAction(defineConfirmAction)。
+//                  defineAction(defineConfirmAction);
+//   poll.ts      — 逆时针轮询 helper(pollSeats:逐座次询问的等待型编排样板)。
 export * from './skillRuntime/transform';
 export * from './skillRuntime/respond';
 export * from './skillRuntime/hooks';
 export * from './skillRuntime/misc';
+export * from './skillRuntime/poll';

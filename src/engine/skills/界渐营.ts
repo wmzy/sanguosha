@@ -191,11 +191,10 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 重置"上一张牌" ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     resetLast(ctx.state);
-  });
+  }, {  });
 
   // ── 移动牌 after-hook:owner 出牌阶段内 hand→处理区 = 主动使用/打出 ──
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {

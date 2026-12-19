@@ -3,6 +3,8 @@
 import type { Atom, ClientMessage, GameState, NotifyEvent, PendingSlot } from '../types';
 import { TARGET_SYSTEM } from '../types';
 import { publishPendingChanges } from '../view/pending';
+import { publishCardMapChanges } from '../view/cardMapSync';
+import { addIdleListener } from './run-tracker';
 
 /**
  * system 命名空间占位座次。引擎只认座次下标,玩家真实 ID 由 session 层映射。
@@ -21,10 +23,24 @@ export function extractPendingTarget(atom: Atom): number {
   return SYSTEM_OWNER;
 }
 
-/** 通知 session:state 已变更(每次 applyAtom 结束后触发)。 */
+/** 已挂接稳定点发布的 state(每个 state 只挂一次)。 */
+const idlePublishWired = new WeakSet<GameState>();
+
+/** 通知 session:state 已变更(每次 applyAtom 结束后触发)。
+ *  pending / cardMap 增量必须先于 onStateChange 入 atomHistory:session 在回调里按水位
+ *  取事件,顺序反了本批增量会晚一轮才发出(或与随后的全量视图错位)。 */
 export function notifyStateChange(state: GameState): void {
   if (state.viewBuffering) return; // preceding 缓冲期:吞掉广播,由 dispatch 统一 flush
+  if (!idlePublishWired.has(state)) {
+    // 稳定点补发:最后一个 atom notify 之后才发生的 cardMap 收尾变更(runVirtualSlash
+    // 删除虚拟牌等)没有任何后续 notify 可搭车,只能在 run 归零时发布。
+    idlePublishWired.add(state);
+    addIdleListener(state, () => {
+      if (publishCardMapChanges(state)) state.onStateChange?.();
+    });
+  }
   publishPendingChanges(state);
+  publishCardMapChanges(state);
   state.onStateChange?.();
 }
 

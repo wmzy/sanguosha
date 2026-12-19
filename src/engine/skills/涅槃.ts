@@ -73,8 +73,6 @@ export function createNiepanSkill(opts: NiepanOptions) {
 
     // ── 陷入濒死 after-hook:涅槃主逻辑 ──
     registerAfterHook(state, skill.id, ownerId, '陷入濒死', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       // 限定技:整局一次
       if (ctx.state.players[ownerId]?.vars[USED_KEY]) return;
       // 濒死者须仍是"存活"状态(击杀未发生)。理论上 alive 此刻为 true
@@ -166,7 +164,7 @@ export function createNiepanSkill(opts: NiepanOptions) {
         selected ??= choosableSkills[0];
         await applyAtom(ctx.state, { type: '添加技能', player: ownerId, skillId: selected });
       }
-    });
+    }, { ownerIs: 'target' });
 
   }
 

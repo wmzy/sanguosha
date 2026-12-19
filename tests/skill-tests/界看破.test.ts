@@ -94,10 +94,11 @@ describe('界看破', () => {
       cardId: 'c1#界看破',
     });
 
-    // 影子无懈可击已建立
-    expect(harness.state.cardMap['c1#界看破']).toBeDefined();
-    expect(harness.state.cardMap['c1#界看破'].name).toBe('无懈可击');
-    expect(harness.state.cardMap['c1#界看破'].shadowOf).toBe('c1');
+    // 影子无懈可击已建立(结算完成后影子条目已删,按发布到视图的牌面验证)
+    const shadow = harness.lastPublishedCard('c1#界看破');
+    expect(shadow).toBeDefined();
+    expect(shadow?.name).toBe('无懈可击');
+    expect(shadow?.shadowOf).toBe('c1');
 
     // 界看破关键特性:respond override 对转化无懈传 skipCancelQuery=true,
     // 无懈结算时不再询问反无懈(不可被响应)。
@@ -137,7 +138,7 @@ describe('界看破', () => {
     P2.expectPending('请求回应');
     await P1.transformThenRespond('界看破', { cardId: 'c2' }, '无懈可击', { cardId: 'c2#界看破' });
 
-    expect(harness.state.cardMap['c2#界看破'].name).toBe('无懈可击');
+    expect(harness.lastPublishedCard('c2#界看破')?.name).toBe('无懈可击');
     // 界看破不可响应 → 无第二窗口 → 无中生有被抵消
     await harness.waitForStable();
     const drawEvents = harness.state.atomHistory.filter(
@@ -166,8 +167,9 @@ describe('界看破', () => {
       cardId: 'e1#界看破',
     });
 
-    expect(harness.state.cardMap['e1#界看破']).toBeDefined();
-    expect(harness.state.cardMap['e1#界看破'].name).toBe('无懈可击');
+    const equipShadow = harness.lastPublishedCard('e1#界看破');
+    expect(equipShadow).toBeDefined();
+    expect(equipShadow?.name).toBe('无懈可击');
     // 装备被卸下
     expect(harness.state.players[0].equipment['防御马']).toBeUndefined();
     await harness.waitForStable();

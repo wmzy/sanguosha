@@ -116,11 +116,10 @@ export function createZhijiSkill(opts: ZhijiOptions) {
       // 即使结束阶段无手牌也不会再触发(界版两时机共用同一标记)。
       registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.type !== '阶段开始') return;
         if (!opts.triggerPhases.includes(atom.phase)) return;
         if (atom.player !== ownerId) return;
         await awakenZhiji(ctx.state, ownerId, opts.chooseRt);
-      });
+      }, {  });
 
     },
 

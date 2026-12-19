@@ -96,8 +96,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(回合结束 = 结束阶段) after-hook:飘零主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     if (atom.phase !== '回合结束') return; // 结束阶段 = engine phase '回合结束'
     if (!ctx.state.players[ownerId]?.alive) return;
     if (ctx.state.zones.deck.length === 0) return; // 牌堆空:无法判定
@@ -196,7 +194,7 @@ export function onInit(skill: Skill, state: GameState) {
         await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [discardCardId] });
       }
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

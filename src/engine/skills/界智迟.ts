@@ -80,14 +80,12 @@ export function onInit(skill: Skill, state: GameState): void {
 
   // ── 触发:回合外受到伤害后,激活智迟(本回合剩余时间生效)──
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     // 回合外 = 不是 owner 自己的回合
     if (ctx.state.currentPlayerIndex === ownerId) return;
     // 已死亡则不激活
     if (!ctx.state.players[ownerId]?.alive) return;
     ctx.state.turn.vars[ACTIVE_KEY] = ownerId;
-  });
+  }, { ownerIs: 'target' });
 
   // ── 拦截:本回合杀和普通锦囊对 owner 无效(7 个拦截点统一交给 registerCardInvalidation)──
   //   谓词:智迟已激活 且 当前关联卡为杀/普通锦囊。

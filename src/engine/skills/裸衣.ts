@@ -75,14 +75,12 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 回合结束 after hook:许褚自己回合结束时清除增伤标签(官方"本回合"语义)──
   // 许褚摸牌阶段设标签 → 持续到许褚自己回合结束清除(本回合内生效)。
-  registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return; // 仅自己回合结束清标签
+  registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => { // 仅自己回合结束清标签
     const self = ctx.state.players[ownerId];
     if (self?.tags.includes(BONUS_TAG)) {
       await applyAtom(ctx.state, { type: '去标签', player: ownerId, tag: BONUS_TAG });
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

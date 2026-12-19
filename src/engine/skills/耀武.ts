@@ -75,8 +75,7 @@ export function onInit(skill: Skill, state: GameState): void {
     ownerId,
     '造成伤害后',
     async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.target !== ownerId) return; // 仅华雄受伤触发
+      const atom = ctx.atom; // 仅华雄受伤触发
       if ((atom.amount ?? 0) <= 0) return;
 
       const source = atom.source;
@@ -122,7 +121,7 @@ export function onInit(skill: Skill, state: GameState): void {
         // OPT_DRAW 或 超时无回应 → 默认摸一张牌(锁定技,来源必得收益)
         await applyAtom(ctx.state, { type: '摸牌', player: source, count: 1 });
       }
-    },
+    }, { ownerIs: 'target' },
   );
 }
 

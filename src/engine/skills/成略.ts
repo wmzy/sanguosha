@@ -247,10 +247,8 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 回合开始:重新同步转换态到 view(回合结束整体清空 turnUsage) ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-    if (ctx.atom.type !== '回合开始') return;
-    if (ctx.atom.player !== ownerId) return;
     await syncStateView(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {

@@ -32,8 +32,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   // 判定牌生效后:自己的判定 → 询问是否获得判定牌
   registerAfterHook(state, skill.id, ownerId, '判定牌生效后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
 
     const judgeCardId = currentJudgeCardId(ctx.state);
     if (!judgeCardId) return;
@@ -61,7 +59,7 @@ export function onInit(skill: Skill, state: GameState) {
       from: { zone: '处理区' },
       to: { zone: '手牌', player: ownerId },
     });
-  });
+  }, { ownerIs: 'player' });
 
 }
 

@@ -9,12 +9,12 @@ import { describe, it, expect, afterEach } from 'vitest';
 import '../../src/engine/atoms';
 import { GameSession } from '../../src/server/session';
 import { deletePersistedRoom } from '../../src/server/persistence';
-import { createSnapshot, patchSnapshotDescription } from '../../src/server/snapshot';
+import { createSnapshot, patchSnapshotDescription, serializeAtomHistory } from '../../src/server/snapshot';
 import { createRoomShell, deleteRoom } from '../../src/server/room';
 import { readFile, rm, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Room } from '../../src/server/room';
-import type { GameState } from '../../src/engine/types';
+import type { AppliedAtomEntry, GameState } from '../../src/engine/types';
 import { SNAPSHOTS_DIR } from '../../src/server/paths';
 
 // 跟踪本文件创建的房间 id,afterEach 清理持久化文件,避免 data/rooms/ 残留
@@ -312,4 +312,27 @@ describe('debug 快照功能', () => {
     const files = await readdir(join(SNAPSHOTS_DIR, snapshotId));
     expect(files).toEqual(['snapshot.json']);
   }, 15000);
+});
+
+describe('serializeAtomHistory', () => {
+  it('viewSync 条目按 atom 形状携带 viewEvents,不带 atom 字段', () => {
+    const history: AppliedAtomEntry[] = [
+      {
+        kind: 'viewSync',
+        seq: 3,
+        timestamp: 120,
+        viewEvents: {
+          ownerViews: new Map(),
+          othersView: { type: 'cardMapSync', removed: ['c1#武圣'] },
+        },
+      },
+    ];
+    const [entry] = serializeAtomHistory(history);
+    expect(entry).toMatchObject({ kind: 'viewSync', seq: 3, timestamp: 120 });
+    expect(entry.atom).toBeUndefined();
+    expect(entry.viewEvents).toEqual({
+      ownerViews: [],
+      othersView: { type: 'cardMapSync', removed: ['c1#武圣'] },
+    });
+  });
 });

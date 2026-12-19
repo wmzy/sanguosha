@@ -11,6 +11,7 @@ import type {
 import { findActionEntry, findPendingSlot } from './skill';
 import { beginRun, currentIdleCount, whenIdle, whenIdleSince } from './run-tracker';
 import { snapshotState, restoreState } from './rollback';
+import { parseParams } from '../util/paramSchema';
 import {
   notifyStateChange,
   removePendingSlot,
@@ -103,6 +104,14 @@ function resolveSkipSlot(state: GameState, ownerId: number): SkipSlotResolution 
 }
 
 const preparingStates = new WeakSet<GameState>();
+
+/** params 形状校验(声明了 paramsSchema 的 action):先于 validate 运行,失败原因直接作为拒绝原因
+ *  (主 action 原样下发;preceding 统一折叠为 precedingRejected,与其 validate 失败同路径)。 */
+function checkParamsSchema(entry: ActionEntry, params: Record<string, Json>): string | null {
+  if (!entry.paramsSchema) return null;
+  const result = parseParams(entry.paramsSchema, params);
+  return result.ok ? null : `参数不合法:${result.reason}`;
+}
 
 export async function dispatch(
   state: GameState,
@@ -200,11 +209,13 @@ export async function dispatch(
       if (!pEntry?.rollback) {
         return rejectRolledBack('precedingRejected');
       }
-      let pError: unknown;
-      try {
-        pError = pEntry.validate(state, p.params);
-      } catch (error) {
-        pError = error;
+      let pError: unknown = checkParamsSchema(pEntry, p.params);
+      if (pError === null) {
+        try {
+          pError = pEntry.validate(state, p.params);
+        } catch (error) {
+          pError = error;
+        }
       }
       if (pError !== null) {
         return rejectRolledBack('precedingRejected');
@@ -268,14 +279,18 @@ export async function dispatch(
   if (!oldSlot && message.pendingSeq !== undefined && message.actionType === 'respond') {
     return rejectRolledBack('staleWindow');
   }
-  let entryError: unknown;
-  try {
-    entryError = entry?.validate(state, message.params);
-  } catch (error) {
-    entryError = error;
-  }
   if (!entry) {
     return rejectRolledBack('unknownAction');
+  }
+  const schemaError = checkParamsSchema(entry, message.params);
+  if (schemaError !== null) {
+    return rejectRolledBack(schemaError);
+  }
+  let entryError: unknown;
+  try {
+    entryError = entry.validate(state, message.params);
+  } catch (error) {
+    entryError = error;
   }
   if (entryError !== null) {
     return rejectRolledBack(typeof entryError === 'string' ? entryError : 'invalid');
@@ -321,6 +336,8 @@ export async function dispatch(
   // 统一 slot 清理 helper：按 key 精确匹配 → 引用遍历兜底(notify.removePendingSlot)
   const cleanupSlot = () => {
     if (!oldSlot) return;
+    // 回应结果回到等待方(execute 抛错不算回应:等待方按「无人回应」继续)。
+    if (executeError === undefined) oldSlot.result = message.params;
     removePendingSlot(state, oldSlot);
     resolve();
     oldSlot.releaseClaim?.();

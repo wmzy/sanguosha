@@ -307,11 +307,10 @@ export function registerAlwaysUnlimitedWithProjection(
   const unregMax = registerSlashUnlimitedProvider(state, ownerId, () => true);
   const unregHook = registerAfterHook(state, skillId, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     await projectSlashUnlimited(ctx.state, ownerId, skillId);
-  });
+  }, {  });
   return () => {
     unregMax();
     unregHook();

@@ -202,27 +202,22 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 路径 1:卸下(自己替换装备) ── 必失 1 件装备
   registerAfterHook(state, skill.id, ownerId, '卸下', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     await triggerXuanfeng(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 路径 2:弃置(被拆装备 / 一次性弃≥2) ──
   // before 快照:apply 前记录装备流失数与总流失数
   registerBeforeHook(state, skill.id, ownerId, '弃置', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const myEquip = new Set(equipmentCardIds(ctx.state.players[ownerId]));
     const cardIds = atom.cardIds ?? [];
     const equipLoss = cardIds.filter((id) => myEquip.has(id)).length;
     // 写入本次 atom 的快照(无论是否触发,after 都会清理)
     ctx.state.localVars[DISCARD_EQUIP_KEY] = equipLoss;
     ctx.state.localVars[DISCARD_TOTAL_KEY] = cardIds.length;
-  });
+  }, { ownerIs: 'player' });
   // after 触发:失装备 OR 一次性≥2
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const equipLoss = ctx.state.localVars[DISCARD_EQUIP_KEY] as number | undefined;
     const totalLoss = ctx.state.localVars[DISCARD_TOTAL_KEY] as number | undefined;
     delete ctx.state.localVars[DISCARD_EQUIP_KEY];
@@ -231,7 +226,7 @@ export function onInit(skill: Skill, state: GameState) {
     const lostMany = (totalLoss ?? 0) >= 2;
     if (!lostEquip && !lostMany) return;
     await triggerXuanfeng(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 路径 3:获得(他人顺装备) ── before 快照,after 触发
   registerBeforeHook(state, skill.id, ownerId, '获得', async (ctx) => {

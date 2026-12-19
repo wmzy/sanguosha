@@ -120,15 +120,13 @@ export function onInit(skill: Skill, state: GameState) {
   //   skipPhase 在 before-hook cancel 阶段开始 → 本 after-hook 不执行 → 标记不设置
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '摸牌') return;
     ctx.state.localVars[NORMAL_KEY] = atom.player;
-  });
+  }, {  });
 
   // ── 阶段结束(摸牌) before-hook:两个分支(before 先于 回合管理 after-hook,见文件头说明) ──
   registerBeforeHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '摸牌') return;
 
     const phasePlayer = atom.player;
@@ -195,7 +193,7 @@ export function onInit(skill: Skill, state: GameState) {
     } else {
       await applyAtom(ctx.state, { type: '摸牌', player: target, count: 1 });
     }
-  });
+  }, {  });
 
 }
 

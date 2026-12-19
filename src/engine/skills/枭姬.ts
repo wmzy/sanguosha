@@ -68,30 +68,25 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 路径 1:卸下(替换装备) ──
   registerAfterHook(state, skill.id, ownerId, '卸下', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     await triggerXiaoji(ctx.state, ownerId, 1);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 路径 2:弃置(过河拆桥拆装备 / 其他弃置装备) ──
   // before 快照:apply 前记录被弃的装备牌件数
   registerBeforeHook(state, skill.id, ownerId, '弃置', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const myEquip = new Set(equipmentCardIds(ctx.state.players[ownerId]));
     const lost = (atom.cardIds ?? []).filter((id) => myEquip.has(id)).length;
     if (lost > 0) {
       ctx.state.localVars['枭姬/弃置loss'] = lost;
     }
-  });
+  }, { ownerIs: 'player' });
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const count = ctx.state.localVars['枭姬/弃置loss'] as number | undefined;
     if (!count) return;
     delete ctx.state.localVars['枭姬/弃置loss'];
     await triggerXiaoji(ctx.state, ownerId, count);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 路径 3:获得(顺手牵羊顺装备 / 其他获得装备) ──
   // before 快照:apply 前判断 cardId 是否来自我的装备区

@@ -21,7 +21,7 @@ import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { getGender } from '../data/character-meta';
 import { registerAction } from '../core/skill';
-import { runUseFlow } from './cards/use-card';
+import { runUseFlow } from '../flows/use-card';
 import { engineCanPlayNowReason } from '../util/skillRuntime';
 import { isMaleAlive } from '../util/player-query';
 import type { SkillModule } from '../types';

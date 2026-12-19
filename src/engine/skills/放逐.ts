@@ -102,7 +102,6 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
     // ── 受到伤害后 after:曹丕受伤后,选目标 → 摸 X 张 + 翻面(语序按版本注入)──
     registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if ((atom.amount ?? 0) <= 0) return;
       const self = ctx.state.players[ownerId];
       if (!self?.alive) return;
@@ -154,7 +153,7 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
         await flipFaceDown(ctx.state, target, '放逐');
         await applyAtom(ctx.state, { type: '摸牌', player: target, count: lostHealth });
       }
-    });
+    }, { ownerIs: 'target' });
 
     // ── 翻面跳过 hooks(共用 face-down 通用版;放逐翻的是目标他人 → scope 'any',
     //    注册在曹丕座次,但对所有玩家的阶段 atom 触发,callback 内按 player 检查)──

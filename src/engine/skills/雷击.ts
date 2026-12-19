@@ -67,10 +67,7 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ─── 询问闪 after hook:张角打出闪后触发雷击 ────────────────────
-  registerAfterHook(state, skill.id, ownerId, '询问闪', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '询问闪') return;
-    if (atom.target !== ownerId) return; // 仅张角被询问闪时触发
+  registerAfterHook(state, skill.id, ownerId, '询问闪', async (ctx) => { // 仅张角被询问闪时触发
 
     const me = ctx.state.players[ownerId];
     if (!me?.alive) return;
@@ -116,7 +113,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       await runDamageFlow(ctx.state, ownerId, target, 1, undefined, '雷电');
     }
-  });
+  }, { ownerIs: 'target' });
 
 }
 

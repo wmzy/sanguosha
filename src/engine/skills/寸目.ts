@@ -28,11 +28,10 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 摸牌前:owner 摸牌改为从牌堆底摸(modify fromBottom=true)。
   registerBeforeHook(state, skill.id, ownerId, '摸牌', async (ctx) => {
-    if (ctx.atom.player !== ownerId) return;
     // 已是 fromBottom(理论上不会),避免重复 modify
     if (ctx.atom.fromBottom) return;
     return { kind: 'modify', atom: { ...ctx.atom, fromBottom: true } };
-  });
+  }, { ownerIs: 'player' });
 }
 
 export default { createSkill, onInit } satisfies SkillModule;

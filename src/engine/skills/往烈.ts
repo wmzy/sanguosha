@@ -94,18 +94,15 @@ export function onInit(skill: Skill, state: GameState) {
   //  否则本回合首张牌的距离豁免在 UI 中不可见(超出范围的目标选不中)。
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     if (ctx.state.turn.vars[FIRST_USED_VAR]) return;
     await projectTurnUsage(ctx.state, ownerId, FIRST_VIEW_VAR, true);
-  });
+  }, {  });
 
   // ─── 使用时 after-hook:首张牌标记 + 询问是否发动不可响应 ───
   registerAfterHook(state, skill.id, ownerId, '使用时', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '使用时') return;
-    if (atom.source !== ownerId) return;
     if (ctx.state.currentPlayerIndex !== ownerId) return;
     if (ctx.state.phase !== '出牌') return;
 
@@ -132,7 +129,7 @@ export function onInit(skill: Skill, state: GameState) {
       ctx.state.turn.vars[BAN_VAR] = ownerId;
     }
     delete ctx.state.localVars[CHOICE_KEY];
-  });
+  }, { ownerIs: 'source' });
 
   // ─── before-hook on 询问闪:不可响应的杀 → cancel 询问闪 ──
   //   镜像诈降红杀不可抵消:cancel 询问闪 → 目标无法出闪 → 杀直接命中。
@@ -170,12 +167,10 @@ export function onInit(skill: Skill, state: GameState) {
   // ─── 使用结算结束后 after-hook:清除不可响应标记 ──────────
   registerAfterHook(state, skill.id, ownerId, '使用结算结束后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '使用结算结束后') return;
-    if (atom.source !== ownerId) return;
     if (ctx.state.localVars[UNRESPONDABLE_VAR] === atom.cardId) {
       delete ctx.state.localVars[UNRESPONDABLE_VAR];
     }
-  });
+  }, { ownerIs: 'source' });
 }
 
 export const onMount = makeConfirmMount('respond', {

@@ -1,10 +1,10 @@
 // src/engine/skills/cards/_virtualSlash.ts — 「视为出杀」结算(无实体牌)。
-// 自 util/skillRuntime 迁入:util 层不得 import skills/ 层(反向依赖),而本结算
-// 需要 use-card 的 runUseFlow/chargeOnSettle,故落在 skills/cards/ 下。
+// 自 util/skillRuntime 迁入:util 层不得 import skills/ 层(反向依赖),而本结算是
+// 技能侧共享助手(调 flows/use-card 的 runUseFlow/chargeOnSettle),故落在 skills/cards/ 下。
 // 8 个调用方:界乱武/界仁德/界惴恐/界明策/界求援/界神速/神速/蛊惑。
 // 命名:函数名英文;业务字面量(牌名 '杀'、牌型 '基本牌')保持中文。
 import type { Card, GameState } from '../../types';
-import { runUseFlow, chargeOnSettle } from './use-card';
+import { runUseFlow, chargeOnSettle } from '../../flows/use-card';
 
 export interface RunVirtualSlashOptions {
   /** 虚拟杀 cardId 前缀(技能名):最终 id 为 `${prefix}:杀:${source}:${target}:${state.seq}` */

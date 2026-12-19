@@ -56,7 +56,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── 阶段结束 → 自动推进到下一阶段(自己回合内) ───
   registerAfterHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
-    if (ctx.atom.type !== '阶段结束') return;
     const { player, phase } = ctx.atom;
     // 只让本回合所属玩家实例处理,避免和其他玩家的实例重复
     if (player !== me) return;
@@ -146,14 +145,13 @@ export function onInit(skill: Skill, state: GameState) {
     if (next === '准备' || next === '判定' || next === '摸牌' || next === '弃牌') {
       await applyAtom(ctx.state, { type: '阶段结束', player, phase: next });
     }
-  });
+  }, {  });
 
   // ─── 上家回合结束后 → 如果我是下一家,启动自己的回合 ───
   // 回合推进挂在 回合结束后 的 after-hook(而非 回合结束):回合结束后 是"已离开回合内"
   // 的最后时机,博图/连破等额外回合技能在其 before-hook cancel 本 atom 阻止正常推进;
   // 回合结束 的 after-hook 仅留回合结束时的清理型/触发型技能(义绝等)。
   registerAfterHook(state, skill.id, ownerId, '回合结束后', async (ctx) => {
-    if (ctx.atom.type !== '回合结束后') return;
     const finishedIndex = ctx.atom.player;
     const state = ctx.state;
 
@@ -164,7 +162,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 启动本玩家回合（含翻面跳过检查）：翻面角色整回合被跳过，
     // 不 fire 回合开始/回合结束 atom（对齐 rules/flow/game.md「回合开始前」）。
     await beginTurn(ctx.state, me);
-  });
+  }, {  });
 
   // ─── 主动结束回合 ───
   // 合法条件:自己的出牌或弃牌阶段,且无 pending 挂起(须先回应询问)

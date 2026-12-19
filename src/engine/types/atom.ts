@@ -85,6 +85,21 @@ export type ZoneLoc =
 
 export type DistanceVarsDelta = { attackMod?: number; defenseMod?: number; attackRange?: number };
 
+/** 等待型 atom 的回应结果(纯内存运行期字段:不进 view,不进存档快照)。等待方从 applyAtom
+ *  的返回值读它,不经 state.localVars 中继:
+ *  - 非 null:respond / 主动动作的 execute 成功后的 `message.params`(client 提交什么就是什么,
+ *    可能为 `{}`——「回应了」与「回应内容」是两回事,读具体字段前先看它是否存在);
+ *  - null:无人回应(超时 / 跳过 / preResolve 判定 skip 不建 slot)/ execute 抛错。 */
+export type PendingResult = Record<string, Json> | null;
+
+/** 等待型 atom 的 type 集合(这些成员由 applyAtom 在折叠返回值上写回 result)。 */
+export type PendingAtomType = '选将询问' | '询问闪' | '询问杀' | '请求回应' | '出牌窗口';
+
+/** applyAtom 返回的折叠后 atom:等待型 atom 额外带 result(见 PendingResult),其余 atom 原样。 */
+export type AppliedAtom<A extends Atom> = A extends { type: PendingAtomType }
+  ? A & { result?: PendingResult }
+  : A;
+
 export type Atom =
   // 卡牌/资源
   | { type: '摸牌'; player: number; count: number; fromBottom?: boolean }
@@ -118,7 +133,7 @@ export type Atom =
   | { type: '扣减体力后'; target: number; amount: number }
   | { type: '陷入濒死'; target: number }
   // 濒死编排时机标记(对齐 出牌流程重设计.md 模块 C / neardeath.md):事件标记型,
-  // validate 恒通过,apply 无副作用,只提供 before/after hook 注册点。由系统规则.runDyingFlow
+  // validate 恒通过,apply 无副作用,只提供 before/after hook 注册点。由 flows/death.ts 的 runDyingFlow
   // 在濒死流程中发出。陷入濒死 atom 保留为濒死开始的系统通知(不屈/涅槃/伏枥/仁心等 after-hook);
   // 进入濒死状态时 为补益/随势①独立时机(先于求桃,补益可能直接回血化解)。
   | { type: '进入濒死状态时'; target: number }
@@ -191,6 +206,7 @@ export type Atom =
       target: number;
       candidates: Array<{ name: string; skills: string[]; baseId?: string }>;
       prompt?: ActionPrompt;
+      result?: PendingResult;
     }
   | {
       type: '并行选将';
@@ -240,9 +256,9 @@ export type Atom =
   // 供奔袭①等"使用结算结束后"技能挂载。延时锦囊的结算延迟到判定阶段,不在使用时触发此 atom。
   | { type: '使用结算结束后'; source: number; cardId: string }
   | { type: '被抵消'; source: number; target: number; cardId: string }
-  // 等待回应
-  | { type: '询问闪'; target: number; source: number }
-  | { type: '询问杀'; target: number; source: number }
+  // 等待回应(等待型 atom:resolve 后 result = 回应参数 / 无人回应为 null,见 PendingResult)
+  | { type: '询问闪'; target: number; source: number; result?: PendingResult }
+  | { type: '询问杀'; target: number; source: number; result?: PendingResult }
   | {
       type: '请求回应';
       requestType: string;
@@ -256,10 +272,12 @@ export type Atom =
       /** 强制型回应(如英魂弃牌):前端隐藏"不回应"按钮 + 走多牌选择 UI,headless 不生成 skip。
        *  超时后由调用方(技能自身)负责 auto-discard。 */
       mandatory?: boolean;
+      result?: PendingResult;
     }
   // 出牌阶段的控制权 token——非阻塞型 pending,表示"当前玩家可自由出牌/用技"。
   // 玩家每次操作都 resolve 它(重建),超时则结束回合。不计入 hasBlockingPending。
-  | { type: '出牌窗口'; player: number; timeout?: number }
+  // result = 结束本窗口的那次操作的 params(出牌/发动技能/end);超时结束回合为 null。
+  | { type: '出牌窗口'; player: number; timeout?: number; result?: PendingResult }
   // 转化包装:将 N 张手牌当【杀】使用(武圣/丈八蛇矛等通用)
   | { type: '当作'; player: number; cardIds: string[]; shadowId: string; outputName: string; outputDamageType?: '普通' | '火焰' | '雷电' }
   // 结算帧管理(走 atom 管线,保证前后端 settlementStack 同步)

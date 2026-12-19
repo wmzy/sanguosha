@@ -112,7 +112,12 @@ export function useReplay(file: ReplayFile): UseReplayResult {
     const nextEvent = file.seats[seat].events[effectiveStep];
     const duration = nextEvent ? computeEventDuration(nextEvent.event) : FALLBACK_DURATION_MS;
     // 刻意不加 useEventPlayback 的 ARROW_MIN_MS 箭头加成:回放与直播的节奏差异是既有行为。
-    const wait = Math.max(duration, MIN_VISIBLE_MS) / speed;
+    // cardMapSync 是纯数据同步(直播里不进 banner 队列,见 useEventPlayback 的 STRUCTURAL_TYPES),
+    // 回放同样不为它停留——否则每条同步都要空等 MIN_VISIBLE_MS。
+    const wait =
+      nextEvent?.event.type === 'cardMapSync'
+        ? 0
+        : Math.max(duration, MIN_VISIBLE_MS) / speed;
     timerRef.current = setTimeout(() => {
       advance();
     }, wait);

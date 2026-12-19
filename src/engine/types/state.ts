@@ -38,6 +38,10 @@ export function suitColor(suit: Suit | ''): Color {
 export const TARGET_SYSTEM = -1;
 /** 广播型 target:所有存活玩家都可回应(无懈可击询问)。 */
 export const TARGET_BROADCAST = -2;
+/** 选将前(未分配武将)玩家的体力占位值:create() 初始化玩家与 projectPlayer 的
+ *  选将保密投影(非本人视角)共用。选将期非本人视角不得投影已选武将的真实体力
+ *  (会泄漏体力上限),而增量视图的 分配武将 红化事件也不改体力——两端必须同值。 */
+export const PRE_SELECT_HEALTH = 4;
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -164,7 +168,6 @@ export interface GameState {
    * target 为特殊值时:key 用负数(TARGET_SYSTEM=-1=系统, TARGET_BROADCAST=-2=广播竞态如无瓣可击)。 */
   pendingSlots: Map<number, PendingSlot>;
   cardMap: Record<string, Card>;
-  cardWrappers: Record<string, CardWrapper>;
   rngSeed: number;
   /** 时间源(执行环境依赖,非序列化)。createGameState 默认 RealClock;
    *  restore 路径在 bootstrap 前注入 VirtualClock 实现确定性超时重放。 */
@@ -235,7 +238,6 @@ export function createGameState(
     settlementStack: [],
     atomStack: [],
     pendingSlots: new Map(),
-    cardWrappers: {},
     rngSeed: 0,
     clock: new RealClock(),
     seatRotation: 0,

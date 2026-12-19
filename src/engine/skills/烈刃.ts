@@ -99,7 +99,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 造成伤害 after-hook:烈刃主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     if (atom.target === undefined || atom.target === ownerId) return;
     // 仅杀造成的伤害
@@ -185,7 +184,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
       }
     }
-  });
+  }, { ownerIs: 'source' });
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {

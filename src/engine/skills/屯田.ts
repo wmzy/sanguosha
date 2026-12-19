@@ -179,34 +179,31 @@ export function registerTunTianLossHooks(
   // ── 获得 after:有人从邓艾处获得牌(被顺/被借/反馈等) ──
   registerAfterHook(state, skillId, ownerId, '获得', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '获得') return;
     if (atom.from !== ownerId) return; // 来自邓艾的牌才算"失去"
     if (atom.player === ownerId) return; // 自己获得自己不算失去
     await triggerTunTianOutOfTurn(ctx, ownerId, confirmRt, titleFor('获得'));
-  });
+  }, {  });
 
   // ── 移动牌 after:邓艾的牌被移走(过河拆桥/拼点/打出等) ──
   registerAfterHook(state, skillId, ownerId, '移动牌', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '移动牌') return;
     // from 是邓艾的手牌区
     if (atom.from.zone !== '手牌') return;
     if (atom.from.player !== ownerId) return;
     // 移到自己手牌不算失去(理论上 from===to 同一玩家不可能)
     if (atom.to.zone === '手牌' && atom.to.player === ownerId) return;
     await triggerTunTianOutOfTurn(ctx, ownerId, confirmRt, titleFor('移动牌'));
-  });
+  }, {  });
 
   // ── 给予 after:邓艾给他人牌(求援/好施等给予路径,回合外失去牌) ──
   //   给予 atom(手牌→手牌)是「失去牌」的独立路径(连营亦挂此 hook)。
   //   与 获得/移动牌/弃置 互不重叠(给予 atom 自带 apply,不发这三者)。
   registerAfterHook(state, skillId, ownerId, '给予', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '给予') return;
     if (atom.from !== ownerId) return; // 邓艾给出的牌才算"失去"
     if (atom.to === ownerId) return; // 给自己不算失去
     await triggerTunTianOutOfTurn(ctx, ownerId, confirmRt, titleFor('给予'));
-  });
+  }, {  });
 }
 
 export function onInit(skill: Skill, state: GameState) {
@@ -226,11 +223,8 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 弃置 after:邓艾被弃牌(借刀杀人等回合外弃置路径) ──
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '弃置') return;
-    if (atom.player !== ownerId) return;
     await triggerTunTianOutOfTurn(ctx, ownerId, CONFIRM_RT, title('弃置'));
-  });
+  }, { ownerIs: 'player' });
 
 }
 

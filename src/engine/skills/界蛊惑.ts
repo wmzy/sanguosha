@@ -14,7 +14,7 @@
 //
 // use×3(声明杀/桃/酒)/dodge(闪)/rescue(桃) 五个入口与 onMount 前端动作均复用
 // 标版文件的共享实现(registerGuEntries / mountGuActions,见 蛊惑.ts);
-// 本文件只保留界版差异:质疑流程 runQuestioning(全面收集)、真/假后果、respond 三分支。
+// 本文件只保留界版差异:质疑流程 runQuestioning(全面收集)、真/假后果、respond 注册(质疑/后续选择两窗口)。
 //
 // 注:"同时质疑"在引擎中用顺序询问+全面收集实现(不走多目标并行 slot):
 //   1) 多目标并行 slot 的 toViewEvents.othersView 用 targets[0] 作为 target 标识,导致非 target
@@ -35,7 +35,7 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
-import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { pollSeats, requireRequestType } from '../util/skillRuntime';
 import { registerGuEntries, mountGuActions } from './蛊惑';
 import { GUHUO_WITHHELD_KEY } from '../rules/vars-keys';
 
@@ -46,10 +46,6 @@ const DISPLAY_NAME = '蛊惑'; // OL 官方技能名(不带"界"前缀)
 const QUESTION_REQUEST = '界蛊惑/质疑';
 /** 真牌后续选择 requestType(弃牌或失体力)。 */
 const CHOOSE_REQUEST = '界蛊惑/choose';
-/** 质疑者列表(Array<number>),由 respond 写入,runQuestioning 读取。 */
-const QUESTIONERS_VAR = '界蛊惑/质疑者列表';
-/** 弃牌/失体力选择(每个质疑者分别写入),key=`界蛊惑/choice/${seat}`。 */
-const CHOOSE_VAR_PREFIX = '界蛊惑/choice/';
 /** 扣牌 id(扣牌 atom 写入)。 */
 const DOWNCARD_VAR = GUHUO_WITHHELD_KEY; // 复用标版 key(扣牌 atom 写此 key)
 
@@ -74,8 +70,7 @@ async function applyTruthConsequence(state: GameState, questioner: number, yuji:
   });
   const canDiscard = state.players[questioner].hand.length >= 1;
   if (canDiscard) {
-    delete state.localVars[CHOOSE_VAR_PREFIX + questioner];
-    await applyAtom(state, {
+    const response = await applyAtom(state, {
       type: '请求回应',
       requestType: CHOOSE_REQUEST,
       target: questioner,
@@ -88,8 +83,8 @@ async function applyTruthConsequence(state: GameState, questioner: number, yuji:
       defaultChoice: false,
       timeout: 30,
     });
-    const choice = state.localVars[CHOOSE_VAR_PREFIX + questioner] as string | undefined;
-    if (choice === 'discard') {
+    // 回应成功且 choice=true → 弃一张手牌;choice=false / 超时 / 跳过(result=null)→ 失体力
+    if (response?.result?.choice === true) {
       const hand = [...state.players[questioner].hand];
       await applyAtom(state, { type: '弃置', player: questioner, cardIds: hand.slice(0, 1) });
       return;
@@ -127,26 +122,27 @@ async function runQuestioning(
   await applyAtom(state, { type: '扣牌', player: yuji, cardId, declaredName });
 
   // ② 质疑循环:从下家起逆时针逐个询问,全部询问完毕才翻牌(同时质疑语义)
-  const n = state.players.length;
   const questioners: number[] = [];
-  for (let step = 1; step < n; step++) {
-    const p = (yuji - step + n) % n;
-    if (p === yuji) continue;
-    if (!state.players[p]?.alive) continue;
-    delete state.localVars[QUESTIONERS_VAR];
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: QUESTION_REQUEST,
-      target: p,
-      prompt: {
-        type: 'confirm',
-        title: `是否质疑于吉声明为【${declaredName}】的蛊惑?`,
-      },
-      timeout: 20,
-    });
-    const q = state.localVars[QUESTIONERS_VAR] as number | undefined;
-    if (q !== undefined && !questioners.includes(q)) questioners.push(q);
-  }
+  await pollSeats(state, {
+    start: (yuji - 1 + state.players.length) % state.players.length,
+    canAsk: (p) => p !== yuji && state.players[p]?.alive === true,
+    ask: async (p) => {
+      const response = await applyAtom(state, {
+        type: '请求回应',
+        requestType: QUESTION_REQUEST,
+        target: p,
+        prompt: {
+          type: 'confirm',
+          title: `是否质疑于吉声明为【${declaredName}】的蛊惑?`,
+        },
+        timeout: 20,
+      });
+      // respond 成功且 choice/confirmed=true → 质疑;pass/超时(result=null) → 不质疑
+      const result = response?.result;
+      if (result?.choice === true || result?.confirmed === true) questioners.push(p);
+      return 'next'; // 同时质疑:全部问完才翻牌
+    },
+  });
 
   const downCard = state.localVars[DOWNCARD_VAR] as string;
   if (questioners.length === 0) {
@@ -176,11 +172,6 @@ async function runQuestioning(
 /** 清理本次蛊惑临时 localVars。 */
 function cleanupVars(state: GameState): void {
   delete state.localVars[DOWNCARD_VAR];
-  delete state.localVars[QUESTIONERS_VAR];
-  // 清理所有 choice 变量(按前缀扫描)
-  for (const key of Object.keys(state.localVars)) {
-    if (key.startsWith(CHOOSE_VAR_PREFIX)) delete state.localVars[key];
-  }
 }
 
 export function onInit(skill: Skill, state: GameState) {
@@ -190,9 +181,10 @@ export function onInit(skill: Skill, state: GameState) {
     cleanupVars,
   });
 
-  // ── respond(注册到每个座次:被蛊惑问询的角色,含 ownerId 本人)──
-  //   1. 同时质疑窗口(请求回应 slot,requestType='界蛊惑/质疑'):choice=true 加入质疑者列表。
-  //   2. 真牌后续选择窗口(请求回应 slot,requestType='界蛊惑/choose'):choice=true 弃牌,false 失体力。
+  //   ── respond(注册到每个座次:被蛊惑问询的角色,含 ownerId 本人)──
+  //   1. 同时质疑窗口(请求回应 slot,requestType='界蛊惑/质疑'):choice=true/confirmed=true 质疑。
+  //   2. 真牌后续选择窗口(请求回应 slot,requestType='界蛊惑/choose'):choice=true 弃牌,否则失体力。
+  //   回应内容由等待方读 请求回应 返回值 result(respond 成功即 result 非 null),这里无需记录。
   //  注:与 ownerId 上的 use/dodge/rescue 共存,各 actionType 独立不冲突。
   for (const pl of state.players) {
     const seat = pl.index;
@@ -209,20 +201,7 @@ export function onInit(skill: Skill, state: GameState) {
         if (!st.players[seat]?.alive) return '你已死亡';
         return null;
       },
-      async (st: GameState, params: Record<string, Json>) => {
-        const rt = currentRequestType(st, seat);
-        if (rt === QUESTION_REQUEST) {
-          // choice=true/confirmed=true → 质疑;pass/超时/choice=false → 不质疑
-          const questioned = params.choice === true || params.confirmed === true;
-          if (!questioned) return;
-          // 顺序询问:直接记录当前座次为质疑者(供 runQuestioning 读取)
-          st.localVars[QUESTIONERS_VAR] = seat;
-        } else if (rt === CHOOSE_REQUEST) {
-          // choice=true → 弃一张牌;choice=false/缺省 → 失去1点体力
-          st.localVars[CHOOSE_VAR_PREFIX + seat] =
-            params.choice === true ? 'discard' : 'damage';
-        }
-      },
+      async () => {},
     );
   }
 }

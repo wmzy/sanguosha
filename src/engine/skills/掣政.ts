@@ -57,7 +57,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 1) 伤害结算开始时 beforeHook:防止远距离伤害 ──
   registerBeforeHook(state, skill.id, ownerId, '伤害结算开始时', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     const st = ctx.state;
     if (st.phase !== '出牌') return;
     if (st.currentPlayerIndex !== ownerId) return;
@@ -66,7 +65,7 @@ export function onInit(skill: Skill, state: GameState) {
       return { kind: 'cancel' };
     }
     return;
-  });
+  }, { ownerIs: 'source' });
 
   // ── 2) 使用时 afterHook:累计出牌阶段用牌数 ──
   registerAfterHook(state, skill.id, ownerId, '使用时', async (ctx) => {

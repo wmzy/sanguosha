@@ -160,11 +160,10 @@ export function onInit(skill: Skill, state: GameState) {
   //   skipPhase 在 before-hook cancel 阶段开始 → 本 after-hook 不执行 → 标记不设置
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '摸牌') return;
     if (atom.player !== ownerId) return;
     ctx.state.localVars[NORMAL_KEY] = ownerId;
-  });
+  }, {  });
 
   // ── 阶段结束(摸牌) before-hook:核心触发 A —— 询问发动 → 弃牌 → 记色 ──
   //   必须用 before-hook(非 after-hook):回合管理 的 阶段结束(摸牌) after-hook 会把
@@ -177,7 +176,6 @@ export function onInit(skill: Skill, state: GameState) {
   //   窗口创建前已全部 resolve,无 slot 冲突。(镜像 截辎 的同款 before-hook 手法)
   registerBeforeHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '摸牌') return;
     if (atom.player !== ownerId) return;
     // 跳过情形:阶段开始 after-hook 未执行 → 标记缺失 → 不触发
@@ -227,7 +225,7 @@ export function onInit(skill: Skill, state: GameState) {
     const color = card.color;
     // 投影到 view.turnUsage,供前端 activeWhen 读取
     await setTurnVarUsage(ctx.state, ownerId, COLOR_KEY, color);
-  });
+  }, {  });
 
   // ── 造成伤害 after-hook:target=ownerId 且 amount>0 → 记伤害牌 id ──
   // 注:不用 registerOnDamagedAsTarget——双雄记牌不限伤害来源(任何带 cardId 的伤害,
@@ -235,7 +233,6 @@ export function onInit(skill: Skill, state: GameState) {
   // `source===undefined||source===ownerId` 前导守卫会漏记,故保留手写两行守卫。
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     const cardId = atom.cardId;
     if (!cardId) return; // 无来源伤害(闪电等)无牌可获得
@@ -249,12 +246,11 @@ export function onInit(skill: Skill, state: GameState) {
       list.push(effectiveId);
       ctx.state.turn.vars[DAMAGE_KEY] = list;
     }
-  });
+  }, { ownerIs: 'target' });
 
   // ── 阶段开始(回合结束) after-hook:核心触发 D —— 获得本回合伤害牌 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '回合结束') return;
     if (atom.player !== ownerId) return;
     const self = ctx.state.players[ownerId];
@@ -277,7 +273,7 @@ export function onInit(skill: Skill, state: GameState) {
     }
     // 清空伤害牌记录(已处理完毕)
     delete ctx.state.turn.vars[DAMAGE_KEY];
-  });
+  }, {  });
 
   // ── transform action:把一张与弃置牌颜色不同的手牌转化为影子"决斗" ──
   // 作为 preceding 在 决斗.use 之前执行。决斗.use validate 读 cardMap[影子id] 看到"决斗"通过。

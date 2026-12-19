@@ -30,7 +30,6 @@ export function onInit(skill: Skill, state: GameState) {
     '造成伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if (!equippedWeaponIs(ctx.state, ownerId, '麒麟弓')) return;
       // 仅限【杀】造成的伤害才触发(普通/火/雷杀 name 均为 '杀')。
       // 决斗/南蛮入侵/万箭齐发/火攻 等其他来源的伤害不触发(规则:仅你使用【杀】造成伤害时)。
@@ -68,7 +67,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       delete ctx.state.localVars['麒麟弓/confirmed'];
       // 不返回 cancel——伤害正常结算
-    },
+    }, { ownerIs: 'source' },
   );
 
 }

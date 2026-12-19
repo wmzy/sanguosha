@@ -1,19 +1,17 @@
-// 系统规则(系统级):注册引擎级 after hooks——判定清理、技能生命周期、濒死流程。
+// 系统规则(系统级):注册引擎级 after hooks——判定清理、技能生命周期、濒死触发。
 // 这些是三国杀全局规则,不是单个技能职责,通过 after hooks 统一处理。
 // applyAtom 只管通用管线(before → validate → apply → emit → after hooks → pending)。
-import type { Card, GameState, Json, Skill } from '../types';
+// 濒死求桃与死亡结算编排在 flows/death.ts(runDyingFlow / runDeathFlow),本文件只注册
+// 触发它们的 after hook 与每座次 respond action(选将/弃牌)。
+import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { requireRequestType } from '../util/skillRuntime';
 import { instantiateSkill, unloadSkillInstance } from './lifecycle';
 import { DEFAULT_SKILLS } from '../atoms/选将';
 import { hasSkillModule } from './registry';
-import { runDeathFlow } from '../flows/death';
-import {
-  BUQU_ALIVE_KEY,
-  DEATH_KILLER_KEY,
-  QIUTAO_SAVED_KEY,
-} from '../rules/vars-keys';
+import { runDeathFlow, runDyingFlow } from '../flows/death';
+import { DEATH_KILLER_KEY } from '../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '系统规则', description: '引擎级规则(判定清理/技能生命周期/濒死)' };
@@ -220,115 +218,4 @@ export function onInit(_skill: Skill, state: GameState): void {
   // runDyingFlow 末尾改调 runDeathFlow,由其内联 applyDeathPenalty 处理奖惩。
 
   // ── 选将/弃牌 respond 已移到 registerSystemRespondActions,注册到每个玩家座次 ──
-}
-
-/** 求桃救援牌判定(字面牌):桃任何人可用;酒仅自救(dyingIdx===playerIdx)。
- *
- *  仅判定手牌中的字面 桃/酒。转化型救援技能(急救/蛊惑/界龙胆 等)不在此判定——
- *  它们注册独立的 respond/rescue action,由 hasAlternativeResponse 的 RESCUE_ALTERNATIVE_SKILLS
- *  在 preResolve 阶段门控(确保持转化牌的玩家也能看到求桃窗口,不被误判 silent/skip)。
- *
- *  engine 侧 cardFilter;前端通过 respondFor='桃/求桃' 的 respond action 重建同等语义。 */
-export function canRescueWith(
-  state: GameState,
-  playerIdx: number,
-  dyingIdx: number,
-): (card: Card) => boolean {
-  const isSelf = playerIdx === dyingIdx;
-  return (card) => {
-    if (card.name === '桃') return true; // 桃:任何人可用救援
-    if (card.name === '酒' && isSelf) return true; // 酒:仅自救(濒死时酒当桃)
-    return false;
-  };
-}
-
-/**
- * 濒死求桃流程(模块 C 修正,对齐 neardeath.md):
- *   1. applyAtom(陷入濒死)——系统通知,触发不屈/涅槃/伏枥/仁心等救援技 after-hook。
- *   2. 不屈存活检查——命中则濒死已化解,跳过求桃与死亡。
- *   3. applyAtom(进入濒死状态时)——补益/随势① 独立时机(先于求桃,可能直接回血化解)。
- *   4. 求桃循环:从当前回合角色起,逆时针询问每个存活玩家;被救仍濒死则重置起点为当前
- *      响应者并重新逆时针。
- *   5. 仍濒死 → runDeathFlow(target, killer)。
- *
- * 关键修正(对比旧实现):
- *   - 起点:从濒死玩家 → 当前回合角色(state.currentPlayerIndex)。
- *   - 方向:顺时针(targetIdx+i) → 逆时针(startIdx-i+n)。
- *   - 新增时机:进入濒死状态时(补益/随势①)。
- */
-async function runDyingFlow(state: GameState, targetIdx: number): Promise<void> {
-  await applyAtom(state, { type: '陷入濒死', target: targetIdx });
-
-  // 不屈(周泰·锁定技):陷入濒死 after-hook 翻创牌判定,点数不重复时回复至1体力并设存活标记。
-  // 命中则濒死已化解——跳过求桃循环与击杀。
-  if (state.localVars[BUQU_ALIVE_KEY] === targetIdx) {
-    delete state.localVars[BUQU_ALIVE_KEY];
-    return;
-  }
-
-  // 新增时机:进入濒死状态时(补益/随势①)。先于求桃,补益等技能可能直接回血化解。
-  await applyAtom(state, { type: '进入濒死状态时', target: targetIdx });
-  // 进入濒死状态时 的 after-hook(如补益)可能已把 target 救活——检查后提前退出。
-  if (state.players[targetIdx].health > 0) return;
-
-  const n = state.players.length;
-  // 起点:当前回合角色(规则要求)。逆时针方向:(startIdx - i + n) % n。
-  let startIdx = state.currentPlayerIndex;
-  // 已问过的玩家集合(防止无限循环:一轮内每个存活玩家最多问一次)。
-  let asked = new Set<number>();
-
-  while (state.players[targetIdx].health <= 0) {
-    let found = false; // 本轮是否询问了任意玩家(无 → 全员问过,退出)
-    for (let i = 0; i < n; i++) {
-      const playerIdx = (startIdx - i + n) % n; // 逆时针
-      if (asked.has(playerIdx)) continue;
-      if (!state.players[playerIdx].alive) continue;
-
-      asked.add(playerIdx);
-      found = true;
-
-      await applyAtom(state, {
-        type: '请求回应',
-        requestType: '桃/求桃',
-        target: playerIdx,
-        prompt: {
-          type: 'useCard',
-          title: `${state.players[targetIdx].name} 濒死,使用桃/酒救援`,
-          cardFilter: { filter: canRescueWith(state, playerIdx, targetIdx), min: 1, max: 1 },
-        },
-        timeout: 15,
-      });
-
-      const rescuedByPeach = state.localVars[QIUTAO_SAVED_KEY] as boolean | undefined;
-      if (rescuedByPeach) {
-        await applyAtom(state, {
-          type: '回复体力',
-          target: targetIdx,
-          amount: 1,
-          source: playerIdx,
-        });
-        delete state.localVars[QIUTAO_SAVED_KEY];
-
-        if (state.players[targetIdx].health > 0) return; // 救活了
-
-        // 仍濒死 → 重置起点为当前响应者,重新逆时针。
-        // 当前响应者本轮已问过(加入 asked),下一轮从其逆时针下一位开始。
-        startIdx = playerIdx;
-        asked = new Set<number>();
-        asked.add(playerIdx);
-        break; // 重新进入 while 循环
-      }
-      break; // 未救:退出 for,while 重新扫描(跳过已问玩家)找下一位
-    }
-    if (!found) break; // 所有存活玩家都问过了
-  }
-
-  if (state.players[targetIdx].health <= 0) {
-    // 死亡流程拆分(模块 B):runDeathFlow 编排 4 时机(亮身份牌/死亡时/
-    // 系统处理牌/死亡后),奖惩内联其中。killer 来自 runDecreaseLifeFlow 写入的
-    // localVars(伤害有来源;体力致死无来源→undefined),消费后清除避免残留。
-    const killer = state.localVars[DEATH_KILLER_KEY] as number | undefined;
-    delete state.localVars[DEATH_KILLER_KEY];
-    await runDeathFlow(state, targetIdx, killer);
-  }
 }

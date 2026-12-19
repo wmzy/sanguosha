@@ -26,7 +26,8 @@ export function commitTurnUsage(state: GameState, player: number, usage: Usage):
 }
 
 /** 一组计数/已选目标必须同时预占,不能在两次投影之间被再次发动。
- *  投影 atom 非等待型,apply+atomHistory 入队在同步段完成;这里不再 await 它,
+ *  投影 atom 非等待型且无 hook,applyAtom 走 core/apply.ts 的 tryApplySync 同步快速路径,
+ *  apply+atomHistory 入队在调用返回前完成;这里不再 await 它,
  *  让调用方(杀 的 onSettle 等)同步看到权威值,且投影事件与计数同 tick 可见。 */
 export function setTurnUsages(state: GameState, player: number, usages: readonly Usage[]): Promise<void> {
   for (const usage of usages) commitTurnUsage(state, player, usage);

@@ -4,7 +4,7 @@
 //
 // 导出为独立 map,core/atom.ts 的 getAtomDef 在 atomMap 未命中时 fallback 查此处,
 // 调用空 applyView 安全跳过——避免 getAtomDef 抛错中断 events 批次处理。
-import type { AtomDefinition } from '../types';
+import type { AtomDefinition, Card } from '../types';
 import { broadcast } from './_helpers';
 
 /** 纯展示型 atom 模板:无 validate/apply 副作用,空 applyView。
@@ -20,8 +20,34 @@ function displayOnly(type: string): AtomDefinition {
   };
 }
 
+/** cardMap 增量同步事件(view/cardMapSync.ts 发布的 viewSync 条目的 othersView)。
+ *  wire 视图持有自己的 cardMap 副本:影子卡弃置、技能原地改牌都只经此事件同步——
+ *  removed 逐条删除条目,upsert 整卡覆盖(含可见手牌里持有的同一张卡对象)。纯数据同步:
+ *  无动画/音效,duration 0(前端 useEventPlayback 把它归为结构事件,不进横幅队列)。 */
+const cardMapSync: AtomDefinition = {
+  type: 'cardMapSync',
+  validate: () => null,
+  apply: () => {},
+  toViewEvents: () => broadcast(null),
+  applyView(view, event) {
+    const { removed, upsert } = event as { removed?: string[]; upsert?: Card[] };
+    for (const id of removed ?? []) delete view.cardMap[id];
+    for (const card of upsert ?? []) {
+      view.cardMap[card.id] = card;
+      // 手牌里的同一张卡一并换成整卡:当作.applyView 在本事件之前应用,只能用原牌点数
+      // 合成影子(技能可改写牌面,如 界禁酒 影子 rank=K);原地改牌(红颜 改花色)同理。
+      for (const p of view.players) {
+        const index = p.hand?.findIndex((c) => c.id === card.id) ?? -1;
+        if (index >= 0) p.hand![index] = card;
+      }
+    }
+  },
+  effect: { duration: 0 },
+};
+
 /** 展示型 ViewEvent.type → no-op AtomDefinition。getAtomDef fallback 查此处。 */
 export const 展示型atoms: Record<string, AtomDefinition> = {
   '等待选将': displayOnly('等待选将'),
   '打出': displayOnly('打出'),
+  cardMapSync,
 };

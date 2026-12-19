@@ -57,7 +57,6 @@ export function createZaoxianSkill(opts: ZaoxianOptions) {
       // ── 阶段开始(准备) after hook:检查觉醒条件 ──
       registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.type !== '阶段开始') return;
         if (atom.phase !== '准备') return;
         if (atom.player !== ownerId) return;
 
@@ -84,7 +83,7 @@ export function createZaoxianSkill(opts: ZaoxianOptions) {
         if (opts.extraTurnAfterAwaken) {
           ctx.state.localVars[EXTRA_TURN_KEY] = true;
         }
-      });
+      }, {  });
 
       // ── 回合结束 before:界凿险的额外回合机制 ──
       //   邓艾的回合结束 + EXTRA_TURN_KEY 标志 → cancel 本回合结束(阻止 回合管理 findNextAlive 推进)
@@ -98,9 +97,6 @@ export function createZaoxianSkill(opts: ZaoxianOptions) {
           ownerId,
           '回合结束',
           async (ctx): Promise<HookResult | void> => {
-            const atom = ctx.atom;
-            if (atom.type !== '回合结束') return;
-            if (atom.player !== ownerId) return;
 
             const st = ctx.state;
             if (st.localVars[EXTRA_TURN_KEY] !== true) return;
@@ -118,7 +114,7 @@ export function createZaoxianSkill(opts: ZaoxianOptions) {
             await startTurn(st, ownerId);
 
             return { kind: 'cancel' };
-          },
+          }, { ownerIs: 'player' },
         );
       }
 

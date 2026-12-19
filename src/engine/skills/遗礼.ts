@@ -93,7 +93,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 阶段开始(出牌) after-hook:遗礼主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx): Promise<void> => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     const st = ctx.state;
@@ -179,7 +178,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (st.players[target]?.alive) {
       await addJu(st, target);
     }
-  });
+  }, {  });
 
 }
 

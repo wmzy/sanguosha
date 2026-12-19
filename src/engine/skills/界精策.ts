@@ -143,12 +143,11 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 装备 after:自己手牌 → 装备区 = 使用了一张装备牌 ──
   registerAfterHook(state, skill.id, ownerId, '装备', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     if (ctx.state.currentPlayerIndex !== ownerId) return;
     const card = ctx.state.cardMap[atom.cardId];
     if (!recordCardUse(ctx.state, ownerId, card)) return;
     syncHandLimitBonus(ctx.state, ownerId);
-  });
+  }, { ownerIs: 'player' });
 
   // ── 阶段结束 before:出牌阶段结束时询问摸 X 张 ──
   //   用 before 而非 after:阶段结束 是纯 hook 标记,回合管理 的 阶段结束 after-hook 会
@@ -156,7 +155,6 @@ export function onInit(skill: Skill, state: GameState) {
   //   若挂 after,等本技执行时 turn.vars 已清空 → X=0 → 永不摸牌。before 在推进前结算。
   registerBeforeHook(state, skill.id, ownerId, '阶段结束', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段结束') return;
     if (atom.phase !== '出牌') return;
     if (atom.player !== ownerId) return;
     if (!ctx.state.players[ownerId]?.alive) return;
@@ -176,7 +174,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (!confirmed) return;
 
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: X });
-  });
+  }, {  });
 
 }
 

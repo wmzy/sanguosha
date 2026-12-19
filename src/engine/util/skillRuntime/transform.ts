@@ -29,6 +29,7 @@ import type {
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../../rules/vars-keys';
+import { pArray, pObject, pString } from '../paramSchema';
 import { engineCanPlayNow, isAskedKillSlot } from './misc';
 
 // ────────────────────────── 影子卡 id ──────────────────────────
@@ -330,6 +331,11 @@ export function registerTransformAction(
     validateAction,
     executeAction,
     rollbackAction,
+    // 形状:单卡 { [paramKey ?? cardId]: 牌 id } / 多卡 { cardIds: 牌 id[] }。
+    // 张数与去重仍由 defaultValidate 判定(技能可自定义 needCardsError 文案)。
+    count === 1
+      ? pObject({ [opts.paramKey ?? 'cardId']: pString('牌 id') })
+      : pObject({ cardIds: pArray(pString('牌 id')) }),
   );
 }
 

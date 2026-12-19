@@ -43,8 +43,7 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 造成伤害 after-hook:潜心觉醒主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.source !== ownerId) return; // 仅在自己造成伤害时触发
+    const atom = ctx.atom; // 仅在自己造成伤害时触发
     if ((atom.amount ?? 0) <= 0) return;
     const self = ctx.state.players[ownerId];
     if (!self?.alive) return;
@@ -70,7 +69,7 @@ export function onInit(skill: Skill, state: GameState) {
       player: ownerId,
       skillId: GRANT_SKILL_ID,
     });
-  });
+  }, { ownerIs: 'source' });
 
 }
 

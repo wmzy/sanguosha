@@ -79,7 +79,6 @@ export function onInit(skill: Skill, state: GameState): void {
   //   「使用结算结束后」从帧参数取回。嵌套结算各有独立帧,天然隔离。
   registerAfterHook(state, skill.id, ownerId, '使用时', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '使用时') return;
     const card = ctx.state.cardMap[atom.cardId];
     if (!card) return; // 纯虚拟使用(无实体牌):无牌可交,后续走防御分支
     await applyAtom(ctx.state, {
@@ -88,7 +87,7 @@ export function onInit(skill: Skill, state: GameState): void {
       key: EFFECTIVE_CARD_KEY,
       value: effectiveCardId(ctx.state, atom.cardId),
     });
-  });
+  }, {  });
 
   // ── 使用结算结束后 afterHook:其他吴角色用杀后触发 ──
   registerAfterHook(state, skill.id, ownerId, '使用结算结束后', async (ctx) => {

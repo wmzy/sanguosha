@@ -77,7 +77,6 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
       // 注意:此 hook 在 runJudgeFlow 收尾(判定牌入弃牌堆)之前运行,判定牌仍在 frameCards
       registerAfterHook(state, skill.id, ownerId, '判定牌生效后', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.player !== ownerId) return;
         if (atom.judgeType !== '洛神') return;
 
         const processing = frameCards(ctx.state);
@@ -86,7 +85,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
         if (!judgeCardId) return;
         const judgeCard = ctx.state.cardMap[judgeCardId];
         if (!judgeCard) return;
-      });
+      }, { ownerIs: 'player' });
 
       // 界版附加初始化(手牌上限豁免 provider)
       opts.extraInit?.(state, ownerId);
@@ -94,8 +93,6 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
       // 阶段开始(准备) after-hook:洛神主循环
       registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.type !== '阶段开始') return;
-        if (atom.player !== ownerId) return;
         if (atom.phase !== '准备') return;
         if (!ctx.state.players[ownerId]?.alive) return;
         if (ctx.state.zones.deck.length === 0) return; // 牌堆空:无法判定
@@ -148,7 +145,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
           });
         }
         delete ctx.state.localVars[LUOSHEN_CONFIRMED_KEY];
-      });
+      }, { ownerIs: 'player' });
     },
 
     onMount(_skill: Skill, api: FrontendAPI) {

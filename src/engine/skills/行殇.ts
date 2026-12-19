@@ -44,7 +44,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 死亡时 after hook:死亡角色所有牌转移给曹丕(系统处理牌之前)──
   registerAfterHook(state, skill.id, ownerId, '死亡时', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '死亡时') return;
     const deadIdx = atom.player;
     if (deadIdx === undefined) return;
     if (deadIdx === ownerId) return; // 自己死亡不触发
@@ -108,7 +107,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
 
       // 不 cancel:让 系统处理牌 apply 正常执行(alive=false + hand/equip 已空,no-op card loop)
-  });
+  }, {  });
 
 }
 

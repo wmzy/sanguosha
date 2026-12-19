@@ -63,7 +63,6 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       // 仅在贾诩自己回合内生效
       if (ctx.state.currentPlayerIndex !== ownerId) return;
       const amount = typeof atom.amount === 'number' ? atom.amount : 0;
@@ -75,7 +74,7 @@ export function onInit(skill: Skill, state: GameState) {
         count: amount * 2,
       });
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── ② 黑色锦囊:决斗等"成为目标"(标版沿用)──
@@ -86,11 +85,10 @@ export function onInit(skill: Skill, state: GameState) {
     '成为目标',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if (!atom.cardId) return; // 无 cardId(如离间虚拟决斗)不拦截
       if (!isBlackTrick(ctx.state.cardMap[atom.cardId])) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── ③ 黑色锦囊:别人从贾诩处获得牌(如顺手牵羊)──
@@ -115,11 +113,9 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '弃置',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (!frameIsBlackTrick(ctx.state)) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ── ⑤ 黑色锦囊:对贾诩设横置(如铁索连环)──
@@ -129,11 +125,9 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '设横置',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (!frameIsBlackTrick(ctx.state)) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ── ⑥ 黑色锦囊:AOE/火攻等造成伤害(target=贾诩 + 黑色锦囊 cardId)──
@@ -145,11 +139,10 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害时',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if (!atom.cardId) return; // 无来源卡的伤害不拦截
       if (!isBlackTrick(ctx.state.cardMap[atom.cardId])) return; // 非 black-trick 不拦截
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 }
 

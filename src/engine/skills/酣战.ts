@@ -84,7 +84,6 @@ export function onInit(skill: Skill, state: GameState) {
     '请求回应',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.type !== '请求回应') return;
       if (atom.requestType !== TIAN_YI_PD_RT) return;
       // 仅太史慈(酣战 owner)的回合发起的拼点
       if (ctx.state.currentPlayerIndex !== ownerId) return;
@@ -114,15 +113,13 @@ export function onInit(skill: Skill, state: GameState) {
       if (randomCardId === undefined) return; // 目标无手牌已被前置守卫排除,防御性处理
       ctx.state.localVars[TIAN_YI_TARGET_CARD_KEY] = randomCardId;
       return { kind: 'cancel' };
-    },
+    }, {  },
   );
 
   // ── 拼点后·获最大点杀:after-hook 挂「拼点后」──
   //   天义 经 runRankCompareFlow 发出 拼点后(两张拼点牌已入弃牌堆),本钩子统一消费。
   registerAfterHook(state, skill.id, ownerId, '拼点后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '拼点后') return;
-    if (atom.initiator !== ownerId) return; // 仅太史慈发起的拼点
+    const atom = ctx.atom; // 仅太史慈发起的拼点
     const st = ctx.state;
     const self = st.players[ownerId];
     if (!self?.alive) return;
@@ -159,7 +156,7 @@ export function onInit(skill: Skill, state: GameState) {
         to: { zone: '手牌', player: ownerId },
       });
     }
-  });
+  }, { ownerIs: 'initiator' });
 
 }
 

@@ -211,13 +211,11 @@ export function onInit(skill: Skill, state: GameState) {
   // 严格匹配官方"直到你的下回合开始":仅 owner 自己的回合开始时清,
   // 中间其他玩家回合内 owner 仍可对他人出杀/决斗(响应决斗等)享受增伤。
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.player !== ownerId) return;
     const self = ctx.state.players[ownerId];
     if (self?.tags.includes(BONUS_TAG)) {
       await applyAtom(ctx.state, { type: '去标签', player: ownerId, tag: BONUS_TAG });
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

@@ -24,7 +24,11 @@ import {
 import { eventsForViewer } from '../engine/view/events-for-viewer';
 import { getPendingDeadline } from '../engine/view/buildView';
 import { viewReducer } from '../engine/view/reducer';
-import { assertViewConsistency } from '../engine/view/consistency';
+import {
+  diffDistanceParity,
+  diffViewConsistency,
+  formatViewDiffs,
+} from '../engine/view/consistency';
 import {
   allCharacters,
   weiCharacters,
@@ -163,11 +167,18 @@ export class GameSession {
   private afkTimer: ReturnType<typeof setInterval> | null = null;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private botTickBusy = false;
-  /** 调试会话的视图一致性影子:按 viewer 用事件流增量维护,与 buildView 对账。
-   *  仅在 debug 房或 SGS_VIEW_CHECK=1 时启用,生产普通房不承担这份开销。 */
+  /** 视图一致性影子:按 viewer 用事件流增量维护(viewReducer),与权威 buildView 对账。
+   *  两档使用(见 checkViewShadow / runViewAudit):debug 档逐 atom 对比全部 viewer,仅
+   *  viewCheckEnabled(debug 房或 SGS_VIEW_CHECK=1)时启用;生产档逐稳定点对账单个轮转
+   *  viewer,常开。 */
   private readonly viewCheckEnabled: boolean;
   private shadowViews = new Map<number, GameView>();
   private shadowSeq = new Map<number, number>();
+  /** 生产档审计的稳定点合并等待(与 persistOnIdle 同构):非稳定点收到的审计请求合并成
+   *  单槽等 whenIdle 后补审一次;null = 无在途等待。 */
+  private auditOnIdle: Promise<void> | null = null;
+  /** 生产档审计的 viewer 轮转游标:每个稳定点只审一个已发基线的 viewer,均摊开销。 */
+  private auditCursor = 0;
   private sessionSeed: number;
   private logger = createLogger('session');
   private lastBroadcastSeq = 0;
@@ -265,8 +276,7 @@ export class GameSession {
     this.lastActivityAt = Date.now();
     // 恢复 botFill 补位座次(旧快照无此字段时为空)。
     this.botSeats = new Set(botSeats ?? []);
-    this.shadowViews.clear();
-    this.shadowSeq.clear();
+    this.resetViewShadows();
     // config 重构:seed 来自 state,playerCount 从 state.players,characters 用全局表,
     // mode 用房间配置(与开局一致;state.config.mode 由 create 写入快照,二者一致)
     const playerCount = state.players.length;
@@ -377,8 +387,7 @@ export class GameSession {
     if (!this.debug && this.room.config.botFill && humanCount < 1) return false;
     this.clearBotTimer();
     this.botSeats.clear();
-    this.shadowViews.clear();
-    this.shadowSeq.clear();
+    this.resetViewShadows();
 
     // 从房间配置派生 GameConfig:将池预设 + 手牌数 + 操作倒时秒数 + 游戏模式(规则包)。
     // 座次轮转偏移由 seed 派生(见 buildGameConfig),与下方 state.seatRotation 同源
@@ -560,6 +569,9 @@ export class GameSession {
     // 仅完整排列通过后改动权威手牌,非法输入不广播也不持久化。
     player.hand = [...order];
     this.sendInitialViewToPlayer(playerId);
+    // 整理手牌不经事件流(客户端收到的是新基线):影子同步重置为权威视图,否则该 viewer
+    // 下一次影子推进仍带旧手牌顺序,稳定点审计会把它当成增量漂移。
+    this.resetShadow(playerIndex, this.state);
     this.persistAsync();
     return true;
   }
@@ -673,8 +685,7 @@ export class GameSession {
     this.gameOverHandled = false;
     this.clearBotTimer();
     this.botSeats.clear();
-    this.shadowViews.clear();
-    this.shadowSeq.clear();
+    this.resetViewShadows();
     // 断开旧 state 回调并丢弃,防止残留 execute resume 后触发已重置 session 的广播
     if (this.state) this.state.onStateChange = undefined;
     this.state = null;
@@ -698,8 +709,8 @@ export class GameSession {
 
   /**
    * 挂载 state.onStateChange 回调:每次 applyAtom 结束后同步 broadcastNewState +
-   * persistAsync + checkGameOver。dispatch fire-and-forget 模型下,所有 session
-   * 副作用由本回调驱动。幂等:重复挂载会覆盖旧回调。
+   * persistAsync + scheduleViewAudit + checkGameOver。dispatch fire-and-forget 模型下,
+   * 所有 session 副作用由本回调驱动。幂等:重复挂载会覆盖旧回调。
    * checkGameOver 经规则包动态加载(异步):ES 模块缓存后近零开销;onStateChange
    * 是同步回调,胜负检查以 fire-and-forget 异步执行,gameOverHandled 标记兜底竞态。
    */
@@ -720,6 +731,7 @@ export class GameSession {
       this.maybeCaptureReplayBaseline();
       this.broadcastNewState();
       this.persistAsync();
+      this.scheduleViewAudit();
       this.scheduleBotTick();
       void checkGameOver(this.state).then(({ gameOver, winner }) => {
         if (this.destroyed || this.gameOverHandled) return;
@@ -824,20 +836,40 @@ export class GameSession {
     }
   }
 
-  /** 调试会话:把本 viewer 自上次检查以来的事件应用到影子视图,再与权威
-   *  buildView 对账。漂移只记录不抛错——调试房继续可玩,日志里带完整 diff。
-   *  首个事件只建基线;此后每次状态变更检查,能定位到具体 atom。 */
-  private checkViewShadow(viewer: number, state: GameState): void {
-    if (!this.viewCheckEnabled) return;
-    const prevSeq = this.shadowSeq.get(viewer);
+  /** 丢弃全部影子视图与在途的稳定点审计等待(新一局/回大厅:旧 state 的事件流与稳定点
+   *  不再有意义;残留的 whenIdle 续体可能永不 resolve,不清会让后续各局审计被单槽卡死)。 */
+  private resetViewShadows(): void {
+    this.shadowViews.clear();
+    this.shadowSeq.clear();
+    this.auditOnIdle = null;
+  }
+
+  /** 以权威 buildView(state, viewer) 重置 viewer 的影子(新一局、历史被裁剪后的重建,
+   *  以及整理手牌这类不经事件流直接给客户端发新基线的路径——客户端视图已是该基线,
+   *  影子必须跟上,否则下次审计把旧手牌顺序当成漂移)。 */
+  private resetShadow(viewer: number, state: GameState): GameView {
+    const shadow = buildView(state, viewer);
+    // 与 wire 客户端同构:buildView 的 cardMap 别名 state.cardMap,进程内影子若保留别名,
+    // 引擎侧对 cardMap 的任何改动都会不经事件直接可见,审计就看不到「同步事件漏发」这类漂移
+    // (与 tests/engine-harness 的 buildDealiasedView 同一处理)。
+    shadow.cardMap = { ...shadow.cardMap };
+    this.shadowViews.set(viewer, shadow);
+    this.shadowSeq.set(viewer, state.seq);
+    return shadow;
+  }
+
+  /** 把 viewer 的影子视图沿其事件流推进到 state.seq(与客户端 reducer 同一实现;pending
+   *  覆盖层同客户端 applyServerMessage 的写法)。返回推进后的影子与「本次有增量可比对」:
+   *  无影子(首次)或影子所需的历史条目已被裁剪(seq ≤ trimmedFloorSeq 的条目已落盘,
+   *  eventsForViewer 补不齐缺口)时直接重建基线,此时影子就是权威视图,比对没有意义。 */
+  private advanceShadow(viewer: number, state: GameState): { shadow: GameView; checked: boolean } {
     let shadow = this.shadowViews.get(viewer);
-    if (!shadow) {
-      this.shadowViews.set(viewer, buildView(state, viewer));
-      this.shadowSeq.set(viewer, state.seq);
-      return;
+    if (!shadow) return { shadow: this.resetShadow(viewer, state), checked: false };
+    const prevSeq = this.shadowSeq.get(viewer) ?? state.seq;
+    if (prevSeq < this.trimmedFloorSeq) {
+      return { shadow: this.resetShadow(viewer, state), checked: false };
     }
-    const envelopes = eventsForViewer(state, viewer, prevSeq ?? state.seq);
-    for (const env of envelopes) {
+    for (const env of eventsForViewer(state, viewer, prevSeq)) {
       if (env.view) shadow = viewReducer(shadow, env.view, env.timestamp);
       if (env.pending !== undefined) {
         shadow = {
@@ -850,11 +882,95 @@ export class GameSession {
     }
     this.shadowViews.set(viewer, shadow);
     this.shadowSeq.set(viewer, state.seq);
-    try {
-      assertViewConsistency(shadow, state, viewer);
-    } catch (err) {
-      this.logger.err(`视图一致性漂移 [viewer=${viewer}]`, err);
+    return { shadow, checked: true };
+  }
+
+  /** debug 档对账(viewCheckEnabled):每次广播后把每个 viewer 的影子推进一个 atom 再与
+   *  权威 buildView 对账,能定位到具体 atom;漂移只记日志不抛错——调试房继续可玩。
+   *  生产房的自愈在 runViewAudit:逐 stable point、单 viewer 轮转、常开,漂移时记 error 并向
+   *  该 viewer 的连接重发基线。分两档的理由:逐 atom 全 viewer 的 buildView 生产房承担不起,
+   *  但生产房的漂移也不能等到有人重连才暴露/修复。 */
+  private checkViewShadow(viewer: number, state: GameState): void {
+    if (!this.viewCheckEnabled) return;
+    const { shadow, checked } = this.advanceShadow(viewer, state);
+    if (!checked) return;
+    const diffs = diffViewConsistency(shadow, state, viewer);
+    if (diffs.length > 0) {
+      this.logger.error(`视图一致性漂移 [viewer=${viewer}]`, {
+        error: formatViewDiffs(viewer, diffs),
+      });
     }
+  }
+
+  /** 调度一次生产档稳定点审计(每次 onStateChange 调用,生产房常开)。与 persistAsync 同一
+   *  门控:只在稳定点(无 active run)审计——执行链中途的 state 连同其事件窗口随时会被
+   *  preceding 回滚截断,按它对账没有意义;非稳定点合并成单槽等 whenIdle 后补审一次
+   *  (届时以最新 state 为准)。游戏结束/会话销毁后不再审计。 */
+  private scheduleViewAudit(): void {
+    const state = this.state;
+    if (!state || this.destroyed || this.gameOverHandled) return;
+    if (isIdle(state)) {
+      // 审计是旁路诊断:它自身出错(投影/比较抛错)绝不能顺着 onStateChange 打断广播链。
+      try {
+        this.runViewAudit(state);
+      } catch (err) {
+        this.logger.err('视图审计失败', err);
+      }
+      return;
+    }
+    this.auditOnIdle ??= whenIdle(state).then(() => {
+      this.auditOnIdle = null;
+      this.scheduleViewAudit();
+    });
+  }
+
+  /** 已发送过基线且仍在线的连接,按 viewer 归组(玩家按座次;旁观者按授权座次,无授权为
+   *  公开视图 -1)。同一 viewer 的玩家与旁观者收到同一份视图事件流,共用一个影子,
+   *  自愈时一并重发。 */
+  private baselinedViewers(state: GameState): Map<number, string[]> {
+    const groups = new Map<number, string[]>();
+    const add = (connId: string, viewer: number): void => {
+      const connIds = groups.get(viewer);
+      if (connIds) connIds.push(connId);
+      else groups.set(viewer, [connId]);
+    };
+    const len = state.players.length;
+    for (const [playerId, viewer] of this.playerSeatIndex) {
+      if (!this.baselineSent.has(playerId) || !this.room.players.has(playerId)) continue;
+      if (isValidViewer(viewer, len, /* strict */ true)) add(playerId, viewer);
+    }
+    for (const [spectatorId] of this.room.spectators) {
+      const viewer = this.room.viewGrants.get(spectatorId) ?? -1;
+      if (!this.baselineSent.has(spectatorId) || !isValidViewer(viewer, len)) continue;
+      add(spectatorId, viewer);
+    }
+    return groups;
+  }
+
+  /** 生产档稳定点审计:增量视图(applyView)与全量视图(buildView)是两套手工维护的投影,
+   *  漂移原先只在测试 harness 与 debug 档影子对账里暴露——生产房要等有人重连才现形。
+   *  每个稳定点轮转审一个已发基线的 viewer(均摊开销):影子沿该 viewer 的事件流推进,
+   *  再与一份权威 buildView 对账(diffViewConsistency)并核对距离判据(diffDistanceParity)。
+   *  首次/重基线只建影子;有漂移 → 记 error 日志(带完整 diff),向该 viewer 的全部连接
+   *  重发 initialView 基线,影子重置为权威视图(自愈)。 */
+  private runViewAudit(state: GameState): void {
+    const groups = [...this.baselinedViewers(state)];
+    // 还没有任何连接拿到基线(如启动恢复的僵尸房):没有可比对的客户端视图,静默跳过。
+    if (groups.length === 0) return;
+    const [viewer, connIds] = groups[this.auditCursor % groups.length];
+    this.auditCursor = (this.auditCursor + 1) % groups.length;
+    const { shadow, checked } = this.advanceShadow(viewer, state);
+    if (!checked) return;
+    const fresh = buildView(state, viewer);
+    const diffs = [
+      ...diffViewConsistency(shadow, state, viewer, fresh),
+      ...diffDistanceParity(state, fresh),
+    ];
+    if (diffs.length === 0) return;
+    this.logger.error('视图漂移:已向该视角的连接重发基线', { viewer, seq: state.seq, diffs });
+    for (const connId of connIds) this.sendBaseline(connId, viewer, state);
+    this.shadowViews.set(viewer, fresh);
+    this.shadowSeq.set(viewer, state.seq);
   }
 
   /** 计算某 viewer 的有效 deadline(来自 pending slot 的超时)。

@@ -54,7 +54,6 @@ export function onInit(skill: Skill, state: GameState) {
     '受到伤害后',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       if ((atom.amount ?? 0) <= 0) return;
 
       const damageCardId = atom.cardId;
@@ -75,7 +74,7 @@ export function onInit(skill: Skill, state: GameState) {
         // 非红色或无牌:华雄摸一张牌
         await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
       }
-    },
+    }, { ownerIs: 'target' },
   );
 }
 

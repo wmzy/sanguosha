@@ -27,7 +27,7 @@
 //   钩子:registerBuquDyingHook(state, skill.id, ownerId)——与标版共享,定义于 不屈.ts
 //
 //   契约清单(跨 atom 通信):
-//     | localVars['不屈/存活']   | 写 | 系统规则.ts runDyingFlow(读) | ✅ 已实现 |
+//     | localVars['不屈/存活']   | 写 | flows/death.ts runDyingFlow(读) | ✅ 已实现 |
 //     | localVars['不屈/重复']   | 读 | 置创牌 atom(写)              | ✅ 已实现 |
 //     | player.vars['不屈/创牌'] | 读 | 置创牌 atom(写)              | ✅ 已实现 |
 import type { GameState, Skill, SkillModule } from '../types';

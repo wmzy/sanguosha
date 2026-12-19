@@ -13,9 +13,10 @@
 //   blockedByOtherPending:其他阻塞型 pending 扫描(与 hasNullifyWindow 并列,同三技能共用);
 //   registerRespondForAllSeats:respond 注册到全部座次的 for 循环样板(鞬出 骨架)。
 // 命名:函数/类型英文;业务字面量(atom 类型 '请求回应'/错误文案)保持中文。
-import type { ActionPrompt, GameView, GameState, Json } from '../../types';
+import type { ActionPrompt, GameView, GameState, Json, ParamSchema } from '../../types';
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
+import { optional, pBoolean, pObject } from '../paramSchema';
 
 // ────────────────────────── respond validate 样板 ──────────────────────────
 
@@ -122,6 +123,9 @@ export function requireHandCard(
 
 // ────────────────────────── confirm 型询问/respond 样板 ──────────────────────────
 
+/** confirm 型 respond 的 params 形状:choice / confirmed 是客户端两种键名形态,都可缺省(缺省 = 取消)。 */
+const CONFIRM_PARAMS = pObject({ choice: optional(pBoolean), confirmed: optional(pBoolean) });
+
 /** registerConfirmRespond 可选项。 */
 export interface ConfirmRespondOptions {
   /** requestType 不匹配时的错误文案(默认 `当前不是${skillId}确认`) */
@@ -163,6 +167,8 @@ export function registerConfirmRespond(
     async (st, params) => {
       st.localVars[confirmedKey] = params.choice === true || params.confirmed === true;
     },
+    undefined,
+    CONFIRM_PARAMS,
   );
 }
 
@@ -208,6 +214,8 @@ export function registerChoiceRespond(
       st.localVars[choiceKey] =
         params.choice === true || params.confirmed === true ? trueValue : falseValue;
     },
+    undefined,
+    CONFIRM_PARAMS,
   );
 }
 
@@ -456,6 +464,7 @@ export function registerRespondForAllSeats(
     seat: number,
     params: Record<string, Json>,
   ) => Promise<void>,
+  paramsSchema?: ParamSchema<unknown>,
 ): void {
   for (const p of state.players) {
     const seat = p.index;
@@ -466,6 +475,8 @@ export function registerRespondForAllSeats(
       'respond',
       (st, params) => validate(st, seat, params),
       (st, params) => execute(st, seat, params),
+      undefined,
+      paramsSchema,
     );
   }
 }

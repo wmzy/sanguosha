@@ -208,7 +208,6 @@ export function onInit(skill: Skill, state: GameState) {
     '造成伤害后',
     async (ctx) => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       if ((atom.amount ?? 0) <= 0) return;
       // 限定出牌阶段(描述明确:"你于出牌阶段使用【杀】造成伤害后")
       if (ctx.state.phase !== '出牌') return;
@@ -222,7 +221,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (isGranted(ctx.state, ownerId)) return; // 已标记,避免重复投影
       ctx.state.turn.vars[GRANT_VAR] = ownerId;
       await projectSlashUnlimited(ctx.state, ownerId, '父魂');
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ── E. 询问闪 before:owner 的转化杀 → 设颜色限制 ──
@@ -232,9 +231,6 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '询问闪',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      // 仅 source 是 owner 时:owner 使用的转化杀
-      if (atom.source !== ownerId) return;
       // 读 杀 帧 cardId(topFrame.params.cardId)
       const frame = topFrame(ctx.state);
       if (frame?.skillId !== '杀') return;
@@ -249,7 +245,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 仅红/黑有同色要求;无色不限制
       if (color !== '红' && color !== '黑') return;
       ctx.state.localVars[COLOR_LIMIT_VAR] = color;
-    },
+    }, { ownerIs: 'source' },
   );
 
   // ── F. 询问闪 after:清颜色限制(无论 resolve 路径) ──

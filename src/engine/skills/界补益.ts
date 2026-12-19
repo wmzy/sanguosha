@@ -10,7 +10,7 @@
 //
 // 实现要点:
 //   - 触发时机:进入濒死状态时 after-hook(模块 C 迁移自 陷入濒死;任意角色,含自己)。
-//     进入濒死状态时 atom 由系统规则 runDyingFlow 在 陷入濒死 + 不屈检查 之后触发;
+//     进入濒死状态时 atom 由 flows/death.ts 的 runDyingFlow 在 陷入濒死 + 不屈检查 之后触发;
 //     本 hook 在 runDyingFlow 进入求桃循环前运行,救活后 health>0 → 循环退出。
 //   - 重入保护:hook 入口检查 target.health ≤ 0(若已被不屈/涅槃先救活,跳过)。
 //   - 选牌:pickTargetCard 同构 UI(装备区明选 + 手牌盲选)。owner 选择目标一张牌。

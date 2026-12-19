@@ -175,7 +175,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 弃置 after hook:其他玩家弃置的梅花牌入弃牌堆后 ──
   registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '弃置') return;
     if (atom.player === ownerId) return; // 自己弃置不触发
     if (!atom.cardIds || atom.cardIds.length === 0) return;
 
@@ -185,7 +184,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 弃牌堆是公开信息,所有玩家可见;落英为公开触发
     const gained = await askAndGain(ctx.state, ownerId, clubCardIds, '弃牌堆');
     await recordGainAndMaybeFlipBack(ctx.state, ownerId, gained);
-  });
+  }, {  });
 
   // ── 判定牌生效后 hook:其他玩家判定的梅花牌生效后 ──
   //   判定牌在 frame.cards 末尾;若获取,需从 frame.cards 拿走。

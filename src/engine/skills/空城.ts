@@ -32,7 +32,6 @@ export function registerKongchengGuard(state: GameState, skillId: string, ownerI
     '成为目标',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       // 只有无手牌时生效
       if (ctx.state.players[ownerId]?.hand.length !== 0) return;
 
@@ -50,7 +49,7 @@ export function registerKongchengGuard(state: GameState, skillId: string, ownerI
 
       // 无手牌 → 不是合法目标 → cancel(杀/决斗跳过此目标结算)
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 }
 

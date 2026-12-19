@@ -141,8 +141,7 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 造成伤害 after hook:趫猛主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.source !== ownerId) return; // 必须是自己造成的伤害
+    const atom = ctx.atom; // 必须是自己造成的伤害
     if ((atom.amount ?? 0) <= 0) return; // 0 伤害不触发
     if (atom.target === undefined) return;
     const target = atom.target;
@@ -273,7 +272,7 @@ export function onInit(skill: Skill, state: GameState) {
         cardIds: [pickedCardId],
       });
     }
-  });
+  }, { ownerIs: 'source' });
 
 }
 

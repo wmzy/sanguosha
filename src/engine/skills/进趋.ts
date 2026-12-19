@@ -98,7 +98,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
       if (atom.phase !== '回合结束') return;
       if (atom.player !== ownerId) return;
 
@@ -141,7 +140,7 @@ export function onInit(skill: Skill, state: GameState) {
           await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds });
         }
       }
-    },
+    }, {  },
   );
 
 }

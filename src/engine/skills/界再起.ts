@@ -49,8 +49,6 @@ const TRIGGER_RT = '界再起/trigger'; // 孟获确认是否发动
 const CHOOSE_TARGETS_RT = '界再起/chooseTargets'; // 孟获选目标(多选)
 const OPTION_RT_PREFIX = '界再起/option/'; // +targetIdx → 目标选选项(独立 requestType)
 const TRIGGER_CONFIRMED_KEY = '界再起/confirmed';
-const TARGETS_KEY = '界再起/targets';
-const OPTION_RESULTS_KEY = '界再起/optionResults'; // { [seatId]: 1|2 }
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -72,11 +70,8 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '回合开始',
     async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.type !== '回合开始') return;
-      if (atom.player !== ownerId) return;
       ctx.state.turn.vars[BASE_VAR] = ctx.state.zones.discardPile.length;
-    },
+    }, { ownerIs: 'player' },
   );
 
   // ── respond:注册到每个座次(以 skillId='界再起' 隔离)──
@@ -124,20 +119,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (rt === TRIGGER_RT) {
         st.localVars[TRIGGER_CONFIRMED_KEY] =
           params.choice === true || params.confirmed === true;
-      } else if (rt === CHOOSE_TARGETS_RT) {
-        const targets = params.targets as Json[] | undefined;
-        st.localVars[TARGETS_KEY] = Array.isArray(targets)
-          ? (targets.filter((t): t is number => typeof t === 'number'))
-          : [];
-      } else if (rt === OPTION_RT_PREFIX + seatId) {
-        // choice=true / confirmed=true → 选项 1(摸一张牌);否则 → 选项 2(孟获回 1 血)
-        const choice = params.choice === true || params.confirmed === true;
-        const option: 1 | 2 = choice ? 1 : 2;
-        const results =
-          (st.localVars[OPTION_RESULTS_KEY] as Record<string, Json> | undefined) ?? {};
-        results[String(seatId)] = option;
-        st.localVars[OPTION_RESULTS_KEY] = results;
       }
+      // CHOOSE_TARGETS_RT / OPTION_RT_PREFIX+seatId:回应内容由等待方读 请求回应 返回值 result
     },
   );
 
@@ -149,8 +132,6 @@ export function onInit(skill: Skill, state: GameState) {
     '阶段开始',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.type !== '阶段开始') return;
-      if (atom.player !== ownerId) return;
       if (atom.phase !== '回合结束') return;
       const st = ctx.state;
       const self = st.players[ownerId];
@@ -184,8 +165,7 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 2) 选 0..maxTargets 名目标(可含自己;存活即可)
       st.localVars[X_VAR] = maxTargets;
-      delete st.localVars[TARGETS_KEY];
-      await applyAtom(st, {
+      const chooseResponse = await applyAtom(st, {
         type: '请求回应',
         requestType: CHOOSE_TARGETS_RT,
         target: ownerId,
@@ -199,8 +179,7 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: 30,
       });
       delete st.localVars[X_VAR];
-      const rawTargets = st.localVars[TARGETS_KEY] as number[] | undefined;
-      delete st.localVars[TARGETS_KEY];
+      const rawTargets = chooseResponse?.result?.targets as number[] | undefined;
       const targets = Array.isArray(rawTargets)
         ? rawTargets
             .filter((t, i, arr) => st.players[t]?.alive && arr.indexOf(t) === i) // 去重 + 存活
@@ -211,8 +190,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 3) 逐目标询问选项 1/2,逐个结算(串行避免并发 pending 干扰)
       for (const t of targets) {
         if (!st.players[t]?.alive) continue; // 中途死亡则跳过
-        delete st.localVars[OPTION_RESULTS_KEY];
-        await applyAtom(st, {
+        const optionResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: OPTION_RT_PREFIX + t,
           target: t,
@@ -225,10 +203,10 @@ export function onInit(skill: Skill, state: GameState) {
           defaultChoice: true, // 超时默认选项 1(摸一张牌)
           timeout: 20,
         });
-        const results = st.localVars[OPTION_RESULTS_KEY] as Record<string, Json> | undefined;
-        const optionRaw = results?.[String(t)];
-        // choice=true/超时 → 1;choice=false → 2
-        const option: 1 | 2 = optionRaw === 2 ? 2 : 1;
+        const answered = optionResponse?.result;
+        // choice/confirmed=true → 1;超时/跳过(result=null)→ 默认 1;choice=false → 2
+        const option: 1 | 2 =
+          answered == null || answered.choice === true || answered.confirmed === true ? 1 : 2;
 
         if (option === 1) {
           // 选项 1:目标摸一张牌
@@ -241,8 +219,7 @@ export function onInit(skill: Skill, state: GameState) {
           }
         }
       }
-      delete st.localVars[OPTION_RESULTS_KEY];
-    },
+    }, { ownerIs: 'player' },
   );
 }
 

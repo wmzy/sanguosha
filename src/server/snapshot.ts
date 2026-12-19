@@ -9,6 +9,7 @@ import type {
   GameState,
   ActionLogEntry,
   AppliedAtomEntry,
+  Atom,
   ViewEventSplit,
   Json,
   GameView,
@@ -81,7 +82,7 @@ interface SnapshotBackend {
   state: GameState;
   actionLog: ActionLogEntry[];
   atomHistory: Array<{
-    kind: 'atom' | 'notify';
+    kind: 'atom' | 'notify' | 'viewSync';
     seq: number;
     timestamp: number;
     atom?: Json;
@@ -156,15 +157,22 @@ function serializeViewEventSplit(split: ViewEventSplit): {
   };
 }
 
+/** 等待型 atom 的 result 是回应的 params(已在 actionLog 里),不进快照/事件日志。 */
+function serializeAtom(atom: Atom): Json {
+  const { result: _result, ...rest } = atom as Atom & { result?: Json };
+  return rest as unknown as Json;
+}
+
 /** 序列化 atomHistory:把 Map 结构转为数组对(eventJournal 落盘复用) */
 export function serializeAtomHistory(history: AppliedAtomEntry[]): SnapshotBackend['atomHistory'] {
   return history.map((entry) => {
-    if (entry.kind === 'atom') {
+    // viewSync(cardMap 增量)与 atom 同形:携带 viewEvents,但不对应任何 Atom(无 atom 字段)。
+    if (entry.kind === 'atom' || entry.kind === 'viewSync') {
       return {
-        kind: 'atom' as const,
+        kind: entry.kind,
         seq: entry.seq,
         timestamp: entry.timestamp,
-        atom: entry.atom as unknown as Json,
+        ...(entry.kind === 'atom' ? { atom: serializeAtom(entry.atom) } : {}),
         viewEvents: serializeViewEventSplit(entry.viewEvents),
         pendingViews: entry.pendingViews as Record<string, Json | null> | undefined,
       };

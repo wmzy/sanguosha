@@ -19,8 +19,9 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../../typ
 import { applyAtom } from '../../core/apply'
 import { frameCards } from '../../core/frame';
 import { registerAction } from '../../core/skill';
+import { optional, pObject, pString } from '../../util/paramSchema';
 import { getAllCardEffects } from '../../skills/cards';
-import { runUseFlow } from './use-card';
+import { runUseFlow } from '../../flows/use-card';
 import { DIXIAO_RESPONDED_KEY } from '../../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -92,6 +93,9 @@ export async function consumePlayedSlashes(state: GameState): Promise<string[]> 
   return kills;
 }
 
+/** 卡牌 respond 的 params 形状:cardId 可缺省(缺省 = 不回应/pass);转化回应时是影子卡 id。 */
+const CARD_RESPOND_PARAMS = pObject({ cardId: optional(pString('牌 id')) });
+
 /** 注册 respond action：逐卡名注册（skillId=卡名），路由到 CardEffect.respond。
  *  有 respond 字段的卡牌（闪/桃/酒/无懈可击 等）按卡名注册 respond action。
  *  无 respond 字段的牌（如杀）不注册 respond——南蛮/决斗 的杀由 询问杀 atom
@@ -123,6 +127,8 @@ export function onInit(skill: Skill, state: GameState) {
           s.localVars[DIXIAO_RESPONDED_KEY] = true;
           await runUseFlow(s, ownerId, cardId, [ownerId], cardName);
         },
+        undefined,
+        CARD_RESPOND_PARAMS,
       );
     } else {
       registerAction(
@@ -132,6 +138,8 @@ export function onInit(skill: Skill, state: GameState) {
         'respond',
         (s: GameState, p: Record<string, Json>) => effect.respond!.validate(s, ownerId, p),
         (s: GameState, p: Record<string, Json>) => effect.respond!.execute(s, ownerId, p),
+        undefined,
+        CARD_RESPOND_PARAMS,
       );
     }
   }

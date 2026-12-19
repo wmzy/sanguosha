@@ -62,13 +62,10 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── 回合开始 after-hook:记录本回合弃牌堆基线长度 ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {
-    const atom = ctx.atom;
-    if (atom.type !== '回合开始') return;
-    if (atom.player !== ownerId) return;
     // 基线存 player.vars 而非 turn.vars:回合结束 atom 会清空 turn.vars,而博图在
     // 回合结束后 时机才读取(此时 turn.vars 已清),故用 player.vars 跨过 回合结束。
     ctx.state.players[ownerId].vars[BASE_VAR] = ctx.state.zones.discardPile.length;
-  });
+  }, { ownerIs: 'player' });
 
   // ── 回合结束后 before-hook:博图主逻辑(额外回合)──
   // 文档 game.md「回合结束后」:博图 时机(已离开回合内)。cancel 回合结束后 阻止正常
@@ -79,9 +76,6 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     '回合结束后',
     async (ctx): Promise<HookResult | void> => {
-      const atom = ctx.atom;
-      if (atom.type !== '回合结束后') return;
-      if (atom.player !== ownerId) return;
       const st = ctx.state;
       const self = st.players[ownerId];
       if (!self?.alive) return; // 死亡 → 放行正常回合结束后
@@ -132,7 +126,7 @@ export function onInit(skill: Skill, state: GameState) {
       await startTurn(st, ownerId);
 
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'player' },
   );
 
 }

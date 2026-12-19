@@ -56,7 +56,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 造成伤害 after:受伤后询问是否发动殚心
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     const amount = atom.amount ?? 0;
     if (amount <= 0) return;
     if (!ctx.state.players[ownerId]?.alive) return;
@@ -82,7 +81,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 修改"矫诏":累计次数 +1(永久跨回合计数器,存于 state.vars,不经 turnUsage)
     const nextCount = x + 1;
     ctx.state.players[ownerId].vars[MOD_COUNT_KEY] = nextCount;
-  });
+  }, { ownerIs: 'target' });
 
 }
 

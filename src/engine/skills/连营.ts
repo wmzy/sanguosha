@@ -117,117 +117,94 @@ export function createLianyingSkill(opts: LianyingOptions) {
     // ── 移动牌 before+after:从自己手牌区移走牌(打出/使用/被拆等) ──
     registerBeforeHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '移动牌') return;
       if (atom.from.zone !== '手牌') return;
       if (atom.from.player !== ownerId) return;
       // 移到自己手牌不算失去
       if (atom.to.zone === '手牌' && atom.to.player === ownerId) return;
       ctx.state.localVars[opts.handBeforeKey] = ctx.state.players[ownerId]?.hand.length ?? 0;
-    });
+    }, {  });
     registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '移动牌') return;
       if (atom.from.zone !== '手牌') return;
       if (atom.from.player !== ownerId) return;
       if (atom.to.zone === '手牌' && atom.to.player === ownerId) return;
       const lost = consumeLostCount(ctx.state);
       if (lost === undefined) return;
       await maybeTrigger(ctx, lost);
-    });
+    }, {  });
 
     // ── 给予 before+after:从自己手牌给他人(给予.validate 保证 cardId 在 from 手牌) ──
     registerBeforeHook(state, skill.id, ownerId, '给予', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '给予') return;
       if (atom.from !== ownerId) return;
       if (atom.to === ownerId) return; // 给自己不算失去
       ctx.state.localVars[opts.handBeforeKey] = ctx.state.players[ownerId]?.hand.length ?? 0;
-    });
+    }, {  });
     registerAfterHook(state, skill.id, ownerId, '给予', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '给予') return;
       if (atom.from !== ownerId) return;
       if (atom.to === ownerId) return; // 给自己不算失去
       const lost = consumeLostCount(ctx.state);
       if (lost === undefined) return;
       await maybeTrigger(ctx, lost);
-    });
+    }, {  });
 
     // ── 装备 before+after:从手牌装备(装备.validate 保证 cardId 在手牌) ──
     registerBeforeHook(state, skill.id, ownerId, '装备', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.type !== '装备') return;
-      if (atom.player !== ownerId) return;
       ctx.state.localVars[opts.handBeforeKey] = ctx.state.players[ownerId]?.hand.length ?? 0;
-    });
+    }, { ownerIs: 'player' });
     registerAfterHook(state, skill.id, ownerId, '装备', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.type !== '装备') return;
-      if (atom.player !== ownerId) return;
       const lost = consumeLostCount(ctx.state);
       if (lost === undefined) return;
       await maybeTrigger(ctx, lost);
-    });
+    }, { ownerIs: 'player' });
 
     // ── 移出至暂存区 before+after:陆逊的牌被移出游戏(界破军/界谦逊等) ──
     //   通用 atom,可能作用于装备区(非手牌);hook 过滤 target=陆逊 才算陆逊失去手牌
     //  (破军打别人 target≠陆逊,自然不触发;谦逊 source=target=陆逊,触发)。
     registerBeforeHook(state, skill.id, ownerId, '移出至暂存区', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.type !== '移出至暂存区') return;
-      if (atom.target !== ownerId) return;
       ctx.state.localVars[opts.handBeforeKey] = ctx.state.players[ownerId]?.hand.length ?? 0;
-    });
+    }, { ownerIs: 'target' });
     registerAfterHook(state, skill.id, ownerId, '移出至暂存区', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.type !== '移出至暂存区') return;
-      if (atom.target !== ownerId) return;
       const lost = consumeLostCount(ctx.state);
       if (lost === undefined) return;
       await maybeTrigger(ctx, lost);
-    });
+    }, { ownerIs: 'target' });
 
     // ── 获得 before+after:有人从陆逊获得牌 ──
     //   获得 可能作用于装备区(非手牌),before-hook 仅在涉及手牌时记录标记
     registerBeforeHook(state, skill.id, ownerId, '获得', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '获得') return;
       if (atom.from !== ownerId) return;
       if (atom.player === ownerId) return;
       const hand = ctx.state.players[ownerId]?.hand ?? [];
       if (atom.cardId && hand.includes(atom.cardId)) {
         ctx.state.localVars[opts.handBeforeKey] = hand.length;
       }
-    });
+    }, {  });
     registerAfterHook(state, skill.id, ownerId, '获得', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '获得') return;
       if (atom.from !== ownerId) return;
       if (atom.player === ownerId) return;
       const lost = consumeLostCount(ctx.state);
       if (lost === undefined) return; // 本次未涉及陆逊手牌
       await maybeTrigger(ctx, lost);
-    });
+    }, {  });
 
     // ── 弃置 before+after:陆逊被弃牌 ──
     //   弃置 可能作用于装备/判定区(非手牌),before-hook 仅在涉及手牌时记录标记
     registerBeforeHook(state, skill.id, ownerId, '弃置', async (ctx) => {
       const atom = ctx.atom;
-      if (atom.type !== '弃置') return;
-      if (atom.player !== ownerId) return;
       const hand = ctx.state.players[ownerId]?.hand ?? [];
       if (atom.cardIds?.some((id) => hand.includes(id))) {
         ctx.state.localVars[opts.handBeforeKey] = hand.length;
       }
-    });
+    }, { ownerIs: 'player' });
     registerAfterHook(state, skill.id, ownerId, '弃置', async (ctx) => {
-      const atom = ctx.atom;
-      if (atom.type !== '弃置') return;
-      if (atom.player !== ownerId) return;
       const lost = consumeLostCount(ctx.state);
       if (lost === undefined) return; // 本次未涉及陆逊手牌
       await maybeTrigger(ctx, lost);
-    });
+    }, { ownerIs: 'player' });
 
   }
 

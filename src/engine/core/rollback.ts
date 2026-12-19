@@ -157,7 +157,6 @@ interface DispatchSnapshotEnabled extends DispatchSnapshotBase {
    *  替换引用会让正在恢复的父流程读写到孤儿对象)。 */
   readonly players: readonly PlayerSnapshot[];
   readonly cardMap: Record<string, Card>;
-  readonly cardWrappers: GameState['cardWrappers'];
   readonly localVars: GameState['localVars'];
   readonly turn: GameState['turn'];
   readonly atomStack: GameState['atomStack'];
@@ -193,7 +192,6 @@ export function snapshotState(state: GameState, enabled: boolean): DispatchSnaps
     viewBuffering: state.viewBuffering === true,
     players: state.players.map(snapshotPlayer),
     cardMap: { ...state.cardMap },
-    cardWrappers: structuredClone(state.cardWrappers),
     localVars: structuredClone(state.localVars),
     turn: structuredClone(state.turn),
     atomStack: [...state.atomStack],
@@ -238,7 +236,6 @@ export function restoreState(state: GameState, snap: DispatchSnapshot): void {
   state.zones.deck = [...snap.zones.deck];
   state.zones.discardPile = [...snap.zones.discardPile];
   state.zones.processing = [...snap.zones.processing];
-  state.cardWrappers = structuredClone(snap.cardWrappers);
   state.localVars = snap.localVars;
   state.turn = structuredClone(snap.turn);
   state.currentPlayerIndex = snap.currentPlayerIndex;

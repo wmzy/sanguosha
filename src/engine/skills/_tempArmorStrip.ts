@@ -95,10 +95,9 @@ export function registerArmorRestoreHooks(
   for (const atomType of ['造成伤害后', '被抵消'] as const) {
     registerAfterHook(state, skillId, ownerId, atomType, async (ctx) => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       const target = restoreTarget?.(ctx.state, atom);
       if (restoreTarget && target === undefined) return;
       await restoreStrippedArmors(ctx.state, ownerId, target);
-    });
+    }, { ownerIs: 'source' });
   }
 }

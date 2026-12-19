@@ -101,11 +101,10 @@ export function registerOnDamagedAsTarget(
 ): () => void {
   return registerAfterHook(state, skillId, ownerId, '受到伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     if (atom.source === undefined || atom.source === ownerId) return;
     await handler(ctx);
-  });
+  }, { ownerIs: 'target' });
 }
 
 // ────────────────────────── 「阶段开始」before-hook 前导守卫 ──────────────────────────
@@ -149,12 +148,10 @@ export function registerPhaseStartHook(
 ): () => void {
   return registerBeforeHook(state, skillId, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
-    if (atom.player !== ownerId) return;
     if (atom.phase !== phase) return;
     if (opts.requireCurrentPlayer === true && ctx.state.currentPlayerIndex !== ownerId) return;
     return await handler(ctx);
-  });
+  }, { ownerIs: 'player' });
 }
 
 // ────────────────────────── 「造成伤害」增伤 before-hook ──────────────────────────
@@ -197,7 +194,6 @@ export function registerDamageBonusHook(
 ): () => void {
   return registerBeforeHook(state, skillId, ownerId, '造成伤害时', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     const self = ctx.state.players[ownerId];
     if (!self?.tags.includes(opts.tag)) return;
@@ -210,7 +206,7 @@ export function registerDamageBonusHook(
       kind: 'modify',
       atom: { ...ctx.atom, amount: (atom.amount ?? 0) + 1 } as typeof ctx.atom,
     };
-  });
+  }, { ownerIs: 'source' });
 }
 
 // ────────────────────────── 「判定牌生效后」判定牌捕获 after-hook ──────────────────────────

@@ -2,15 +2,17 @@
 // before hooks → validate → apply → emit event → after hooks → pending。
 // 这是从 index.ts 提取的循环依赖枢纽替代品:消费者直接 import applyAtom 而非通过 index.ts。
 import type {
+  AppliedAtom,
   Atom,
   AtomAfterContext,
   AtomBeforeContext,
   AtomDefinition,
   GameState,
+  PendingResult,
   PendingSlot,
 } from '../types';
 import { applyAtom as applyAtomImpl, getAtomDef, resolveViewEvents } from './atom';
-import { getAfterHooks, getBeforeHooks, getJudgeModifierMap } from './skill';
+import { getAfterHooks, getBeforeHooks, getJudgeModifierMap, hookGuardPasses } from './skill';
 import { isHookSuppressed } from './skill-suppression';
 import { assertCardInvariants } from '../util/invariants';
 import { resolveTimeoutMs } from './timeout';
@@ -53,7 +55,12 @@ function sortHooksCounterclockwise<T extends { ownerId: number }>(hooks: T[], st
 
 /** 运行 after hooks:按多角色结算顺序(逆时针,系统级排最后)遍历。 */
 async function runAfterHooks(state: GameState, atom: Atom): Promise<void> {
-  const sortedHooks = sortHooksCounterclockwise(getAfterHooks(state, atom.type), state);
+  // 注册级守卫在排序前过滤:被跳过的 hook 等价于 handler 首行提前 return(不占一次异步调用),
+  // 存活的 hook 维持原相对顺序
+  const sortedHooks = sortHooksCounterclockwise(
+    getAfterHooks(state, atom.type).filter((h) => hookGuardPasses(h.guard, state, h.ownerId, atom)),
+    state,
+  );
   for (const h of sortedHooks) {
     // 界铁骑:目标本回合非锁定技失效 → 跳过非锁定技 hook
     if (isHookSuppressed(state, h.ownerId, h.skillId)) continue;
@@ -104,10 +111,16 @@ export async function runJudgeModifiers(state: GameState): Promise<void> {
   }
 }
 
+/** 把 slot 的回应结果写回等待型 atom(纯内存运行期字段,PendingResult 的语义见 types/atom.ts)。
+ *  Atom 联合里只有等待型成员声明了 result,经此窄化写入——调用方从 applyAtom 的返回值读。 */
+function setPendingResult(atom: Atom, result: PendingResult): void {
+  (atom as Atom & { result?: PendingResult }).result = result;
+}
+
 /** 等待型 atom 的挂起与收尾(def.pending 必存在):创建 PendingSlot(单 target)或多个
- *  slot(并行选将多 target)并 await 全部 resolve,之后按序跑 afterApply → 技能 after
- *  hooks → def.afterHooks。在 atomHistory.push 之后调用;closeStack 与不变量检查由
- *  applyAtom 统一收尾。 */
+ *  slot(并行选将多 target)并 await 全部 resolve,把各 slot 的回应结果写回对应等待型
+ *  atom 的 result,之后按序跑 afterApply → 技能 after hooks → def.afterHooks。在
+ *  atomHistory.push 之后调用;closeStack 与不变量检查由 applyAtomAsync 统一收尾。 */
 async function awaitPendingResolution(
   state: GameState,
   atom: Atom,
@@ -143,9 +156,11 @@ async function awaitPendingResolution(
 
   if (isSkip) {
     // 不创建 slot:仍需广播已 emit 的 event(skip 模式 applyView 不设置 pending)。
+    // 无人被问 = 无回应:等待方读到的 result 与超时同为 null。
+    for (const slotAtom of slotAtoms) setPendingResult(slotAtom, null);
     notifyStateChange(state);
   } else {
-    const slotPromises: Promise<void>[] = [];
+    const slotPromises: Promise<PendingSlot>[] = [];
     // 并行 slot 共用一个挂起组:全部创建后当前执行链转入 suspended,
     // 最后一个 slot resolve 时同步恢复 active(见 run-tracker.ts)。
     const group = createSlotGroup(state, slotAtoms.length);
@@ -159,7 +174,13 @@ async function awaitPendingResolution(
       );
     }
     group.suspend();
-    await Promise.all(slotPromises);
+    const slots = await Promise.all(slotPromises);
+    // 回应结果回到等待方:dispatch 在 execute 成功后写 slot.result(= message.params);
+    // 超时 / 跳过 / execute 抛错时 slot.result 保持 undefined → 归一为 null。
+    // 并行 slot 各自写回自己的 slotAtom(每个 slotAtom 携带自己的 result)。
+    for (let i = 0; i < slotAtoms.length; i++) {
+      setPendingResult(slotAtoms[i], slots[i].result ?? null);
+    }
   }
 
   // 等待型 atom:技能 after hooks 和 def.afterHooks 都在 pending resolve 之后跑
@@ -174,7 +195,9 @@ async function awaitPendingResolution(
 
 /**
  * 应用一个 atom:走完整 pipeline(before hooks → validate → apply → emit event → after hooks → pending)。
- * 等待型 atom 的 Promise 会挂起直到回应/超时。
+ * 等待型 atom 的 Promise 会挂起直到回应/超时;resolve 后返回值上的 `result` 是本次回应结果
+ * (respond/主动动作 execute 成功后的 params;超时/跳过/preResolve skip/execute 抛错为 null),
+ * 等待方直接读返回值,不经 state.localVars 中继(见 PendingResult)。
  *
  * 返回**折叠后真正被应用的 atom**:before hook 的 modify 已逐个叠加,调用方直接从返回值读终值
  * (如伤害时机的 amount/source),不经 state 中转。被 before hook cancel 时返回 null——atom 没有
@@ -182,8 +205,91 @@ async function awaitPendingResolution(
  *
  * 泛型 A 的依据:hook 的 modify 约定为 `{ ...ctx.atom, <字段>: 新值 }`(只改字段不改 type),
  * 故折叠结果仍是 A。
+ *
+ * 时序契约:无 hook、非等待型的 atom 由 tryApplySync 在**本次调用返回之前**跑完整条管线
+ * (调用方 `void applyAtom(...)` 后立即读 state / buildView 依赖它);其余 atom 交给
+ * applyAtomAsync,其首个真实 await 之前的段同样同步执行。抛错(validate 失败 / 不变量)
+ * 只以 rejected promise 出现,绝不同步抛——fire-and-forget 调用方靠 `.catch` 接住。
  */
-export async function applyAtom<A extends Atom>(state: GameState, atom: A): Promise<A | null> {
+export function applyAtom<A extends Atom>(
+  state: GameState,
+  atom: A,
+): Promise<AppliedAtom<A> | null> {
+  try {
+    const fast = tryApplySync(state, atom);
+    if (fast.done) return Promise.resolve(fast.result as AppliedAtom<A> | null);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+  return applyAtomAsync(state, atom) as Promise<AppliedAtom<A> | null>;
+}
+
+/**
+ * 无 hook、非等待型 atom 的同步快速路径:整条管线在一次调用内同步跑完,不产生任何微任务让出。
+ *
+ * 这是「零挂起」时序契约的出处(此前只靠「折叠循环不得抽出 helper」的注释约定维持,
+ * 重构时被悄悄破坏过)。契约是显式代码后,applyAtomAsync 可以放心重构。
+ *
+ * 资格判定在任何状态变更之前完成;不满足则返回 { done: false } 且什么都没动,交给完整管线:
+ *   - 有 before hook:hook 可 modify/cancel,必须等它 resolve;
+ *   - 有 after hook / def.afterApply:apply 之后还有异步结算;
+ *   - 等待型(def.pending):要挂起到回应/超时。
+ * 各步骤与完整管线在该情形下的同步段逐项同序(见 applyAtomAsync)。
+ */
+function tryApplySync<A extends Atom>(
+  state: GameState,
+  atom: A,
+): { done: true; result: A | null } | { done: false } {
+  const def = getAtomDef(atom.type);
+  if (
+    getBeforeHooks(state, atom.type).length > 0 ||
+    getAfterHooks(state, atom.type).length > 0 ||
+    def.pending !== undefined ||
+    def.afterApply !== undefined
+  ) {
+    return { done: false };
+  }
+
+  state.atomStack.push(atom);
+  try {
+    const error = def.validate(state, atom);
+    if (error !== null) {
+      throw new Error(`applyAtom validate 失败: ${atom.type} → ${error}`);
+    }
+
+    // toViewEvents 必须在 apply 之前调用——此时 state 尚未变更
+    const viewEvents = resolveViewEvents(state, atom);
+
+    applyAtomImpl(state, atom);
+
+    // seq 在每次 push atomHistory 前递增(理由见 applyAtomAsync)
+    state.seq += 1;
+    state.atomHistory.push({
+      kind: 'atom',
+      seq: state.seq,
+      timestamp: state.clock.now() - state.startedAt,
+      atom,
+      viewEvents,
+    });
+
+    // 非等待型 atom:push 后立即广播
+    notifyStateChange(state);
+    // atom 自身的后处理(完整管线里排在技能 after hooks 之后;此处没有 after hook)
+    def.afterHooks?.(state, atom);
+    // 正常完成路径:受 state.assertInvariants 开关保护,护栏「同一张牌出现在多个区」的重复 bug。
+    if (state.assertInvariants) assertCardInvariants(state);
+    return { done: true, result: atom };
+  } finally {
+    const index = state.atomStack.lastIndexOf(atom);
+    if (index >= 0) state.atomStack.splice(index, 1);
+  }
+}
+
+/**
+ * 完整管线(tryApplySync 判定不满足快速路径时进入):首个真实 await 之前的段同步执行,
+ * 等待型 atom 的 Promise 会挂起直到回应/超时。返回值语义见 applyAtom。
+ */
+async function applyAtomAsync<A extends Atom>(state: GameState, atom: A): Promise<A | null> {
   state.atomStack.push(atom);
   let stackClosed = false;
   const closeStack = () => {
@@ -196,17 +302,20 @@ export async function applyAtom<A extends Atom>(state: GameState, atom: A): Prom
     // before 阶段:折叠(folding)语义。hooks 按多角色结算顺序(逆时针,系统级排最后)依次跑,
     // 每个 hook 可 pass/modify/cancel。modify 叠加(藤甲-1 后白银狮子看到减过的值);
     // cancel 终止(仁王盾/检测有效性 cancel 后后续 hook 不跑,atom 不进入 validate/apply/after)。
-    // ⚠ 折叠循环必须留在 applyAtom 函数体内:抽出为 helper 会让 `await helper(...)`
-    //    在空 hooks 时也无条件让出微任务,破坏「无 hooks → validate/apply/atomHistory/
-    //    pendingSlot 全部同步落盘」的时序契约(tests/headless/lord-skill-gate 的
-    //    `void applyAtom` + 立即 buildView 依赖它;markOncePerTurn 的 fire-and-forget
-    //    投影 atom 同理)。hook 的 `await h.handler` 只在真正有 hook 时才挂起。
+    // 无 hook 的 atom 已在入口被 tryApplySync 同步处理,不会走到这里;本循环只在确有
+    // before hook 时才执行,`await h.handler` 是真实挂起点,循环体可以重构。但不得无条件
+    // 包进 `await helper(...)`:仅有 after hook / afterApply / pending 的 atom 不经过本循环
+    // 也走本函数,它们要求首个真实 await 之前的段(validate / apply / atomHistory 入队 /
+    // slot 创建)不让出微任务(tests/engine/sync-timing-contract.test.ts 守住)。
     let current: Atom = atom;
     let cancelled = false;
     const hooks = sortHooksCounterclockwise(getBeforeHooks(state, atom.type), state);
     for (const h of hooks) {
       // 界铁骑:目标本回合非锁定技失效 → 跳过非锁定技 hook
       if (isHookSuppressed(state, h.ownerId, h.skillId)) continue;
+      // 注册级守卫按「当前折叠后的 atom」判定:handler 看到的 ctx.atom 就是 current,
+      // 前序 hook modify 过的字段(如 target)必须已被看到
+      if (!hookGuardPasses(h.guard, state, h.ownerId, current)) continue;
       const frame = topFrame(state) ?? emptyFrame();
       const beforeCtx: AtomBeforeContext = {
         state,
@@ -294,7 +403,8 @@ export async function applyAtom<A extends Atom>(state: GameState, atom: A): Prom
   }
 }
 
-/** 为单个 target 创建 PendingSlot 并 await 到它 resolve。
+/** 为单个 target 创建 PendingSlot 并 await 到它 resolve;resolve 值为该 slot(调用方
+ *  awaitPendingResolution 读 slot.result 写回等待型 atom)。
  *  silentDelayMs:卡牌回应 silent 模式下的固定短延时(不走 timeoutSec 缩放)。
  *  undefined = 正常(走 resolveTimeoutMs)。 */
 function createAndAwaitSlot(
@@ -304,8 +414,8 @@ function createAndAwaitSlot(
   target: number,
   group: SlotGroup,
   silentDelayMs?: number,
-): Promise<void> {
-  return new Promise<void>((resolve) => {
+): Promise<PendingSlot> {
+  return new Promise<PendingSlot>((resolve) => {
     const pending = def.pending!;
     const atomTimeout = (atom as Record<string, unknown>).timeout;
     const timeoutSec = typeof atomTimeout === 'number' ? atomTimeout : pending.timeout;
@@ -328,7 +438,7 @@ function createAndAwaitSlot(
       // 先同步恢复挂起链的 active 计数,再让 promise 续体入队:
       // 回应 execute 结束(-1)与父 execute 恢复(+1)之间 active 不会假归零。
       group.slotResolved();
-      resolve();
+      resolve(slot);
     };
     const slot: PendingSlot = {
       atom,

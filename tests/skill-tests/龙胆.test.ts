@@ -36,9 +36,10 @@ describe('龙胆', () => {
       targets: [1],
     });
 
-    // 影子卡已建立
-    expect(harness.state.cardMap['d1#龙胆'].name).toBe('杀');
-    expect(harness.state.cardMap['d1#龙胆'].shadowOf).toBe('d1');
+    // 影子卡已建立(结算完成后影子随牌入弃牌堆、条目已删,按发布到视图的牌面验证)
+    const shadow = harness.lastPublishedCard('d1#龙胆');
+    expect(shadow?.name).toBe('杀');
+    expect(shadow?.shadowOf).toBe('d1');
 
     // P2 不闪 → 扣血
     await P2.pass();
@@ -202,7 +203,7 @@ describe('龙胆', () => {
     harness.processAllEvents();
 
     // 影子卡方向正确:闪 → 杀
-    expect(harness.state.cardMap['d1#龙胆'].name).toBe('杀');
+    expect(harness.lastPublishedCard('d1#龙胆')?.name).toBe('杀');
     await P2.pass();
     expect(harness.state.players[1].health).toBe(3);
   });

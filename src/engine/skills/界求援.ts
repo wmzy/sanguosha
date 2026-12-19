@@ -262,7 +262,6 @@ export function onInit(skill: Skill, state: GameState) {
     '成为目标',
     async (ctx): Promise<void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const st = ctx.state;
       const cardId = atom.cardId;
       if (!cardId) return;
@@ -277,7 +276,7 @@ export function onInit(skill: Skill, state: GameState) {
       st.localVars[processedKey] = true;
 
       await runQiuYuan(st, ownerId, source, cardId);
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── 请求回应 before-hook:owner 被 AOE/火攻/决斗(无懈窗口)指定时触发 ──

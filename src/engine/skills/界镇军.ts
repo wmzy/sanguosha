@@ -215,7 +215,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ── 准备阶段 after-hook:界镇军主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '准备') return;
     if (atom.player !== ownerId) return;
     if (ctx.state.currentPlayerIndex !== ownerId) return;
@@ -386,12 +385,11 @@ export function onInit(skill: Skill, state: GameState) {
     } finally {
       await popFrame(ctx.state);
     }
-  });
+  }, {  });
 
   // ── 回合结束阶段 after-hook:消费延迟摸牌 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '阶段开始') return;
     if (atom.phase !== '回合结束') return;
     if (atom.player !== ownerId) return;
 
@@ -408,7 +406,7 @@ export function onInit(skill: Skill, state: GameState) {
         count: defer.count,
       });
     }
-  });
+  }, {  });
 
 }
 

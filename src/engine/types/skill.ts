@@ -94,6 +94,10 @@ export interface PendingSlot {
    *  由 switchClock 在换时钟后调用(core/clock.ts);已超时/已 resolve/已 pause 的 slot 不重挂。
    *  apply.ts 创建的 slot 恒有;测试手搭的字面量 slot 不持有真实定时器,故可缺省。 */
   reschedule?: () => void;
+  /** 回应结果:dispatch 在 respond / 主动 action 的 execute **成功后**写入 message.params;
+   *  超时、跳过、execute 抛错时保持 undefined。apply 在 slot resolve 后把它写回等待型 atom 的
+   *  result,等待方按返回值分支,不再经 state.localVars 中继。 */
+  result?: Record<string, Json>;
   /** 广播型 pending 中已放弃回应的玩家集合(skip 机制)。
    *  全员 skip 时提前触发超时,不必等真实定时器。仅广播型 slot 使用。 */
   skippedPlayers?: Set<number>;
@@ -132,10 +136,23 @@ export interface ActionLogEntry {
 }
 // ==================== 内部 Registry 类型 ====================
 
+/** action params 形状校验结果。 */
+export type ParamParseResult<T = Json> = { ok: true; value: T } | { ok: false; reason: string };
+
+/** action params 的声明式形状(组合子见 util/paramSchema.ts)。
+ *  dispatch 在 entry.validate 之前运行:形状不对直接拒绝,validate/execute 里的字段断言
+ *  (params.cardId as string 等)从此有运行时依据。 */
+export interface ParamSchema<T = Json> {
+  /** path 是字段路径(根为空串,出错时拼进 reason)。 */
+  parse(value: unknown, path: string): ParamParseResult<T>;
+}
+
 export interface ActionEntry {
   skillId: string;
   ownerId: number;
   actionType: string;
+  /** 可选:params 形状声明,dispatch 先于 validate 运行;缺省只要求是对象。 */
+  paramsSchema?: ParamSchema<unknown>;
   /** 验证消息合法性:返回 null 表示通过,返回字符串为错误信息。 */
   validate: (state: GameState, params: Record<string, Json>) => string | null;
   /** 技能 execute:顶层函数式 API。 */
@@ -143,11 +160,22 @@ export interface ActionEntry {
   rollback?: (state: GameState, params: Record<string, Json>) => void | Promise<void>;
 }
 
+/** 注册级守卫:派发器在调用 handler 之前判定,不通过则跳过该 hook(等价于 handler 首行的同名提前 return)。 */
+export interface HookGuard {
+  /** atom 上代表「事件主体」的字段路径必须等于注册座次 ownerId;字段缺失 = 不匹配。
+   *  'from.player' 指 移动牌 的 from.player。 */
+  ownerIs?: 'target' | 'source' | 'player' | 'from.player' | 'initiator';
+  /** 注册座次(ownerId)必须存活。 */
+  requireAlive?: boolean;
+}
+
 export interface AtomHookEntry {
   skillId: string;
   ownerId: number;
   atomType: string;
   phase: 'before' | 'after';
+  /** 注册级守卫:before/after 派发器经 hookGuardPasses 在调用 handler 前判定,不通过则跳过。 */
+  guard?: HookGuard;
   /** before 钩子可返回 HookResult(pass/modify/cancel);after 钩子返回 void */
   handler: (ctx: AtomBeforeContext | AtomAfterContext) => Promise<HookResult | void>;
 }
@@ -215,9 +243,13 @@ export type GameEvent =
     };
 
 /** 引擎唯一权威事件源条目。apply 时写入，不可变。
- *  替代旧的模块级 event-stream 单例。 */
+ *  替代旧的模块级 event-stream 单例。
+ *  viewSync:不对应任何 Atom 的纯视图同步条目(cardMap 增量,见 view/cardMapSync.ts),
+ *  ownerViews 恒空,othersView 对所有 viewer 可见;与 atom 条目一样经 eventsForViewer 投影
+ *  为 envelope.view,走 viewReducer。 */
 export type AppliedAtomEntry = (
   | { kind: 'atom'; seq: number; timestamp: number; atom: Atom; viewEvents: ViewEventSplit }
+  | { kind: 'viewSync'; seq: number; timestamp: number; viewEvents: ViewEventSplit }
   | {
       kind: 'notify';
       seq: number;
@@ -235,7 +267,7 @@ export interface GameEventEnvelope {
   seq: number;
   /** 事件 timestamp,相对 game startedAt */
   timestamp: number;
-  /** atom 事件(per-viewer 分叉后的视图事件) */
+  /** atom / viewSync 事件(per-viewer 分叉后的视图事件) */
   view?: ViewEvent;
   /** 通知事件(per-viewer 分叉后的 data) */
   notify?: { skillId: string; eventType: string; data: Json };

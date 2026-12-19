@@ -69,7 +69,6 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
         '阶段开始',
         async (ctx) => {
           const atom = ctx.atom;
-          if (atom.type !== '阶段开始') return;
           if (atom.phase !== '回合结束') return;
           if (atom.player !== ownerId) return;
 
@@ -93,7 +92,7 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
           if (confirmed) {
             await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: drawCount });
           }
-        },
+        }, {  },
       );
 
     },

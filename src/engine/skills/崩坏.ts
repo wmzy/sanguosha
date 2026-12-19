@@ -67,8 +67,6 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
       // ── 结束阶段开始:检查体力并询问 ──
       registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
         const atom = ctx.atom;
-        if (atom.type !== '阶段开始') return;
-        if (atom.player !== ownerId) return;
         if (atom.phase !== '回合结束') return; // 结束阶段 = phase '回合结束'
 
         const self = ctx.state.players[ownerId];
@@ -113,7 +111,7 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
         } else {
           await applyAtom(ctx.state, { type: '失去体力', target: ownerId, amount: 1 });
         }
-      });
+      }, { ownerIs: 'player' });
 
     },
 

@@ -33,11 +33,11 @@ import { applyAtom } from '../core/apply';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { registerAction, registerAfterHook, declareAlternativeResponse } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, currentRequestType, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
 
 /** 护驾族差异参数(标/界共享实现,差异全部显式注入)。 */
 export interface HujiaOptions {
-  /** 技能 id(= 键空间前缀:出闪/drawChoice requestType、闪出/confirmed/triggered vars;标 '护驾' / 界 '界护驾') */
+  /** 技能 id(= 键空间前缀:出闪/drawChoice requestType、confirmed/triggered vars;标 '护驾' / 界 '界护驾') */
   skillId: string;
   /** 玩家可见技能名(Skill.name + onMount 按钮 label;标 '护驾' / 界 '界护驾') */
   displayName: string;
@@ -57,8 +57,6 @@ export function createHujiaSkill(opts: HujiaOptions) {
   const SKILL_ID = opts.skillId;
   /** 出闪询问 requestType */
   const DODGE_RT = `${SKILL_ID}/出闪`;
-  /** 出闪结果 localVars 键 */
-  const DODGE_PLAYED_VAR = `${SKILL_ID}/闪出`;
   // ── 界版被动触发专用键 ──
   /** "是否令曹操摸牌"询问 requestType */
   const REQUEST_TYPE = `${SKILL_ID}/drawChoice`;
@@ -111,45 +109,50 @@ export function createHujiaSkill(opts: HujiaOptions) {
         return null;
       },
       async (st: GameState, _params: Record<string, Json>): Promise<void> => {
-        // 从主公起逆时针逐个询问魏势力角色
-        const numPlayers = st.players.length;
-        for (let offset = 1; offset < numPlayers; offset++) {
-          const allyIdx = (ownerId - offset + numPlayers) % numPlayers;
-          const ally = st.players[allyIdx];
-          if (!ally?.alive) continue;
-          if (ally.faction !== '魏') continue;
-          if (ally.hand.length === 0) continue;
-
-          // 询问该魏势力角色是否打出闪
-          delete st.localVars[DODGE_PLAYED_VAR];
-          await applyAtom(st, {
-            type: '请求回应',
-            requestType: DODGE_RT,
-            target: allyIdx,
-            prompt: {
-              type: 'useCard',
-              title: `护驾:曹操(${st.players[ownerId]?.name ?? `P${ownerId}`})需要闪,是否打出一张闪?`,
-              cardFilter: { filter: (c) => c.name === '闪', min: 1, max: 1 },
-            },
-            timeout: 15,
-          });
-
-          const dodgeCardId = st.localVars[DODGE_PLAYED_VAR] as string | undefined;
-          delete st.localVars[DODGE_PLAYED_VAR];
-
-          if (dodgeCardId && ally.hand.includes(dodgeCardId)) {
-            // 该角色出闪:移入处理区(视为曹操打出)
-            await applyAtom(st, {
-              type: '移动牌',
-              cardId: dodgeCardId,
-              from: { zone: '手牌', player: allyIdx },
-              to: { zone: '处理区' },
+        // 从主公的下家起逆时针逐个询问魏势力角色,首个出闪即止(pollSeats)
+        await pollSeats(st, {
+          start: (ownerId - 1 + st.players.length) % st.players.length,
+          canAsk: (allyIdx) => {
+            const ally = st.players[allyIdx];
+            return (
+              allyIdx !== ownerId &&
+              ally?.alive === true &&
+              ally.faction === '魏' &&
+              ally.hand.length > 0
+            );
+          },
+          ask: async (allyIdx) => {
+            // 询问该魏势力角色是否打出闪;出闪判据 = 请求回应 返回值 result.cardId
+            const response = await applyAtom(st, {
+              type: '请求回应',
+              requestType: DODGE_RT,
+              target: allyIdx,
+              prompt: {
+                type: 'useCard',
+                title: `护驾:曹操(${st.players[ownerId]?.name ?? `P${ownerId}`})需要闪,是否打出一张闪?`,
+                cardFilter: { filter: (c) => c.name === '闪', min: 1, max: 1 },
+              },
+              timeout: 15,
             });
-            // 有人出闪,护驾结束
-            return;
-          }
-          // 该角色拒绝,继续询问下一个
-        }
+
+            const dodgeCardId = response?.result?.cardId;
+            if (
+              typeof dodgeCardId === 'string' &&
+              st.players[allyIdx].hand.includes(dodgeCardId)
+            ) {
+              // 该角色出闪:移入处理区(视为曹操打出),护驾结束
+              await applyAtom(st, {
+                type: '移动牌',
+                cardId: dodgeCardId,
+                from: { zone: '手牌', player: allyIdx },
+                to: { zone: '处理区' },
+              });
+              return 'stop';
+            }
+            // 该角色拒绝(或超时/无回应),继续询问下一个
+            return 'next';
+          },
+        });
         // 全部拒绝:处理区无闪,execute 结束,杀正常造成伤害
       },
     );
@@ -243,14 +246,9 @@ export function createHujiaSkill(opts: HujiaOptions) {
           return null;
         },
         async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const requestType = currentRequestType(st, pid);
-          if (requestType === DODGE_RT) {
-            const cardId = params.cardId as string | undefined;
-            if (cardId) {
-              st.localVars[DODGE_PLAYED_VAR] = cardId;
-            }
-            // cardId 为空 = 不出闪(拒绝护驾)
-          } else if (requestType === REQUEST_TYPE) {
+          // 出闪(DODGE_RT):回应成功本身即结果——等待方读 请求回应 返回值 result.cardId
+          // (cardId 为空 = 不出闪/拒绝护驾),这里无需记录。
+          if (currentRequestType(st, pid) === REQUEST_TYPE) {
             // 回应"是否令曹操摸牌"(与出闪共用注册键,见上)
             st.localVars[CONFIRMED_VAR] = params.choice === true || params.confirmed === true;
           }

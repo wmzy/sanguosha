@@ -2,7 +2,7 @@
 // 自 core/index.ts 拆出(逐字搬移,逻辑零改动):导出经 index re-export,import 方零改动。
 // bootstrap 在函数体内调用 ./dispatch;dispatch 不反向依赖本模块,无循环依赖。
 import type { Card, GameState } from '../types';
-import { createGameState } from '../types';
+import { createGameState, PRE_SELECT_HEALTH } from '../types';
 // 实例生命周期(含注册作用域)在 skills/lifecycle.ts（可直接访问 skillLoaders/cardEffectMap）
 import { runSkillInit, unloadSkillInstance } from '../skills/lifecycle';
 import { createStandardDeck } from './deck';
@@ -63,8 +63,8 @@ export function create(gameConfig: GameConfig): GameState {
     index: i,
     name: gameConfig.playerNames?.[i]?.trim() ?? `player-${i}`,
     character: '',
-    health: 4,
-    maxHealth: 4,
+    health: PRE_SELECT_HEALTH,
+    maxHealth: PRE_SELECT_HEALTH,
     alive: true,
     hand: [] as string[],
     equipment: {},

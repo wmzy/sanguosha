@@ -212,8 +212,6 @@ export function onInit(skill: Skill, state: GameState) {
   // ═════════════════════════════════════════════════════════════
   registerAfterHook(state, skill.id, ownerId, '翻面后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.type !== '翻面后') return;
-    if (atom.player !== ownerId) return;
     // 只在翻回正面(faceDown===false)时触发(官方:「当你从背面翻至正面时」)
     if (atom.faceDown !== false) return;
 
@@ -332,7 +330,7 @@ export function onInit(skill: Skill, state: GameState) {
     } finally {
       delete ctx.state.localVars[MOVING_FLAG];
     }
-  });
+  }, { ownerIs: 'player' });
 
 }
 

@@ -74,7 +74,6 @@ export function onInit(skill: Skill, state: GameState) {
     '检测有效性',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.target !== ownerId) return;
       const source = atom.source;
       if (source === undefined) return;
       // 来源体力 ≥ 自己 → 黑杀无效
@@ -83,7 +82,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (sourceHp < myHp) return;
       if (!isBlackSlash(ctx.state, atom.cardId)) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'target' },
   );
 
   // ── ② 询问闪 before-hook:目标手牌 ≤ 自己 → 目标无法响应(跳过询问闪)──
@@ -94,7 +93,6 @@ export function onInit(skill: Skill, state: GameState) {
     '询问闪',
     async (ctx): Promise<HookResult | void> => {
       const atom = ctx.atom;
-      if (atom.source !== ownerId) return;
       const target = atom.target;
       if (target === undefined) return;
       // 自己用的杀必须是黑色(从结算帧 cardId 读)
@@ -104,7 +102,7 @@ export function onInit(skill: Skill, state: GameState) {
       const myHand = ctx.state.players[ownerId]?.hand.length ?? 0;
       if (targetHand > myHand) return;
       return { kind: 'cancel' };
-    },
+    }, { ownerIs: 'source' },
   );
 
 }

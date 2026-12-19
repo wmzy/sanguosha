@@ -156,14 +156,13 @@ export function onInit(skill: Skill, state: GameState): () => void {
   // ─── 造成伤害 after:记录疠火转化杀是否造成伤害 ──────────────────
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.source !== ownerId) return;
     if ((atom.amount ?? 0) <= 0) return;
     const cardId = atom.cardId;
     if (typeof cardId !== 'string') return;
     // 只标记疠火转化的影子(其他来源的火杀不触发代价)
     if (!ctx.state.localVars[convertedKey(cardId)]) return;
     ctx.state.localVars[damagedKey(cardId)] = true;
-  });
+  }, { ownerIs: 'source' });
 
   // ─── 移动牌 after:杀收尾时(处理区→弃牌堆)触发疠火代价 ─────────
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {

@@ -117,8 +117,6 @@ export function registerHaoshiDrawHooks(
     ownerId,
     '摸牌',
     async (ctx): Promise<void> => {
-      const atom = ctx.atom;
-      if (atom.player !== ownerId) return;
       if (!ctx.state.localVars[ACTIVE_KEY]) return;
       delete ctx.state.localVars[ACTIVE_KEY];
 
@@ -175,7 +173,7 @@ export function registerHaoshiDrawHooks(
         }
         opts.afterGive?.(st, target);
       }
-    },
+    }, { ownerIs: 'player' },
   );
 }
 

@@ -74,7 +74,6 @@ export function onInit(skill: Skill, state: GameState) {
 
   registerAfterHook(state, skill.id, ownerId, '成为目标', async (ctx) => {
     const atom = ctx.atom;
-    if (atom.target !== ownerId) return;
     // 流离仅在成为【杀】的目标时触发(决斗/借刀杀人等其他牌同样发「成为目标」,不应触发)
     const triggerCardId = atom.cardId;
     if (!triggerCardId) return;
@@ -164,7 +163,7 @@ export function onInit(skill: Skill, state: GameState) {
     delete ctx.state.localVars['流离/confirmed'];
     delete ctx.state.localVars['流离/target'];
     delete ctx.state.localVars['流离/来源'];
-  });
+  }, { ownerIs: 'target' });
 }
 
 export const onMount = makeConfirmMount('respond', {

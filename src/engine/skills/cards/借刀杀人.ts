@@ -12,7 +12,7 @@
 
 import type { Card, GameState, GameView } from '../../types';
 import { applyAtom } from '../../core/apply';
-import { runUseFlow } from './use-card';
+import { runUseFlow } from '../../flows/use-card';
 import { isCardBanned } from '../../skills/cards/validate';
 import type { CardEffect, ResolveCtx } from '../../types';
 import { inAttackRange } from '../../rules/distance';
