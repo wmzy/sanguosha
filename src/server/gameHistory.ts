@@ -274,8 +274,11 @@ export function filterReplayForViewer(file: ReplayFile, seat: number | null): Re
     .sort((a, b) => a - b);
   const src = playerSeats.length > 0 ? file.seats[playerSeats[0]] : null;
   if (!src) return { ...file, seats: {} };
+  // 旁观视角只能看公共 baseline.cardMap(各座次交集):剥离 src 座次私有的卡牌条目
+  // (自己手牌),否则合成旁观 delta 会泄漏该玩家的手牌牌面。
+  const { cardMap: _privateCardMap, ...publicSrc } = src;
   const fallback: SeatDelta = {
-    ...src,
+    ...publicSrc,
     viewer: -1,
     playerName: '旁观',
     privateHands: [],

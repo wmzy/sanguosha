@@ -11,6 +11,7 @@ import { applyAtom } from '../../src/engine/core/apply';
 import { waitForStable } from '../engine-harness';
 import { buildView } from '../../src/engine/view/buildView';
 import { diffViewConsistency } from '../../src/engine/view/consistency';
+import { eventsForViewer } from '../../src/engine/view/events-for-viewer';
 import { create } from '../../src/engine/core/create';
 import { createGameState, PRE_SELECT_HEALTH } from '../../src/engine/types';
 import type { GameView, ViewEvent, Card, GameState, PlayerState } from '../../src/engine/types';
@@ -981,13 +982,16 @@ describe('发牌 atom: 主公额外 1 张的 ownerView 携带 bonusSeat(与 buil
     const state = create({ characters: [], playerCount: 2, seed: 42, gameId: 'deal-test' });
     await applyAtom(state, { type: '初始化洗牌', seed: 42 });
     const before = [buildView(state, 0), buildView(state, 1)];
+    const beforeSeq = state.seq;
     const atom = { type: '发牌' as const, handSize: 4, bonusSeat: 0, bonusCount: 1 };
-    const split = getAtomDef('发牌').toViewEvents(state, atom);
     await applyAtom(state, atom);
     for (const viewer of [0, 1]) {
-      const event = split.ownerViews.get(viewer) ?? split.othersView;
-      if (!event) throw new Error('发牌 缺少该视角的视图事件');
-      const view = viewReducer(before[viewer], event, 0);
+      // 应用该 atom 起针对 viewer 的完整事件流:发牌 ownerView/othersView + 随后的
+      // cardMapSync(按视角过滤的 cardMap:发进他人手牌的牌从本视角的 cardMap 移除)
+      let view = before[viewer];
+      for (const env of eventsForViewer(state, viewer, beforeSeq)) {
+        if (env.view) view = viewReducer(view, env.view, env.timestamp);
+      }
       const built = buildView(state, viewer);
       // 主公 4+1 张,另一人 4 张
       expect(view.players[0].handCount).toBe(5);

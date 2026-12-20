@@ -6,8 +6,10 @@
 // (cardMap 跨座次完全相同,占文件 64%;events 跨座次 ~89% 相同)。
 //
 // v2 拆分:
-//   baseline  —— 跨所有座次共享的 GameView 公共部分(cardMap/log/turn/公开玩家信息…),存一份
-//   seats[]   —— 每座次只存私有差异(viewer 自己的手牌 + 身份可见性 + 事件流)
+//   baseline  —— 跨所有座次共享的 GameView 公共部分(cardMap 取各座次交集/log/turn/公开玩家信息…),存一份
+//   seats[]   —— 每座次只存私有差异(viewer 自己的手牌与私有 cardMap 条目 + 身份可见性 + 事件流)
+//                cardMap 按视角过滤后,他人手牌只在自己的座次 delta.cardMap 里(旧录像无该字段,
+//                其 baseline.cardMap 是全量表,回放时直接用 baseline 即可)
 //
 // 录制器(ReplayRecorder)内部仍逐座次收集完整 initialView,在 finalize 时
 // 提取公共 baseline + 计算每座次 delta,录制逻辑零改动。
@@ -33,7 +35,9 @@ type PlayerView = GameView['players'][number];
 export type PublicPlayerView = Omit<PlayerView, 'hand' | 'identity' | 'identityHidden'>;
 
 /** 录像 baseline:跨所有座次共享的 GameView 公共部分。
- *  公共字段用 Pick 从 GameView 派生;players 替换为去私有字段的 PublicPlayerView。 */
+ *  公共字段用 Pick 从 GameView 派生;players 替换为去私有字段的 PublicPlayerView。
+ *  cardMap 取各座次 initialView.cardMap 的交集(按内容签名比较):只含公共可见的牌,
+ *  他人手牌等仅某视角可见的条目在对应 SeatDelta.cardMap。 */
 export interface ReplayBaseline extends
   Pick<GameView,
     'cardMap' | 'log' | 'turn' | 'phase' | 'currentPlayerIndex' |
@@ -57,6 +61,10 @@ export interface SeatDelta {
   /** 该 viewer 能看到手牌的玩家(通常只有自己)。
    *  死亡弃牌/反间/攻心等场景下可能为空或多个。 */
   privateHands: Array<{ index: number; hand: Card[] }>;
+  /** 该 viewer 视角独有的 cardMap 条目(不在 baseline.cardMap 里或内容不同的牌),
+   *  通常是该 viewer 自己的手牌。省略 = 与 baseline.cardMap 相同;旧录像没有该字段,
+   *  其 baseline.cardMap 是全量表,回放时直接用 baseline(向后兼容)。 */
+  cardMap?: Record<string, Card>;
   /** 该 viewer 视角下各玩家的身份可见性。
    *  baseline 不含身份(主公身份公开规则由各座次视角决定),每座次独立存。 */
   identityView: Array<{ index: number; identity?: string; identityHidden?: boolean }>;

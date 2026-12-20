@@ -108,9 +108,8 @@ export const 移动牌: AtomDefinition<{ cardId: string; from: ZoneLoc; to: Zone
     }
 
     // 通用 fallback
-    const view: ViewEvent = {
+    const base: ViewEvent = {
       type: '移动牌',
-      cardId: atom.cardId,
       from: atom.from,
       to: atom.to,
       player: fromPlayer ?? toPlayer,
@@ -118,7 +117,24 @@ export const 移动牌: AtomDefinition<{ cardId: string; from: ZoneLoc; to: Zone
       // 镜像可能没有该虚拟牌条目——hook 直接写 cardMap 不产生事件),applyView 据此同步。
       ...(state.cardMap[atom.cardId]?.ephemeral ? { ephemeral: true } : {}),
     };
-    return broadcast(view);
+    if (fromPlayer === undefined) {
+      // 来源不是手牌(公开区/牌堆等):牌面本来公开,广播带 cardId。
+      return broadcast({ ...base, cardId: atom.cardId });
+    }
+    // 来源是手牌:移动前该牌只对 from 可见(手牌→手牌时新持有者 to 应拿到牌面)。
+    // ownerViews 给 from/to 携带 cardId + 整卡:from 用以精确过滤自己的手牌数组,
+    // to 的视图 cardMap 按可见性过滤不含这张刚离开他人手牌的牌,需用事件整卡补进
+    // 手牌数组(随后 cardMapSync 的 upsert 以权威整卡覆盖)。othersView 不带
+    // cardId/card —— 只同步 from/to 区域计数,牌面由 cardMapSync 按当前可见性规则
+    // 下发(牌离开手牌进入公开区后可见、进入他人手牌后隐藏)。
+    const ownerView: ViewEvent = {
+      ...base,
+      cardId: atom.cardId,
+      ...(card ? { card } : {}),
+    };
+    const ownerViews = new Map<number, ViewEvent | null>([[fromPlayer, ownerView]]);
+    if (toPlayer !== undefined) ownerViews.set(toPlayer, ownerView);
+    return { ownerViews, othersView: base };
   },
   applyView(view, event) {
     // 通用移动牌:zone 同步必须在 player guard 之前,因为某些移动(如处理区→弃牌堆)无 player
@@ -185,7 +201,7 @@ export const 移动牌: AtomDefinition<{ cardId: string; from: ZoneLoc; to: Zone
           }
         }
         if (to?.zone === '手牌' && to?.player !== undefined) {
-          addCardToHand(view, to.player, cardId);
+          addCardToHand(view, to.player, cardId, event.card as Card | undefined);
         }
         break;
       }

@@ -87,9 +87,15 @@ function captureDealSizes(state: GameState): { sizes: number[] | null } {
   state.onStateChange = () => {
     prev?.();
     if (out.sizes) return;
-    const last = state.atomHistory.at(-1);
-    if (last?.kind === 'atom' && last.atom.type === '发牌') {
-      out.sizes = state.players.map((p) => p.hand.length);
+    // onStateChange 触发时 atom 条目之后可能紧跟 cardMapSync 的 viewSync 条目
+    // (发牌把牌从牌堆移进手牌会改变各视角可见性),故取最后一条 atom 条目。
+    for (let i = state.atomHistory.length - 1; i >= 0; i--) {
+      const entry = state.atomHistory[i];
+      if (entry.kind !== 'atom') continue;
+      if (entry.atom.type === '发牌') {
+        out.sizes = state.players.map((p) => p.hand.length);
+      }
+      break;
     }
   };
   return out;

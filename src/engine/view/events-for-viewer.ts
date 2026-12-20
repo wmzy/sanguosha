@@ -18,7 +18,8 @@ export function eventsForViewer(state: GameState, viewer: number, sinceSeq = 0):
   for (let i = lo; i < history.length; i++) {
     const entry = history[i];
     const envelope: GameEventEnvelope = { seq: entry.seq, timestamp: entry.timestamp };
-    // viewSync(cardMap 增量)不分 owner:ownerViews 为空表,恒落到 othersView。
+    // viewSync(cardMap 增量)带 per-viewer ownerViews:标准 viewer 无变化时显式为 null
+    // (屏蔽 othersView);othersView 是全量 diff,只给非标准 viewer(未知座次/调试)回落。
     if (entry.kind === 'atom' || entry.kind === 'viewSync') {
       const owner = entry.viewEvents.ownerViews.get(viewer);
       const event = owner === null ? null : owner ?? entry.viewEvents.othersView;

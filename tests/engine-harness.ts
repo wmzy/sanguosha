@@ -358,7 +358,8 @@ export class PlayerSession {
   private splitEventsForPlayer(events: AppliedAtomEntry[]): ViewEvent[] {
     const result: ViewEvent[] = [];
     for (const e of events) {
-      // viewSync(cardMap 增量)不分 owner:ownerViews 为空表,自然落到 othersView。
+      // viewSync(cardMap 增量)带 per-viewer ownerViews:无变化为 null(屏蔽 othersView),
+      // 非标准 viewer(未知座次)才落到 othersView 全量 diff。
       if (e.kind === 'atom' || e.kind === 'viewSync') {
         const owner = e.viewEvents.ownerViews.get(this.playerIndex);
         if (owner === null) continue; // 隐藏
@@ -975,10 +976,9 @@ export class SkillTestHarness {
   }
 }
 
-/** buildView 的 cardMap 直接别名 state.cardMap(进程内恒一致);不拆开别名的话
- *  processedView 对 cardMap 的增删恒与权威相等,一致性对比覆盖不到 cardMapSync 增量。
- *  浅拷贝只隔离 id 集合(新增/删除条目只能靠 applyView(cardMapSync)到达副本);
- *  卡牌对象仍共享,原地改牌也同样由 cardMapSync 的整卡覆盖生效。 */
+/** buildView 的 cardMap 现已是按视角过滤的新对象;仍再浅拷贝一层隔离 id 集合
+ *  (保持既有「副本只能靠 applyView(cardMapSync)增删条目」的语义,一致性对比能覆盖
+ *  cardMapSync 增量);卡牌对象仍共享,原地改牌由 cardMapSync 的整卡覆盖生效。 */
 function buildDealiasedView(state: GameState, viewer: number): GameView {
   const view = engineBuildView(state, viewer);
   view.cardMap = { ...view.cardMap };

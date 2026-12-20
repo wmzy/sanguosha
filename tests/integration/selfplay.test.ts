@@ -8,9 +8,10 @@
 //   1. 枚举→dispatch:用浏览器/无头同源的 enumerateAvailableActions + appendRespondActions
 //      产出的动作原样提交,必须被引擎接受。被拒即说明客户端能点出引擎不认的动作。
 //   2. 视图收敛:每个 viewer 的增量视图(eventsForViewer + applyView)必须等于 buildView。
-//   3. 泄漏不变量:viewer 的视图除 cardMap(牌 id 是公开的字典)外,不得引用该 viewer
-//      从未在事件流里见过、也不在自己手牌里的 cardId —— 覆盖 turn.vars / 帧参数 / 标记
-//      等所有「随手把内部 cardId 塞进公开字段」的通道。
+//   3. 泄漏不变量:viewer 的视图(除 cardMap 外)不得引用该 viewer 从未在事件流里见过、
+//      也不在自己手牌里的 cardId —— 覆盖 turn.vars / 帧参数 / 标记等所有「随手把内部
+//      cardId 塞进公开字段」的通道;另:他人当前手牌 id 不得出现在视图任何位置
+//      (含 cardMap 的键与牌面,cardMap 按视角过滤)。
 //   4. 引擎 onError 全程为空。
 //
 // 策略:AI 启发式(pickBestAction)选动作,确定性;无真实等待,用 dispatch 返回的
@@ -30,6 +31,7 @@ import { findActionEntry } from '../../src/engine/core/skill';
 import { getAtomDef } from '../../src/engine/core/atom';
 import { createStandardDeck } from '../../src/engine/core/deck';
 import { eventsForViewer } from '../../src/engine/view/events-for-viewer';
+import { framePublicCardIds } from '../../src/engine/view/card-visibility';
 import {
   deepDiff,
   normalizeViewForCompare,
@@ -184,7 +186,10 @@ function pumpViewers(state: GameState, viewers: ViewerState[]): void {
   });
 }
 
-/** 泄漏不变量:除 cardMap 外,视图里的 cardId 必须已知(事件流/自己手牌)。 */
+/** 泄漏不变量:
+ *  1) 该 viewer 视图(除 cardMap 外)里出现的 cardId 必须已知(事件流 / 初始公开信息 / 自己手牌);
+ *  2) 其他玩家当前手牌 id 对该 viewer 完全隐藏——不得出现在该 viewer 视图的任何地方
+ *     (含 cardMap 的键与牌面、prompt 候选、帧参数、标记等)。 */
 function assertNoHiddenLeak(
   state: GameState,
   viewers: ViewerState[],
@@ -203,6 +208,29 @@ function assertNoHiddenLeak(
   expect(
     leaks,
     `step ${step}: viewer ${seat} 的视图泄漏了未公开的 cardId: ${leaks
+      .map((id) => `${id}(${state.cardMap[id]?.name ?? '?'})`)
+      .join(', ')}`,
+  ).toEqual([]);
+
+  // 2) 他人当前手牌 id 不得出现在该 viewer 视图的任何位置(含 cardMap 键/牌面)。
+  //    例外「亮出的牌」(结算帧 params.revealedIds,如五谷丰登的候选):亮出即公开,
+  //    帧存活期间被选走后牌面与归属仍是公开信息,不算泄漏。
+  const framePublic = framePublicCardIds(state);
+  const hidden = new Set<string>();
+  for (const p of state.players) {
+    if (p.index === seat) continue;
+    for (const id of p.hand) {
+      if (!framePublic.has(id)) hidden.add(id);
+    }
+  }
+  if (hidden.size === 0) return;
+  const allFound = new Set<string>();
+  collectCardIds(vs.view, universe, allFound);
+  for (const id of Object.keys(vs.view.cardMap)) allFound.add(id);
+  const handLeaks = [...allFound].filter((id) => hidden.has(id));
+  expect(
+    handLeaks,
+    `step ${step}: viewer ${seat} 的视图泄漏了他人手牌 cardId: ${handLeaks
       .map((id) => `${id}(${state.cardMap[id]?.name ?? '?'})`)
       .join(', ')}`,
   ).toEqual([]);

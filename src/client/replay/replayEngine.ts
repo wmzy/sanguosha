@@ -19,6 +19,11 @@ export function totalSteps(delta: SeatDelta | undefined): number {
 function reconstructInitialView(baseline: ReplayBaseline, delta: SeatDelta): GameView {
   const view: GameView = { ...(baseline as GameView) };
   view.viewer = delta.viewer;
+  // cardMap:baseline 是各座次公共交集,seat 私有的牌(自己手牌等)在 delta.cardMap;
+  // 合并成新对象(不别名录像数据)。旧录像 delta 无 cardMap,其 baseline.cardMap 是全量表。
+  view.cardMap = delta.cardMap
+    ? { ...baseline.cardMap, ...delta.cardMap }
+    : { ...baseline.cardMap };
   // 回填私有手牌 + 身份可见性。
   // 手牌必须复制数组本体:viewReducer 会原地 push/splice view.players 的 hand,
   // 若直接引用 delta.privateHands 的数组,每次 getViewAt(逐步重放/切视角)都会把

@@ -1,9 +1,9 @@
 // tests/engine/cardmap-sync.test.ts
 // cardMap 增量同步(viewSync 历史条目 → cardMapSync 事件)验收测试。
 //
-// buildView 的 cardMap 直接别名 state.cardMap(进程内视图恒与权威一致),但 wire 客户端
-// 持有自己的 cardMap 副本:影子卡(当作)弃置后的删除、技能原地改牌都必须经事件同步,
-// 否则副本永久陈旧。
+// buildView 的 cardMap 是按视角过滤的新对象(剔除他人手牌条目,见 view/card-visibility.ts),
+// wire 客户端持有自己的 cardMap 副本:影子卡(当作)弃置后的删除、技能原地改牌、以及牌进出
+// 手牌带来的可见性变化(upsert / removed)都必须经 per-viewer 事件同步,否则副本永久陈旧。
 import { describe, expect, it } from 'vitest';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
@@ -166,7 +166,7 @@ describe('cardMap 增量同步', () => {
     expect(state.seq).toBe(seq);
   });
 
-  it('测试 harness 的 processedView 不再别名 state.cardMap,影子卡同步到达所有 viewer', async () => {
+  it('测试 harness 的 processedView 的 cardMap 按视角过滤,影子卡只同步给持有者', async () => {
     const harness = new SkillTestHarness();
     await harness.setup(makeState());
     const state = harness.state;
@@ -182,10 +182,12 @@ describe('cardMap 增量同步', () => {
       shadowId: 'c1#武圣',
       outputName: '杀',
     });
-    // 当作 的 owner 视图只给玩家 0;非持有者的影子卡只能靠 cardMapSync 进入 processedView
-    expect(P2.processedView.cardMap['c1#武圣']).toBeUndefined();
     harness.processAllEvents(); // 内含所有 viewer 的 buildView vs processedView 一致性对比
-    expect(P2.processedView.cardMap['c1#武圣']?.name).toBe('杀');
+    // 影子卡在玩家 0 手牌里 → 只对持有者可见;他人视角按可见性规则隐藏
+    expect(P1.processedView.cardMap['c1#武圣']?.name).toBe('杀');
+    expect(P2.processedView.cardMap['c1#武圣']).toBeUndefined();
+    // 原牌 c1 离开手牌成为 orphan → 按可见性规则对所有人可见(不再需要 cardMapSync 同步)
+    expect(P2.processedView.cardMap['c1']?.name).toBe('桃');
 
     await applyAtom(state, {
       type: '移动牌',
@@ -194,6 +196,7 @@ describe('cardMap 增量同步', () => {
       to: { zone: '弃牌堆' },
     });
     harness.processAllEvents();
+    expect(P1.processedView.cardMap['c1#武圣']).toBeUndefined();
     expect(P2.processedView.cardMap['c1#武圣']).toBeUndefined();
   });
 

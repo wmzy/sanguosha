@@ -22,6 +22,7 @@ import {
   type PendingSlotProjection,
 } from '../engine/index';
 import { eventsForViewer } from '../engine/view/events-for-viewer';
+import { ensureCardMapSyncBaseline } from '../engine/view/cardMapSync';
 import { getPendingDeadline } from '../engine/view/buildView';
 import { viewReducer } from '../engine/view/reducer';
 import {
@@ -947,10 +948,9 @@ export class GameSession {
    *  影子必须跟上,否则下次审计把旧手牌顺序当成漂移)。 */
   private resetShadow(viewer: number, state: GameState): GameView {
     const shadow = buildView(state, viewer);
-    // 与 wire 客户端同构:buildView 的 cardMap 别名 state.cardMap,进程内影子若保留别名,
-    // 引擎侧对 cardMap 的任何改动都会不经事件直接可见,审计就看不到「同步事件漏发」这类漂移
-    // (与 tests/engine-harness 的 buildDealiasedView 同一处理)。
-    shadow.cardMap = { ...shadow.cardMap };
+    // buildView 的 cardMap 已是按视角过滤的新对象(不再别名 state.cardMap);补建该 viewer
+    // 的 cardMapSync 已发布基线(已有则不动),使后续增量相对这份新基线发布。
+    ensureCardMapSyncBaseline(state, viewer);
     this.shadowViews.set(viewer, shadow);
     this.shadowSeq.set(viewer, state.seq);
     return shadow;
@@ -1146,6 +1146,9 @@ export class GameSession {
    *  baselineSent 标记的维护时机各调用方不同（广播路径发送后立即标记、
    *  重连路径在差量分支之外统一标记、整理手牌不标记），由调用方自理。 */
   private sendBaseline(connId: string, viewer: number, state: GameState): void {
+    // 该 viewer 若还没有 cardMapSync 已发布基线,以这份 initialView 的时刻建基线,
+    // 后续增量才会只发这份基线之后的 cardMap 变化(已有基线则不动)。
+    ensureCardMapSyncBaseline(state, viewer);
     const view = buildView(state, viewer);
     this.sendToPlayer(connId, { type: 'initialView', state: view, lastSeq: state.seq });
     this.lastSentDeadline.set(connId, this.deadlineKey(this.effectiveDeadline(state, viewer)));

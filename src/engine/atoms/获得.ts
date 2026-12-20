@@ -2,7 +2,7 @@
 // 获得:玩家获得一张牌(可选从指定玩家处)
 //
 // 本 atom 的 apply + view 事件含信息分级。
-import type { AtomDefinition, ViewEventSplit, ViewEvent } from '../types';
+import type { AtomDefinition, Card, ViewEventSplit, ViewEvent } from '../types';
 import { addCardToHand, removeCardFromHand, removeFromEquipment, requirePlayer, viewPlayer } from './_helpers';
 
 export const 获得: AtomDefinition<{ player: number; cardId: string; from?: number }> = {
@@ -32,11 +32,13 @@ export const 获得: AtomDefinition<{ player: number; cardId: string; from?: num
           ? ('hand' as const)
           : ('equipment' as const)
         : undefined;
-    // ownerView:获得者看到完整牌信息
+    // ownerView:获得者看到完整牌信息 + 整卡(从他人手牌获得时,获得者的视图 cardMap
+    // 按可见性过滤不含该牌,applyView 用它补齐手牌数组;随后 cardMapSync 整卡覆盖)
     const ownerView: ViewEvent = {
       type: '获得',
       player: atom.player,
       cardId: atom.cardId,
+      card: state.cardMap[atom.cardId],
       cardName: state.cardMap[atom.cardId]?.name,
       ...(atom.from !== undefined ? { from: atom.from, fromZone } : {}),
       effect,
@@ -62,7 +64,7 @@ export const 获得: AtomDefinition<{ player: number; cardId: string; from?: num
     const cardId = event.cardId as string | undefined;
     // 获得者不在 view 中时整体跳过(from 玩家的对称移除也不做,与原实现一致)
     if (!viewPlayer(view, event.player as number)) return;
-    addCardToHand(view, event.player as number, cardId);
+    addCardToHand(view, event.player as number, cardId, event.card as Card | undefined);
     // from 玩家:手牌/装备移除(与 apply 对称)
     const from = event.from as number | undefined;
     const fromZone = event.fromZone as 'hand' | 'equipment' | undefined;

@@ -1,8 +1,8 @@
 // core/card-map.ts — state.cardMap 的单一写入口(增 / 删 / 原地改 / 整体替换 + 脏标记)。
 //
 // 为什么需要写入口:wire 端消费者(浏览器 / 无头客户端 / 录像回放)持有各自的 cardMap 副本,
-// 只靠 view/cardMapSync.ts 发布的 cardMapSync 增量维护;buildView 的 cardMap 直接别名
-// state.cardMap(进程内视图恒与权威一致),副本却必须被告知每一次变化——影子卡入弃牌堆后
+// 只靠 view/cardMapSync.ts 发布的 cardMapSync 增量维护;buildView 的 cardMap 是按视角过滤后的
+// 新表(Card 对象值仍与权威共享),副本却必须被告知每一次变化——影子卡入弃牌堆后
 // 删条目、红颜 card.suit / 朱雀羽扇 card.damageType 这类原地改牌。视图层无法知道 cardMap
 // 「何时变过」,此前只能在每个 atom 之后对整张表逐牌重算内容签名(≈350 ns/张:160 张牌时
 // 占每 atom 开销约 94%)。现在由写入口记账——每次变更把受影响的 cardId 记入脏集合,

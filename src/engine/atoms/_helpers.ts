@@ -126,16 +126,25 @@ export function decrementHandCount(p: PlayerViewEntry, n: number): void {
   if (n > 0) p.handCount = Math.max(0, p.handCount - n);
 }
 
-/** 一张牌进手牌:handCount+1;可见视角(p.hand 存在)且 view.cardMap 有该卡时追加进数组。
+/** 一张牌进手牌:handCount+1;可见视角(p.hand 存在)且能解析出牌面时追加进数组。
  *  cardId 为空时仍计 +1——广播事件对不可见视角只携带计数(与 给予/获得 原实现一致);
- *  玩家不在 view 中时整体 no-op。 */
-export function addCardToHand(view: GameView, idx: number, cardId: string | undefined): void {
+ *  玩家不在 view 中时整体 no-op。
+ *  card: 事件携带的整卡(手牌→手牌/给予/获得 的 ownerView 用)——视图的 cardMap 已按
+ *  视角过滤,接收方自己的 cardMap 里通常没有刚从他人手牌获得的牌(隐藏),需用事件
+ *  携带的牌面补进手牌数组;随后 cardMapSync 的 upsert 会以权威整卡覆盖。用浅拷贝
+ *  避免多个视角/历史事件共享同一牌对象。 */
+export function addCardToHand(
+  view: GameView,
+  idx: number,
+  cardId: string | undefined,
+  card?: Card,
+): void {
   const p = viewPlayer(view, idx);
   if (!p) return;
   p.handCount += 1;
   if (cardId && p.hand) {
-    const card = view.cardMap[cardId];
-    if (card) p.hand.push(card);
+    const resolved = view.cardMap[cardId] ?? (card?.id === cardId ? { ...card } : undefined);
+    if (resolved) p.hand.push(resolved);
   }
 }
 

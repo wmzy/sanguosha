@@ -10,7 +10,8 @@
 //   2. 为每座次计算私有 delta(viewer 手牌 + 身份可见性 + 事件流[去冗余 seq])
 // 这样录制逻辑零改动,去重归并集中在 finalize 一步。
 
-import type { GameView, PendingView, ViewEvent } from '../engine/types';
+import type { Card, GameView, PendingView, ViewEvent } from '../engine/types';
+import { cardContentSignature } from '../engine/view/cardMapSync';
 import type {
   ReplayBaseline,
   ReplayEvent,
@@ -67,8 +68,33 @@ function extractBaseline(view: GameView): ReplayBaseline {
   };
 }
 
+/** 各座次 initialView.cardMap 的交集(键与内容签名都一致才保留)——录像 baseline 的
+ *  公共 cardMap。buildView 的 cardMap 按视角过滤后他人手牌只出现在各自视角,交集即
+ *  公共可见的牌(牌堆/弃牌堆/处理区/装备/离手后的 orphan 等)。 */
+function commonCardMap(entries: Array<[number, InternalSeat]>): Record<string, Card> {
+  const common: Record<string, Card> = {};
+  if (entries.length === 0) return common;
+  // 以最小座次(优先真实玩家座次,与 baseline 其它字段来源一致)的 cardMap 为候选集
+  const playerEntry = entries.find(([seat]) => seat >= 0) ?? entries[0];
+  const first = playerEntry[1].initialView.cardMap;
+  for (const [id, card] of Object.entries(first)) {
+    const signature = cardContentSignature(card);
+    let inAll = true;
+    for (const [seat, rec] of entries) {
+      if (seat === playerEntry[0]) continue;
+      const other = rec.initialView.cardMap[id];
+      if (other === undefined || cardContentSignature(other) !== signature) {
+        inAll = false;
+        break;
+      }
+    }
+    if (inAll) common[id] = card;
+  }
+  return common;
+}
+
 /** 从内部座次记录提取私有 delta */
-function extractDelta(rec: InternalSeat): SeatDelta {
+function extractDelta(rec: InternalSeat, common: Record<string, Card>): SeatDelta {
   const v = rec.initialView;
   const privateHands: SeatDelta['privateHands'] = [];
   const identityView: SeatDelta['identityView'] = [];
@@ -82,11 +108,22 @@ function extractDelta(rec: InternalSeat): SeatDelta {
       identityHidden: p.identityHidden,
     });
   }
+  // 该座次独有的 cardMap 条目(不在公共交集中,或内容不同);为空时省略字段,
+  // 保持旧格式形状(回放直接用 baseline.cardMap)。
+  const privateCardMap: Record<string, Card> = {};
+  for (const [id, card] of Object.entries(v.cardMap)) {
+    const shared = common[id];
+    if (shared === undefined || cardContentSignature(shared) !== cardContentSignature(card)) {
+      privateCardMap[id] = card;
+    }
+  }
+  const hasPrivateCardMap = Object.keys(privateCardMap).length > 0;
   const events: ReplayEvent[] = rec.events.map((e) => ({ time: e.time, event: e.event }));
   return {
     viewer: v.viewer,
     playerName: rec.playerName,
     privateHands,
+    ...(hasPrivateCardMap ? { cardMap: privateCardMap } : {}),
     identityView,
     pending: rec.pending,
     events,
@@ -177,10 +214,13 @@ export class ReplayRecorder {
     const playerEntry = entries.find(([seat]) => seat >= 0) ?? entries[0];
     const [, base] = playerEntry;
     const baseline = extractBaseline(base.initialView);
+    // cardMap 按视角过滤后不再跨座次相同:baseline 只放各座次交集,私有条目进各座次 delta。
+    const common = commonCardMap(entries);
+    baseline.cardMap = common;
 
     const seats: Record<number, SeatDelta> = {};
     for (const [seat, rec] of entries) {
-      seats[seat] = extractDelta(rec);
+      seats[seat] = extractDelta(rec, common);
     }
     return { format: 'sanguosha-replay', version: 2, meta, baseline, seats };
   }

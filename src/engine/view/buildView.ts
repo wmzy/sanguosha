@@ -1,5 +1,10 @@
 // src/engine/view/buildView.ts
+// 全量视图投影:buildView(state, viewer[, debug]) 产出某视角的 GameView。
+// cardMap 按视角过滤(view/card-visibility.ts):对 viewer 不可见 ⟺ 该牌在他人手牌里;
+// viewer=-1(旁观)隐藏所有手牌;debug=true(调试全量)返回整表副本。返回值恒为新对象,
+// 不别名 state.cardMap(Card 对象值仍与权威共享)。
 import type { GameState, GameView, ActionLogEntry, ClientMessage, Card } from '../types';
+import { visibleCardMap } from './card-visibility';
 import { projectVisiblePending } from './pending';
 import { projectPlayer } from './projectPlayer';
 
@@ -116,7 +121,11 @@ export function buildView(state: GameState, viewer: number, debug = false): Game
     // 玩家投影收敛到 projectPlayer(单一实现);choosePlayerCandidates 的轻量 view
     // 与本全量视图共用同一字段集,新增 GameView.players 字段不再两处平行维护。
     players: state.players.map((_p, i) => projectPlayer(state, i, { viewer, debug })),
-    cardMap: state.cardMap,
+    // 按视角过滤的 cardMap 新对象(不别名 state.cardMap):剔除他人手牌里的条目,
+    // 其余(自己手牌/装备/判定区/处理区/牌堆/弃牌堆/orphan/stash/虚拟)全量保留;
+    // viewer=-1 隐藏所有手牌,debug=true 返回全量副本。规则在 view/card-visibility.ts,
+    // 增量侧 view/cardMapSync.ts 用同一规则发布 per-viewer 的 cardMapSync。
+    cardMap: visibleCardMap(state, viewer, debug),
     pending,
     deadline,
     /** deadline 对应的倒计时总时长(ms);deadline 为 null 时无意义 */

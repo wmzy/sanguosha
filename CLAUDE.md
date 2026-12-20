@@ -347,17 +347,26 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   新增 prompt 类型或动作形态时扩展枚举器（同时修复 AI），不要在 hook 或组件里补第二份策略。
 - **跨模块业务 vars 键声明在 `rules/vars-keys.ts`**：被 ≥2 个模块读写的键（技能 ↔ 引擎原子/流程/视图，或
   标 ↔ 界）必须用 `vars-keys.ts` 的常量，禁止在别处再写同值字面量（`turnUsage-projection-meta.test.ts`
-  守住常量值唯一）；只在本技能内部使用的键仍按「技能名/属性」就近写。
-- **cardMap 增量靠 `cardMapSync` 事件，发布点不用手写**：wire 视图（浏览器/无头/回放）的 `cardMap` 是副本，
-  只靠 `view/cardMapSync.ts` 发布的 `cardMapSync` 事件（upsert / removed）维护。引擎在每次
-  `notifyStateChange` 与 **run 归零的稳定点**（`core/run-tracker.ts` 的 `addIdleListener`，由
-  `core/notify.ts` 挂接）自动发布差异——技能在最后一个 atom 之后才改 cardMap（`runVirtualSlash` 删虚拟牌、
-  原地改牌）也由稳定点补发覆盖，不要手写这类视图事件。测试 harness 的 processedView 已去别名，
-  视图一致性对比真正覆盖 cardMap；影子卡随牌入弃牌堆后条目即删，测「转化产出的牌面」用
-  `harness.lastPublishedCard(id)`，不要断言结算后的 `state.cardMap[影子 id]`。
+  守住常量值唯一）；只在本技能内部使用的键仍按「技能名/属性」就近写。引擎判据读取的 vars 键必须对视图
+  可见（view 侧同源读取 / 投影通道 / 带理由的白名单），技能不得直接写判据键而不投影
+  （`tests/engine/vars-projection-contract.test.ts`；现存客户端盲区登记在其 `KNOWN_GAPS`，修复后删条目）。
+- **cardMap 写入口唯一、按视角过滤、增量靠 `cardMapSync` 事件**：`state.cardMap` 的增/删/原地改/整表替换一律经
+  `core/card-map.ts` 的写入口（`upsertCard` / `removeCard` / `mutateCard` / `replaceCardMap`），直接写不会进同步
+  （`tests/engine/card-map-writers.test.ts` 静态守住）。`GameView.cardMap` 按视角过滤（`view/card-visibility.ts`）：
+  不可见 ⟺ 在他人手牌里；例外结算帧 `params.revealedIds` 里的「亮出的牌」在帧存活期间对所有人可见。
+  wire 视图（浏览器/无头/回放）的 `cardMap` 是副本，只靠 `view/cardMapSync.ts` 发布的 `cardMapSync` 事件
+  （upsert / removed）维护：每个标准视角一份（`ownerViews`），变更来源是 cardMap 内容脏、手牌归属变化与
+  亮出的牌集合变化。引擎在每次 `notifyStateChange` 与 **run 归零的稳定点**（`core/run-tracker.ts` 的
+  `addIdleListener`，由 `core/notify.ts` 挂接）自动发布差异——技能在最后一个 atom 之后才改 cardMap
+  （`runVirtualSlash` 删虚拟牌、原地改牌）也由稳定点补发覆盖，不要手写这类视图事件。测试 harness 的
+  processedView 已去别名，视图一致性对比真正覆盖 cardMap；影子卡随牌入弃牌堆后条目即删，测「转化产出的牌面」
+  用 `harness.lastPublishedCard(id)`，不要断言结算后的 `state.cardMap[影子 id]`。录像 v2 的
+  `baseline.cardMap` 是各座次交集，座次私有条目在 `SeatDelta.cardMap`。
 - **增量视图必须与 `buildView` 收敛，生产环境有审计**：`src/server/session.ts` 每个稳定点轮转审计一个
   视角（`scheduleViewAudit` → `diffViewConsistency`；距离判据另有 `diffDistanceParity` 单边对账），不一致
-  记 error 并向该视角重发基线；调试房逐 atom 全视角对账。新增 atom/ViewEvent 时 toViewEvents 与 applyView
+  记 error 并向该视角重发基线；调试房逐 atom 全视角对账。动作枚举同样有稳定点审计（`scheduleActionAudit`
+  → `src/server/action-audit.ts`：把枚举器产出的动作过一遍 `validateClientMessage`，漂移记 error，
+  `SGS_ACTION_AUDIT=0` 关闭）。新增 atom/ViewEvent 时 toViewEvents 与 applyView
   必须对称，harness 的自动对比会当场报出（`disableAutoCompare` 只用于装置直接改状态的场景）。
 - **hook 守卫写成声明**：`register{Before,After}Hook(state, skillId, ownerId, atomType, handler, guard?)`，
   `guard: HookGuard { ownerIs?: 'target' | 'source' | 'player' | 'from.player' | 'initiator'; requireAlive?: boolean }`
