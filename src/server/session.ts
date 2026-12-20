@@ -51,6 +51,7 @@ import { appendGameHistory, buildHistoryEntry, buildReplayFile } from './gameHis
 import { buildGameResultRows, recordGameResults } from './gameResults';
 import { createRng } from '../engine/util/rng';
 import { VirtualClock, RealClock } from '../engine/core/clock';
+import { addIdleListener } from '../engine/core/run-tracker';
 import { randomInt } from 'node:crypto';
 
 /** 本局随机种子:必须是不可预测的 CSPRNG 值 —— 它决定身份分配、选将候选与整副
@@ -193,6 +194,12 @@ export class GameSession {
   private sessionSeed: number;
   private logger = createLogger('session');
   private lastBroadcastSeq = 0;
+  /** onStateChange 合批:有通知待 flush(执行链推进中只置脏,稳定点统一排微任务)。 */
+  private flushDirty = false;
+  /** onStateChange 微任务合并:已排队的 flush(见 queueFlush)。 */
+  private flushQueued = false;
+  /** flush 撞上 preceding 缓冲期被挂起,等 runAction 的 dispatch 返回后补排。 */
+  private flushDeferred = false;
   private baselineSent = new Set<string>();
   /** per-player 上次发送的 deadline 缓存,避免重复发送不变的倒计时 */
   private lastSentDeadline = new Map<string, string | null>();
@@ -443,8 +450,8 @@ export class GameSession {
         // bootstrap 完成后:所有角色/手牌/技能已就绪,强制刷新 baseline
         this.baselineSent.clear();
         this.broadcastNewState();
-        // 录像基线不在此时捕获:bootstrap resolve 仅表示选将 slot 已创建(见 onStateChange 注释),
-        // 由 maybeCaptureReplayBaseline 在选将完成后的 onStateChange 中捕获
+        // 录像基线不在此时捕获:bootstrap resolve 仅表示选将 slot 已创建(见 flushStateChanges 注释),
+        // 由 maybeCaptureReplayBaseline 在选将完成后的第一次 onStateChange 通知点捕获
       })
       .catch((err) => {
         this.logger.err('bootstrap error', err);
@@ -472,7 +479,7 @@ export class GameSession {
     this.actionLog = state.actionLog;
     this.lastActivityAt = Date.now();
 
-    // sendInitialViewToAll 已移除——bootstrap 的 onStateChange 会触发 broadcastNewState,
+    // sendInitialViewToAll 已移除——bootstrap 的通知会触发 flush 的 broadcastNewState,
     // 此时 state 已推进(至少完成抽身份),发给前端的是有意义的状态。
     this.scheduleBotTick();
     return true;
@@ -553,6 +560,8 @@ export class GameSession {
         reason: 'internal',
       } as const;
     });
+    // preceding 缓冲期挂起的 flush(见 queueFlush)在 dispatch 返回后(已回滚/已放行)补排。
+    this.resumeDeferredFlush();
     if (result.accepted) await result.settle;
     else this.sendToPlayer(playerId, { type: 'actionRejected', reason: result.reason });
     return { accepted: result.accepted, ...(result.reason !== undefined ? { reason: result.reason } : {}) };
@@ -723,46 +732,115 @@ export class GameSession {
   }
 
   /**
-   * 挂载 state.onStateChange 回调:每次 applyAtom 结束后同步 broadcastNewState +
-   * persistAsync + scheduleViewAudit + scheduleActionAudit + checkGameOver。dispatch fire-and-forget 模型下,
-   * 所有 session 副作用由本回调驱动。幂等:重复挂载会覆盖旧回调。
-   * checkGameOver 经规则包动态加载(异步):ES 模块缓存后近零开销;onStateChange
-   * 是同步回调,胜负检查以 fire-and-forget 异步执行,gameOverHandled 标记兜底竞态。
+   * 挂载 state.onStateChange 回调:一次 dispatch 的 execute 链会连续跑几十个 atom,
+   * 期间每个 atom(或 hook)都可能触发一次 onStateChange。回调只置脏标记,在引擎稳定点
+   * (active run 归零:execute 链挂起在 PendingSlot 上或整条链结束)排一个微任务 flush,
+   * 由 flushStateChanges 统一执行广播/持久化/审计/bot 调度/胜负检查。dispatch
+   * fire-and-forget 模型下,所有 session 副作用仍由本回调驱动。
+   * 幂等:重复挂载会覆盖旧回调(每个 state 只挂一次 idle 监听,state 在 startGame/
+   * restoreState 里新建)。
+   * 等待型 slot 创建时 run 同步转入 suspended 并触发稳定点 → 同一微任务内即排 flush
+   * 完成广播(无宏任务延迟);await handleAction 返回前(dispatch settle 在 whenIdleSince
+   * 之后再让两个微任务)flush 早已执行。
    */
   private attachStateListener(): void {
-    if (!this.state) return;
-    this.state.onStateChange = () => {
-      if (this.destroyed || !this.state) return;
-      // 游戏已结束:拦截 gameOver 之后的残留广播。本次 onStateChange 已广播了触发
-      // gameOver 的 atom(如 击杀主公);标记后,杀.execute finally 的 移动牌/popFrame、
-      // 父帧恢复产生的 出牌窗口 等后续 atom 的 onStateChange 直接 return,不再下发。
+    const state = this.state;
+    if (!state) return;
+    this.flushDirty = false;
+    this.flushQueued = false;
+    this.flushDeferred = false;
+    state.onStateChange = () => {
+      if (this.destroyed || this.state !== state) return;
+      // 游戏已结束:拦截 gameOver 之后的残留广播。触发 gameOver 的 atom 已在设置
+      // gameOverHandled 的上一批 flush 里广播;标记后,杀.execute finally 的 移动牌/popFrame、
+      // 父帧恢复产生的 出牌窗口 等后续 atom 的通知不再排 flush,直接 return。
       if (this.gameOverHandled) return;
-      this.actionLog = this.state.actionLog;
-      this.lastActivityAt = Date.now();
-      // 录像基线延迟捕获:bootstrap resolve 仅表示选将 slot 已创建(玩家未 respond,
-      // character 全空)。与客户端 ReplayRecorder 一致,等「所有玩家 character 已就绪」
-      // 的第一次 onStateChange 再捕获——此时选将完成,武将名/势力/体力齐全,作为录像
-      // 起点语义完整;选将阶段事件(抽身份/选将/发牌)的结果均已体现在此 baseline。
+      // 录像基线延迟捕获必须在通知点判定(不能只等稳定点):「所有玩家 character 已就绪且
+      // charSelecting 已清」发生在 execute 链中途(亮将 atom 之后,发牌/开局事件之前),稳定点
+      // 已在整条开局链跑完(基线之后就没有开局事件可回放了)。首次满足时快照一次,幂等。
       this.maybeCaptureReplayBaseline();
-      this.broadcastNewState();
-      this.persistAsync();
-      this.scheduleViewAudit();
-      this.scheduleActionAudit();
-      this.scheduleBotTick();
-      void checkGameOver(this.state).then(({ gameOver, winner }) => {
-        if (this.destroyed || this.gameOverHandled) return;
-        if (gameOver) {
-          // handleGameOver 内部设 gameOverHandled=true:本次已广播触发 gameOver 的 atom
-          // (如 击杀主公),后续 atom(移动牌/popFrame/出牌窗口)的 onStateChange 被 return 拦截。
-          this.handleGameOver(winner);
-        }
-      });
+      // debug 档的影子对账保留在每个通知点逐 atom 执行(见 debugCheckViewShadows 注释)。
+      if (this.viewCheckEnabled) this.debugCheckViewShadows(state);
+      this.flushDirty = true;
+      // 稳定点(无 active run:直接 applyAtom / 稳定点后的补发通知)立即排微任务;
+      // execute 链推进中只置脏,等 idle 监听在稳定点统一排一次(见 queueFlush)。
+      if (isIdle(state)) this.queueFlush();
     };
-    this.state.onError = (error: Error) => {
+    // 稳定点补排:execute 链推进期间的通知不排微任务(逐 await 的 atom 不会各广播一次),
+    // 等 active run 归零(挂到 PendingSlot 上或整条链结束)时排一次 flush。
+    addIdleListener(state, () => {
+      if (this.destroyed || this.state !== state || this.gameOverHandled) return;
+      if (this.flushDirty) this.queueFlush();
+    });
+    state.onError = (error: Error) => {
       this.logger.error('引擎 execute 抛错', { error: error.stack ?? String(error) });
     };
-    this.state.onPendingTimeout = (target: number) => this.handlePendingTimeout(target);
+    state.onPendingTimeout = (target: number) => this.handlePendingTimeout(target);
     this.startAfkWatcher();
+  }
+
+  /** 排一个微任务 flush:同一 tick 至多排一个(调度时的 state 引用随闭包带入,
+   *  flush 时 state 已被替换/销毁/终局即丢弃)。 */
+  private queueFlush(): void {
+    if (this.flushQueued || !this.state) return;
+    const state = this.state;
+    this.flushQueued = true;
+    queueMicrotask(() => {
+      // 先清标记:即便下面丢弃,下一批通知也能重新排。
+      this.flushQueued = false;
+      if (this.destroyed || this.state !== state || this.gameOverHandled) return;
+      // preceding 缓冲期(dispatch 缓冲 ViewEvent、atomHistory 可能被回滚截断):
+      // 不得广播半成品。缓冲结束的通知(通过路径)或 runAction 的 dispatch 返回(拒绝路径)
+      // 会重新排 flush(见 resumeDeferredFlush)。
+      if (state.viewBuffering) {
+        this.flushDeferred = true;
+        return;
+      }
+      // 排微任务后又有 execute 链启动(非稳定点):不在链中途广播,保持脏标记,
+      // 由 idle 监听到达下一个稳定点时补排。
+      if (!isIdle(state)) return;
+      this.flushDirty = false;
+      this.flushDeferred = false;
+      this.flushStateChanges(state);
+    });
+  }
+
+  /** dispatch 返回后补排被 preceding 缓冲期挂起的 flush。 */
+  private resumeDeferredFlush(): void {
+    if (!this.flushDeferred) return;
+    this.flushDeferred = false;
+    this.queueFlush();
+  }
+
+  /** 合并后的副作用体:同一稳定点之前的一批 onStateChange 只跑一次(微任务里),
+   *  与旧「每次 applyAtom 结束同步执行」逐项同序、同语义:
+   *  actionLog 同步 / lastActivityAt / 录像基线 / 广播 / 持久化 / 视图审计调度 /
+   *  动作审计调度 / bot 调度 / checkGameOver(每批一次)。 */
+  private flushStateChanges(state: GameState): void {
+    this.actionLog = state.actionLog;
+    this.lastActivityAt = Date.now();
+    // 录像基线延迟捕获:bootstrap resolve 仅表示选将 slot 已创建(玩家未 respond,
+    // character 全空)。与客户端 ReplayRecorder 一致,等「所有玩家 character 已就绪」
+    // 的第一次通知再捕获——此时选将完成,武将名/势力/体力齐全,作为录像
+    // 起点语义完整;选将阶段事件(抽身份/选将/发牌)的结果均已体现在此 baseline。
+    // 实际在 onStateChange 通知点已按下述首次满足条件捕获(保留旧时点,基线后仍有开局
+    // 事件可回放);此处兜底(幂等,已捕获即直接返回)。
+    this.maybeCaptureReplayBaseline();
+    this.broadcastNewState();
+    this.persistAsync();
+    this.scheduleViewAudit();
+    this.scheduleActionAudit();
+    this.scheduleBotTick();
+    // checkGameOver 经规则包动态加载(异步):ES 模块缓存后近零开销;胜负检查以
+    // fire-and-forget 异步执行,gameOverHandled 标记兜底竞态。
+    void checkGameOver(state).then(({ gameOver, winner }) => {
+      if (this.destroyed || this.gameOverHandled) return;
+      if (gameOver) {
+        // handleGameOver 内部设 gameOverHandled=true:本批已广播触发 gameOver 的 atom
+        // (如 击杀主公),后续 atom(移动牌/popFrame/出牌窗口)的通知不再排 flush。
+        this.handleGameOver(winner);
+      }
+    });
   }
 
   /** 计算 botFill 补位座次(人类占座之外的座位)。bootstrap 前调用,
@@ -795,8 +873,8 @@ export class GameSession {
     }
   }
 
-  /** 安排一次 bot 推进。每次 onStateChange 都会调用;定时器存在时合并,避免
-   *  每个 atom 都排队一次。延迟让多个连续 atom(伤害链/判定)在同一拍内先跑完。 */
+  /** 安排一次 bot 推进。每次 flush 都会调用;定时器存在时合并,避免
+   *  每批都排队一次。延迟让多个连续 atom(伤害链/判定)在同一拍内先跑完。 */
   private scheduleBotTick(): void {
     if (this.botSeats.size === 0 || this.botTimer !== null || this.destroyed || this.gameOverHandled) {
       return;
@@ -867,7 +945,7 @@ export class GameSession {
     this.loggedActionDrifts.clear();
   }
 
-  /** 调度一次动作枚举审计(每次 onStateChange 调用,见 actionAuditEnabled)。与视图审计同一门控:
+  /** 调度一次动作枚举审计(每次 flush 调用,见 actionAuditEnabled)。与视图审计同一门控:
    *  只在稳定点(无 active run)审计,非稳定点等 whenIdle 后补审;单槽合并,已有在途审计时不再另起。
    *  纯只读旁路:只记 error 日志,不改 state、不干预流程;终局/销毁/换局后放弃。 */
   private scheduleActionAudit(): void {
@@ -983,8 +1061,31 @@ export class GameSession {
     return { shadow, checked: true };
   }
 
-  /** debug 档对账(viewCheckEnabled):每次广播后把每个 viewer 的影子推进一个 atom 再与
-   *  权威 buildView 对账,能定位到具体 atom;漂移只记日志不抛错——调试房继续可玩。
+  /** debug 档逐 atom 影子对账(viewCheckEnabled),在每次 onStateChange 通知点同步调用
+   *  (不并入微任务 flush):合并后一批含多个 atom,而影子的对账目标是实时
+   *  buildView(state, viewer)——批内中间 envelope 的权威视图在微任务里已不存在,没法逐
+   *  envelope 拿历史权威视图立即 diff;留在通知点与旧实现逐字等价(每个 atom 推进影子 →
+   *  对账一次,能定位到具体 atom,debug 房每 atom 每 viewer 的 buildView 开销不变)。
+   *  覆盖的 viewer 与广播遍历一致(己方座次玩家 + 旁观者的授权视图,去重)。 */
+  private debugCheckViewShadows(state: GameState): void {
+    const checked = new Set<number>();
+    for (const viewer of this.playerSeatIndex.values()) {
+      if (!isValidViewer(viewer, state.players.length, /* strict */ true)) continue;
+      if (checked.has(viewer)) continue;
+      checked.add(viewer);
+      this.checkViewShadow(viewer, state);
+    }
+    for (const [spectatorId] of this.room.spectators) {
+      const viewer = this.room.viewGrants.get(spectatorId) ?? -1;
+      if (!isValidViewer(viewer, state.players.length)) continue;
+      if (checked.has(viewer)) continue;
+      checked.add(viewer);
+      this.checkViewShadow(viewer, state);
+    }
+  }
+
+  /** debug 档对账(viewCheckEnabled):把每个 viewer 的影子推进一个 atom 再与权威 buildView
+   *  对账,能定位到具体 atom;漂移只记日志不抛错——调试房继续可玩。
    *  生产房的自愈在 runViewAudit:逐 stable point、单 viewer 轮转、常开,漂移时记 error 并向
    *  该 viewer 的连接重发基线。分两档的理由:逐 atom 全 viewer 的 buildView 生产房承担不起,
    *  但生产房的漂移也不能等到有人重连才暴露/修复。 */
@@ -1000,7 +1101,7 @@ export class GameSession {
     }
   }
 
-  /** 调度一次生产档稳定点审计(每次 onStateChange 调用,生产房常开)。与 persistAsync 同一
+  /** 调度一次生产档稳定点审计(每次 flush 调用,生产房常开)。与 persistAsync 同一
    *  门控:只在稳定点(无 active run)审计——执行链中途的 state 连同其事件窗口随时会被
    *  preceding 回滚截断,按它对账没有意义;非稳定点合并成单槽等 whenIdle 后补审一次
    *  (届时以最新 state 为准)。游戏结束/会话销毁后不再审计。 */
@@ -1085,7 +1186,7 @@ export class GameSession {
   }
 
   /**
-   * 广播状态变更:每次 atom apply 后同步触发(onStateChange 回调)。
+   * 广播状态变更:每次 flush(引擎稳定点后合并的一批通知只触发一次)触发。
    * 逐条发送 event 消息,deadline 仅在变化时附加。
    * 首次推送 initialView 作为 baseline,后续发增量 event。
    */
@@ -1096,19 +1197,13 @@ export class GameSession {
     for (const [playerId, viewer] of this.playerSeatIndex) {
       if (!isValidViewer(viewer, state.players.length, /* strict */ true)) continue;
       this.sendViewToConn(playerId, viewer, state);
-      this.checkViewShadow(viewer, state);
     }
 
     // 旁观者：viewer 来自 viewGrants（授权座次），无授权则为 -1（公开视图）
-    const checkedSpectatorViewers = new Set<number>();
     for (const [spectatorId] of this.room.spectators) {
       const viewer = this.room.viewGrants.get(spectatorId) ?? -1;
       if (!isValidViewer(viewer, state.players.length)) continue;
       this.sendViewToConn(spectatorId, viewer, state);
-      if (!checkedSpectatorViewers.has(viewer)) {
-        checkedSpectatorViewers.add(viewer);
-        this.checkViewShadow(viewer, state);
-      }
     }
 
     this.lastBroadcastSeq = state.seq;

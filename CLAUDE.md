@@ -394,6 +394,12 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 - **持久化快照在稳定点同步序列化**：`src/server/persistence.ts` 的 `saveRoom` 在稳定点当场
   `JSON.stringify(wrapper)`（序列化失败只记 error，不抛进引擎），只把文件写入推迟到空闲。不要对活引用
   延迟序列化——之后的状态推进会污染快照。
+- **session 的广播在引擎稳定点合批**：`src/server/session.ts` 的 `state.onStateChange` 只置脏并做必须在
+  通知点判定的事（录像基线捕获、调试房逐 atom 影子对账），广播 / 持久化 / 审计调度 / bot 调度 /
+  `checkGameOver` 统一在稳定点（active run 归零，由 `core/run-tracker.ts` 的 `addIdleListener` 触发）排
+  一次微任务 flush（`queueFlush` → `flushStateChanges`）。execute 链推进中途不广播（客户端只能稳定点后行动，
+  中间帧本就不可操作）；`viewBuffering` 期间排到的 flush 挂起，由 `runAction` 在 dispatch 返回后补排。
+  `await handleAction()` 返回时该批已广播（dispatch 的 `settle` 比 flush 晚两个微任务）。
 
 ## 测试
 
