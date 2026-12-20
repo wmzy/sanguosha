@@ -16,8 +16,8 @@ export {
 } from './create';
 export type { GameConfig } from './create';
 
-export { dispatch } from './dispatch';
-export type { DispatchResult } from './dispatch';
+export { dispatch, validateClientMessage, validateActionParams } from './dispatch';
+export type { DispatchResult, ActionRejection, ActionRejectionKind } from './dispatch';
 
 // restore 重放 + 旧日志兜底(autoSkipLingeringBroadcast)已拆至 core/restore.ts。
 // 本模块与 restore.ts 互为循环依赖(restore 重放需调 dispatch):双方均只在函数体内

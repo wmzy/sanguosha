@@ -5,6 +5,7 @@ export {
   create,
   bootstrap,
   dispatch,
+  validateClientMessage,
   restore,
   registerSkillsFromState,
   buildView,
@@ -21,4 +22,10 @@ export {
   firstActionLogDiff,
   diffRestoredState,
 } from './core';
-export type { GameConfig, RestoreOptions, PendingSlotProjection } from './core';
+export type {
+  GameConfig,
+  RestoreOptions,
+  PendingSlotProjection,
+  ActionRejection,
+  ActionRejectionKind,
+} from './core';

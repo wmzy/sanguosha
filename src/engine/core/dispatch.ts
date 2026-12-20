@@ -1,4 +1,5 @@
-// core/dispatch.ts — client message 派发:dispatch 本体 + 目标形状归一/skip 槽位解析等私属 helper。
+// core/dispatch.ts — client message 派发:dispatch 本体 + 可复用的动作合法性校验(validateClientMessage
+// / validateActionParams,供运行期枚举审计等只读校验方)+ 目标形状归一/skip 槽位解析等私属 helper。
 // 自 core/index.ts 拆出(逐字搬移,逻辑零改动):导出经 index re-export,import 方零改动。
 // bootstrap(create.ts)在函数体内调用本模块;本模块不反向依赖 create.ts,无循环依赖。
 import type {
@@ -113,6 +114,93 @@ function checkParamsSchema(entry: ActionEntry, params: Record<string, Json>): st
   return result.ok ? null : `参数不合法:${result.reason}`;
 }
 
+/** 单个 action 的合法性(paramsSchema → validate):dispatch 与 validateClientMessage 共用的唯一判据,
+ *  同步只读、不含 dispatch 的并发/窗口守卫(preparing/staleWindow/baseSeq/pendingSeq/claim)。
+ *  返回 null = 通过;否则为拒绝原因——形状错误 `参数不合法:…`、validate 的中文文案,validate 抛错
+ *  (或返回非字符串真值)折叠为 `invalid`。 */
+export function validateActionParams(
+  state: GameState,
+  entry: ActionEntry,
+  params: Record<string, Json>,
+): string | null {
+  const schemaError = checkParamsSchema(entry, params);
+  if (schemaError !== null) return schemaError;
+  let error: unknown;
+  try {
+    error = entry.validate(state, params);
+  } catch (thrown) {
+    error = thrown;
+  }
+  if (error === null) return null;
+  return typeof error === 'string' ? error : 'invalid';
+}
+
+/** preceding 项的准入(dispatch 与 validateClientMessage 共用):查表 → 必须自带 rollback → 合法性。
+ *  返回 entry 供 dispatch 执行;任一不通过返回 undefined(dispatch 折叠为 precedingRejected)。
+ *  preceding 必须自带 rollback:主 action 校验失败/抛错时能逆向撤销已生效的部分效果——没有
+ *  rollback 的动作(如 制衡)一律不允许作为 preceding,否则会出现「牌已弃置进弃牌堆、主 action
+ *  被拒、牌仍在手牌」的重复归属。 */
+function admitPreceding(
+  state: GameState,
+  ownerId: number,
+  item: NonNullable<ClientMessage['preceding']>[number],
+): ActionEntry | undefined {
+  const entry = findActionEntry(state, item.skillId, ownerId, item.actionType);
+  if (!entry?.rollback) return undefined;
+  return validateActionParams(state, entry, item.params) === null ? entry : undefined;
+}
+
+/** 消息级合法性校验的拒绝分类(dispatch 拒绝原因 code 的子集)。 */
+export type ActionRejectionKind = 'precedingRejected' | 'unknownAction' | 'rejected';
+
+export interface ActionRejection {
+  kind: ActionRejectionKind;
+  /** 与 DispatchResult.reason 同值:precedingRejected / unknownAction / 参数不合法:… / validate 文案 / invalid */
+  reason: string;
+}
+
+/** 已归一消息的校验主体(见 validateClientMessage)。
+ *  含 preceding 的消息,主 action 只校验 params 形状:dispatch 里它的业务 validate 读的是 preceding
+ *  执行后的状态(如转化产生的影子牌已进手牌),在尚未执行的状态上求值必然误报;preceding 自身
+ *  逐项完整校验(注册 / rollback / 形状 / 业务)。 */
+function validateNormalizedMessage(
+  state: GameState,
+  message: ClientMessage,
+): ActionRejection | null {
+  for (const item of message.preceding ?? []) {
+    if (!admitPreceding(state, message.ownerId, item)) {
+      return { kind: 'precedingRejected', reason: 'precedingRejected' };
+    }
+  }
+  if (message.actionType === 'skip') {
+    // dispatch 的 skip 走专用路径(无 action 查表/validate);preceding+skip 在 dispatch 里直接拒绝。
+    if (message.preceding?.length) return { kind: 'rejected', reason: 'skipNotAvailable' };
+    return null;
+  }
+  const entry = findActionEntry(state, message.skillId, message.ownerId, message.actionType);
+  if (!entry) return { kind: 'unknownAction', reason: 'unknownAction' };
+  const reason = message.preceding?.length
+    ? checkParamsSchema(entry, message.params)
+    : validateActionParams(state, entry, message.params);
+  return reason === null ? null : { kind: 'rejected', reason };
+}
+
+/**
+ * 一条 client message 的动作合法性校验:dispatch 的 preceding / validate 段的同步只读等价物
+ * (单一判据:validateActionParams + admitPreceding + normalizeTargetShape;preceding 的要求与 dispatch 一致)。
+ *
+ * **不含** dispatch 的前置守卫(preparing / staleWindow / baseSeq 超前 / pendingSeq / claim)——那些是并发
+ * 与窗口语义,不是动作合法性;也不看 skip 的槽位解析(只把 preceding+skip 判非法)。
+ * 纯只读:不执行任何 action、不改动 state;validate 抛错折叠为 invalid(与 dispatch 同)。
+ * 供运行期「枚举→validate」审计(src/server/action-audit.ts)等旁路校验方使用。
+ */
+export function validateClientMessage(
+  state: GameState,
+  rawMessage: ClientMessage,
+): ActionRejection | null {
+  return validateNormalizedMessage(state, normalizeMessageTargetShape(rawMessage));
+}
+
 export async function dispatch(
   state: GameState,
   rawMessage: ClientMessage,
@@ -202,22 +290,8 @@ export async function dispatch(
     preparingStates.add(state);
     ownsPreparation = true;
     for (const p of message.preceding) {
-      const pEntry = findActionEntry(state, p.skillId, message.ownerId, p.actionType);
-      // preceding 必须自带 rollback:主 action 校验失败/抛错时能逆向撤销已生效的部分效果。
-      // 没有 rollback 的动作(如 制衡)一律不允许作为 preceding —— 否则会出现
-      // 「牌已弃置进弃牌堆、主 action 被拒、牌仍在手牌」的重复归属。
-      if (!pEntry?.rollback) {
-        return rejectRolledBack('precedingRejected');
-      }
-      let pError: unknown = checkParamsSchema(pEntry, p.params);
-      if (pError === null) {
-        try {
-          pError = pEntry.validate(state, p.params);
-        } catch (error) {
-          pError = error;
-        }
-      }
-      if (pError !== null) {
+      const pEntry = admitPreceding(state, message.ownerId, p);
+      if (!pEntry) {
         return rejectRolledBack('precedingRejected');
       }
       rollbacks.push({ entry: pEntry, params: p.params });
@@ -282,18 +356,9 @@ export async function dispatch(
   if (!entry) {
     return rejectRolledBack('unknownAction');
   }
-  const schemaError = checkParamsSchema(entry, message.params);
-  if (schemaError !== null) {
-    return rejectRolledBack(schemaError);
-  }
-  let entryError: unknown;
-  try {
-    entryError = entry.validate(state, message.params);
-  } catch (error) {
-    entryError = error;
-  }
+  const entryError = validateActionParams(state, entry, message.params);
   if (entryError !== null) {
-    return rejectRolledBack(typeof entryError === 'string' ? entryError : 'invalid');
+    return rejectRolledBack(entryError);
   }
   if (oldSlot) {
     if (oldSlot.isTimeout || oldSlot.isPaused || oldSlot.isClaimed) {

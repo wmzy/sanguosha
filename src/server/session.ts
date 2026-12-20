@@ -44,6 +44,7 @@ import { setRoomStatus, occupiedSeatEntries, broadcastMessage } from './room';
 import { sendSafe } from './connection';
 import { saveRoom, deletePersistedRoom } from './persistence';
 import { botSkillActions, chooseBotAction } from './bot';
+import { auditActionEnumeration, type ActionDrift } from './action-audit';
 import { appendEventJournal, resetEventJournal } from './eventJournal';
 import { appendGameHistory, buildHistoryEntry, buildReplayFile } from './gameHistory';
 import { buildGameResultRows, recordGameResults } from './gameResults';
@@ -179,6 +180,15 @@ export class GameSession {
   private auditOnIdle: Promise<void> | null = null;
   /** 生产档审计的 viewer 轮转游标:每个稳定点只审一个已发基线的 viewer,均摊开销。 */
   private auditCursor = 0;
+  /** 动作枚举审计开关:默认开启,SGS_ACTION_AUDIT=0 关闭(与 viewCheckEnabled 同构)。
+   *  稳定点把无头枚举出的动作过一遍引擎 validate,漂移只记 error 日志。 */
+  private readonly actionAuditEnabled: boolean;
+  /** 动作审计的单槽合并等待(在途审计存在时后续稳定点不再另起)。 */
+  private actionAuditOnIdle: Promise<void> | null = null;
+  /** 动作审计的座次轮转游标(每个稳定点只审一个待决策座次)。 */
+  private actionAuditCursor = 0;
+  /** 本局已记过 error 的 `skillId:actionType:reason`(限流:同一种漂移每局只记一条)。 */
+  private loggedActionDrifts = new Set<string>();
   private sessionSeed: number;
   private logger = createLogger('session');
   private lastBroadcastSeq = 0;
@@ -202,6 +212,7 @@ export class GameSession {
     this.debug = debug;
     this.sessionSeed = sessionSeed ?? randomSessionSeed();
     this.viewCheckEnabled = debug || process.env.SGS_VIEW_CHECK === '1';
+    this.actionAuditEnabled = process.env.SGS_ACTION_AUDIT !== '0';
   }
 
   /** 局标识:每局唯一(startGame/restoreState 各自设置的 gameStartedAt)。
@@ -277,6 +288,7 @@ export class GameSession {
     // 恢复 botFill 补位座次(旧快照无此字段时为空)。
     this.botSeats = new Set(botSeats ?? []);
     this.resetViewShadows();
+    this.resetActionAudit();
     // config 重构:seed 来自 state,playerCount 从 state.players,characters 用全局表,
     // mode 用房间配置(与开局一致;state.config.mode 由 create 写入快照,二者一致)
     const playerCount = state.players.length;
@@ -388,6 +400,7 @@ export class GameSession {
     this.clearBotTimer();
     this.botSeats.clear();
     this.resetViewShadows();
+    this.resetActionAudit();
 
     // 从房间配置派生 GameConfig:将池预设 + 手牌数 + 操作倒时秒数 + 游戏模式(规则包)。
     // 座次轮转偏移由 seed 派生(见 buildGameConfig),与下方 state.seatRotation 同源
@@ -686,6 +699,7 @@ export class GameSession {
     this.clearBotTimer();
     this.botSeats.clear();
     this.resetViewShadows();
+    this.resetActionAudit();
     // 断开旧 state 回调并丢弃,防止残留 execute resume 后触发已重置 session 的广播
     if (this.state) this.state.onStateChange = undefined;
     this.state = null;
@@ -709,7 +723,7 @@ export class GameSession {
 
   /**
    * 挂载 state.onStateChange 回调:每次 applyAtom 结束后同步 broadcastNewState +
-   * persistAsync + scheduleViewAudit + checkGameOver。dispatch fire-and-forget 模型下,
+   * persistAsync + scheduleViewAudit + scheduleActionAudit + checkGameOver。dispatch fire-and-forget 模型下,
    * 所有 session 副作用由本回调驱动。幂等:重复挂载会覆盖旧回调。
    * checkGameOver 经规则包动态加载(异步):ES 模块缓存后近零开销;onStateChange
    * 是同步回调,胜负检查以 fire-and-forget 异步执行,gameOverHandled 标记兜底竞态。
@@ -732,6 +746,7 @@ export class GameSession {
       this.broadcastNewState();
       this.persistAsync();
       this.scheduleViewAudit();
+      this.scheduleActionAudit();
       this.scheduleBotTick();
       void checkGameOver(this.state).then(({ gameOver, winner }) => {
         if (this.destroyed || this.gameOverHandled) return;
@@ -842,6 +857,89 @@ export class GameSession {
     this.shadowViews.clear();
     this.shadowSeq.clear();
     this.auditOnIdle = null;
+  }
+
+  /** 新一局/回大厅:丢弃动作审计的在途等待、座次游标与本局限流记录(旧局漂移不应压住新局)。 */
+  private resetActionAudit(): void {
+    this.actionAuditOnIdle = null;
+    this.actionAuditCursor = 0;
+    this.loggedActionDrifts.clear();
+  }
+
+  /** 调度一次动作枚举审计(每次 onStateChange 调用,见 actionAuditEnabled)。与视图审计同一门控:
+   *  只在稳定点(无 active run)审计,非稳定点等 whenIdle 后补审;单槽合并,已有在途审计时不再另起。
+   *  纯只读旁路:只记 error 日志,不改 state、不干预流程;终局/销毁/换局后放弃。 */
+  private scheduleActionAudit(): void {
+    const state = this.state;
+    if (!this.actionAuditEnabled || !state || this.destroyed || this.gameOverHandled) return;
+    if (this.actionAuditOnIdle) return;
+    this.actionAuditOnIdle = this.auditStablePoint(state).finally(() => {
+      this.actionAuditOnIdle = null;
+    });
+  }
+
+  /** 等 state 稳定后审一个待决策座次:枚举(buildView → enumerateBotActions)→ validate,漂移交给
+   *  reportActionDrifts。首个 await(botSkillActions 首次调用会动态加载技能模块)期间对局推进过/
+   *  state 被换掉/终局/销毁,则放弃本次(下一次 onStateChange 再调度)。 */
+  private async auditStablePoint(state: GameState): Promise<void> {
+    try {
+      while (true) {
+        await whenIdle(state);
+        if (this.destroyed || this.state !== state || this.gameOverHandled) return;
+        if (!isIdle(state)) continue;
+        const seat = this.actionAuditSeat(state);
+        if (seat === null) return;
+        const seq = state.seq;
+        const skillActions = await botSkillActions(state, seat);
+        if (this.destroyed || this.state !== state || this.gameOverHandled) return;
+        if (state.seq !== seq || !isIdle(state)) continue;
+        this.reportActionDrifts(state, auditActionEnumeration(state, seat, skillActions));
+        return;
+      }
+    } catch (err) {
+      this.logger.err('动作审计失败', err);
+    }
+  }
+
+  /** 本稳定点的被审座次(与自对弈 candidatesOf 同序):广播型 pending(target<0)优先——全员可回应,
+   *  轮转审一个尚未 skip 的存活座次;有阻塞型 pending 时只审阻塞槽的座次(轮转);否则审出牌窗口的
+   *  座次(pendingSlots 的非广播键,轮转)。无待决策座次返回 null。 */
+  private actionAuditSeat(state: GameState): number | null {
+    const entries = [...state.pendingSlots.entries()];
+    const broadcast = entries.find(([key]) => key < 0);
+    let pool: number[];
+    if (broadcast) {
+      const skipped = broadcast[1].skippedPlayers ?? new Set<number>();
+      pool = state.players.filter((p) => p.alive && !skipped.has(p.index)).map((p) => p.index);
+    } else {
+      const blocking = entries.filter(([, slot]) => slot.isBlocking);
+      pool = (blocking.length > 0 ? blocking : entries)
+        .map(([key]) => key)
+        .filter((key) => key >= 0 && state.players[key]?.alive === true);
+    }
+    if (pool.length === 0) return null;
+    const seat = pool[this.actionAuditCursor % pool.length];
+    this.actionAuditCursor = (this.actionAuditCursor + 1) % pool.length;
+    return seat;
+  }
+
+  /** 漂移只记 error 日志,不影响对局:同一 `skillId:actionType:reason` 每局只记一条(限流);
+   *  日志带 seat / description / params / seq 便于定位。 */
+  private reportActionDrifts(state: GameState, drifts: ActionDrift[]): void {
+    for (const drift of drifts) {
+      const key = `${drift.action}:${drift.reason}`;
+      if (this.loggedActionDrifts.has(key)) continue;
+      this.loggedActionDrifts.add(key);
+      this.logger.error('动作枚举漂移:客户端枚举出的动作会被引擎拒绝', {
+        seat: drift.seat,
+        action: drift.action,
+        description: drift.description,
+        params: drift.params,
+        reason: drift.reason,
+        kind: drift.kind,
+        seq: state.seq,
+      });
+    }
   }
 
   /** 以权威 buildView(state, viewer) 重置 viewer 的影子(新一局、历史被裁剪后的重建,
