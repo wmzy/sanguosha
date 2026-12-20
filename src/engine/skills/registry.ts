@@ -17,7 +17,7 @@
 //   'skills/马匹技能#赤兔'    → skills/马匹技能.ts 的命名导出 赤兔(多技能共享一个模块)
 //
 // 依赖方向:registry 只依赖 data/ 与 types/,不依赖 core/atoms/skills 内其他模块,
-// 保证不引入新的模块环(现有 core/index → skills/lifecycle → skills/registry → data 链单向)。
+// 保证不引入新的模块环(现有 modes/bootstrap → skills/lifecycle → skills/registry → data 链单向)。
 
 import { allCharacters } from '../data/characters/index';
 import { 装备牌列表, EQUIPMENT_SKILL_MODULE_SPECS } from '../data/card-defs/equipment';
@@ -39,7 +39,7 @@ const SYSTEM_SKILL_SPECS: Readonly<Record<string, string>> = {
   // 铁索连环的重铸 action 与部分逻辑无法纳入 CardEffect 注册表,以独立技能实例存在
   // (详见 atoms/选将.ts DEFAULT_SKILLS 内注释)。
   铁索连环: 'skills/铁索连环',
-  // 开局 由 core/index.ts bootstrap 按 id 实例化(skillId='开局', owner=SYSTEM_OWNER)
+  // 开局 由 modes/bootstrap.ts 的 bootstrap 按 id 实例化(skillId='开局', owner=SYSTEM_OWNER)
   开局: 'skills/开局',
   // 护甲:OL 护甲系统(界矢北等技能的通用护甲机制)
   护甲: 'skills/护甲',
@@ -101,4 +101,21 @@ export function getSkillModuleSpec(id: string): string | undefined {
 /** 技能 id 是否有声明(取代旧 `id in skillLoaders` 检查)。 */
 export function hasSkillModule(id: string): boolean {
   return buildSkillModuleSpecs().has(id);
+}
+
+// ─── 装备技能名(从卡牌数据派生,非写死) ───
+// 装备牌装上时会以 card.name 作 skillId 动态挂载技能实例(见 装备通用.ts)。
+// 哪些装备牌「自带技能」的唯一判据是:卡牌名能在技能声明注册表中查到。
+// 这里取 装备牌列表.name ∩ 技能声明注册表的 key,避免前端写死名单漂移。
+// 马匹(赤兔等)无独立技能声明,自动排除;未实现技能的装备(如麒麟弓)同理排除。
+// (自 data/card-meta.ts 迁入:派生依赖本模块的 hasSkillModule,留在 data 会造成 data → skills 反向边)
+const EQUIPMENT_SKILL_NAMES_CACHE: ReadonlySet<string> = new Set(
+  装备牌列表
+    .map((def) => def.name)
+    .filter((name) => hasSkillModule(name)),
+);
+
+/** 装备牌自带的技能名集合(从卡牌数据 + 技能注册表派生)。 */
+export function getEquipmentSkillNames(): ReadonlySet<string> {
+  return EQUIPMENT_SKILL_NAMES_CACHE;
 }

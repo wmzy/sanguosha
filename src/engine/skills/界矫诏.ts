@@ -34,7 +34,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import { engineCanPlayNowReason } from '../util/skillRuntime';
 import { getCardEffect } from './cards';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
-import { NORMAL_TRICK_NAMES } from '../util/non-delay-tricks';
+import { NORMAL_TRICK_NAMES } from './cards/non-delay-tricks';
 import {
   mountTransformAction,
   registerTransformAction,
@@ -54,7 +54,7 @@ const LAST_ROUND_KEY = `${SKILL_ID}/lastRound`;
 
 /**
  * 矫诏可声明的目标牌名(基本牌 + 普通锦囊)——技能自身的有意子集,由单一来源派生:
- *   - 普通锦囊 = util/non-delay-tricks.ts 的 NORMAL_TRICK_NAMES
+ *   - 普通锦囊 = skills/cards/non-delay-tricks.ts 的 NORMAL_TRICK_NAMES
  *     (非延时锦囊 12 张 − 响应锦囊·无懈可击 − 延时锦囊 乐不思蜀/兵粮寸断/闪电);
  *   - 基本牌仅 杀/桃/酒(排除闪:闪 timing='生效前',纯回应牌,无 use action,
  *     不能主动"使用");装备牌不在声明范围。

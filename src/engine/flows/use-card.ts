@@ -4,14 +4,14 @@
 // 无关的流程:武将技能(逼杀/视为使用)、卡牌层都要复用它,留在 skills 层会迫使其它层反向
 // 依赖技能模块,故归 flows。「使用牌」技能模块(skills/cards/use-card.ts)只保留逐卡名
 // use action 注册与卡牌全局钩子,并从这里 import 流程。
-// CardEffect 定义在 types/card-effect.ts,数据聚合在 skills/cards/index.ts(cardEffectMap)。
+// CardEffect 定义在 types/card-effect.ts,注册表容器在 flows/card-effect-registry.ts(注册入口在 skills/cards/index.ts)。
 
 import type { CardEffect, CancellableBy, GameState, SettlementFrame } from '../types';
 import { applyAtom } from '../core/apply';
 import { discardProcessingCard } from '../core/processing-zone';
 import { frameCards, isCancelled, popFrame, pushFrame, setFrameCancelled, topFrame } from '../core/frame';
 import { promptCancel } from './cancel';
-import { getCardEffect, requireCardEffect } from '../skills/cards';
+import { getCardEffect, requireCardEffect } from './card-effect-registry';
 
 /**
  * 使用结算中：逐目标执行（use.md 使用结算中）。

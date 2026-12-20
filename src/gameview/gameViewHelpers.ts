@@ -15,7 +15,10 @@ import type {
   DistributePrompt,
   TargetFilter,
 } from '../engine/types';
-import { getCardEffect } from '../engine/skills/cards';
+// CardEffect 注册触发点(显式,浏览器端):本模块经 availableActions/usePlayInteraction 链
+// 被浏览器加载,副作用 import 把全部卡牌效果打进包并注册;查表走容器(不 import skills 层)。
+import '../engine/skills/cards';
+import { getCardEffect } from '../engine/flows/card-effect-registry';
 import { 基本牌列表, 锦囊牌列表, 装备牌列表 } from '../engine/data/card-defs';
 import { TRANSFORM_ACTION_PREFIX } from '../engine/util/declaredActionType';
 import type { SkillActionDef } from './types';

@@ -1,4 +1,7 @@
 import '@testing-library/jest-dom';
+// CardEffect 注册触发点(显式):setupFiles 先于测试文件模块求值,静态 import 注册入口,
+// 使任何测试(含只 import flows/容器/use 流程的测试)都能查到 CardEffect。
+import '../src/engine/skills/cards';
 import { afterEach, beforeAll } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { mkdtempSync } from 'node:fs';

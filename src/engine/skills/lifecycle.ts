@@ -124,7 +124,7 @@ export function unloadSkillInstance(state: GameState, skillId: string, ownerId: 
 /**
  * 在 (skillId, ownerId) 实例的注册作用域内同步跑 module.onInit:
  * 注册类 API 自动记入该实例的卸载清单;onInit 返回的函数(非注册类清理)也追加进清单。
- * instantiateSkill 与 core/create.ts 的 bootstrap(开局 技能)共用。
+ * instantiateSkill 与 modes/bootstrap.ts 的 bootstrap(开局 技能)共用。
  */
 export function runSkillInit(
   state: GameState,

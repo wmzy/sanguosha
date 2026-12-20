@@ -15,7 +15,7 @@ import type { Room } from '../../src/server/room';
 import type { ServerMessage } from '../../src/server/protocol';
 import type { ConnectionSink } from '../../src/server/connection';
 import { makePlayer } from '../engine-harness';
-import { registerSkillsFromState } from '../../src/engine/core/create';
+import { registerSkillsFromState } from '../../src/engine/modes/bootstrap';
 import { registerAction, unregisterActionEntry } from '../../src/engine/core/skill';
 import { validateClientMessage } from '../../src/engine/core/dispatch';
 import { buildView } from '../../src/engine/view/buildView';

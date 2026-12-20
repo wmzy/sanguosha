@@ -6,8 +6,8 @@ import {
   isDelayedTrick,
   isRespondOnly,
   getWeaponRange,
-  getEquipmentSkillNames,
 } from '../../src/engine/data/card-meta';
+import { getEquipmentSkillNames } from '../../src/engine/skills/registry';
 import type { Card } from '../../src/engine/types';
 import { makeCard as sharedMakeCard } from '../engine-harness';
 

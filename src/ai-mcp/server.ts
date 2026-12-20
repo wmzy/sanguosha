@@ -14,6 +14,9 @@
 //   启动工具的 roomId 在 schema 层 required（joinRoom/spectateRoom），杜绝漏传静默建房的旧问题。
 import * as readline from 'node:readline';
 import { randomBytes } from 'node:crypto';
+// CardEffect 注册触发点(显式,ai-mcp stdio 入口):MCP 进程不经过 engine 门面/bootstrap,
+// 显式副作用 import 注册入口(技能模块装载本身同样经 skills/lifecycle → ./cards 触发)。
+import '../engine/skills/cards';
 import { HeadlessGameClient } from '../client/headless/HeadlessGameClient';
 import {
   handleMcpRequest,

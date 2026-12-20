@@ -1,6 +1,7 @@
 // types/card-effect.ts — CardEffect 接口与相关类型。
-// 对齐 atom 分层:类型在 types/,数据聚合在 skills/cards/,帧状态操作在 core/frame.ts。
-// skills/cards 只依赖 types(类型) + core/frame(帧操作),core 不反向依赖 skills,无循环依赖。
+// 对齐 atom 分层:类型在 types/,注册表容器在 flows/card-effect-registry.ts(纯容器),
+// 效果实现与注册入口在 skills/cards/index.ts,帧状态操作在 core/frame.ts。
+// 非 skills 层只 import 容器(不 import skills/*),注册时机由显式触发点保证。
 
 import type { GameState, Json } from './state';
 import type { ActionContext, ActionPrompt } from './prompt';

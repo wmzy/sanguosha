@@ -4,7 +4,7 @@
 // 使用事件的结算编排(runUseFlow/runSettlementPhase/resumeDelayedSettlement/chargeOnSettle)
 // 与具体技能无关,位于 flows/use-card.ts。
 // 对齐文档 use.md 使用事件的结算流程。
-// CardEffect 定义在 types/card-effect.ts,数据聚合在 skills/cards/index.ts(cardEffectMap)。
+// CardEffect 定义在 types/card-effect.ts,注册表容器在 flows/card-effect-registry.ts(注册入口在 skills/cards/index.ts)。
 // validate 在 skills/cards/validate.ts。
 
 import type {
@@ -119,7 +119,7 @@ export function registerDelayedTrickHooks(state: GameState): void {
 /**
  * 注册与卡牌结算相关的引擎级全局 hooks(ownerId=-1):酒增伤 / 延时锦囊判定 / 连环传导。
  *
- * 落点是规则包 onInit(rules/身份局.ts)——每局一次,不随任何座次技能实例的卸载/重建
+ * 落点是规则包 onInit(modes/身份局.ts)——每局一次,不随任何座次技能实例的卸载/重建
  * 而消失或重复注册。使用牌实例自身只注册本座次的逐卡名 use action。
  */
 export function registerGlobalCardHooks(state: GameState): void {

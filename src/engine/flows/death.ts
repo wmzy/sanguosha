@@ -14,7 +14,7 @@
 // 系统处理牌弃牌前触发,语义对齐 death.md。
 //
 // 奖惩(反贼死→凶手摸3;忠臣被主公杀→主公弃牌)由规则包 onDeath 提供
-// (身份局实现见 rules/身份局.ts;新模式可覆写/省略)。
+// (身份局实现见 modes/身份局.ts;新模式可覆写/省略)。
 //
 // killer 传递:runDyingFlow 调用前,runDecreaseLifeFlow 已把致死来源写入
 // state.localVars['死亡/killer'](伤害有来源;失去体力/减上限无来源→undefined)。

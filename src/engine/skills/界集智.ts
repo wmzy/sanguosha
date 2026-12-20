@@ -32,14 +32,14 @@
 //   手牌上限 bonus 经 hand-limit.ts 默认公式(health + turn.vars['手牌上限/bonus:<p>'])
 //   生效;「回合结束」atom 自动清空 turn.vars → 本回合内有效,回合结束归零。
 //
-// 非延时锦囊(12)清单单一来源:util/non-delay-tricks.ts
+// 非延时锦囊(12)清单单一来源:skills/cards/non-delay-tricks.ts
 // (标准版 10 + 军争篇 火攻/铁索连环;旧实现手抄漏了火攻/铁索连环,已修)
 import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { handLimitBonusKey, getHandLimitBonus } from '../rules/vars-keys';
 import { askConfirm, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
-import { NON_DELAY_TRICK_NAMES } from '../util/non-delay-tricks';
+import { NON_DELAY_TRICK_NAMES } from './cards/non-delay-tricks';
 
 const CONFIRM_REQUEST = '界集智/confirm'; // 是否摸一张牌
 const DISCARD_REQUEST = '界集智/discard'; // 是否弃置基本牌令本回合手牌上限+1

@@ -18,7 +18,7 @@ import { resolveGameMode } from '../core';
 const SYSTEM_OWNER = -1;
 
 /** 按身份的候选数不再本地硬编码——由规则包 ruleset.opening.candidatesPerIdentity
- *  提供(身份局/1v1 各自不同),见 rules/ 目录(ADR 0029)。 */
+ *  提供(身份局/1v1 各自不同),见 modes/ 目录(ADR 0029)。 */
 
 /** 主公候选的拆分:从常备主公池随机取 5,从非常备池随机取 2,合并为 7 张候选人。
  *  当池不足时按"先常备后非常备、不重复"补到 7,仍不够则给全部。 */

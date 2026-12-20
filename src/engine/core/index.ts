@@ -2,18 +2,13 @@
 // 消费者(session 层)通过顶层 engine/index.ts re-export 访问门面 API。
 // 内部消费者(skills/atoms/card-effects)直接 import core/apply, core/frame 等。
 // 实现已按职责拆出(逐字搬移,导出面与签名不变,import 方零改动):
-//   create/bootstrap/registerSkillsFromState + 规则包装载 → ./create
+//   create/resolveGameMode(纯构造 + 零依赖查询)→ ./create
+//   bootstrap/registerSkillsFromState/checkGameOver(组合根,装配 skills/*)→ ../modes/bootstrap
 //   dispatch 本体 + 目标形状归一/skip 槽位解析等私属 helper → ./dispatch
 import type { GameState, GameView } from '../types';
 import { buildView as buildViewImpl } from '../view/buildView';
 
-export {
-  resolveGameMode,
-  checkGameOver,
-  create,
-  bootstrap,
-  registerSkillsFromState,
-} from './create';
+export { resolveGameMode, create } from './create';
 export type { GameConfig } from './create';
 
 export { dispatch, validateClientMessage, validateActionParams } from './dispatch';

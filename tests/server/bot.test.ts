@@ -5,7 +5,7 @@ import '../../src/engine/atoms';
 import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 import { makePlayer } from '../engine-harness';
-import { registerSkillsFromState } from '../../src/engine/core/create';
+import { registerSkillsFromState } from '../../src/engine/modes/bootstrap';
 import { dispatch } from '../../src/engine/core/dispatch';
 import { buildView } from '../../src/engine/view/buildView';
 import { botSkillActions, chooseBotAction, resetBotActionCache } from '../../src/server/bot';

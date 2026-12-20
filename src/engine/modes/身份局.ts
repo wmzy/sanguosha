@@ -2,7 +2,7 @@
 // 组合 skills/系统规则 的引擎级 hooks(技能生命周期/濒死/装备兜底)与身份局胜负判定。
 // checkGameOver 自 core/index.ts 迁入——core 层不再感知任何具体模式规则(ADR 0029)。
 import type { GameState } from '../types';
-import type { GameOverResult, RulesetModule } from './types';
+import type { GameOverResult, RulesetModule } from '../rules/types';
 import {
   createSkill as createSystemSkill,
   onInit as systemOnInit,

@@ -3,7 +3,7 @@
 // 所有「会重复出现的魔法字符串/颜色/图标」集中在此,前端组件不得自带副本。
 
 import type { EquipSlot } from '../../engine/types';
-import { getEquipmentSkillNames } from '../../engine/data/card-meta';
+import { getEquipmentSkillNames } from '../../engine/skills/registry';
 
 /** 回合阶段中文名(渲染时把引擎 phase 翻译人类可读文案) */
 export const PHASE_LABELS: Record<string, string> = {
@@ -16,7 +16,7 @@ export const PHASE_LABELS: Record<string, string> = {
 };
 
 /** 装备牌自带的技能名集合。
- *  从卡牌数据(装备牌列表)与技能声明注册表(registry)派生,见 card-meta.ts。
+ *  从卡牌数据(装备牌列表)与技能声明注册表(registry)派生,见 engine/skills/registry.ts。
  *  用于从 player.skills 过滤掉装备技能,使其在装备区而非技能区显示。 */
 export const EQUIPMENT_SKILL_NAMES: ReadonlySet<string> = getEquipmentSkillNames();
 

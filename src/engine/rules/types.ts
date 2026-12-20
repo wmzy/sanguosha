@@ -22,7 +22,7 @@ export interface OpeningConfig {
   lordPickEnabled: boolean;
 }
 
-/** 规则包模块接口:src/engine/rules/<模式>.ts 的统一契约。 */
+/** 规则包模块接口:src/engine/modes/<模式>.ts 的统一契约。 */
 export interface RulesetModule {
   /** 模式标识(与 GameMode 字面量一一对应)。 */
   mode: GameMode;

@@ -206,7 +206,7 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 - 使用 `pnpm lint --fix` 修复代码风格
 - 组件使用 named export（不用 default export）
 - 服务端状态管理使用 plain object + event emitter，不用状态管理库
-- **引擎分层**：`src/engine/{core,atoms,flows,rules,skills,view,data,util,types}/`——武将技能与装备技能统一在 `skills/`（装备技能在根、卡牌效果在 `skills/cards/`），角色声明在 `data/characters/`。引擎入口是 `src/engine/index.ts`（纯门面 re-export `core/` 的 `create`/`dispatch`/`restore` 等）。详细 ADR：`docs/decisions/0030-skill-character-decouple.md`。
+- **引擎分层**：`src/engine/{core,atoms,flows,rules,skills,view,data,util,types,modes}/`——武将技能与装备技能统一在 `skills/`（装备技能在根、卡牌效果在 `skills/cards/`），角色声明在 `data/characters/`，规则包实现与开局组合根在 `modes/`。引擎入口是 `src/engine/index.ts`（纯门面 re-export `core/` 的 `create`/`dispatch`/`restore` 等与 `modes/bootstrap` 的 `bootstrap`/`checkGameOver` 等）。详细 ADR：`docs/decisions/0030-skill-character-decouple.md`。
 
 ## 关键架构决策
 
@@ -318,7 +318,7 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   - `onInit` 不要返回「调用各注销闭包」的 unloader；返回值只用于**非注册类清理**（清 tags/vars、还原被
     改性的牌、恢复被覆盖的 action）。`onMount` 返回 void（前端 `api.defineAction` 不需要注销）。
   - 每局一份的全局 hook（系统规则 hooks、`registerGlobalCardHooks` 的酒增伤/延时锦囊判定/连环传导、
-    每座次系统 respond action）注册在规则包 `onInit`（`rules/身份局.ts`，系统身份 `系统规则:系统` 的作用域
+    每座次系统 respond action）注册在规则包 `onInit`（`modes/身份局.ts`，系统身份 `系统规则:系统` 的作用域
     内，先卸载再注册保证幂等），不要挂在某个座次的技能实例上。
 - **actionLog 是时间线，restore 按时间戳重放**：日志条目只追加，不得插到已有条目之前。盲选面板打开时
   由 `appendHandOrderEntry`（`flows/pick-card-panel.ts`）追加「设置手牌顺序」快照；`restore` 按时间戳稳定
@@ -377,9 +377,11 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   `registerConfirmRespond` / `registerChoiceRespond` 已统一接入；手写 `registerAction` 的新动作按同一方式声明
   形状，业务判据（是否在手牌、射程）仍留在 validate。
 - **层间导入边界由 eslint 守住**（`eslint.config.mjs` 的 `engineBoundary`，见 `docs/architecture/引擎架构.md` §9）：
-  依赖方向 types → core/atoms/rules → flows → skills。出牌编排 `runUseFlow` / `runSettlementPhase` 在
-  `flows/use-card.ts`，濒死 `runDyingFlow` / `canRescueWith` 在 `flows/death.ts`；skills 之外的层不得 import
-  `skills/*`（卡牌层 `skills/cards` 除外），flows 不得 import view/data。违例改设计，不加 ignores 例外。
+  依赖方向 types → core/atoms/rules → flows → skills → modes（组合根）。出牌编排 `runUseFlow` / `runSettlementPhase` 在
+  `flows/use-card.ts`，濒死 `runDyingFlow` / `canRescueWith` 在 `flows/death.ts`；组合根（`modes/`）之外的层不得 import
+  任何 `skills/*`（含卡牌层）：CardEffect 查表走容器 `flows/card-effect-registry.ts`，注册入口 `skills/cards/index.ts`
+  只由显式触发点加载（`modes/bootstrap.ts`、`tests/setup.ts`、`src/gameview/gameViewHelpers.ts`、`skills/lifecycle.ts`、
+  `src/ai-mcp/server.ts`），flows 不得 import view/data。违例改设计，不加 ignores 例外。
 - **持久化快照在稳定点同步序列化**：`src/server/persistence.ts` 的 `saveRoom` 在稳定点当场
   `JSON.stringify(wrapper)`（序列化失败只记 error，不抛进引擎），只把文件写入推迟到空闲。不要对活引用
   延迟序列化——之后的状态推进会污染快照。
@@ -401,7 +403,8 @@ pnpm test:watch        # 监听模式
 
 - `src/client/` — 前端 React 应用（含 `headless/` 无头客户端与 AI 枚举）
 - `src/engine/` — 游戏引擎（纯逻辑）
-  - `skills/` — 武将与装备技能实现（`SkillModule`），按技能单文件（汉字命名），`skills/cards/` 为卡牌效果
+  - `skills/` — 武将与装备技能实现（`SkillModule`），按技能单文件（汉字命名），`skills/cards/` 为卡牌效果（`index.ts` 是 CardEffect 注册入口，容器在 `flows/card-effect-registry.ts`）
+  - `modes/` — 规则包实现（`身份局.ts`/`1v1.ts`）与开局组合根 `bootstrap.ts`；模式接口与动态加载表在 `rules/types.ts`、`rules/registry.ts`
   - `data/characters/` — 角色声明（`CharacterConfig`），按势力组织
   - `core/`、`atoms/`、`flows/`、`rules/`、`view/`、`types/` — 引擎核心（调度/原子操作/流程/规则/视图投影/类型）
   - `index.ts` — 引擎对外唯一入口（门面 re-export）

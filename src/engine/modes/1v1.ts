@@ -4,7 +4,7 @@
 // 差异在开局:无主公特权——全员并行等额选将(每人 5 候选),
 // 主公体力上限不 +1(分配武将的 +1 仅 5 人以上生效,2 人局天然不触发)。
 import type { GameState } from '../types';
-import type { RulesetModule } from './types';
+import type { RulesetModule } from '../rules/types';
 import 身份局, { checkIdentityGameOver } from './身份局';
 
 const ruleset: RulesetModule = {
