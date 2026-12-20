@@ -31,6 +31,7 @@ import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界绝策';
 const DISPLAY_NAME = '绝策';
@@ -116,7 +117,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) {
         return;
@@ -138,7 +139,7 @@ export function onInit(skill: Skill, state: GameState) {
             st.players[t]?.alive === true &&
             (st.players[t]?.hand.length ?? 0) <= myHand,
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       const chosen = st.localVars[CHOSEN_KEY] as number | undefined;
       delete st.localVars[CHOSEN_KEY];

@@ -36,6 +36,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界仁心';
 const DISPLAY_NAME = '仁心';
@@ -126,7 +127,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -160,7 +161,7 @@ export function onInit(skill: Skill, state: GameState) {
           }),
         },
         defaultChoice: choicesAfter[0],
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       chosenId = ctx.state.localVars[CARD_CHOICE_KEY] as string | undefined;
       delete ctx.state.localVars[CARD_CHOICE_KEY];

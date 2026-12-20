@@ -54,6 +54,7 @@ import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { mijiPendingKey } from '../rules/vars-keys';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界贞烈';
 const DISPLAY_NAME = '贞烈';
@@ -135,7 +136,7 @@ async function runZhenlie(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (confirmed !== true) return;
 
@@ -161,7 +162,7 @@ async function runZhenlie(
       cancelLabel: '发动秘计',
     },
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const choice = state.localVars[CHOOSE_KEY] as string | undefined;
   delete state.localVars[CHOOSE_KEY];

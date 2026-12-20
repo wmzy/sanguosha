@@ -23,6 +23,7 @@ import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { isCancelled } from '../core/frame';
 import { askChooseTarget, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '雷击/chooseTarget';
 
@@ -77,7 +78,7 @@ export function onInit(skill: Skill, state: GameState) {
     const target = await askChooseTarget(ctx.state, CHOOSE_RT, ownerId, {
       title: '雷击:选择一名角色进行判定(或放弃)',
       filter: (view, t) => view.players[t]?.alive === true && t !== ownerId,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (typeof target !== 'number') return; // 放弃发动
 

@@ -19,6 +19,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界殚心';
 const DISPLAY_NAME = '殚心';
@@ -64,7 +65,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 

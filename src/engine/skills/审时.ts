@@ -35,6 +35,7 @@ import { askConfirm, currentRequestType, defineConfirmAction, firstTarget, norma
 import { SHENSHI_STATE_VIEW_KEY } from '../rules/vars-keys';
 import { createYinYangState } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '审时';
 /** 转换态 key(state:player.vars 跨回合持久;view:经 回合用量 atom 投影 turnUsage)。
@@ -201,7 +202,7 @@ export function onInit(skill: Skill, state: GameState) {
           confirmLabel: '发动',
           cancelLabel: '不发动',
           defaultChoice: false,
-          timeout: 20,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         if (deathConfirmed) {
           delete st.localVars[YANG_DEATH_TARGET_KEY];
@@ -217,7 +218,7 @@ export function onInit(skill: Skill, state: GameState) {
               candidates: st.players.filter((p) => p.alive).map((p) => p.index),
               filter: (_view: GameView, t: number) => !!st.players[t]?.alive,
             },
-            timeout: 20,
+            timeout: TIMEOUT_SEC.selectCardOrTarget,
           });
           const chosen = st.localVars[YANG_DEATH_TARGET_KEY] as number | undefined;
           delete st.localVars[YANG_DEATH_TARGET_KEY];
@@ -251,7 +252,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!yinConfirmed) return; // 不发动 → 不翻转
 
@@ -266,7 +267,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: `审时(阴):选择一张手牌交给 ${sourcePlayer.name}`,
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     const giveCards = ctx.state.localVars[YIN_GIVE_KEY] as string[] | undefined;
     delete ctx.state.localVars[YIN_GIVE_KEY];

@@ -43,6 +43,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType, engineCanPlayNowReason, registerRespondForAllSeats, defineConfirmAction, pollSeats } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界焚城';
 const DISPLAY_NAME = '焚城';
@@ -107,7 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
             max: 1,
             filter: (_view, t) => t !== from && st.players[t]?.alive === true,
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         const startArr = startResponse?.result?.targets as number[] | undefined;
         if (!Array.isArray(startArr) || startArr.length !== 1) return; // 超时 → 放弃
@@ -140,7 +141,7 @@ export function onInit(skill: Skill, state: GameState) {
                   cancelLabel: '受 2 点火伤',
                 },
                 defaultChoice: false,
-                timeout: 30,
+                timeout: TIMEOUT_SEC.respondDefault,
               });
               const answered = confirmResponse?.result;
               effect =
@@ -164,7 +165,7 @@ export function onInit(skill: Skill, state: GameState) {
                   minTotal: prev + 1,
                   maxTotal: handCount,
                 },
-                timeout: 30,
+                timeout: TIMEOUT_SEC.respondDefault,
               });
               const picked = discardResponse?.result?.cardIds as string[] | undefined;
               // 二次校验:张数 ≥ prev+1 + 仍在手中

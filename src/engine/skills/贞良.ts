@@ -35,6 +35,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { REN_MARK_ID, getRenColor } from './明任';
 import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction, firstTarget, engineCanPlayNowReason } from '../util/skillRuntime';
 import { createYinYangState } from '../rules/turn-usage';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '贞良';
 /** 转换态 key(state:player.vars 跨回合持久;view:经 回合用量 atom 投影 turnUsage)。
@@ -217,7 +218,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return; // 不发动 → 不翻转
 
@@ -235,7 +236,7 @@ export function onInit(skill: Skill, state: GameState) {
         candidates: st.players.filter((p) => p.alive).map((p) => p.index),
         filter: (_view: GameView, t: number) => !!st.players[t]?.alive,
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     const chosen = st.localVars[YIN_TARGET_KEY] as number | undefined;
     delete st.localVars[YIN_TARGET_KEY];

@@ -52,6 +52,7 @@ import {
   applyBeigeSuitEffect,
   registerBeigeJudgeCaptureHook,
 } from './悲歌';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const START_RT = '界悲歌/chooseStart';
 const DISCARD_RT = '界悲歌/chooseDiscard';
@@ -107,7 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动(判定)',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!start) return; // 不发动
 
@@ -130,7 +131,7 @@ export function onInit(skill: Skill, state: GameState) {
           title: '界悲歌:是否弃置一张牌?(花色同获判定牌,点数同获弃置牌)',
           cardFilter: { filter: () => true, min: 1, max: 1 },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       discardCardId = firstCardIdOf(result);
       if (discardCardId) {

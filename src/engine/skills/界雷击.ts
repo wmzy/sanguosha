@@ -30,6 +30,7 @@ import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { isCancelled } from '../core/frame';
 import { askConfirm, askChooseTarget, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界雷击';
 const DISPLAY_NAME = '雷击';
@@ -54,7 +55,7 @@ async function chooseDamageTarget(state: GameState, ownerId: number): Promise<nu
   const t = await askChooseTarget(state, TARGET_RT, ownerId, {
     title: '界雷击:选择雷电伤害目标(或放弃)',
     filter: (view, t) => view.players[t]?.alive === true,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   return typeof t === 'number' ? t : null;
 }
@@ -70,7 +71,7 @@ async function run雷击Flow(state: GameState, ownerId: number, triggerDesc: str
     confirmLabel: '判定',
     cancelLabel: '不判定',
     defaultChoice: false,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   if (judgeChoice !== true) return; // 放弃发动
 

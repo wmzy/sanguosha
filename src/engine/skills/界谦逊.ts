@@ -32,6 +32,7 @@ import { topFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 import { JIEQIANXUN_REMOVED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '界谦逊/trigger';
 
@@ -94,7 +95,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (confirmed !== true) return;
 

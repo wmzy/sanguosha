@@ -28,6 +28,7 @@ import { WANGLIE_FIRST_VIEW_KEY, WANGLIE_PLAY_BLOCKED_KEY } from '../rules/vars-
 import { projectTurnUsage } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** turn.vars:本回合首张牌是否已使用(首张牌无距离限制的开关)。 */
 const FIRST_USED_VAR = '往烈/首张已用';
@@ -118,7 +119,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
 
     if (choice) {

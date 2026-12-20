@@ -21,6 +21,7 @@ import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 洛神族(被动技)差异参数 */
 export interface LuoshenOptions {
@@ -101,7 +102,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
           confirmLabel: '发动',
           cancelLabel: '不发动',
           defaultChoice: false,
-          timeout: 10,
+          timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!start) return;
 
@@ -137,7 +138,7 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
             confirmLabel: '继续',
             cancelLabel: '停止',
             defaultChoice: true,
-            timeout: 10,
+            timeout: TIMEOUT_SEC.triggerConfirm,
           });
         }
       }, { ownerIs: 'player' });

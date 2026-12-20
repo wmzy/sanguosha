@@ -24,6 +24,7 @@ import { registerSuppressionProvider } from '../core/skill-suppression';
 import { createTieqiSkill, type TieqiOptions } from './铁骑';
 import { currentRequestType, requireRequestType } from '../util/skillRuntime';
 import { JIETIEQI_CONFIRM_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 标签:目标本回合非锁定技失效(index.runBeforeHooks/runAfterHooks 读取) */
 export const SUPPRESSION_TAG = '界铁骑/非锁定技失效';
@@ -145,7 +146,7 @@ const OPTIONS: TieqiOptions = {
             title: `界铁骑:弃置一张${suit}花色手牌,否则不能出闪抵消此杀`,
             cardFilter: { filter: (c) => c.suit === suit, min: 1, max: 1 },
           },
-          timeout: 15,
+          timeout: TIMEOUT_SEC.cardResponse,
         });
 
         // 弃牌询问结束后才清 Localvars(下次杀不再复用)

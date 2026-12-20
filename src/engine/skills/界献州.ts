@@ -42,6 +42,7 @@ import {
   requireRequestType,
 } from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界献州';
 const DISPLAY_NAME = '献州';
@@ -141,7 +142,7 @@ export function onInit(skill: Skill, state: GameState): void {
         confirmLabel: `令其回复 ${X} 点体力`,
         cancelLabel: `对至多 ${X} 名角色造伤`,
         defaultChoice: false,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
       if (heal) {
@@ -172,7 +173,7 @@ export function onInit(skill: Skill, state: GameState): void {
             },
           },
           defaultChoice: [] as unknown as Json,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         const targetsRaw = st.localVars[TARGETS_KEY];
         delete st.localVars[TARGETS_KEY];

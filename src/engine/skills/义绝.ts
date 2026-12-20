@@ -46,6 +46,7 @@ import {
 } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { YIJUE_PLAY_BLOCKED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 请求类型:目标展示一张手牌。 */
 const REVEAL_REQUEST = '义绝/reveal';
@@ -147,7 +148,7 @@ export function onInit(skill: Skill, state: GameState) {
           title: '义绝:选择一张手牌展示',
           cards,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       let revealedId = firstCardIdOf(revealResult);
       const targetHand = st.players[target]?.hand ?? [];
@@ -185,7 +186,7 @@ export function onInit(skill: Skill, state: GameState) {
           confirmLabel: '回复',
           cancelLabel: '不回复',
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
 
         if (heal) {

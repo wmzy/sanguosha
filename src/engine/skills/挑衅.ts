@@ -44,6 +44,7 @@ import {
   markOncePerTurn,
   activeUnlessUsedThisTurn,
 } from '../rules/once-per-turn';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // localVars 键 / requestType 常量(对齐 乱武/借刀杀人 风格)
 const REQUEST_TYPE = '挑衅/出杀'; // 出杀询问的 requestType
@@ -170,7 +171,7 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
                 cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
                 targetFilter: { min: 1, max: 1, filter: (_v, t) => t === from },
               },
-              timeout: 15,
+              timeout: TIMEOUT_SEC.cardResponse,
             });
 
             const choice = state.localVars[opts.slashChoiceKey] as

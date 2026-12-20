@@ -32,6 +32,7 @@ import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, defineConfirmAction, effectiveCardId, registerConfirmRespond } from '../util/skillRuntime';
 import { equipSlotOf } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '恃才';
 /** turn.vars:本回合已占用的牌类型(string[])。 */
@@ -103,7 +104,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (confirmed !== true) return;
 

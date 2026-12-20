@@ -56,6 +56,7 @@ import { setTurnVarUsage } from '../rules/turn-usage';
 import { JIESHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
 import { askConfirm, currentRequestType, defineConfirmAction, effectiveCardId, mountTransformAction, registerTransformAction, requireRequestType, type TransformActionOptions } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界双雄';
 const DISPLAY_NAME = '双雄';
@@ -189,7 +190,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!activated) return;
 
@@ -204,7 +205,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '双雄:选择一张手牌弃置(本回合与之颜色不同的牌当决斗)',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     const cardId = ctx.state.localVars[DISCARD_KEY] as string | undefined;
     delete ctx.state.localVars[DISCARD_KEY];

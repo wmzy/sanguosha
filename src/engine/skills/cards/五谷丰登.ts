@@ -14,6 +14,7 @@ import { peekTop } from '../../core/deck';
 import type { CardEffect, ResolveCtx } from '../../types';
 import { askResponse, firstCardIdOf, requireRequestType, toPromptCards } from '../../util/skillRuntime';
 import { alivePlayersClockwiseFrom } from '../../util/player-query';
+import { TIMEOUT_SEC } from '../../util/timeouts';
 
 /** 选牌面板：弹 pickProcessingCard pending，超时兜底选候选列表第一张 */
 async function runPickProcessingCard(
@@ -33,7 +34,7 @@ async function runPickProcessingCard(
       title: '五谷丰登:选择 1 张牌',
       cards,
     },
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   const pickedId = firstCardIdOf(result);
   const stillAvailable = revealedIds.filter((id) => frameCards(state).includes(id));

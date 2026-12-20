@@ -32,6 +32,7 @@ import { mutateCard } from '../core/card-map';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { equippedWeaponIs } from '../util/player-query';
 import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否为普通杀(damageType 为空或 '普通',即非火杀/雷杀) */
 function isNormalSlash(
@@ -143,7 +144,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 

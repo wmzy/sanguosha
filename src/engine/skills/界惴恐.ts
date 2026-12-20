@@ -48,6 +48,7 @@ import {
   registerBeforeHook,
 } from '../core/skill';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界惴恐';
 const DISPLAY_NAME = '惴恐';
@@ -177,7 +178,7 @@ export function onInit(skill: Skill, state: GameState): void {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
 
@@ -189,7 +190,7 @@ export function onInit(skill: Skill, state: GameState): void {
         requestType: OWNER_CARD_RT,
         target: ownerId,
         title: '惴恐:选择一张拼点牌',
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (!ownerCardId) return;
 
@@ -199,7 +200,7 @@ export function onInit(skill: Skill, state: GameState): void {
         requestType: TARGET_CARD_RT,
         target: turnPlayer,
         title: `惴恐:与 ${self.name} 拼点,请出一张手牌`,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
         fallbackCard: target.hand[0],
       });
       if (!targetCardId) return;

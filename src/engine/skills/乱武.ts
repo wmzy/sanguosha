@@ -45,6 +45,7 @@ import {
   registerRespondForAllSeats,
 } from '../util/skillRuntime';
 import { LUANWU_USED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = LUANWU_USED_KEY;
 const REQUEST_TYPE = '乱武/出杀';
@@ -117,7 +118,7 @@ export async function runLuanwuMainLoop(
         cardFilter: { filter: (c: Card) => c.name === '杀', min: 1, max: 1 },
         targetFilter: { min: 1, max: 1, filter: (_view, t: number) => nearest.includes(t) },
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     const choiceCardId = firstCardIdOf(result);
     const choiceTarget = firstTargetOf(result);

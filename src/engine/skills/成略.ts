@@ -54,6 +54,7 @@ import { CHENGLUE_STATE_VIEW_KEY, CHENGLUE_SUITS_VIEW_KEY } from '../rules/vars-
 import { setTurnVarUsage, createYinYangState } from '../rules/turn-usage';
 import { projectSlashUnlimited } from '../rules/slash-quota';
 import { requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '成略';
 /** 转换态 key(state:player.vars 跨回合持久;view:经 回合用量 atom 投影 turnUsage)。
@@ -199,7 +200,7 @@ export function onInit(skill: Skill, state: GameState) {
         // 强制型弃牌(技能代价):前端隐藏「不回应」+ 走多选弃牌 UI 提交 {cardIds};
         // headless 不生成 skip。超时由调用方兜底盲弃。
         mandatory: true,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       delete st.localVars[DISCARD_COUNT_KEY];
 

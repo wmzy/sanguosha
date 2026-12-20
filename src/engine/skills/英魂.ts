@@ -35,6 +35,7 @@ import {
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '英魂/confirm'; // 孙坚:是否发动
 const TARGET_RT = '英魂/target'; // 孙坚:选目标
@@ -88,7 +89,7 @@ export async function performYinghunPrepare(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;
 
@@ -97,7 +98,7 @@ export async function performYinghunPrepare(
     title: '英魂:选择一名其他角色',
     filter: (_view: GameView, t: number) =>
       t !== ownerId && state.players[t]?.alive === true,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (typeof target !== 'number') return;
   if (!state.players[target]?.alive) return;
@@ -109,7 +110,7 @@ export async function performYinghunPrepare(
     confirmLabel: `摸${x}弃1`,
     cancelLabel: `摸1弃${x}`,
     defaultChoice: true,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
 
   // 4) 执行:先摸后弃
@@ -128,7 +129,7 @@ export async function performYinghunPrepare(
   const discardCards = await askMandatoryCardChoice(state, DISCARD_RT, target, {
     count: actual,
     title: `英魂:弃 ${actual} 张牌`,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   if (discardCards.length > 0) {
     await applyAtom(state, {

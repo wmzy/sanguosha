@@ -43,6 +43,7 @@ import { registerAction } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import { activeUnlessUsedThisTurn, markOncePerTurn, usedThisTurn } from '../rules/once-per-turn';
 import { isSlashCard, ownsCard } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界明策';
 const DISPLAY_NAME = '明策';
@@ -156,7 +157,7 @@ export function onInit(skill: Skill, state: GameState): void {
           confirmLabel: '①视为出杀',
           cancelLabel: '②双方各摸一张',
           defaultChoice: false, // 超时默认选项②摸牌
-          timeout: 20,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
 
         if (choseSlash) {

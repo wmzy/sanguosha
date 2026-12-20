@@ -50,6 +50,7 @@ import {
 } from '../util/skillRuntime';
 import { getHunziAwakened } from '../rules/vars-keys';
 import { askRankCard, getCardValue } from '../flows/rank';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 
 // respond requestTypes(孙策回应)
@@ -120,7 +121,7 @@ export async function resolveZhibaRankAfterCompare(
     confirmLabel: '获得',
     cancelLabel: '不获得',
     defaultChoice: true,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   for (const id of [cardA, cardB]) {
     await applyAtom(state, {
@@ -189,7 +190,7 @@ export function registerZhibaAllyRankUse(
             confirmLabel: '接受',
             cancelLabel: '拒绝',
             defaultChoice: true,
-            timeout: 20,
+            timeout: TIMEOUT_SEC.selectCardOrTarget,
           });
           if (!accept) return; // 孙策拒绝,中止
         }
@@ -210,7 +211,7 @@ export function registerZhibaAllyRankUse(
             requestType: opts.respCardRT,
             target: ownerId,
             title: `制霸:与 ${st.players[allyIdx].name} 拼点,请出一张手牌`,
-            timeout: 30,
+            timeout: TIMEOUT_SEC.respondDefault,
           });
           if (!lordCardId) {
             // 孙策未出牌(超时等):两张牌进弃牌堆,盟友视为赢(无事)

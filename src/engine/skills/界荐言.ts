@@ -35,6 +35,7 @@ import { requireRequestType, askResponse, engineCanPlayNowReason, firstTarget, f
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import { isMaleAlive } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界荐言';
 const DISPLAY_NAME = '荐言';
@@ -143,7 +144,7 @@ export function onInit(skill: Skill, state: GameState) {
             options: VALID_DECLARATIONS.map((d) => ({ value: d, label: d })),
           },
           defaultChoice: '基本牌',
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         const rawDeclaration = declResult
           ? (declResult.option ?? declResult.declaration)
@@ -162,7 +163,7 @@ export function onInit(skill: Skill, state: GameState) {
             filter: (_view: GameView, t: number) =>
               isMaleAlive(st, t),
           },
-          timeout: 20,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         const target = firstTargetOf(targetResult);
         if (target === undefined || !isMaleAlive(st, target)) {

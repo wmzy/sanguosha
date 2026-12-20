@@ -28,6 +28,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界忘隙';
 const DISPLAY_NAME = '忘隙';
@@ -92,7 +93,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) {
       return;
@@ -129,7 +130,7 @@ export function onInit(skill: Skill, state: GameState) {
         maxTotal: 1,
       },
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
 
     const chosen = state.localVars[PICK_KEY] as string | null;

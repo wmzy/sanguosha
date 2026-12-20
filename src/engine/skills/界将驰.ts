@@ -51,6 +51,7 @@ import { getHandLimitBonus, JIANGCHI_CHOICE2_VIEW_KEY } from '../rules/vars-keys
 import { projectSlashExtra, projectSlashBlocked } from '../rules/slash-quota';
 import { projectTurnUsage } from '../rules/turn-usage';
 import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界将驰';
 const DISPLAY_NAME = '将驰';
@@ -177,7 +178,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!activated) return;
 
@@ -191,7 +192,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '①摸一张',
         cancelLabel: '②重铸一张',
         defaultChoice: true, // 超时默认 ①
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
     }
 
@@ -220,7 +221,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '将驰:选择一张手牌重铸',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     const cardId = ctx.state.localVars[CARD_KEY] as string | undefined;
     delete ctx.state.localVars[CARD_KEY];

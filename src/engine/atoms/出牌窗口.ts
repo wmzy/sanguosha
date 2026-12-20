@@ -6,8 +6,7 @@
 import type { AtomDefinition, PendingResult, ViewEventSplit } from '../types';
 import { broadcast } from './_helpers';
 import { applyAtom } from '../core/apply';
-
-const DEFAULT_TIMEOUT_SEC = 50;
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export const 出牌窗口: AtomDefinition<{
   player: number;
@@ -30,7 +29,7 @@ export const 出牌窗口: AtomDefinition<{
       await applyAtom(state, { type: '阶段结束', player: atom.player, phase: '出牌' });
     },
     prompt: { type: 'confirm', title: '出牌阶段', cancelLabel: '结束回合' },
-    timeout: DEFAULT_TIMEOUT_SEC,
+    timeout: TIMEOUT_SEC.playWindow,
     // 非阻塞:玩家可在出牌窗口期间自由操作
     isBlocking: false,
   },

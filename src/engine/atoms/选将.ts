@@ -20,6 +20,7 @@ import { createStandardDeck } from '../core/deck';
 import { indexCards, replaceCardMap } from '../core/card-map';
 import { shuffle } from '../util/rng';
 import { applyAtom } from '../core/apply'
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 默认通用技能列表 */
 export const DEFAULT_SKILLS = [
@@ -274,7 +275,7 @@ export const 选将询问: AtomDefinition<{
       });
     },
     prompt: { type: 'chooseCharacter', title: '请选择武将', candidates: [] },
-    timeout: 60,
+    timeout: TIMEOUT_SEC.chooseCharacter,
   },
   effect: { blockUntilDone: true, duration: 200 },
 };
@@ -316,7 +317,7 @@ export const 并行选将: AtomDefinition<{
     // 超时:无操作。并行选将拆成多个单-target 选将询问 slot,各 slot 用选将询问的 onTimeout
     onTimeout: async () => {},
     prompt: { type: 'chooseCharacter', title: '请选择武将', candidates: [] },
-    timeout: 60,
+    timeout: TIMEOUT_SEC.chooseCharacter,
   },
   // 并行选将拆成多个单-target 选将询问 slot,各 target 独立选择、独立 resolve
   parallelSplit(atom) {

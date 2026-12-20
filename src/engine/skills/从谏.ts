@@ -26,6 +26,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '从谏';
 
@@ -134,7 +135,7 @@ export function onInit(skill: Skill, state: GameState) {
             filter: (_view, t) => validTargets.includes(t) && !!_view.players[t]?.alive,
           },
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const choice = st.localVars[CHOICE_LV] as { cardId: string; target: number } | null | undefined;

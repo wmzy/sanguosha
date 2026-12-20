@@ -42,6 +42,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const BASE_VAR = '界再起/base'; // turn.vars:本回合弃牌堆基线长度
 const X_VAR = '界再起/x'; // localVars:本次最大目标数(供 chooseTargets validate 校验)
@@ -151,7 +152,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (!confirmed) return; // 不发动 / 超时
 
@@ -168,7 +169,7 @@ export function onInit(skill: Skill, state: GameState) {
           max: maxTargets,
           filter: (_view: GameView, t: number) => st.players[t]?.alive === true,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       delete st.localVars[X_VAR];
       const rawTargets = chooseResponse?.result?.targets as number[] | undefined;
@@ -193,7 +194,7 @@ export function onInit(skill: Skill, state: GameState) {
             cancelLabel: '2·令孟获回复1点体力',
           },
           defaultChoice: true, // 超时默认选项 1(摸一张牌)
-          timeout: 20,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         const answered = optionResponse?.result;
         // choice/confirmed=true → 1;超时/跳过(result=null)→ 默认 1;choice=false → 2

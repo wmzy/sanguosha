@@ -27,6 +27,7 @@ import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { getHealthValue } from '../types';
 import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const OPTION_RT = '溃诛/选择'; // chooseOption:摸牌/伤害/不发动
 const DRAW_RT = '溃诛/摸牌选目标'; // choosePlayer:1..X 名角色
@@ -93,7 +94,7 @@ export function onInit(skill: Skill, state: GameState) {
           { value: OPT_SKIP, label: '不发动' },
         ],
       },
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     const option = st.localVars[OPTION_KEY] as string | undefined;
     delete st.localVars[OPTION_KEY];
@@ -119,7 +120,7 @@ export function onInit(skill: Skill, state: GameState) {
           filter: (view: GameView, t: number) =>
             t !== ownerId && view.players[t]?.alive === true,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const targets = (st.localVars[DRAW_KEY] as number[] | undefined) ?? [];
       delete st.localVars[DRAW_KEY];
@@ -143,7 +144,7 @@ export function onInit(skill: Skill, state: GameState) {
           filter: (view: GameView, t: number) =>
             t !== ownerId && view.players[t]?.alive === true,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const targets = (st.localVars[DAMAGE_KEY] as number[] | undefined) ?? [];
       delete st.localVars[DAMAGE_KEY];

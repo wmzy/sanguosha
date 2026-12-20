@@ -44,6 +44,7 @@ import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import { askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { JIEJIUSHI_FLIP_BACK_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界酒诗';
 const DISPLAY_NAME = '酒诗';
@@ -157,7 +158,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '翻至正面',
       cancelLabel: '保持背面',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!flip) return;
 

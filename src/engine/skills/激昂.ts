@@ -30,6 +30,7 @@ import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '激昂/confirm';
 
@@ -106,7 +107,7 @@ export function registerJiangFirstStage(
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 

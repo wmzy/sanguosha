@@ -33,6 +33,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { performYinghunPrepare } from './英魂';
 import { HUNZI_AWAKENED_KEY as AWAKENED_KEY, getHunziAwakened, markAwakened } from '../rules/vars-keys';
 import { requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 觉醒标记:沿用标版键名 '魂姿/awakened',供复用的标 制霸/界制霸 读取觉醒状态。
 // 觉醒当回合结束阶段收益标记:准备阶段觉醒成功后置 true,结束阶段消费后清空。
@@ -107,7 +108,7 @@ async function endPhaseBonus(state: GameState, ownerId: number): Promise<void> {
       cancelLabel: '回复1点体力',
     },
     defaultChoice: false,
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   const choice = state.localVars[CHOICE_KEY] as string | undefined;
 

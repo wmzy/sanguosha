@@ -34,6 +34,7 @@ import { registerHandLimitProvider } from '../rules/hand-limit';
 import type { SkillModule } from '../types';
 import { getHandLimitBonus } from '../rules/vars-keys';
 import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界血裔';
 const DISPLAY_NAME = '血裔';
@@ -150,7 +151,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '移除裔并摸牌',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (choice !== true) return; // 不发动
 

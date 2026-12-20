@@ -24,6 +24,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, currentRequestType, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '罪论';
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
@@ -155,7 +156,7 @@ export function onInit(skill: Skill, state: GameState) {
             max: 1,
             candidates: others.map((p) => p.index),
           },
-          timeout: 20,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         target = st.localVars[TARGET_KEY] as number | undefined;
         delete st.localVars[TARGET_KEY];
@@ -184,7 +185,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) {
       return;
@@ -208,7 +209,7 @@ export function onInit(skill: Skill, state: GameState) {
         minTotal: drawCount,
         maxTotal: drawCount,
       },
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
 
     let pick = st.localVars[PICK_KEY] as { gained: string[]; topOrder: string[] } | undefined;

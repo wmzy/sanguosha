@@ -46,6 +46,7 @@ import {
   registerBeforeHook,
 } from '../core/skill';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界求援';
 const DISPLAY_NAME = '求援';
@@ -109,7 +110,7 @@ async function runQiuYuan(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) return;
 
@@ -123,7 +124,7 @@ async function runQiuYuan(
       filter: (_view, idx) =>
         idx !== ownerId && idx !== source && state.players[idx]?.alive === true,
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const helperIdx = firstTargetOf(helperResult);
   if (helperIdx === undefined) return;
@@ -139,7 +140,7 @@ async function runQiuYuan(
       cancelLabel: '成为额外目标',
     },
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.cardResponse,
   });
   // choice=true → option=1(给牌);choice=false/超时 → option=2(额外目标)
   const choseGive = confirmResultOf(optionResult) === true;
@@ -165,7 +166,7 @@ async function runQiuYuan(
           max: 1,
         },
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     let giveCardId = firstCardIdOf(giveResult);
     if (!giveCardId || !matching.includes(giveCardId)) {

@@ -27,6 +27,7 @@ import { registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 涅槃族差异参数(标/界共享实现,差异全部显式注入)。 */
 export interface NiepanOptions {
@@ -86,7 +87,7 @@ export function createNiepanSkill(opts: NiepanOptions) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
 
@@ -148,7 +149,7 @@ export function createNiepanSkill(opts: NiepanOptions) {
             confirmLabel: '获得',
             cancelLabel: '不要',
             defaultChoice: false,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           if (takeSkill) {
             selected = skillName;

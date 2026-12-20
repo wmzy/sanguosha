@@ -32,6 +32,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { skipPhase } from '../rules/skip-phase';
 import { askConfirm, requireRequestType, registerPhaseStartHook, registerDamageBonusHook, defineConfirmAction } from '../util/skillRuntime';
 import { JIELUOYI_BONUS_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const BONUS_TAG = JIELUOYI_BONUS_KEY;
 /** 询问①:是否发动界裸衣(亮牌+增伤) */
@@ -97,7 +98,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!activated) return; // 不发动 → 默认摸牌
 
@@ -132,7 +133,7 @@ export function onInit(skill: Skill, state: GameState) {
           confirmLabel: '跳过并获得',
           cancelLabel: '不跳过',
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
 
         if (shouldSkip) {

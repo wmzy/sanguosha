@@ -19,6 +19,7 @@ import { upsertCard } from '../core/card-map';
 import { runJudgeFlow } from '../flows/judge';
 import { registerBeforeHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 八卦阵族(询问闪判定视为出闪)差异参数 */
 export interface BaguaDodgeOptions {
@@ -70,7 +71,7 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
             confirmLabel: '发动',
             cancelLabel: '不发动',
             defaultChoice: false,
-            timeout: 10,
+            timeout: TIMEOUT_SEC.triggerConfirm,
           });
           if (!confirmed) return;
 

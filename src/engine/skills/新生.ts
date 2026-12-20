@@ -26,6 +26,7 @@ import { allCharacters } from '../data/characters';
 import { pickRandom } from '../util/rng';
 import { HUASHEN_POOL_KEY as POOL_KEY, getHuashenPool } from '../rules/vars-keys';
 import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '新生/confirm';
 
@@ -99,7 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '获得',
       cancelLabel: '不获得',
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (!confirmed) return;
 

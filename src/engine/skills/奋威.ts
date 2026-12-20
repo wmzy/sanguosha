@@ -31,6 +31,7 @@ import { setFrameCancelled, topFrame } from '../core/frame';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = '奋威/used';
 const CONFIRM_RT = '奋威/confirm';
@@ -66,7 +67,7 @@ async function runFenweiPanel(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) return null; // 不发动
 
@@ -84,7 +85,7 @@ async function runFenweiPanel(
       candidates: targets,
       filter: (_view: unknown, t: number) => targets.includes(t),
     },
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
 
   const chosen = st.localVars[CHOSEN_KEY] as number[] | undefined;

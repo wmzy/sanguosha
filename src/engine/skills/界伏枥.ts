@@ -34,6 +34,7 @@ import { flipFaceDown, isFaceDown, registerFlipSkipTurnHooks } from '../flows/fa
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
 import { countFactions } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '伏枥';
 
@@ -79,7 +80,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 

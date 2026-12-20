@@ -24,6 +24,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { effectiveDistance } from '../rules/distance';
 import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 狂骨族(被动可选技)差异参数 */
 export interface KuangguOptions {
@@ -112,7 +113,7 @@ export function createKuangguSkill(opts: KuangguOptions) {
             confirmLabel: '发动',
             cancelLabel: '不发动',
             defaultChoice: false,
-            timeout: 30,
+            timeout: TIMEOUT_SEC.respondDefault,
           });
           if (confirmed !== true) continue; // 本点不发动,继续下一点
 
@@ -132,7 +133,7 @@ export function createKuangguSkill(opts: KuangguOptions) {
                 : {}),
             },
             defaultChoice: false,
-            timeout: 30,
+            timeout: TIMEOUT_SEC.respondDefault,
           });
           const choice = ctx.state.localVars[CHOICE_KEY] as string | undefined;
           if (choice === 'heal') {

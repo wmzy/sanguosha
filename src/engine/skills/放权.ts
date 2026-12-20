@@ -39,6 +39,7 @@ import { registerAction, registerBeforeHook } from '../core/skill';
 import { clearPerTurnStateProjected } from '../rules/turn-usage';
 import { askChooseTarget, askConfirm, askResponse, firstCardIdOf, makeConfirmMount, registerPhaseStartHook, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // localVars keys(标/界共用 '放权/' 前缀,保持与测试断言一致)
 const ACTIVE_KEY = '放权/active';
@@ -131,7 +132,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
           confirmLabel: '发动',
           cancelLabel: '不发动',
           defaultChoice: false,
-          timeout: 10,
+          timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!triggered) return; // 不发动 → 出牌阶段正常进行
 
@@ -168,7 +169,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
               title: '放权:弃置一张手牌',
               cardFilter: { filter: () => true, min: 1, max: 1 },
             },
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           const discardCardId = firstCardIdOf(discardResult);
           if (!discardCardId || !self.hand.includes(discardCardId)) {
@@ -182,7 +183,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
             title: '放权:选择一名其他角色进行一个额外回合',
             filter: (view: GameView, target: number) =>
               target !== ownerId && view.players[target]?.alive === true,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           if (typeof extraTarget === 'number' && st.players[extraTarget]?.alive) {
             st.localVars[EXTRA_TARGET_KEY] = extraTarget;
@@ -250,7 +251,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
               title: '放权:弃置一张手牌',
               cardFilter: { filter: () => true, min: 1, max: 1 },
             },
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           const discardCardId = firstCardIdOf(discardResult);
           if (!discardCardId || !self.hand.includes(discardCardId)) {
@@ -263,7 +264,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
             title: '放权:选择一名其他角色进行一个额外回合',
             filter: (view: GameView, target: number) =>
               target !== ownerId && view.players[target]?.alive === true,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           if (
             typeof extraTarget !== 'number' ||

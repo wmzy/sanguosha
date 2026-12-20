@@ -42,6 +42,7 @@ import { runUseFlow, chargeOnSettle } from '../flows/use-card';
 import { askResponse, requireRequestType, registerTransformAction, mountTransformAction, engineCanPlayNowReason, firstTarget, firstTargetOf, type TransformActionOptions } from '../util/skillRuntime';
 import { alivePlayersClockwiseFrom } from '../util/player-query';
 import { OPTIONS } from './乱击';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界乱击';
 const DISPLAY_NAME = '乱击';
@@ -124,7 +125,7 @@ export function onInit(skill: Skill, state: GameState) {
             max: 1,
             filter: (_view, t) => defaultTargets.includes(t),
           },
-          timeout: 20,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         const skipTarget = firstTargetOf(result);
         if (skipTarget !== undefined) {

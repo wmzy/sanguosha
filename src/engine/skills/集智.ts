@@ -18,6 +18,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 import { NON_DELAY_TRICK_NAMES } from './cards/non-delay-tricks';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '集智/confirm';
 
@@ -60,7 +61,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '摸牌',
       cancelLabel: '不摸',
       defaultChoice: true,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     // defaultChoice:true → 超时(undefined=未回应)视为默认确认;仅显式取消(false)放弃摸牌
     if (!confirmed) return;

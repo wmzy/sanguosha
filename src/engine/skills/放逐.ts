@@ -37,6 +37,7 @@ import { applyAtom } from '../core/apply';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, askResponse, defineConfirmAction, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 翻面标签 '放逐/翻面' 与跳过标志 '放逐/skipAll' 由 face-down 通用版按 reason '放逐'
 // 构造,标/界放逐共用——同一角色只会拥有一版放逐。
@@ -111,7 +112,7 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
 
@@ -125,7 +126,7 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
           filter: (_view: GameView, t: number) =>
             t !== ownerId && ctx.state.players[t]?.alive === true,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const target = firstTargetOf(targetResult);
       if (target === undefined) return;

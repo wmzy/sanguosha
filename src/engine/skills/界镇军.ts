@@ -43,6 +43,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction } from '../util/skillRuntime';
 import { totalCardCount, ownedCardIds, equipmentCardIds } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界镇军';
 const DISPLAY_NAME = '镇军';
@@ -239,7 +240,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (useConfirmed !== true) {
         // 不发动 → 撤销 USED 标记,允许后续触发(虽然准备阶段不会再触发)
@@ -266,7 +267,7 @@ export function onInit(skill: Skill, state: GameState) {
             return totalCardCount(p) >= x;
           },
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
       const target = ctx.state.localVars[LV_TARGET] as number | undefined;
@@ -300,7 +301,7 @@ export function onInit(skill: Skill, state: GameState) {
           minTotal: X,
           maxTotal: X,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const pickedRaw = ctx.state.localVars[LV_CARDS];
@@ -339,7 +340,7 @@ export function onInit(skill: Skill, state: GameState) {
           cancelLabel: `选项2:${targetPlayer.name} 摸 ${N} 张`,
         },
         defaultChoice: false,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
       const option = ctx.state.localVars[LV_OPTION] as 'self' | 'defer' | undefined;
@@ -363,7 +364,7 @@ export function onInit(skill: Skill, state: GameState) {
               minTotal: N,
               maxTotal: N,
             },
-            timeout: 30,
+            timeout: TIMEOUT_SEC.respondDefault,
           });
 
           const ownRaw = ctx.state.localVars[OWN_KEY];

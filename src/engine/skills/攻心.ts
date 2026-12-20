@@ -27,6 +27,7 @@ import {
   toPromptCards,
 } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const PICK_REQUEST = '攻心/选牌';
 const PICK_KEY = '攻心/cardId';
@@ -99,7 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
           title: '攻心:选择目标一张♥牌展示(放弃则不展示)',
           cards: hearts,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const pickedId = st.localVars[PICK_KEY] as string | undefined;
@@ -126,7 +127,7 @@ export function onInit(skill: Skill, state: GameState) {
           cancelLabel: '置牌堆顶',
         },
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const effect = st.localVars[CHOICE_KEY] as string | undefined;
       delete st.localVars[CHOICE_KEY];

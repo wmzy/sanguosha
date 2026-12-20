@@ -11,6 +11,7 @@ import { registerAction, registerAfterHook, hasBlockingPending } from '../core/s
 import { handLimit } from '../rules/hand-limit';
 import { isFaceDown, flipFaceUpAll } from '../flows/face-down';
 import { findNextAlive } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const PHASE_ORDER = ['准备', '判定', '摸牌', '出牌', '弃牌', '回合结束'] as const;
 
@@ -95,7 +96,7 @@ export function onInit(skill: Skill, state: GameState) {
             title: `弃牌阶段:需弃 ${excess} 张牌`,
             cardFilter: { filter: () => true, min: excess, max: excess },
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
       }
     }
@@ -113,7 +114,7 @@ export function onInit(skill: Skill, state: GameState) {
           await applyAtom(ctx.state, {
             type: '出牌窗口',
             player,
-            timeout: 50,
+            timeout: TIMEOUT_SEC.playWindow,
           });
         }
       });

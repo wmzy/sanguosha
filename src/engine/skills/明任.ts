@@ -25,6 +25,7 @@ import {
   normalizeCardIds,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '明任';
 /** 任标记 id(单张,固定 id;替换时先 去标记 再 加标记)。 */
@@ -69,7 +70,7 @@ async function placeRenFromHand(state: GameState, player: number): Promise<void>
       title: '明任:选择一张手牌置为"任"',
       cardFilter: { filter: () => true, min: 1, max: 1 },
     },
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   const cardIds = state.localVars[PLACE_KEY] as string[] | undefined;
   delete state.localVars[PLACE_KEY];
@@ -176,7 +177,7 @@ export function onInit(skill: Skill, state: GameState) {
         cancelLabel: '不替换',
       },
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!st.localVars[CONFIRMED_KEY]) return;
     delete st.localVars[CONFIRMED_KEY];
@@ -192,7 +193,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '明任:选择一张手牌替换"任"',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     const cardIds = st.localVars[PLACE_KEY] as string[] | undefined;
     delete st.localVars[PLACE_KEY];

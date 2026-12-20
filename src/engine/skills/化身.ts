@@ -71,6 +71,7 @@ import {
   optionOf,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // ── 角色分派 ──
 const JIE_CHAR = '界左慈';
@@ -346,7 +347,7 @@ async function offerSwitch(state: GameState, ownerId: number): Promise<void> {
     confirmLabel: '更改',
     cancelLabel: '不更改',
     defaultChoice: false,
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   if (choice !== true) return;
 
@@ -380,7 +381,7 @@ async function offerJieTurnAction(state: GameState, ownerId: number): Promise<vo
       ],
     },
     defaultChoice: String(ACTION_SKIP),
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   const action = optionOf(actionResult);
   if (action === String(ACTION_REPLACE)) {
@@ -435,7 +436,7 @@ async function doSwap(state: GameState, ownerId: number): Promise<void> {
       })),
     },
     defaultChoice: '1',
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   const rawCount = optionOf(countResult);
   if (rawCount === undefined) return;
@@ -495,7 +496,7 @@ async function askSelectCharacter(
       characterCards,
     },
     defaultChoice: pool[usableIndices[0]],
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   const chosen = optionOf(chosenResult);
   return chosen ? pool.indexOf(chosen) : -1;
@@ -524,7 +525,7 @@ async function askSelectSkill(
       options: usable.map((s) => ({ value: s, label: s })),
     },
     defaultChoice: usable[0],
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   delete state.localVars[CANDIDATES_KEY(ownerId)];
   let selected = optionOf(selectedResult);

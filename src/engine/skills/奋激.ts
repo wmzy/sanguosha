@@ -35,6 +35,7 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { askConfirm, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { FENJI_CONFIRM_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT_PREFIX = FENJI_CONFIRM_KEY;
 /** before-hook 快照键:弃置 atom 中来自手牌的 cardId(apply 后手牌已清空,须在 apply 前快照) */
@@ -85,7 +86,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 

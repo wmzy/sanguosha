@@ -11,6 +11,7 @@ import { registerAction } from '../core/skill';
 import { setFrameCancelled } from '../core/frame';
 import { requireRequestType, registerOnOwnSlashDodged } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -78,7 +79,7 @@ export function onInit(skill: Skill, state: GameState) {
           maxTotal: 2,
         },
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const selectedIds = ctx.state.localVars['贯石斧/selected'] as string[] | undefined;
       delete ctx.state.localVars['贯石斧/selected'];

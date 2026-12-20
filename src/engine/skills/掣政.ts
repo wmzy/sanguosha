@@ -25,6 +25,7 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { pickRandom } from '../util/rng';
 import { firstTarget, requireRequestType } from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '掣政/选目标';
 const CHOOSE_KEY = '掣政/所选目标';
@@ -114,7 +115,7 @@ export function onInit(skill: Skill, state: GameState) {
           filter: (view: GameView, t: number) =>
             t !== ownerId && view.players[t]?.alive === true,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const picked = st.localVars[CHOOSE_KEY] as number | undefined;
       delete st.localVars[CHOOSE_KEY];

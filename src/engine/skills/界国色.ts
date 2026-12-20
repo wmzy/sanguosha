@@ -32,6 +32,7 @@ import { currentRequestType, defineConfirmAction, engineCanPlayNowReason, firstT
 import { ownsCard, ownedCardIds } from '../util/player-query';
 import { isGuoseCard } from './国色';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TRICK_NAME = '乐不思蜀';
 
@@ -97,7 +98,7 @@ export function onInit(skill: Skill, state: GameState) {
           cancelLabel: '②弃方片+弃场上乐',
         },
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const option = st.localVars[OPTION_KEY] as 'use' | 'remove' | null;
       delete st.localVars[OPTION_KEY];
@@ -222,7 +223,7 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
           t !== ownerId && view.players[t]?.alive === true,
       },
     },
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
 
   const cardId = st.localVars[CARD_KEY] as string | undefined;
@@ -259,7 +260,7 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
       title: '界国色:选一张方片牌弃置',
       cardFilter: { filter: (c) => c.suit === '♦', min: 1, max: 1 },
     },
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   const cardId = st.localVars[CARD_KEY] as string | undefined;
   delete st.localVars[CARD_KEY];
@@ -285,7 +286,7 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
       max: 1,
       candidates: trickCandidates,
     },
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   const trickTarget = st.localVars[TRICK_TARGET_KEY] as number | undefined;
   delete st.localVars[TRICK_TARGET_KEY];

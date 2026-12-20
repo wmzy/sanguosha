@@ -37,6 +37,7 @@ import {
   type JijiangRespondOptions,
 } from './激将';
 import { JIEJIJIANG_SLASHED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // localVars keys(界激将新增被动触发)
 const REQUEST_TYPE = '界激将/drawChoice';
@@ -76,7 +77,7 @@ async function offerLordDraw(
       confirmLabel: '令主公摸牌',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     })
   ) {
     // 蜀角色选择发动 → 主公(刘备)摸 1 张

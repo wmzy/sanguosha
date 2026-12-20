@@ -25,6 +25,7 @@ import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '征荣/confirm';
 const PICK_TARGET_RT = '征荣/选目标';
@@ -136,7 +137,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -158,7 +159,7 @@ export function onInit(skill: Skill, state: GameState) {
           candidates: [...eligible],
         },
         defaultChoice: eligible[0] as unknown as Json,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const picked = ctx.state.localVars[TARGET_KEY];
       if (typeof picked !== 'number') return;

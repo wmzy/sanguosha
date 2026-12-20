@@ -75,6 +75,7 @@ import { USE_ACTION_PREFIX } from '../util/declaredActionType';
 import { registerRespondForAllSeats, engineCanPlayNowReason, viewAskedDodge, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { canUseSlash } from './cards/杀';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const REQUEST_TYPE = '蛊惑/质疑';
 const DOWNCARD_VAR = GUHUO_WITHHELD_KEY;
@@ -198,7 +199,7 @@ async function runQuestioning(
           type: 'confirm',
           title: `是否质疑于吉声明为【${declaredName}】的蛊惑?`,
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       // respond(质疑)成功后 result 非 null(空参数为 {});pass/超时 = null → 不质疑
       if (response?.result == null) return 'next';

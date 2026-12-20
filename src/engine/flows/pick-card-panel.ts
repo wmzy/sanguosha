@@ -18,6 +18,7 @@ import type { GameState, Json } from '../types';
 import { applyAtom } from '../core/apply';
 import { discardJudgeZoneCard, obtainJudgeZoneCard } from '../core/judge-zone';
 import { PICK_RESULT_KEY, getPickResult } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 把目标手牌的当前顺序作为「设置手牌顺序」条目追加到 actionLog 末尾(面板打开时刻)。
  *  条目不是真实动作(从不 dispatch),只供 restore 重放时恢复目标 hand 顺序 → 后续盲选
@@ -158,7 +159,7 @@ export async function askPickTargetCard(
     ...(hasTimeoutFallback
       ? { defaultChoice: defaultZone as unknown as Json }
       : {}),
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   };
   await applyAtom(state, pickAtom);
 

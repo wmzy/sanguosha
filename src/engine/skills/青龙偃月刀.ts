@@ -37,6 +37,7 @@ import {
   makeConfirmMount,
 } from '../util/skillRuntime';
 import { runUseFlow, chargeOnSettle } from '../flows/use-card';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -103,7 +104,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '追杀',
         cancelLabel: '不追杀',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
 
@@ -119,7 +120,7 @@ export function onInit(skill: Skill, state: GameState) {
           cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
         },
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const killCardId = ctx.state.localVars['青龙偃月刀/killCardId'] as string | undefined;
       delete ctx.state.localVars['青龙偃月刀/killCardId'];

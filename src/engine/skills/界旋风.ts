@@ -47,6 +47,7 @@ import type { SkillModule } from '../types';
 import { PICK_RESULT_KEY } from '../rules/vars-keys';
 import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界旋风';
 const DISPLAY_NAME = '旋风';
@@ -89,7 +90,7 @@ async function pickAndDiscard(state: GameState, ownerId: number, step: 1 | 2): P
       t !== ownerId &&
       state.players[t]?.alive === true &&
       hasDiscardableCards(state.players[t]),
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   if (typeof targetIdx !== 'number') return false;
 
@@ -118,7 +119,7 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;
 
@@ -133,7 +134,7 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
     confirmLabel: '继续',
     cancelLabel: '结束',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!cont) return;
 

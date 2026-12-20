@@ -33,6 +33,7 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, currentRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界献图';
 const DISPLAY_NAME = '献图';
@@ -127,7 +128,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!triggered) {
       return;
@@ -143,7 +144,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '摸 2 张',
       cancelLabel: '少一些',
       defaultChoice: true,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (draw2) {
       drawN = 2;
@@ -154,7 +155,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '摸 1 张',
         cancelLabel: '不摸',
         defaultChoice: true,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       drawN = draw1 ? 1 : 0;
     }
@@ -215,7 +216,7 @@ export function onInit(skill: Skill, state: GameState) {
       },
       // 强制给牌:摸牌后必须给等量牌,禁止跳过
       mandatory: true,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     delete st.localVars[GIVE_N_VAR];
     const rawCards = st.localVars[GIVE_CARDS_KEY] as string[] | undefined;

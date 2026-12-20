@@ -16,6 +16,7 @@ import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
 import { askConfirm, makeConfirmMount, registerOnDamagedAsTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '刚烈/confirm';
 const CHOOSE_REQUEST = '刚烈/choose';
@@ -74,7 +75,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return; // 不发动
 
@@ -98,7 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
           cancelLabel: '受 1 点伤害',
         },
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const choice = ctx.state.localVars['刚烈/choice'] as string | undefined;
       if (choice === 'discard') {

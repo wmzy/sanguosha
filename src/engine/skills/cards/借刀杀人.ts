@@ -19,6 +19,7 @@ import { inAttackRange } from '../../rules/distance';
 import { slashTargetMax } from '../../rules/slash-target';
 import { askResponse, firstCardIdOf, requireRequestType, requireHandCard } from '../../util/skillRuntime';
 import { canUseSlash } from './杀';
+import { TIMEOUT_SEC } from '../../util/timeouts';
 
 /** 请求 A 出杀问询的 requestType */
 const REQUEST_TYPE = '借刀杀人/出杀';
@@ -66,7 +67,7 @@ async function resolveBorrowedSword(ctx: ResolveCtx): Promise<void> {
         filter: () => true,
       },
     },
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   const cardId = firstCardIdOf(result);
   const targets = result && Array.isArray(result.targets) ? (result.targets as number[]) : undefined;

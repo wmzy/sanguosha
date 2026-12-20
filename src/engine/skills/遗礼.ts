@@ -20,6 +20,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { addJu, juCount, removeJu } from './怀橘';
 import type { SkillModule } from '../types';
 import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '遗礼';
 
@@ -107,7 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (!confirmed) {
       return; // 不发动
@@ -131,7 +132,7 @@ export function onInit(skill: Skill, state: GameState) {
             { value: 'removeJu', label: '移除 1 枚橘' },
           ],
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       const picked = st.localVars[COST_KEY] as 'loseHp' | 'removeJu' | undefined;
       delete st.localVars[COST_KEY];
@@ -155,7 +156,7 @@ export function onInit(skill: Skill, state: GameState) {
         max: 1,
         candidates: candidates.map((p) => p.index),
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     let target = st.localVars[TARGET_KEY] as number | undefined;
     delete st.localVars[TARGET_KEY];

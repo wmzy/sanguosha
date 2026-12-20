@@ -18,6 +18,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType } from '../util/skillRuntime';
 import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISTRIBUTE_RT = '遗计/distribute';
 const ALLOC_KEY = IJI_ALLOCATION_KEY;
@@ -100,7 +101,7 @@ export function onInit(skill: Skill, state: GameState) {
           minPerTarget: 1,
           maxPerTarget: 2,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const distribution = ctx.state.localVars[ALLOC_KEY] as Allocation | null;

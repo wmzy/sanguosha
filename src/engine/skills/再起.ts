@@ -24,6 +24,7 @@ import { applyAtom } from '../core/apply'
 import { frameCards } from '../core/frame';
 import { peekTop } from '../core/deck';
 import { askConfirm, defineConfirmAction, registerConfirmRespond, registerPhaseStartHook } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TRIGGER_RT = '再起/trigger';
 
@@ -71,7 +72,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return; // 不发动 → 默认摸牌
       const shownCardIds: string[] = [];

@@ -17,6 +17,7 @@ import { skipPhase } from '../rules/skip-phase';
 import { addJu, juCount } from './怀橘';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, registerPhaseStartHook } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '整论';
 
@@ -62,7 +63,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '跳过并获橘',
       cancelLabel: '正常摸牌',
       defaultChoice: false,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (!confirmed) {
       return; // 不发动 → 正常摸牌

@@ -19,6 +19,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { equippedWeaponIs } from '../util/player-query';
 import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { getGender } from '../data/character-meta';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** owner 是否发动的确认询问 requestType */
 const CONFIRM_REQUEST = '雌雄双股剑/confirm';
@@ -111,7 +112,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!activated) {
         return;
@@ -139,7 +140,7 @@ export function onInit(skill: Skill, state: GameState) {
             max: 1,
           },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.cardResponse,
       });
       const discardId = ctx.state.localVars[CHOICE_VAR] as string | undefined | null;
       delete ctx.state.localVars[CHOICE_VAR];

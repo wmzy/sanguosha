@@ -35,6 +35,7 @@ import {
 import { inAttackRange } from '../rules/distance';
 import { defaultPlayActive, isLordOwner } from '../rules/action-active';
 import { SLASH_RESPOND_KILL_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 主动代使用 requestType / killTarget localVars 键常量
 const REQUEST_TYPE = '激将/出杀';
@@ -129,7 +130,7 @@ export function registerJijiangUseAction(
               typeof killTarget === 'number' ? t === killTarget : t !== target,
           },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.cardResponse,
       });
 
       // 出杀选择 = 请求回应 返回值 result(cardId + targets);result == null = 未出杀
@@ -267,7 +268,7 @@ export function registerJijiangRespondActions(
                   title: `${opts.displayName}:主公(${st.players[seat]?.name ?? `P${seat}`})需要杀,是否打出一张杀?`,
                   cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
                 },
-                timeout: 15,
+                timeout: TIMEOUT_SEC.cardResponse,
               });
 
               // 检查处理区:有杀 = 已出,激将结束(杀牌留在处理区供调用方检查)

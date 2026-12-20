@@ -23,6 +23,7 @@ import { isAwakened, markAwakened } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
 import { RONG_PREFIX, rongCount } from './征荣';
 import { requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const AWAKENED_KEY = '鸿举/awakened';
 const REPLACE_RT = '鸿举/换荣';
@@ -104,7 +105,7 @@ export function onInit(skill: Skill, state: GameState) {
           maxTotal: maxReplace,
         },
         defaultChoice: [] as unknown as Json,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       const selected = (ctx.state.localVars[REPLACE_KEY] as string[] | undefined) ?? [];
       const k = Math.min(selected.length, rc);

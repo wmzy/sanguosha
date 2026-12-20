@@ -20,6 +20,7 @@ import { obtainJudgeZoneCard } from '../core/judge-zone';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '行殇/confirm';
 
@@ -67,7 +68,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
 

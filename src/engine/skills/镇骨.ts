@@ -30,6 +30,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askMandatoryCardChoice, currentRequestType, firstTarget } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '镇骨';
 
@@ -86,7 +87,7 @@ async function adjustHand(state: GameState, ownerId: number, target: number): Pr
     const cardIds = await askMandatoryCardChoice(state, DISCARD_RT, target, {
       count: excess,
       title: `镇骨:手牌调整,弃 ${excess} 张牌`,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (cardIds.length > 0) {
       await applyAtom(state, { type: '弃置', player: target, cardIds });
@@ -175,7 +176,7 @@ export function onInit(skill: Skill, state: GameState): void {
         filter: (view: GameView, t: number) =>
           t !== ownerId && view.players[t]?.alive === true,
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
 
     const target = ctx.state.localVars[CHOOSE_LV] as number | undefined;

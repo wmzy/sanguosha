@@ -36,6 +36,7 @@ import { equipReplacingOld } from './_equipReplace';
 import { firstCardId, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { JUSHOU_USED_THIS_TURN_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = JUSHOU_USED_THIS_TURN_KEY;
 const DISCARD_RT = '据守/弃牌';
@@ -100,7 +101,7 @@ export async function jushouDiscardOrEquip(
       },
       // 强制弃牌(摸四的代价,不可放弃):超时由下方兜底自动弃首张
       mandatory: true,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     let chosenId = state.localVars[DISCARD_CHOICE_KEY] as string | undefined;
     delete state.localVars[DISCARD_CHOICE_KEY];

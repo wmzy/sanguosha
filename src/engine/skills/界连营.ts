@@ -27,6 +27,7 @@ import { applyAtom } from '../core/apply';
 import { askConfirm, askResponse } from '../util/skillRuntime';
 import { createLianyingSkill, type LianyingOptions } from './连营';
 import { JIELIANYING_TRIGGER_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TRIGGER_RT = JIELIANYING_TRIGGER_KEY;
 const SELECT_RT = '界连营/select';
@@ -56,7 +57,7 @@ const OPTIONS: LianyingOptions = {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (confirmed !== true) return;
 
@@ -69,7 +70,7 @@ const OPTIONS: LianyingOptions = {
         max: maxTargets,
         filter: (view: GameView, target: number) => view.players[target]?.alive === true,
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
 
     const rawTargets =

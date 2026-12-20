@@ -48,6 +48,7 @@ import {
   skipPhaseInFrame,
   skippablePhaseOf,
 } from './巧变';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '界巧变';
 
@@ -186,7 +187,7 @@ export function onInit(skill: Skill, state: GameState) {
             cancelLabel: '弃置手牌',
           },
           defaultChoice: false,
-          timeout: 10,
+          timeout: TIMEOUT_SEC.triggerConfirm,
         });
         const chosen = ctx.state.localVars[MODE_KEY] as '变' | 'discard' | undefined;
         mode = chosen === '变' ? '变' : 'discard';

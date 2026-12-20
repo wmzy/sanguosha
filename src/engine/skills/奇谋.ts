@@ -36,6 +36,7 @@ import {
   getDistanceAttackMod,
 } from '../rules/vars-keys';
 import { requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 限定技已用标记(player.vars,整局一次,无自动清理后缀) */
 const USED_KEY = '奇谋/used';
@@ -97,7 +98,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
           })),
         },
         defaultChoice: '1' as unknown as Json,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const x = st.localVars[X_KEY];
       delete st.localVars[X_KEY];

@@ -39,6 +39,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { registerSlashTargetProvider } from '../rules/slash-target';
 import { requireRequestType, registerTransformAction, mountTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '疠火';
 const COST_RT = '界疠火/cost';
@@ -200,7 +201,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
         },
         // 超时默认 false(放弃,失去1体力)
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       const costCard = ctx.state.localVars[COST_CARD_KEY] as string | undefined;
       delete ctx.state.localVars[COST_CARD_KEY];

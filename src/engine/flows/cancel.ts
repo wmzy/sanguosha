@@ -25,6 +25,7 @@ import { setFrameCancelled } from '../core/frame';
 import { discardProcessingCard } from '../core/processing-zone';
 import type { CancellableBy } from '../types';
 import { DIXIAO_RESPONDED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const RESPONDED_KEY = DIXIAO_RESPONDED_KEY;
 
@@ -81,7 +82,7 @@ export async function promptCancel(
           title: `是否打出${config.cardName}?`,
           cardFilter: { filter: (c) => c.name === config.cardName, min: 1, max: 1 },
         },
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
     const responded = (state.localVars[RESPONDED_KEY] as Json) === true;
     if (!responded) break; // 无人 respond（超时）

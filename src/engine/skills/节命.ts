@@ -21,6 +21,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { requireRequestType, askConfirm, askChooseTarget, defineConfirmAction } from '../util/skillRuntime';
 import { JIEMING_TARGET_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '节命/confirm';
 const TARGET_RT = JIEMING_TARGET_KEY;
@@ -72,7 +73,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) continue; // 本次不发动,继续下一次(每点独立可选)
 
@@ -81,7 +82,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '节命:选择一名角色(手牌摸至体力上限)',
         filter: (_view: GameView, t: number) =>
           ctx.state.players[t]?.alive === true,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (typeof target !== 'number') continue;
       if (!ctx.state.players[target]?.alive) continue;

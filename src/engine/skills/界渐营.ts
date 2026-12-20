@@ -42,6 +42,7 @@ import {
   registerTransformAction,
   type TransformActionOptions,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界渐营';
 const DISPLAY_NAME = '渐营';
@@ -248,7 +249,7 @@ async function checkAndPromptDraw(st: GameState, ownerId: number, card: Card): P
     confirmLabel: '摸一张',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
 
   if (confirmed) {

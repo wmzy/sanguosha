@@ -38,6 +38,7 @@ import { getGender } from '../data/character-meta';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { registerRecycleAction } from './连环';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界燕语';
 const DISPLAY_NAME = '燕语';
@@ -165,7 +166,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -174,7 +175,7 @@ export function onInit(skill: Skill, state: GameState) {
       title: '燕语:选择一名男性角色(其摸两张牌)',
       filter: (view, t) =>
         view.players[t]?.alive === true && getGender(view.players[t].character) === '男',
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (typeof target !== 'number') return;
     if (!st.players[target]?.alive) return;

@@ -24,6 +24,7 @@ import {
   registerOnDamagedAsTarget,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -80,7 +81,7 @@ export function onInit(skill: Skill, state: import('../types').GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 

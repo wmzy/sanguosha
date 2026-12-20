@@ -22,6 +22,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction, firstTarget } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '荐降/confirm';
 const CHOOSE_RT = '荐降/choose';
@@ -89,7 +90,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -115,7 +116,7 @@ export function onInit(skill: Skill, state: GameState) {
           candidates,
           filter: (_view: GameView, t: number) => candidates.includes(t),
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const chosen = ctx.state.localVars[TARGET_KEY] as number | undefined;
       delete ctx.state.localVars[TARGET_KEY];

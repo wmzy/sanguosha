@@ -40,6 +40,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { handLimitBonusKey, getHandLimitBonus } from '../rules/vars-keys';
 import { askConfirm, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
 import { NON_DELAY_TRICK_NAMES } from './cards/non-delay-tricks';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '界集智/confirm'; // 是否摸一张牌
 const DISCARD_REQUEST = '界集智/discard'; // 是否弃置基本牌令本回合手牌上限+1
@@ -111,7 +112,7 @@ export function onInit(skill: Skill, state: GameState) {
         cancelLabel: '不摸',
       },
       defaultChoice: true,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!ctx.state.localVars['界集智/confirmed']) return;
 
@@ -132,7 +133,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '弃置',
       cancelLabel: '保留',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!discardIt) return;
 

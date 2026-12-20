@@ -26,6 +26,7 @@ import { popFrame, pushFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
 import { askConfirm, effectiveCardId, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const ALLY_CONFIRM_RT = '立军/盟友确认'; // 问盟友:是否把杀交给主公
 const LORD_CONFIRM_RT = '立军/主公确认'; // 问主公:是否令其摸牌+杀次+1
@@ -119,7 +120,7 @@ export function onInit(skill: Skill, state: GameState): void {
       confirmLabel: '交给主公',
       cancelLabel: '不交',
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (!allyYes) {
       await popFrame(st);
@@ -145,7 +146,7 @@ export function onInit(skill: Skill, state: GameState): void {
       confirmLabel: '令其摸牌+杀次+1',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (!lordYes) {
       await popFrame(st);

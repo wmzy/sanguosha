@@ -31,6 +31,7 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook } from '../core/skill';
 import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 界救援问询的 requestType(隔离 respond 路由) */
 const REQUEST_TYPE = '界救援/choose';
@@ -80,7 +81,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '改为救援',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       if (confirmed) {

@@ -9,6 +9,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
 import { askConfirm, currentRequestType, makeConfirmMount, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -87,7 +88,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 
@@ -110,7 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
           view.players[target]?.alive === true &&
           inAttackRange(ctx.state, ownerId, target),
       },
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     const newTarget = ctx.state.localVars['流离/target'] as number | undefined;
     if (typeof newTarget !== 'number' || newTarget === ownerId) return;
@@ -127,7 +128,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '流离:弃置 1 张手牌',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     const payer = ctx.state.players[ownerId];
     const picked = ctx.state.localVars['流离/discard'] as string | undefined;

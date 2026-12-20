@@ -29,6 +29,7 @@ import {
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '烈刃/confirm';
 const OWNER_PD_RT = '烈刃/选牌';
@@ -109,7 +110,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -122,7 +123,7 @@ export function onInit(skill: Skill, state: GameState) {
       requestType: OWNER_PD_RT,
       target: ownerId,
       title: '烈刃:请选择一张拼点牌',
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (!ownerCardId) return;
 
@@ -131,7 +132,7 @@ export function onInit(skill: Skill, state: GameState) {
       requestType: VICTIM_PD_RT,
       target: victim,
       title: `烈刃:与 ${ctx.state.players[ownerId].name} 拼点,请出一张手牌`,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
 
     // 2c-f. 拼点两步化(扣置→亮出→后→弃牌堆):runRankCompareFlow 内部由

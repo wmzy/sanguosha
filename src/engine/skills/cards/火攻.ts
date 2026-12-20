@@ -15,6 +15,7 @@ import {
   firstTarget,
   requireRequestType,
 } from '../../util/skillRuntime';
+import { TIMEOUT_SEC } from '../../util/timeouts';
 
 /** 火攻的结算：展示手牌 → 弃同花色 → 火焰伤害 */
 async function resolveFireAttack(ctx: ResolveCtx): Promise<void> {
@@ -34,7 +35,7 @@ async function resolveFireAttack(ctx: ResolveCtx): Promise<void> {
       title: '火攻:展示一张手牌',
       cardFilter: { filter: () => true, min: 1, max: 1 },
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.cardResponse,
   });
   const revealCardId = firstCardIdOf(revealResult);
   let revealed: { cardId: string; suit: string };
@@ -106,7 +107,7 @@ export async function askFireDiscardAndDamage(
         max: 1,
       },
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const discardId = firstCardIdOf(result);
   // 使用者弃了 → 造成 1 点火焰伤害;没弃(超时)→ 无事发生

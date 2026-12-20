@@ -52,6 +52,7 @@ import {
   requireRequestType,
 } from '../util/skillRuntime';
 import { hasDiscardableCards } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界弓骑';
 const DISPLAY_NAME = '弓骑';
@@ -217,7 +218,7 @@ async function maybeDiscardOthersCard(
     confirmLabel: '弃牌',
     cancelLabel: '不弃',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;
 
@@ -237,7 +238,7 @@ async function maybeDiscardOthersCard(
         state.players[t]?.alive === true &&
         hasDiscardableCards(state.players[t]),
     },
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   const targetIdx = firstTargetOf(targetResult);
   if (targetIdx === undefined) return;

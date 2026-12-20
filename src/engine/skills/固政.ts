@@ -33,6 +33,7 @@ import {
   requireRequestType,
 } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '固政/确认';
 const PICK_REQUEST = '固政/选牌';
@@ -74,7 +75,7 @@ export async function runGuzhengFlow(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   if (!confirmed) {
     await popFrame(st);
@@ -104,7 +105,7 @@ export async function runGuzhengFlow(
         }),
       },
       defaultChoice: available[0],
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     const picked = firstCardIdOf(pickResult);
     chosen = picked && available.includes(picked) ? picked : available[0];
@@ -128,7 +129,7 @@ export async function runGuzhengFlow(
         confirmLabel: '获得',
         cancelLabel: '不获得',
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       if (!getRest) {
         await popFrame(st);

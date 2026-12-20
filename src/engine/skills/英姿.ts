@@ -14,6 +14,7 @@ import type {
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerBeforeHook } from '../core/skill';
 import { askConfirm, isOwnDrawPhaseDraw, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '英姿/confirm';
 
@@ -52,7 +53,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
 

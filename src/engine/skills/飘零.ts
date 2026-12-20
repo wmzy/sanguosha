@@ -25,6 +25,7 @@ import { applyAtom } from '../core/apply';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '飘零/confirm';
 const GIVE_RT = '飘零/give';
@@ -96,7 +97,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '判定',
       cancelLabel: '不判定',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 
@@ -117,7 +118,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '交给角色',
       cancelLabel: '置牌堆顶',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
 
     if (!wantGive) {
@@ -135,7 +136,7 @@ export function onInit(skill: Skill, state: GameState) {
     const target = await askChooseTarget(ctx.state, TARGET_RT, ownerId, {
       title: '飘零:选择交给哪名角色',
       filter: (view, t) => view.players[t]?.alive === true,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (typeof target !== 'number') {
       // 未选目标(超时)→ 兜底置牌堆顶,避免牌滞留弃牌堆
@@ -172,7 +173,7 @@ export function onInit(skill: Skill, state: GameState) {
           title: '飘零:弃置一张手牌',
           cardFilter: { filter: () => true, min: 1, max: 1 },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const discardCardId = ctx.state.localVars[DISCARD_KEY] as string | undefined;
       delete ctx.state.localVars[DISCARD_KEY];

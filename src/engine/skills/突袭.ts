@@ -26,6 +26,7 @@ import {
   registerPhaseStartHook,
   makeConfirmMount,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const PREFIX = '突袭';
 const TRIGGER_RT = `${PREFIX}/trigger`;
@@ -88,7 +89,7 @@ export async function tuxiAskSelectTargets(
         view.players[target]?.alive === true &&
         (view.players[target]?.handCount ?? 0) > 0,
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const rawTargets = state.localVars[TARGETS_KEY] as number[] | undefined;
   return Array.isArray(rawTargets)
@@ -153,7 +154,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return; // 不发动 → 默认摸牌
 

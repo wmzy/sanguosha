@@ -36,6 +36,7 @@ import { runJudgeFlow, currentJudgeCardId } from '../flows/judge';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askResponse, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISCARD_RT = '悲歌/discard';
 
@@ -176,7 +177,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '悲歌:弃置一张牌,令受伤角色判定',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     const discardCardId = firstCardIdOf(result);
     if (!discardCardId) return; // 不发动

@@ -35,6 +35,7 @@ import {
   requireRequestType,
 } from '../util/skillRuntime';
 import { isJiangTrigger, registerJiangFirstStage } from './激昂';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界激昂';
 const DISPLAY_NAME = '激昂';
@@ -107,7 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!recycle) return;
 

@@ -379,6 +379,11 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   的求援类循环用 `util/skillRuntime/poll.ts` 的 `pollSeats`（`ask` 返回 `'next' | 'stop' | 座次`），已迁移：求桃、护驾、
   激将、蛊惑、界蛊惑、界焚城；不同构的循环（界解烦 / 界再起）保留各自写法、只读 `result`。仍被其它模块当「场景
   探针」读的键（如 `救援` 读 `求桃/已救`）保留，不要顺手删。
+- **pending 超时基数统一取 `util/timeouts.ts` 的 `TIMEOUT_SEC.<用途>`**：`AtomDefinition.pending.timeout` 与技能询问
+  的 `timeout` 不写数字字面量，按「玩家被要求做什么」选键（`triggerConfirm` 10 / `cardResponse` 与 `skillDecision`
+  15 / `selectCardOrTarget` 20 / `respondDefault` 30 / `playWindow` 50 / `chooseCharacter` 60）；
+  `core/timeout.ts` 的 `resolveTimeoutMs` 在未配置 `config.timeoutSec` 时回退该基数；
+  `tests/engine/timeout-literals.test.ts` 以 AST 静态守住。历史代码在三档间有混用，按种类归档是行为变更，另议。
 - **action params 的形状用 schema 声明**：`registerAction(..., rollback?, paramsSchema?)`，组合子在
   `util/paramSchema.ts`（`pObject` / `pString` / `pSeat` / `pSeats` / `pNumber` / `pBoolean` / `pLiteral` /
   `pArray` / `optional` / `pUnion`）。dispatch 先于 `validate` 运行，失败原因形如
@@ -413,6 +418,9 @@ pnpm test:watch        # 监听模式
 
 日常只跑变更相关测试：`pnpm test --changed --maxWorkers=2`（core）或
 `pnpm test:all --changed --maxWorkers=2`（含技能）。确需全量时显式限制并发。
+叠加路径过滤必须写成 `--changed=HEAD <路径…>`（等号给 `--changed` 赋值）；`--changed <路径>`（空格分隔）会把
+路径当成变更集本身而忽略过滤。用 fs/AST 扫源码的静态契约测试不 import 被守护文件，必须加一行
+`void import.meta.glob('../../src/engine/**/*.ts');` 把源码登记进模块图，否则只改源码时 `--changed` 不会选中它。
 
 ## 文件结构
 

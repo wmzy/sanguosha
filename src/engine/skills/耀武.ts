@@ -25,6 +25,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOICE_RT = '耀武/选择';
 const CHOICE_KEY = '耀武/选择结果';
@@ -104,7 +105,7 @@ export function onInit(skill: Skill, state: GameState): void {
             { value: OPT_DRAW, label: '摸一张牌' },
           ],
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
       const choice = ctx.state.localVars[CHOICE_KEY] as string | undefined;

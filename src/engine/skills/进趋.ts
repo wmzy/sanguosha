@@ -28,6 +28,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { getQizhiCount } from '../rules/vars-keys';
 import { currentRequestType, askConfirm, askMandatoryCardChoice, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '进趋';
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
@@ -104,7 +105,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) {
         return;
@@ -121,7 +122,7 @@ export function onInit(skill: Skill, state: GameState) {
         const cardIds = await askMandatoryCardChoice(ctx.state, DISCARD_RT, ownerId, {
           count: excess,
           title: `进趋:弃 ${excess} 张手牌(弃至 ${x} 张)`,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         if (cardIds.length > 0) {
           await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds });

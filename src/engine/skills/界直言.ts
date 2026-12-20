@@ -40,6 +40,7 @@ import type { SkillModule } from '../types';
 import { askChooseTarget, requireRequestType, askConfirm } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { findNextAlive } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界直言';
 const DISPLAY_NAME = '直言';
@@ -88,7 +89,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (confirmed !== true) {
       return;
@@ -98,7 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
     const target = await askChooseTarget(st, TARGET_RT, ownerId, {
       title: '直言:选择一名角色摸一张牌并展示之',
       filter: (_view, t) => st.players[t]?.alive === true,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (typeof target !== 'number' || !st.players[target]?.alive) return;
 

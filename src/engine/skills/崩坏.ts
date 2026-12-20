@@ -19,6 +19,7 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 崩坏族(锁定技)差异参数 */
 export interface BenghuaiOptions {
@@ -84,7 +85,7 @@ export function createBenghuaiSkill(opts: BenghuaiOptions) {
           confirmLabel: '减体力上限',
           cancelLabel: '减体力',
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
 
         if (confirmed) {

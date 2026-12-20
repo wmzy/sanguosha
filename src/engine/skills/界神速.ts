@@ -44,6 +44,7 @@ import {
   runShensuVirtualSlash,
 } from './神速';
 import { JIESHENSU_TARGET_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 请求类型(requestType)——保持 神速/ 前缀(界版键名约定)
 const OPT1_RT = '界神速/opt1'; // 选项1 confirm
@@ -147,7 +148,7 @@ export function onInit(skill: Skill, state: GameState) {
               minTotal: 1,
               maxTotal: 1,
             },
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           const equipCardIdRaw = firstCardIdOf(equipResult);
           if (equipCardIdRaw && equipmentCardIds(ctx.state.players[ownerId]).includes(equipCardIdRaw)) {

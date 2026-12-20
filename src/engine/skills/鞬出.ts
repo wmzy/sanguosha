@@ -48,6 +48,7 @@ import {
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TAG = '鞬出/禁闪';
 const PICK = '鞬出/选牌'; // 选牌询问的 requestType
@@ -172,7 +173,7 @@ export function createJianchuSkill(opts: JianchuOptions) {
           confirmLabel: '发动',
           cancelLabel: '不发动',
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
         if (!confirmed) return;
 
@@ -266,7 +267,7 @@ async function askTargetToDiscard(
       handCount,
     },
     defaultChoice: defaultZone as unknown as Json,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
 
   const zone = typeof pickResult?.zone === 'string' ? pickResult.zone : defaultZone.zone;

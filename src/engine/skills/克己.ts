@@ -25,6 +25,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond, registerPhaseStartHook } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 克己族差异参数(标/界共享实现,差异全部显式注入)。 */
 export interface KejiOptions {
@@ -97,7 +98,7 @@ export function createKejiSkill(opts: KejiOptions) {
         confirmLabel: '跳过',
         cancelLabel: '不跳过',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
 

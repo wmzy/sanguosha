@@ -35,6 +35,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { askChooseTarget, currentRequestType, askConfirm, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { mijiPendingKey, getMijiPending } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界秘计';
 const DISPLAY_NAME = '秘计';
@@ -165,7 +166,7 @@ async function runMijiOnce(
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!activated) {
       return;
@@ -184,7 +185,7 @@ async function runMijiOnce(
     confirmLabel: '分发',
     cancelLabel: '不分发',
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!giveConfirmed) {
     return;
@@ -197,7 +198,7 @@ async function runMijiOnce(
     title: '秘计:选择分发目标(其他角色)',
     filter: (_view: GameView, t: number) =>
       t !== ownerId && state.players[t]?.alive === true,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   if (typeof target !== 'number' || target === ownerId) return;
   if (!state.players[target]?.alive) return;
@@ -217,7 +218,7 @@ async function runMijiOnce(
       cardFilter: { filter: () => true, min: 0, max: x },
     },
     defaultChoice: { cardIds: [] as Json[] },
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   delete state.localVars[GIVE_MAX_VAR];
   const rawCards = state.localVars[GIVE_CARDS_KEY] as string[] | undefined;

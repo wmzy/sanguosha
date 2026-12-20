@@ -43,6 +43,7 @@ import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '界伤逝/confirm';
 
@@ -61,7 +62,7 @@ async function checkTrigger(state: GameState, ownerId: number): Promise<void> {
     confirmLabel: '摸牌',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (confirmed !== true) return;
 

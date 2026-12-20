@@ -22,6 +22,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened, ZHIJI_AWAKENED_KEY } from '../rules/vars-keys';
 import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const AWAKENED_KEY = ZHIJI_AWAKENED_KEY;
 
@@ -52,7 +53,7 @@ async function awakenZhiji(state: GameState, ownerId: number, chooseRt: string):
     confirmLabel: '摸两张牌',
     cancelLabel: '回复1点体力',
     defaultChoice: false,
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
 
   // 2. 执行选择

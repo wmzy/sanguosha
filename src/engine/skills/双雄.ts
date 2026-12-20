@@ -37,6 +37,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { SHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerJudgeCardHook, registerPhaseStartHook, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '双雄/confirm';
 /** turn.vars + view.turnUsage:拼点判定牌颜色(红/黑),供后端 transform validate + 前端 activeWhen 读 */
@@ -108,7 +109,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return; // 不发动 → 默认摸牌
 

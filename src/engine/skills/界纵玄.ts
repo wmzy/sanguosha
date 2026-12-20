@@ -24,6 +24,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, requireRequestType, askConfirm } from '../util/skillRuntime';
 import { findNextAlive } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界纵玄';
 const DISPLAY_NAME = '纵玄';
@@ -99,7 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       if (confirmed !== true) {
         return;
@@ -130,7 +131,7 @@ export function onInit(skill: Skill, state: GameState) {
             }),
           },
           defaultChoice: available[0],
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         const pickedId = st.localVars[PICK_KEY] as string | undefined;
         delete st.localVars[PICK_KEY];
@@ -157,7 +158,7 @@ export function onInit(skill: Skill, state: GameState) {
           confirmLabel: '继续',
           cancelLabel: '完成',
           defaultChoice: false,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         if (again !== true) {
           break;

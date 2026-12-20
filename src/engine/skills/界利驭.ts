@@ -51,6 +51,7 @@ import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界利驭';
 const DISPLAY_NAME = '利驭';
@@ -135,7 +136,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 
@@ -175,7 +176,7 @@ export function onInit(skill: Skill, state: GameState) {
       filter: (view, t) =>
         t !== ownerId && t !== target && view.players[t]?.alive === true,
       defaultChoice: candidates[0],
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (typeof duelTarget !== 'number') return;
     if (duelTarget === ownerId || duelTarget === target) return;

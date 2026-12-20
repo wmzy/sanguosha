@@ -34,6 +34,7 @@ import { setTurnVarUsage } from '../rules/turn-usage';
 import { registerAction, registerAfterHook, declareAlternativeResponse } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 护驾族差异参数(标/界共享实现,差异全部显式注入)。 */
 export interface HujiaOptions {
@@ -130,7 +131,7 @@ export function createHujiaSkill(opts: HujiaOptions) {
                 title: `护驾:曹操(${st.players[ownerId]?.name ?? `P${ownerId}`})需要闪,是否打出一张闪?`,
                 cardFilter: { filter: (c) => c.name === '闪', min: 1, max: 1 },
               },
-              timeout: 15,
+              timeout: TIMEOUT_SEC.cardResponse,
             });
 
             const dodgeCardId = response?.result?.cardId;
@@ -196,7 +197,7 @@ export function createHujiaSkill(opts: HujiaOptions) {
             confirmLabel: '令曹操摸牌',
             cancelLabel: '不发动',
             defaultChoice: false,
-            timeout: 30,
+            timeout: TIMEOUT_SEC.respondDefault,
           });
 
           if (confirmed) {

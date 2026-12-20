@@ -24,6 +24,7 @@ import { frameCards } from '../core/frame';
 import { registerAction, registerJudgeModifier } from '../core/skill';
 import { replaceJudgeCard } from '../flows/judge';
 import { requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 判定替换技(鬼道族)差异参数 */
 export interface JudgeReplaceOptions {
@@ -125,7 +126,7 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
             cardFilter: { filter: (c) => opts.colorFilter(c), min: 1, max: 1 },
           },
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
 
         const replaceCardId = ctx.state.localVars[opts.replaceCardKey] as string | null | undefined;

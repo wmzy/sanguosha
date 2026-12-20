@@ -23,6 +23,7 @@ import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rule
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType, registerRespondForAllSeats, engineCanPlayNowReason } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SUIT_REQUEST = '反间/选花色';
 const SUIT_KEY = '反间/suit';
@@ -84,7 +85,7 @@ export function onInit(skill: Skill, state: GameState): void {
           title: '反间:选择一种花色(猜对则不受伤害，猜错受1点伤害)',
         },
         defaultChoice: TIMEOUT_DEFAULT_SUIT,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       let chosenSuit = st.localVars[SUIT_KEY] as string | undefined;
       if (!chosenSuit || !(SUITS as readonly string[]).includes(chosenSuit)) {

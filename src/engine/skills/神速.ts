@@ -39,6 +39,7 @@ import {
 import { equipmentCardIds } from '../util/player-query';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { skipPhase } from '../rules/skip-phase';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const OPT1_TRIGGER_RT = '神速/opt1-trigger';
 const OPT1_TARGET_RT = '神速/opt1-target';
@@ -126,7 +127,7 @@ export async function askShensuConfirm(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
 }
 
@@ -147,7 +148,7 @@ export async function askShensuKillTarget(
       max: 1,
       filter: (_view: GameView, t: number) => t !== ownerId && state.players[t]?.alive === true,
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   return firstTargetOf(result);
 }
@@ -258,7 +259,7 @@ export function onInit(skill: Skill, state: GameState) {
           minTotal: 1,
           maxTotal: 1,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const equipCardId = firstCardIdOf(equipResult);
       if (!equipCardId || !Object.values(self.equipment).includes(equipCardId)) {

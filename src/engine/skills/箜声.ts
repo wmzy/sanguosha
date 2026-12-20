@@ -32,6 +32,7 @@ import type { SkillModule } from '../types';
 import { askChooseTarget, currentRequestType, requireRequestType, askConfirm, normalizeCardIds } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** owner.vars key:箜声牌 cardId 列表(与良姻共享) */
 const KONGSHENG_KEY = KONGSHENG_CARDS_KEY;
@@ -72,7 +73,7 @@ async function performKongshengPrepare(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) {
     return;
@@ -89,7 +90,7 @@ async function performKongshengPrepare(
       title: '箜声:选择要置于武将牌上的牌',
       cardFilter: { filter: () => true, min: 1, max: self.hand.length },
     },
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   const raw = state.localVars[SELECT_KEY] as string[] | undefined;
   delete state.localVars[SELECT_KEY];
@@ -141,7 +142,7 @@ async function performKongshengEnd(
   const target = await askChooseTarget(state, TARGET_RT, ownerId, {
     title: '箜声:令一名角色使用剩余(装备)牌并失去1点体力',
     filter: (_view, t) => state.players[t]?.alive === true,
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   if (typeof target !== 'number' || !state.players[target]?.alive) return;
 

@@ -12,6 +12,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 内部 requestType/localVars 键名保持原前缀「遗计/」,不改为「界遗计/」
 const CONFIRM_RT = '界遗计/giveConfirm'; // 界郭嘉:是否交牌
@@ -102,7 +103,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '交牌',
         cancelLabel: '不交',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) {
         continue;
@@ -126,7 +127,7 @@ export function onInit(skill: Skill, state: GameState) {
           allowSelf: false,
           targetFilter: (_view, t) => t !== ownerId && ctx.state.players[t]?.alive === true,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const allocation = ctx.state.localVars[ALLOC_KEY] as Allocation | null;

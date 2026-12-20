@@ -48,6 +48,7 @@ import {
   makeConfirmMount,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '巧变';
 
@@ -100,7 +101,7 @@ export async function askConfirmToSkipPhase(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
 }
 
@@ -120,7 +121,7 @@ export async function askDiscardCardForSkip(
       minTotal: 1,
       maxTotal: 1,
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   return firstCardIdOf(result);
 }
@@ -173,7 +174,7 @@ async function stealHandCardOnSkipDraw(
           ctx.state.players[t]?.alive === true &&
           (ctx.state.players[t]?.hand.length ?? 0) > 0,
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     const targets = (ctx.state.localVars[stealTargetsKey] as number[] | undefined) ?? [];
     delete ctx.state.localVars[stealTargetsKey];
@@ -210,7 +211,7 @@ async function moveFieldCardOnSkipPlay(
           ctx.state.players[t]?.alive === true &&
           fieldCardIds(ctx.state, t).length > 0,
       },
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     const srcPlayer = ctx.state.localVars[sourcePlayerKey] as number | undefined;
     delete ctx.state.localVars[sourcePlayerKey];
@@ -232,7 +233,7 @@ async function moveFieldCardOnSkipPlay(
           minTotal: 1,
           maxTotal: 1,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const srcCardId = ctx.state.localVars[sourceCardKey] as string | undefined;
       delete ctx.state.localVars[sourceCardKey];
@@ -251,7 +252,7 @@ async function moveFieldCardOnSkipPlay(
             filter: (_view: GameView, t: number) =>
               ctx.state.players[t]?.alive === true,
           },
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
         const destPlayer = ctx.state.localVars[destPlayerKey] as number | undefined;
         delete ctx.state.localVars[destPlayerKey];

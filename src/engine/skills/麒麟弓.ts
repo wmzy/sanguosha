@@ -9,6 +9,7 @@ import { applyAtom } from '../core/apply';
 import { registerBeforeHook } from '../core/skill';
 import { equippedWeaponIs } from '../util/player-query';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '麒麟弓', description: '武器:杀造成伤害时可弃目标1匹马', isLocked: true };
@@ -52,7 +53,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '麒麟弓:是否弃目标1匹马?',
         confirmLabel: '弃马',
         cancelLabel: '不发动',
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
 

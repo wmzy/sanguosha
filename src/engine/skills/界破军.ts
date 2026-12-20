@@ -52,6 +52,7 @@ import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { totalCardCount, isSlashCardById, ownedCardIds, equipmentCardIds } from '../util/player-query';
 import { JIEPOJUN_REMOVED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界破军';
 const DISPLAY_NAME = '破军';
@@ -159,7 +160,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (useConfirmed !== true) return;
 
@@ -188,7 +189,7 @@ export function onInit(skill: Skill, state: GameState) {
           minTotal: 1,
           maxTotal: Xnow,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const pickedRaw = ctx.state.localVars[LV_CARDS];

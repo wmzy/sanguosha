@@ -38,6 +38,7 @@ import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rule
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, defineConfirmAction, firstTarget, requireRequestType, engineCanPlayNowReason, registerRespondForAllSeats } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界灭计';
 const DISPLAY_NAME = '灭计';
@@ -135,7 +136,7 @@ export function onInit(skill: Skill, state: GameState) {
             cancelLabel: '依次弃两张',
           },
           defaultChoice: false,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         effect = st.localVars[CHOICE_KEY] === 'trick' ? 'trick' : 'twoCards';
         delete st.localVars[CHOICE_KEY];
@@ -164,7 +165,7 @@ export function onInit(skill: Skill, state: GameState) {
             cardFilter: { filter: (c: Card) => isTrickCard(c), min: 1, max: 1 },
           },
           mandatory: true,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         const picked = st.localVars[CARD_KEY] as string | undefined;
         delete st.localVars[CARD_KEY];
@@ -199,7 +200,7 @@ export function onInit(skill: Skill, state: GameState) {
               cardFilter: { filter: () => true, min: 1, max: 1 },
             },
             mandatory: true,
-            timeout: 30,
+            timeout: TIMEOUT_SEC.respondDefault,
           });
           const picked = st.localVars[CARD_KEY] as string | undefined;
           delete st.localVars[CARD_KEY];

@@ -9,6 +9,7 @@ import { applyAtom } from '../core/apply'
 import { currentJudgeCardId } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '天妒/choose';
 
@@ -45,7 +46,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '获得',
       cancelLabel: '不获得',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!want) return;
 

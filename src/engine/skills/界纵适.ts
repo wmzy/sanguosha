@@ -31,6 +31,7 @@ import { registerAfterHook } from '../core/skill';
 import { getCardValue } from '../flows/rank';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界纵适';
 const DISPLAY_NAME = '纵适';
@@ -93,7 +94,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 询问 owner 是否获得
     const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: win ? '纵适:是否获得点数较小的拼点牌?' : '纵适:是否获得你的拼点牌?',
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     if (!confirmed) return;
 

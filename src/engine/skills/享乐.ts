@@ -19,6 +19,7 @@ import type { FrontendAPI, GameState, HookResult, Json, Skill, SkillModule } fro
 import { applyAtom } from '../core/apply';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import { requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否基本牌(杀/闪/桃) */
 function isBasicCard(state: GameState, cardId: string): boolean {
@@ -98,7 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
           title: `享乐:弃置一张基本牌,否则杀对 ${ctx.state.players[ownerId].name} 无效`,
           cardFilter: { filter: (c) => c.type === '基本牌', min: 1, max: 1 },
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
       const discardCardId = ctx.state.localVars['享乐/discardCard'] as string | undefined;

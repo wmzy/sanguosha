@@ -20,6 +20,7 @@ import { activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
 import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -63,7 +64,7 @@ export function onInit(skill: Skill, state: GameState) {
           max: 1,
           filter: (view, t) => t !== from && view.players[t]?.alive === true, // 后端 validate 已校验攻击范围;前端排除自己与死亡角色
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const victim = st.localVars['驱虎/victim'] as number | undefined;

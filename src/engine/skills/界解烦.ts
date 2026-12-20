@@ -43,6 +43,7 @@ import { inAttackRange } from '../rules/distance';
 import { defaultPlayActive } from '../rules/action-active';
 import { defineConfirmAction, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界解烦';
 const DISPLAY_NAME = '解烦';
@@ -158,7 +159,7 @@ export function onInit(skill: Skill, state: GameState) {
               cancelLabel: '令其摸牌',
             },
             defaultChoice: defaultDiscard,
-            timeout: 20,
+            timeout: TIMEOUT_SEC.selectCardOrTarget,
           });
 
           // 读选择:respond 成功且 choice/confirmed=true → 弃武器;否则 → 令摸牌。

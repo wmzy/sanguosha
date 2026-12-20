@@ -25,6 +25,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, registerConfirmRespond, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 结束阶段摸牌技(闭月族)差异参数 */
 export interface EndPhaseDrawOptions {
@@ -83,7 +84,7 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
             confirmLabel: '发动',
             cancelLabel: '不发动',
             defaultChoice: false,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
 
           if (confirmed) {

@@ -8,6 +8,7 @@ import { broadcast } from './_helpers';
 import { applyAtom } from '../core/apply';
 import { handLimit } from '../rules/hand-limit';
 import { cardResponsePreResolveForTarget } from '../core/card-response-availability';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 弃牌保留优先级表(值越大越优先保留,越低越优先被弃)。
  *  引擎超时自动弃置 / AI 启发式(heuristics,经 discardKeepPriorityOf) / 客户端 GameView
@@ -110,7 +111,7 @@ export const 请求回应: AtomDefinition<{
       // 其他 requestType 超时:无操作
     },
     prompt: { type: 'confirm', title: '请回应' },
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
     // 卡牌回应型预检(仅 useCard+cardFilter.filter 的非广播/非强制回应生效):
     //   无手牌→skip;有手牌无匹配牌→silent(短延时,不被询问);有匹配牌→正常。
     //   confirm/choosePlayer/distribute/pickTargetCard/mandatory 等非卡牌回应型 → 正常询问。

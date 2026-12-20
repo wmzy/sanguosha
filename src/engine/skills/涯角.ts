@@ -26,6 +26,7 @@ import { inAttackRange } from '../rules/distance';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** localVars keys */
 
@@ -102,7 +103,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -130,7 +131,7 @@ export function onInit(skill: Skill, state: GameState) {
           max: 1,
           filter: (view, target) => view.players[target]?.alive === true,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const giveTarget = ctx.state.localVars[TARGET_KEY] as number | null;
       if (typeof giveTarget === 'number') {
@@ -147,7 +148,7 @@ export function onInit(skill: Skill, state: GameState) {
         // "攻击范围内包含你" = 该角色能攻击到 owner(inAttackRange(target, owner))
         filter: (_view, t) =>
           ctx.state.players[t]?.alive === true && inAttackRange(ctx.state, t, ownerId),
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (typeof discardTarget !== 'number') return;
       const target = ctx.state.players[discardTarget];

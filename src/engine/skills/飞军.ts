@@ -42,6 +42,7 @@ import {
   toPromptCards,
 } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 请求类型(requestType 前缀 = skillId,见 T1)
 const OPTION_RT = '飞军/option'; // owner:选择效果
@@ -144,7 +145,7 @@ export function onInit(skill: Skill, state: GameState) {
               { value: 'equip', label: '令一名装备区里牌数大于你的角色弃置一张装备' },
             ],
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         option = (st.localVars[OPTION_KEY] as string | undefined) ?? 'hand'; // 超时兜底
         delete st.localVars[OPTION_KEY];
@@ -188,7 +189,7 @@ export function onInit(skill: Skill, state: GameState) {
             max: 1,
             candidates,
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         target = (st.localVars[TARGET_KEY] as number | undefined) ?? candidates[0]; // 超时兜底
         delete st.localVars[TARGET_KEY];
@@ -228,7 +229,7 @@ export function onInit(skill: Skill, state: GameState) {
             title: `飞军:选择一张手牌交给 ${st.players[ownerId]?.name ?? '对方'}`,
             cards: toPromptCards(st, targetPlayer.hand),
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
 
         let giveCardId = st.localVars[GIVE_KEY] as string | undefined;
@@ -259,7 +260,7 @@ export function onInit(skill: Skill, state: GameState) {
             title: '飞军:选择一张装备牌弃置',
             cards: toPromptCards(st, equipIds),
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
 
         let discardCardId = st.localVars[DISCARD_EQUIP_KEY] as string | undefined;

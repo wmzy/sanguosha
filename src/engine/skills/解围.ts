@@ -35,6 +35,7 @@ import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { fieldCardIds, moveFieldCard } from '../flows/field-card';
 import { askPickTargetCard } from '../flows/pick-card-panel';
 import { currentRequestType, askConfirm, blockedByOtherPending, firstCardId, firstTarget, defineConfirmAction, shadowCardId, hasNullifyWindow, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // ── 效果①:装备→无懈可击 转化(影子 id/广播窗口判据走 skillRuntime 共享 helper) ──
 const SHADOW_SUFFIX = '解围';
@@ -234,7 +235,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
 
@@ -252,7 +253,7 @@ export function onInit(skill: Skill, state: GameState) {
           minTotal: 1,
           maxTotal: 1,
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       const discardCardId = ctx.state.localVars[DISCARD_KEY] as string | undefined;
       delete ctx.state.localVars[DISCARD_KEY];
@@ -280,7 +281,7 @@ export function onInit(skill: Skill, state: GameState) {
           filter: (_view, t: number) =>
             ctx.state.players[t]?.alive === true && fieldCardIds(ctx.state, t).length > 0,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const srcPlayer = ctx.state.localVars[SOURCE_PLAYER_KEY] as number | undefined;
       delete ctx.state.localVars[SOURCE_PLAYER_KEY];
@@ -315,7 +316,7 @@ export function onInit(skill: Skill, state: GameState) {
           filter: (_view, t: number) =>
             ctx.state.players[t]?.alive === true && t !== srcPlayer,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const destPlayer = ctx.state.localVars[DEST_PLAYER_KEY] as number | undefined;
       delete ctx.state.localVars[DEST_PLAYER_KEY];

@@ -38,6 +38,7 @@ import { registerAction } from '../core/skill';
 import { pollSeats, requireRequestType } from '../util/skillRuntime';
 import { registerGuEntries, mountGuActions } from './蛊惑';
 import { GUHUO_WITHHELD_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界蛊惑';
 const DISPLAY_NAME = '蛊惑'; // OL 官方技能名(不带"界"前缀)
@@ -81,7 +82,7 @@ async function applyTruthConsequence(state: GameState, questioner: number, yuji:
         cancelLabel: '失去1点体力',
       },
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     // 回应成功且 choice=true → 弃一张手牌;choice=false / 超时 / 跳过(result=null)→ 失体力
     if (response?.result?.choice === true) {
@@ -135,7 +136,7 @@ async function runQuestioning(
           type: 'confirm',
           title: `是否质疑于吉声明为【${declaredName}】的蛊惑?`,
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       // respond 成功且 choice/confirmed=true → 质疑;pass/超时(result=null) → 不质疑
       const result = response?.result;

@@ -31,6 +31,7 @@ import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
 import { TIEQI_TARGET_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TARGET_VAR = TIEQI_TARGET_KEY;
 const TAG = '铁骑/禁闪';
@@ -122,7 +123,7 @@ export function createTieqiSkill(opts: TieqiOptions) {
           confirmLabel: '发动',
           cancelLabel: '不发动',
           defaultChoice: false,
-          timeout: 10,
+          timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!confirmed) return;
 
@@ -256,7 +257,7 @@ export function createLiegongSkill(opts: LiegongOptions) {
           confirmLabel: '发动',
           cancelLabel: '不发动',
           defaultChoice: false,
-          timeout: 10,
+          timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!confirmed) return;
 

@@ -41,6 +41,7 @@ import { applyAtom } from '../core/apply';
 import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 玩家是否拥有红颜系锁定技(红颜/界红颜):黑桃视为红桃。 */
 function hasHongyanVariant(state: GameState, ownerId: number): boolean {
@@ -192,7 +193,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
 
@@ -219,7 +220,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
             filter: (_view, t) => t !== ownerId && ctx.state.players[t]?.alive === true,
           },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
 
       const cardId = ctx.state.localVars[CARD_KEY] as string | undefined;
@@ -247,7 +248,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
           cancelLabel: '②失去体力+获牌',
         },
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const chosenOption = ctx.state.localVars[OPTION_KEY] as string | null;
       delete ctx.state.localVars[OPTION_KEY];

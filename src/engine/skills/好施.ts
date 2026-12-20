@@ -40,6 +40,7 @@ import {
   isOwnDrawPhaseDraw,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const PREFIX = '好施';
 const CONFIRM_RT = '好施/confirm'; // 鲁肃:是否发动好施
@@ -92,7 +93,7 @@ export function registerHaoshiDrawHooks(
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
 
@@ -146,7 +147,7 @@ export function registerHaoshiDrawHooks(
         const chosen = await askChooseTarget(st, CHOOSE_TARGET_RT, ownerId, {
           title: '好施:选择手牌最少的角色(给予手牌)',
           filter: (_view: GameView, t: number) => candidates.includes(t),
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
         if (typeof chosen !== 'number') return;
         target = chosen;
@@ -158,7 +159,7 @@ export function registerHaoshiDrawHooks(
       const giveCards = await askMandatoryCardChoice(st, GIVE_RT, ownerId, {
         count: giveCount,
         title: `好施:选择 ${giveCount} 张牌交给 ${st.players[target].name}`,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       if (giveCards.length > 0) {
         for (const cardId of giveCards) {

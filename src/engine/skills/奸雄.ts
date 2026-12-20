@@ -18,6 +18,7 @@ import type { FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, defineConfirmAction, effectiveCardId, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const WANTCARD_KEY = '奸雄/wantCard';
 
@@ -81,7 +82,7 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
         confirmLabel: drawOne ? '发动' : '获得',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (choice) {
         // 界版两项效果都执行:先摸一张,获得走延迟拿取(见下方 移动牌 after hook);

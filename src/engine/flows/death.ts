@@ -24,6 +24,7 @@ import { applyAtom } from '../core/apply';
 import { loadRuleset } from '../rules/registry';
 import { BUQU_ALIVE_KEY, DEATH_KILLER_KEY, QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 import { pollSeats } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 死亡结算编排函数——对齐 death.md 时机。
  *
@@ -128,7 +129,7 @@ export async function runDyingFlow(state: GameState, targetIdx: number): Promise
           title: `${state.players[targetIdx].name} 濒死,使用桃/酒救援`,
           cardFilter: { filter: canRescueWith(state, playerIdx, targetIdx), min: 1, max: 1 },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.cardResponse,
       });
 
       if (response?.result == null) return 'next'; // 无人回应(超时/跳过)→ 问下一位

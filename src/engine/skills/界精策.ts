@@ -41,6 +41,7 @@ import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { handLimitBonusKey } from '../rules/vars-keys';
 import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界精策';
 const DISPLAY_NAME = '精策';
@@ -166,7 +167,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '摸牌',
       cancelLabel: '不摸',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 

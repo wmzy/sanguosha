@@ -36,6 +36,7 @@ import { askConfirm, requireRequestType } from '../util/skillRuntime';
 import { getCardValue } from '../flows/rank';
 import { HANZHAN_RANDOM_RANK_CARD_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TIAN_YI_PD_RT = '天义/拼点'; // 天义询问目标出拼点牌的 requestType
 const FORCE_CONFIRM_RT = '酣战/随机拼点';
@@ -97,7 +98,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '随机拼点',
         cancelLabel: '正常拼点',
         defaultChoice: false,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (!force) return; // 不发动 → 放行正常询问目标
 
@@ -133,7 +134,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '获得',
       cancelLabel: '不获得',
       defaultChoice: false,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (!gain) return;
 

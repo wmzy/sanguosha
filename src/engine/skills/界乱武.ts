@@ -36,6 +36,7 @@ import {
   defineLuanwuSlashRespondAction,
 } from './乱武';
 import { JIELUANWU_SLASHED_KEY, LUANWU_USED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = LUANWU_USED_KEY;
 /** 他人响应界乱武主询问的 requestType(出杀选择写入/消费均由共享核心负责) */
@@ -92,7 +93,7 @@ export function onInit(skill: Skill, state: GameState) {
                 filter: (_view: GameView, t: number) =>
                   t !== from && st.players[t]?.alive === true,
               },
-              timeout: 20,
+              timeout: TIMEOUT_SEC.selectCardOrTarget,
             });
             const finalTarget = st.localVars[FINAL_TARGET_VAR] as number | undefined;
             delete st.localVars[FINAL_TARGET_VAR];

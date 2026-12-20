@@ -34,6 +34,7 @@ import type { SkillModule } from '../types';
 import { PICK_RESULT_KEY as PICK_KEY } from '../rules/vars-keys';
 import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_NAME = '界补益';
 const DISPLAY_NAME = '补益';
@@ -139,7 +140,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -174,7 +175,7 @@ export function onInit(skill: Skill, state: GameState) {
         equipmentAfter.length > 0
           ? ({ zone: 'equipment', cardId: equipmentAfter[0].cardId })
           : ({ zone: 'hand', handIndex: 0 }),
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
 
     let result = ctx.state.localVars[PICK_KEY] as

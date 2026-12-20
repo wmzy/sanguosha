@@ -26,6 +26,7 @@ import { replaceJudgeCard } from '../flows/judge';
 import { requireRequestType } from '../util/skillRuntime';
 import { equipSlotOf } from '../util/player-query';
 import { GUICAI_REPLACED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 鬼才族(任意牌改判)差异参数 */
 export interface GuicaiOptions {
@@ -146,7 +147,7 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
             },
           },
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
 
         const replaceCardId = ctx.state.localVars[replaceCardKey] as string | null | undefined;

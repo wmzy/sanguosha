@@ -19,6 +19,7 @@ import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond, registerJudgeCardHook } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '暴虐/confirm';
 
@@ -79,7 +80,7 @@ export async function askTyrannyJudgeAfterDamage(
     confirmLabel: '判定',
     cancelLabel: '不判定',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
 }
 

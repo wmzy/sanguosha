@@ -16,6 +16,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
 import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '勤学/choose';
 const AWAKENED_KEY = '勤学/awakened';
@@ -63,7 +64,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '摸两张牌',
       cancelLabel: '回复1点体力',
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
 
     if (confirmed) {

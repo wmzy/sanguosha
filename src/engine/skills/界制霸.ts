@@ -48,6 +48,7 @@ import {
   resolveZhibaRankAfterCompare,
   type ZhibaRankOptions,
 } from './制霸';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界制霸';
 const DISPLAY_NAME = '制霸';
@@ -142,7 +143,7 @@ export function onInit(skill: Skill, state: GameState) {
           requestType: RESP_CARD_RT,
           target: targetIdx,
           title: `制霸:${st.players[ownerId].name} 与你拼点,请出一张手牌`,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         if (!targetCardId) {
           // 目标未出牌:孙策拼点牌进弃牌堆,无事

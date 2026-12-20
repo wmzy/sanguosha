@@ -38,6 +38,7 @@ import {
   registerPhaseStartHook,
 } from '../util/skillRuntime';
 import { JIEJIUSHI_FLIP_BACK_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界落英';
 const DISPLAY_NAME = '落英';
@@ -88,7 +89,7 @@ async function askAndGain(
     confirmLabel: '获得',
     cancelLabel: '不获得',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!want) return 0;
 
@@ -148,7 +149,7 @@ async function recordGainAndMaybeFlipBack(
     confirmLabel: '翻至正面',
     cancelLabel: '保持背面',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!flip) return;
 

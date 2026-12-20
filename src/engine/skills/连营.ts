@@ -35,6 +35,7 @@ import {
   defineConfirmAction,
   type ConfirmActionOptions,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '连营/confirm';
 // 获得/弃置 before-hook 写入:标记本次 atom 涉及陆逊的手牌(值=before 手牌数,>=1)
@@ -222,7 +223,7 @@ const OPTIONS: LianyingOptions = {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
     await applyAtom(state, { type: '摸牌', player: ownerId, count: 1 });

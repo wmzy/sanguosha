@@ -43,6 +43,7 @@ import {
   registerRespondForAllSeats,
 } from '../util/skillRuntime';
 import { registerHaoshiDrawHooks, validateHaoshiDrawRespond } from './好施';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // ── 被动逻辑常量(摸牌逻辑常量由 ./好施 的共享实现按 '界好施' 前缀派生)──
 const PASSIVE_GIVE_RT = '界好施/passiveGive';
@@ -80,7 +81,7 @@ async function triggerPassiveGive(
       title: `好施:是否交给${state.players[owner].name}一张手牌?(可不打=不交)`,
       cardFilter: { filter: () => true, min: 1, max: 1 },
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const cardId = state.localVars[PASSIVE_CARD_KEY] as string | undefined;
   delete state.localVars[PASSIVE_CARD_KEY];

@@ -40,6 +40,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, askChooseTarget, askMandatoryCardChoice, normalizeCardIds, makeConfirmMount, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 内部 requestType/localVars 键名保持原前缀「节命/」,不改为「界节命/」
 const CONFIRM_RT = '界节命/confirm';
@@ -66,7 +67,7 @@ async function runJieMing(state: GameState, ownerId: number): Promise<void> {
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;
 
@@ -74,7 +75,7 @@ async function runJieMing(state: GameState, ownerId: number): Promise<void> {
   const target = await askChooseTarget(state, TARGET_RT, ownerId, {
     title: '节命:选择一名角色(摸X张牌,然后将手牌弃至X张)',
     filter: (_view: GameView, t: number) => state.players[t]?.alive === true,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (typeof target !== 'number') return;
   const targetPlayer = state.players[target];
@@ -96,7 +97,7 @@ async function runJieMing(state: GameState, ownerId: number): Promise<void> {
     const discardIds = await askMandatoryCardChoice(state, DISCARD_RT, target, {
       count: excess,
       title: `节命:需弃置 ${excess} 张手牌(将手牌弃至 ${x} 张)`,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (discardIds.length > 0) {
       await applyAtom(state, { type: '弃置', player: target, cardIds: discardIds });

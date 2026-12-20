@@ -7,6 +7,7 @@ import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { equippedWeaponIs } from '../util/player-query';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return { id, ownerId, name: '寒冰剑', description: '武器:杀造成伤害时可改为依次弃目标2张牌', isLocked: true };
@@ -67,7 +68,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '弃牌',
         cancelLabel: '正常伤害',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
 

@@ -30,6 +30,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, askChooseTarget, askMandatoryCardChoice, requireRequestType } from '../util/skillRuntime';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** owner.vars key:箜声牌 cardId 列表(由 箜声.ts 维护,良姻只读) */
 const KONGSHENG_KEY = KONGSHENG_CARDS_KEY;
@@ -82,7 +83,7 @@ async function performLiangyin(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) {
     return;
@@ -93,7 +94,7 @@ async function performLiangyin(
     title: '良姻:选择一名其他角色',
     filter: (_view, t) =>
       t !== ownerId && state.players[t]?.alive === true,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (typeof target !== 'number' || !state.players[target]?.alive) return;
 
@@ -110,7 +111,7 @@ async function performLiangyin(
       cancelLabel: '各弃一张',
     },
     defaultChoice: true,
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const mode =
     (state.localVars[MODE_KEY] as '摸' | '弃' | undefined) ?? '摸';
@@ -143,7 +144,7 @@ async function performLiangyin(
   const healTarget = await askChooseTarget(state, HEAL_RT, ownerId, {
     title: `良姻:令一名手牌数为${x}的角色回复1点体力(可不选)`,
     filter: (_view, t) => candidates.includes(t),
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   if (typeof healTarget === 'number' && state.players[healTarget]?.alive) {
     await applyAtom(state, {
@@ -163,7 +164,7 @@ async function discardOne(state: GameState, player: number): Promise<void> {
   const cards = await askMandatoryCardChoice(state, DISCARD_RT, player, {
     count: 1,
     title: '良姻:弃置一张牌',
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
   if (cards.length > 0) {
     await applyAtom(state, { type: '弃置', player, cardIds: cards });

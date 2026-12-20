@@ -20,6 +20,7 @@ import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rule
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType, askConfirm, registerRespondForAllSeats, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 目标二选一请求类型。 */
 const CHOICE_REQUEST = '界反间/choice';
@@ -85,7 +86,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '展示并弃置同色牌',
         cancelLabel: '失去1点体力',
         defaultChoice: false,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       if (choseDiscard) {

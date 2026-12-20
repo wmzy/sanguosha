@@ -30,6 +30,7 @@ import {
   isOwnDrawPhaseDraw,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 弃牌选择询问的 requestType(前缀=技能id,符合 T1)。 */
 const DISCARD_RT = '庸肆/弃牌';
@@ -99,7 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
       const cardIds = await askMandatoryCardChoice(st, DISCARD_RT, ownerId, {
         count: toDiscard,
         title: `庸肆:弃置 ${toDiscard} 张牌`,
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       delete st.localVars[DISCARD_COUNT];
       await applyAtom(st, { type: '弃置', player: ownerId, cardIds });

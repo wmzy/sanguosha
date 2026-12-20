@@ -30,6 +30,7 @@ import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
 import { clearPerTurnStateProjected } from '../rules/turn-usage';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const BASE_VAR = '博图/base'; // turn.vars:本回合弃牌堆基线长度
 const LAST_ROUND_KEY = '博图/lastRound'; // player.vars:计数所在轮次
@@ -109,7 +110,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '执行额外回合',
         cancelLabel: '不执行',
         defaultChoice: false,
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (!confirmed) return; // 不发动 → 放行正常回合结束
 

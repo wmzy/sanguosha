@@ -43,6 +43,7 @@ import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { createYinYangState } from '../rules/turn-usage';
 import { currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { isSlashCardById } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '拒战';
 /** 转换态 key(state:player.vars 跨回合持久,无 /usedThisTurn 后缀;view:经 回合用量 atom 投影 turnUsage)。
@@ -167,7 +168,7 @@ export function onInit(skill: Skill, state: GameState) {
         cancelLabel: '不发动',
       },
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!ctx.state.localVars[YANG_CONFIRMED_KEY]) return; // 不发动 → 不翻转
     delete ctx.state.localVars[YANG_CONFIRMED_KEY];
@@ -215,7 +216,7 @@ export function onInit(skill: Skill, state: GameState) {
         cancelLabel: '不发动',
       },
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!ctx.state.localVars[YIN_CONFIRMED_KEY]) return; // 不发动 → 不翻转
     delete ctx.state.localVars[YIN_CONFIRMED_KEY];

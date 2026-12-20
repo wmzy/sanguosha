@@ -33,6 +33,7 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { appendHandOrderEntry } from '../flows/pick-card-panel';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { currentRequestType, askConfirm, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否发动趫猛的 requestType */
 const CONFIRM_REQUEST = '界趫猛/confirm';
@@ -163,7 +164,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return; // 不发动 → 无效果
 
@@ -193,7 +194,7 @@ export function onInit(skill: Skill, state: GameState) {
         handCount: pickOpts.handCount,
       },
       defaultChoice: defaultZone as unknown as Json,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     };
     await applyAtom(ctx.state, pickAtom);
 

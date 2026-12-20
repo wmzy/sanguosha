@@ -13,6 +13,7 @@ import { applyAtom } from '../core/apply'
 import { frameCards } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '颂威/confirm';
 
@@ -60,7 +61,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '摸牌',
       cancelLabel: '不摸',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;
 

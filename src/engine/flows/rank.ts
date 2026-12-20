@@ -34,6 +34,7 @@ import { discardProcessingCard } from '../core/processing-zone';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { HANZHAN_RANDOM_RANK_CARD_KEY } from '../rules/vars-keys';
 import { askResponse, engineCanPlayNowReason, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 拼点/点数牌通用点数:A=1, 2-10=面值, J=11, Q=12, K=13。
  *  各拼点技(天义/驱虎/烈刃/制霸 等)与点数技(界烈弓/界称象/酣战)共用。
@@ -326,7 +327,7 @@ export function registerRankUseAction(
       const win = await askRankCardAndCompare(st, from, target, initiatorCardId, {
         requestType: `${SKILL_ID}/拼点`,
         title: `${opts.displayName}:与 ${st.players[from].name} 拼点,请出一张手牌`,
-        timeout: opts.timeout ?? 30,
+        timeout: opts.timeout ?? TIMEOUT_SEC.respondDefault,
       });
 
       // 3) 结算输赢:发起方点数严格大于目标 = 赢;否则(输或平)没赢

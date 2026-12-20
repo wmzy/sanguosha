@@ -45,6 +45,7 @@ import type { SkillModule } from '../types';
 import { askMandatoryCardChoice, currentRequestType, requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { EQUIP_SLOTS } from '../util/equip-slot';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '界甘露';
 const DISPLAY_NAME = '甘露';
@@ -164,7 +165,7 @@ export function onInit(skill: Skill, state: GameState) {
           max: 2,
           filter: (_view, t) => st.players[t]?.alive === true,
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
 
       const targets = st.localVars[TARGET_KEY] as number[] | undefined;
@@ -198,7 +199,7 @@ export function onInit(skill: Skill, state: GameState) {
         const toDiscard = await askMandatoryCardChoice(st, DISCARD_RT, ownerId, {
           count: X,
           title: `甘露:两人装备数差 ${X} 大于你已损失的体力值 ${lostHp},须弃 ${X} 张手牌`,
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         await applyAtom(st, { type: '弃置', player: ownerId, cardIds: toDiscard });
       }

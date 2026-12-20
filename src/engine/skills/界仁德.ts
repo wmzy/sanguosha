@@ -34,6 +34,7 @@ import { runVirtualSlash } from './cards/_virtualSlash';
 import { createRendeSkill, type RendeOptions } from './仁德';
 import type { SkillModule } from '../types';
 import { JIU_UNLIMITED_KEY, RENDE_BASIC_USED_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 // localVars keys(界刘备视为使用基本牌流程)
 const BASIC_CHOICE_VAR = '仁德/basicChoice';
@@ -111,7 +112,7 @@ const OPTIONS: RendeOptions = {
         ],
       },
       defaultChoice: '不使用',
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
     const choice = state.localVars[BASIC_CHOICE_VAR];
     delete state.localVars[BASIC_CHOICE_VAR];
@@ -136,7 +137,7 @@ const OPTIONS: RendeOptions = {
               state.players[t]?.alive === true &&
               inAttackRange(state, from, t),
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
         const slashTarget = state.localVars[BASIC_TARGET_VAR] as number | undefined;
         delete state.localVars[BASIC_TARGET_VAR];
@@ -162,7 +163,7 @@ const OPTIONS: RendeOptions = {
             return !!tp?.alive && tp.health < tp.maxHealth;
           },
         },
-        timeout: 30,
+        timeout: TIMEOUT_SEC.respondDefault,
       });
       const peachTarget = state.localVars[BASIC_TARGET_VAR] as number | undefined;
       delete state.localVars[BASIC_TARGET_VAR];

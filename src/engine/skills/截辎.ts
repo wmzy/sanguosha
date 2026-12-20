@@ -52,6 +52,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { askChooseTarget, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** localVars key:最近一个正常开始的摸牌阶段所属玩家 */
 const NORMAL_KEY = '截辎/normalDrawPhase';
@@ -159,7 +160,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -167,7 +168,7 @@ export function onInit(skill: Skill, state: GameState) {
     const target = await askChooseTarget(ctx.state, CHOOSE_TARGET_RT, ownerId, {
       title: '截辎:选择一名角色(手牌全场最少且没"辎"→获得"辎";否则其摸一张牌)',
       filter: (view: GameView, t: number) => view.players[t]?.alive === true,
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (typeof target !== 'number') return;
     if (!ctx.state.players[target]?.alive) return;

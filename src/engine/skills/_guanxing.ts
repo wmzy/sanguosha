@@ -27,6 +27,7 @@ import {
   makeConfirmMount,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 观星族(主动技)差异参数 */
 export interface GuanxingOptions {
@@ -86,7 +87,7 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return false;
 
@@ -116,7 +117,7 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
         maxTotal: requiredTop ?? drawCount,
       },
       defaultChoice: false,
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
 
     const top = Array.isArray(arrangement?.top) ? (arrangement.top as string[]) : [];

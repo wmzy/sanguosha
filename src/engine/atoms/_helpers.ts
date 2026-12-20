@@ -33,6 +33,7 @@ import { getBeforeHooks } from '../core/skill';
 import { ASK_CARD_NAME, cardResponsePreResolveForTarget } from '../core/card-response-availability';
 import { removeCard } from '../core/card-map';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** GameView.players 的单条目形状(viewPlayer 的返回元素)。 */
 export type PlayerViewEntry = GameView['players'][number];
@@ -266,9 +267,6 @@ export function clearEquipViewVars(p: PlayerViewEntry, slot: EquipSlot): void {
 
 // ── 卡牌询问型等待 atom 工厂 ──
 
-/** 询问超时秒数:超时 = 不出牌,父流程检查处理区无响应牌继续结算。 */
-const CARD_ASK_TIMEOUT_SEC = 15;
-
 /** 卡牌询问型等待 atom 的工厂(询问杀/询问闪 逐行同构,差异仅 atom type 与响应牌名):
  *  等待 target 打出一张 cardName。prompt 的 cardFilter 与 preResolve 的匹配牌名
  *  均由调用参数派生,与 core/card-response-availability(ASK_CARD_NAME +
@@ -295,7 +293,7 @@ export function makeCardAskAtom(
       // 超时:不出牌,结算继续(父 action 检查处理区无响应牌则继续后续效果)
       onTimeout: async () => {},
       prompt,
-      timeout: CARD_ASK_TIMEOUT_SEC,
+      timeout: TIMEOUT_SEC.cardResponse,
       // 卡牌回应型预检:无手牌→skip;有手牌无响应牌→silent;有响应牌→正常。
       // 若 target 有转化/转交防御技(龙胆/倾国/激将 等)→ 正常询问(不剥夺技能)。
       preResolve: (state, atom) =>

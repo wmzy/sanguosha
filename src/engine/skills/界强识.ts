@@ -33,6 +33,7 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界强识';
 const DISPLAY_NAME = '强识';
@@ -75,7 +76,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '摸牌',
       cancelLabel: '不摸',
       defaultChoice: true,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!draw) return;
     await applyAtom(st, { type: '摸牌', player: ownerId, count: 1 });
@@ -148,7 +149,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
 
@@ -170,7 +171,7 @@ export function onInit(skill: Skill, state: GameState) {
           st.players[t]?.alive === true &&
           (st.players[t]?.hand.length ?? 0) > 0,
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     const target = st.localVars[TARGET_KEY] as number | undefined;
     // 不在此处 delete TARGET_KEY:PICK_RT 的 validate 仍需读取它校验牌在目标手牌中。
@@ -206,7 +207,7 @@ export function onInit(skill: Skill, state: GameState) {
         title: '强识:选择一张牌展示(本阶段使用此类别的牌可摸一张)',
         cards: handCards,
       },
-      timeout: 30,
+      timeout: TIMEOUT_SEC.respondDefault,
     });
 
     const pickedId = st.localVars[PICK_KEY] as string | undefined;

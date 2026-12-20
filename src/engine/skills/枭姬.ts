@@ -21,6 +21,7 @@ import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -42,7 +43,7 @@ async function triggerXiaoji(state: GameState, ownerId: number, count: number): 
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: true,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (confirmed) {
       await applyAtom(state, { type: '摸牌', player: ownerId, count: 2 });

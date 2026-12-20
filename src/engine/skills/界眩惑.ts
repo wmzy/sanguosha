@@ -40,6 +40,7 @@ import { runUseFlow } from '../flows/use-card';
 import { askConfirm, askResponse, cardIdsOf, confirmResultOf, defineConfirmAction, firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界眩惑';
 const DISPLAY_NAME = '眩惑';
@@ -116,7 +117,7 @@ async function runOptionKill(
       filter: (view: GameView, target: number) =>
         target !== X && view.players[target]?.alive === true,
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.skillDecision,
   });
   const Y = firstTargetOf(yResult);
   if (Y === undefined || Y < 0 || !state.players[Y]?.alive) return;
@@ -128,7 +129,7 @@ async function runOptionKill(
       title: '眩惑:选择一张【杀】使用',
       cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
     },
-    timeout: 15,
+    timeout: TIMEOUT_SEC.cardResponse,
   });
   const slashId = firstCardIdOf(slashResult);
   if (slashId === undefined || !state.players[X]?.hand.includes(slashId)) return;
@@ -160,7 +161,7 @@ async function runOptionGain(
         judge: [],
         handCount: 0,
       },
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     const picked = firstCardIdOf(pickedResult);
     if (picked !== undefined && xp.hand.includes(picked)) {
@@ -233,7 +234,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return;
 
@@ -247,7 +248,7 @@ export function onInit(skill: Skill, state: GameState) {
           filter: (view: GameView, target: number) =>
             target !== ownerId && view.players[target]?.alive === true,
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const X = firstTargetOf(xResult);
       if (X === undefined || X < 0 || !ctx.state.players[X]?.alive) return;
@@ -262,7 +263,7 @@ export function onInit(skill: Skill, state: GameState) {
           minTotal: 2,
           maxTotal: 2,
         },
-        timeout: 20,
+        timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       const cards = cardIdsOf(cardsResult);
       if (cards.length !== 2) return;
@@ -299,7 +300,7 @@ export function onInit(skill: Skill, state: GameState) {
               cancelLabel: '法正取得两张手牌',
             },
             defaultChoice: false,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           });
           choice = confirmResultOf(xcResult) === true ? 'kill' : 'gain';
         } else {

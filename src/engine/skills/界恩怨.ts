@@ -40,6 +40,7 @@ import { pushFrame, popFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askConfirm, currentRequestType, defineConfirmAction, registerOnDamagedAsTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界恩怨';
 const DISPLAY_NAME = '恩怨';
@@ -203,7 +204,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '令其摸 1 张',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (aConfirmed !== true) return;
     // 令来源摸 1 张牌
@@ -227,7 +228,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '令来源选择',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (bConfirmed !== true) return;
     if (!ctx.state.players[sourceIdx]?.alive) return; // 法正思考期间来源死亡
@@ -250,7 +251,7 @@ export function onInit(skill: Skill, state: GameState) {
             cancelLabel: '失去 1 点体力',
           },
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.cardResponse,
         });
         sourceChoseCard = ctx.state.localVars[B_SOURCE_CHOICE_KEY] === 'card';
       }
@@ -271,7 +272,7 @@ export function onInit(skill: Skill, state: GameState) {
               max: 1,
             },
           },
-          timeout: 15,
+          timeout: TIMEOUT_SEC.cardResponse,
         });
         const cardId = ctx.state.localVars[B_CARD_KEY] as string;
         if (

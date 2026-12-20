@@ -45,6 +45,7 @@ import {
   registerRespondForAllSeats,
   requireRequestType,
 } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界翦灭';
 const DISPLAY_NAME = '翦灭';
@@ -109,7 +110,7 @@ export function onInit(skill: Skill, state: GameState): void {
             confirmLabel: '红色',
             cancelLabel: '黑色',
             defaultChoice: false,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.skillDecision,
           }),
         );
 
@@ -120,7 +121,7 @@ export function onInit(skill: Skill, state: GameState): void {
             confirmLabel: '红色',
             cancelLabel: '黑色',
             defaultChoice: false,
-            timeout: 15,
+            timeout: TIMEOUT_SEC.cardResponse,
           }),
         );
 

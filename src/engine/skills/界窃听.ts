@@ -31,6 +31,7 @@ import { hasSkillModule } from './registry';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界窃听';
 const DISPLAY_NAME = '窃听';
@@ -108,7 +109,7 @@ async function executeStealEquip(
       handCount: 0,
     },
     defaultChoice: { zone: 'equipment', cardId: equipment[0].cardId } as unknown as Json,
-    timeout: 20,
+    timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
 
   const result = state.localVars[PICK_RESULT_KEY] as
@@ -245,7 +246,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '发动',
       cancelLabel: '不发动',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
 
     if (!triggered) {
@@ -273,7 +274,7 @@ export function onInit(skill: Skill, state: GameState) {
           confirmLabel: '夺装备',
           cancelLabel: '摸一张牌',
           defaultChoice: false,
-          timeout: 15,
+          timeout: TIMEOUT_SEC.skillDecision,
         });
         if (steal) {
           await executeStealEquip(ctx.state, ownerId, turnPlayer);

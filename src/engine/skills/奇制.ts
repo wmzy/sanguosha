@@ -32,6 +32,7 @@ import { QIZHI_COUNT_KEY as COUNT_VAR, getQizhiCount } from '../rules/vars-keys'
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
 import { askChooseTarget, currentRequestType, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
 import { hasDiscardableCards } from '../util/player-query';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '奇制';
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
@@ -132,7 +133,7 @@ export function onInit(skill: Skill, state: GameState) {
         cancelLabel: '不发动',
       },
       defaultChoice: false,
-      timeout: 10,
+      timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!ctx.state.localVars[CONFIRM_KEY]) {
       delete ctx.state.localVars[CONFIRM_KEY];
@@ -151,7 +152,7 @@ export function onInit(skill: Skill, state: GameState) {
         t !== ownerId &&
         ctx.state.players[t]?.alive === true &&
         hasDiscardableCards(ctx.state.players[t]),
-      timeout: 20,
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (typeof targetIdx !== 'number') return;
 

@@ -45,6 +45,7 @@ import { DANGXIAN_EXTRA_PHASE_VIEW_KEY, DANGXIAN_NO_RANGE_VIEW_KEY } from '../ru
 import { setTurnVarUsage, projectTurnUsage } from '../rules/turn-usage';
 import { pickRandom } from '../util/rng';
 import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '当先';
 
@@ -160,7 +161,7 @@ export function onInit(skill: Skill, state: GameState) {
       confirmLabel: '获得杀',
       cancelLabel: '不获得',
       defaultChoice: false,
-      timeout: 15,
+      timeout: TIMEOUT_SEC.skillDecision,
     });
 
     if (confirmed) {
@@ -177,7 +178,7 @@ export function onInit(skill: Skill, state: GameState) {
           cancelLabel: '弃牌堆',
         },
         defaultChoice: false,
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
 
       const source = ctx.state.localVars[SOURCE_KEY] as string | undefined;
@@ -212,7 +213,7 @@ export function onInit(skill: Skill, state: GameState) {
       await applyAtom(ctx.state, {
         type: '出牌窗口',
         player: ownerId,
-        timeout: 50,
+        timeout: TIMEOUT_SEC.playWindow,
       });
     }
 

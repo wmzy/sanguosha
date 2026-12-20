@@ -23,6 +23,7 @@ import { runUseFlow } from '../flows/use-card';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界诛害';
 const DISPLAY_NAME = '诛害';
@@ -146,7 +147,7 @@ export function onInit(skill: Skill, state: GameState) {
         confirmLabel: '发动',
         cancelLabel: '不发动',
         defaultChoice: false,
-        timeout: 10,
+        timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) {
         return;
@@ -166,7 +167,7 @@ export function onInit(skill: Skill, state: GameState) {
           title: '诛害:选择一张杀',
           cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
         },
-        timeout: 15,
+        timeout: TIMEOUT_SEC.skillDecision,
       });
       const killCardId = ctx.state.localVars[PICK_KEY] as string | undefined;
       delete ctx.state.localVars[PICK_KEY];

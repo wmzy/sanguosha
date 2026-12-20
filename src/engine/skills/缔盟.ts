@@ -23,6 +23,7 @@ import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rule
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { askMandatoryCardChoice, askResponse, requireRequestType, defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 缔盟族差异参数。 */
 export interface DimengOptions {
@@ -86,7 +87,7 @@ export async function askMandatoryDiscard(
   const discardCards = await askMandatoryCardChoice(st, discardRt, ownerId, {
     count: actualDiscard,
     title,
-    timeout: 30,
+    timeout: TIMEOUT_SEC.respondDefault,
   });
   if (discardCards.length > 0) {
     await applyAtom(st, { type: '弃置', player: ownerId, cardIds: discardCards, voluntary: true });
@@ -141,7 +142,7 @@ export function createDimengSkill(opts: DimengOptions) {
             filter: (_view: GameView, t: number) =>
               t !== ownerId && st.players[t]?.alive === true,
           },
-          timeout: 30,
+          timeout: TIMEOUT_SEC.respondDefault,
         });
 
         const targets = targetResult && Array.isArray(targetResult.targets)

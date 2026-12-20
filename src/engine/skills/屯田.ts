@@ -35,6 +35,7 @@ import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
 import { DISTANCE_ATTACK_MOD_KEY } from '../rules/vars-keys';
 import { askConfirm, makeConfirmMount, registerConfirmRespond, registerJudgeCardHook } from '../util/skillRuntime';
+import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '屯田/confirm';
 const CONFIRMED_VAR = '屯田/判定确认';
@@ -145,7 +146,7 @@ export async function askAndJudgeTunTian(
     confirmLabel: '发动',
     cancelLabel: '不发动',
     defaultChoice: false,
-    timeout: 10,
+    timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;
 
