@@ -22,6 +22,10 @@ const engineRoot = path.resolve(
   '../../src/engine',
 );
 
+// 模块图依赖声明(不执行任何模块):本测试用 fs 扫描 viewDistance.ts 与技能源码,`vitest --changed`
+// 只按 import 图选测试,没有这行时只改技能文件的距离投影写法本契约不会被选中。
+void import.meta.glob('../../src/engine/**/*.ts');
+
 /** 去掉注释的字符串(单趟状态机:代码/行注释/块注释/字符串四态)。
  *  不能用两条独立正则:注释文本里出现 `/*`(如 雄乱.ts 的 turnUsage['杀/unlimited/*'])
  *  会被块注释正则误当开启符,吞掉后面的真实代码造成漏报。已知局限:不追踪正则字面量

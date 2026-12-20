@@ -17,6 +17,10 @@ import { buildSkillModuleSpecs } from '../../src/engine/skills/registry';
 import { importSkillModuleById } from '../../src/engine/skills/loaders';
 import { DEFAULT_SKILLS } from '../../src/engine/atoms/选将';
 
+// 模块图依赖声明(不执行任何模块):本测试用 fs 扫描源码目录,`vitest --changed` 只按 import 图选测试,
+// 没有这行时只改技能文件(新增未注册死文件 / 改名)本契约不会被选中。
+void import.meta.glob('../../src/engine/**/*.ts');
+
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const engineRoot = resolve(repoRoot, 'src/engine');
 

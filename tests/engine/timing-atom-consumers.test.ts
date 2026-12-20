@@ -20,6 +20,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
+// 模块图依赖声明(不执行任何模块):本测试用 fs + TS AST 扫描源码,`vitest --changed` 只按 import 图
+// 选测试,没有这行时只改 atom / hook 消费方文件本契约不会被选中。
+void import.meta.glob('../../src/engine/**/*.ts');
+
 const ENGINE_DIR = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../../src/engine');
 const ATOMS_DIR = path.join(ENGINE_DIR, 'atoms');
 

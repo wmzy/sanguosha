@@ -41,6 +41,10 @@ import { slashTargetMax, registerSlashTargetProvider } from '../../src/engine/ru
 import { SkillTestHarness, makeCard, makePlayer as sharedMakePlayer } from '../engine-harness';
 import '../../src/engine/atoms';
 
+// 模块图依赖声明(不执行任何模块):本测试用 fs 扫描技能源码,`vitest --changed` 只按 import 图选测试,
+// 没有这行时只改某个技能文件的投影写法本契约不会被选中。
+void import.meta.glob('../../src/engine/**/*.ts');
+
 // ─── 公共构造 ──────────────────────────────────────────────
 
 function makePlayer(opts: { index: number; name: string; hand?: string[]; skills?: string[] }) {
