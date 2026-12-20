@@ -67,17 +67,12 @@ function getNeighbors(state: GameState, ownerId: number): number[] {
   return result;
 }
 
-/** 计算本次使用的 X 值(并按需重置轮次计数) */
+/** 计算本次使用的 X 值(纯函数:validate 与 execute 共用,不改 state):
+ *  X = 本轮已以此法用酒的次数 + 1;上一轮的计数在新一轮不生效(计数在 execute 消费时重置)。 */
 function computeX(state: GameState, ownerId: number): number {
   const player = state.players[ownerId];
   const lastRound = player.vars[LAST_ROUND_KEY] as number | undefined;
-  const currentRound = state.turn.round;
-  if (lastRound !== currentRound) {
-    // 新轮次:重置
-    player.vars[USED_ROUND_KEY] = 0;
-    player.vars[LAST_ROUND_KEY] = currentRound;
-  }
-  const used = (player.vars[USED_ROUND_KEY] as number | undefined) ?? 0;
+  const used = lastRound === state.turn.round ? ((player.vars[USED_ROUND_KEY] as number | undefined) ?? 0) : 0;
   return used + 1;
 }
 
@@ -141,9 +136,9 @@ export function onInit(skill: Skill, state: GameState) {
       // 移去前 X 张醇(物理牌仍留弃牌堆,"移去"= 从醇 earmark 列表删除)
       list.splice(0, x);
       s.players[ownerId].vars[醇_KEY] = list;
-      // 增加本轮使用计数
-      const used = (s.players[ownerId].vars[USED_ROUND_KEY] as number | undefined) ?? 0;
-      s.players[ownerId].vars[USED_ROUND_KEY] = used + 1;
+      // 记本轮使用计数(新一轮从 1 起算):X 即消费后的「本轮已用次数」
+      s.players[ownerId].vars[USED_ROUND_KEY] = x;
+      s.players[ownerId].vars[LAST_ROUND_KEY] = s.turn.round;
       // 标记已救援(求桃循环据此判定救援生效)
       s.localVars[QIUTAO_SAVED_KEY] = true;
     },

@@ -117,7 +117,7 @@ describe('回合内 view 键重连重建(双雄/界双雄/审时/成略/界当�
       const state = mkState();
       await applyAtom(state, { type: '回合用量', player: 0, key, value });
 
-      // 镜像已落 turn.vars(缺失 = 键未注册进 TURN_SCOPED_VIEW_KEYS,重连必丢)
+      // 镜像已落 turn.vars(buildView 据此重建 turnUsage;缺失 = 该键没走「回合用量」通道,重连必丢)
       expect(state.turn.vars[viewMirrorKey(0, key)]).toBe(value);
 
       // 当前回合玩家:重连/初始视图重建该键(前端 activeWhen 据此恢复按钮/门控)

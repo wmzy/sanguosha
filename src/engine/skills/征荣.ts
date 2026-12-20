@@ -158,7 +158,7 @@ export function onInit(skill: Skill, state: GameState) {
           max: 1,
           candidates: [...eligible],
         },
-        defaultChoice: eligible[0] as unknown as Json,
+        defaultChoice: eligible[0],
         timeout: TIMEOUT_SEC.skillDecision,
       });
       const picked = ctx.state.localVars[TARGET_KEY];

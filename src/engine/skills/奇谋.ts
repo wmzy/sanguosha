@@ -97,7 +97,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
             label: `失去 ${i + 1} 点体力`,
           })),
         },
-        defaultChoice: '1' as unknown as Json,
+        defaultChoice: '1',
         timeout: TIMEOUT_SEC.respondDefault,
       });
       const x = st.localVars[X_KEY];

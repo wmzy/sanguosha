@@ -104,7 +104,7 @@ export function onInit(skill: Skill, state: GameState) {
           minTotal: 0,
           maxTotal: maxReplace,
         },
-        defaultChoice: [] as unknown as Json,
+        defaultChoice: [],
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       const selected = (ctx.state.localVars[REPLACE_KEY] as string[] | undefined) ?? [];

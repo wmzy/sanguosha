@@ -26,7 +26,7 @@
 //   b. 每个判据读取须满足其一:
 //        (1) view 侧有同模式读取(…turnUsage[KEY] / projectPlayer 的直接投影 /
 //            viewDistance 豁免登记表的 key / turnUsage 前缀聚合的 startsWith);
-//        (2) 在投影通道中(TURN_SCOPED_VIEW_KEYS 成员,或某处经「回合用量」通道写入同模式键);
+//        (2) 在投影通道中(某处经「回合用量」通道 / setPlayerVarUsage 等写入同模式键);
 //        (3) 在 ENGINE_ONLY_KEYS 白名单里(每条必须带理由;过期条目报错)。
 //      三者都不满足 = 违约。真正的客户端盲区(引擎按该键拒绝/取消,客户端却无从得知)登记在
 //      KNOWN_GAPS:允许通过但必须显式上报(每条带理由,过期同样报错)——它不是修复,是欠账清单。
@@ -45,14 +45,11 @@
 //   - 经对象传递的回调(targetFilter.filter / cardFilter)无法按名解析,不计入判据;
 //   - 整表遍历(Object.keys(vars) 等)与求不出具体键的读取逐个列进报告,不参与判定;
 //   - view 侧只扫 src/engine/** 与 src/gameview/**,不含 src/client/**;
-//   - TURN_SCOPED_VIEW_KEYS 只是「声明即注册」的清单,src 内没有运行时消费方——成员资格
-//     不等于真的投影过,(2) 的另一半(通道写入)才是实证。
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import * as varsKeys from '../../src/engine/rules/vars-keys';
 
 // 模块图依赖声明(不执行任何模块):本测试用 fs + TS AST 静态扫描源码,不 import 被守护的技能文件,
 // `vitest --changed` 只按 import 图选测试——没有这两行,只改技能 / 判据 / 投影文件时本契约
@@ -1529,8 +1526,6 @@ function covers(outer: string, inner: string): boolean {
 
 // ─── 覆盖判定 ──────────────────────────────────────────────
 
-const TURN_SCOPED: ReadonlySet<string> = new Set(varsKeys.TURN_SCOPED_VIEW_KEYS);
-
 function groupByFile(refs: BoundRef[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const r of refs) out.set(r.file.rel, [...(out.get(r.file.rel) ?? []), r.pattern]);
@@ -1539,7 +1534,7 @@ function groupByFile(refs: BoundRef[]): Map<string, string[]> {
 const VIEW_BY_FILE = groupByFile(VIEW_READS);
 const CHANNEL_BY_FILE = groupByFile(CHANNEL_REFS);
 const ALL_VIEW_PATTERNS = VIEW_READS.map((r) => r.pattern);
-const ALL_CHANNEL_PATTERNS = [...CHANNEL_REFS.map((r) => r.pattern), ...TURN_SCOPED];
+const ALL_CHANNEL_PATTERNS = CHANNEL_REFS.map((r) => r.pattern);
 const DIRECT_PROJECTED = [
   ...new Set(
     VARS_ACCESSES.filter((acc) => {
@@ -1655,7 +1650,6 @@ const REPORT = {
     site: r.site,
     unbound: r.unbound ?? false,
   })),
-  turnScoped: [...TURN_SCOPED],
   directProjected: DIRECT_PROJECTED,
   skillWrites: SKILL_WRITES.map((w) => ({
     pattern: w.pattern,

@@ -108,7 +108,7 @@ async function executeStealEquip(
       judge: [],
       handCount: 0,
     },
-    defaultChoice: { zone: 'equipment', cardId: equipment[0].cardId } as unknown as Json,
+    defaultChoice: { zone: 'equipment', cardId: equipment[0].cardId },
     timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
 

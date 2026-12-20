@@ -172,7 +172,7 @@ export function onInit(skill: Skill, state: GameState): void {
               },
             },
           },
-          defaultChoice: [] as unknown as Json,
+          defaultChoice: [],
           timeout: TIMEOUT_SEC.respondDefault,
         });
         const targetsRaw = st.localVars[TARGETS_KEY];

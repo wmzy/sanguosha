@@ -3,6 +3,7 @@
 - 状态:已接受
 - 日期:2026-08-14
 - 关联:ADR 0026(统一引擎架构)、ADR 0027/0028(引擎顶层函数)
+- 修订(2026-12-20):规则包实现(`身份局.ts`/`1v1.ts`)与开局组合根(`bootstrap`/`registerSkillsFromState`/`checkGameOver`)已移至 `src/engine/modes/`;模式接口与动态加载表留在 `rules/types.ts`、`rules/registry.ts`(接口在基础层、实现在装配层)。下文的 `rules/身份局.ts`、`rules/1v1.ts` 与「core 经 registry 动态加载」是当时的位置,现状以 `docs/architecture/引擎架构.md` §9 为准。
 
 ## 背景与动机
 

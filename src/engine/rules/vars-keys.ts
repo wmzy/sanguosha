@@ -142,9 +142,9 @@ export function clearPerTurnState(state: GameState): void {
 
 // ── turn 作用域具名 view 投影键:单一声明点 ──────────────────
 //
-// 具名键原先三处登记(技能文件别名 + 本文件常量 + TURN_SCOPED_VIEW_KEYS 数组),
+// 具名键原先三处登记(技能文件别名 + 本文件常量 + 一份清单数组),
 // 漏一处即 view-projection desync。统一为 defineTurnScopedViewKey 单点声明:
-// 声明即注册(自动收进 TURN_SCOPED_VIEW_KEYS),技能文件只 import 常量,不再自带字符串。
+// 技能文件只 import 常量,不再自带字符串。
 
 /** turn 作用域 view 投影键声明(state 权威 key + view 投影 key)。 */
 export interface TurnScopedViewKey {
@@ -154,13 +154,10 @@ export interface TurnScopedViewKey {
   readonly viewKey: string;
 }
 
-const turnScopedViewKeys: string[] = [];
-
-/** 声明一个 `{技能}/{属性}` 命名空间的回合内 view 投影键,并自动收进 TURN_SCOPED_VIEW_KEYS。
+/** 声明一个 `{技能}/{属性}` 命名空间的回合内 view 投影键。
  *  stateKey/viewKey 当前恒同字符串(同一 key 两侧使用);分开返回以便未来分叉。 */
 export function defineTurnScopedViewKey(skill: string, attr: string): TurnScopedViewKey {
   const key = `${skill}/${attr}`;
-  if (!turnScopedViewKeys.includes(key)) turnScopedViewKeys.push(key);
   return { stateKey: key, viewKey: key };
 }
 
@@ -206,9 +203,8 @@ export function viewMirrorKey(player: number, key: string): string {
  *  镜像按玩家座次存储(而非仅当前回合玩家),以覆盖被借刀/挑衅/激将等强制用牌在他人回合
  *  触发的回合用量；「回合结束」清空整个 turn.vars,所有镜像随之清理。
  *  限一次标记等只有显式通过「回合用量」atom 投影才会进入 view.turnUsage,
- *  不再从 player.vars 自动捞取内部状态。
- *  清单由上方 defineTurnScopedViewKey 声明时自动收集(单一声明点,勿手工维护)。 */
-export const TURN_SCOPED_VIEW_KEYS: readonly string[] = turnScopedViewKeys;
+ *  不再从 player.vars 自动捞取内部状态。哪些键会被投影没有清单:以「回合用量」通道的写入点为准
+ *  (tests/engine/vars-projection-contract.test.ts 据此对账「引擎判据读到的键都已投影」)。 */
 
 // ── helpers:带后缀/前缀的拼接 key ──────────────────────────
 
