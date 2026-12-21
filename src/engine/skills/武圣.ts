@@ -34,6 +34,9 @@ export interface WushengOptions {
   diamondSlashNoDistanceLimit?: boolean;
 }
 
+/** 界版原料区域声明(红色牌含装备区):使无头枚举/浏览器与 includesEquipment 校验同源 */
+const EQUIP_INCLUDED_ZONES: Array<'手牌' | '装备'> = ['手牌', '装备'];
+
 /**
  * 武圣族(武圣/界武圣)技能工厂:红色牌(标版仅手牌,界版含装备区)当【杀】
  * 使用或打出的完整三件套。时机:出杀路径(自己回合出牌阶段)或回应路径
@@ -53,7 +56,12 @@ export function createWushengSkill(opts: WushengOptions) {
       prompt: {
         type: 'useCardAndTarget',
         title: '选择一张红色牌当杀使用',
-        cardFilter: { filter: (c: Card) => c.color === '红', min: 1, max: 1 },
+        cardFilter: {
+          filter: (c: Card) => c.color === '红',
+          min: 1,
+          max: 1,
+          ...(opts.includeEquipment ? { zones: EQUIP_INCLUDED_ZONES } : {}),
+        },
         targetFilter: {
           min: 1,
           max: 1,

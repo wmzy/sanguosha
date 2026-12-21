@@ -1,37 +1,28 @@
+// src/engine/skills/界据守.ts
 // 界据守(界曹仁·主动技):结束阶段,你可以翻面并摸四张牌,然后弃置一张手牌
 //   (若弃置的是装备牌则改为使用之)。
 //
 // 与标版据守的区别:
-//   - 标版:翻面摸 3,跳过下一回合。
-//   - 界版:翻面摸 4,然后弃置一张手牌(若为装备牌则装备之)。仍跳过下一回合。
+//   - 标版:不添加 '据守/翻面' 标签(OL 加强版不跳过整回合)。
+//   - 界版:翻面并跳过下一回合;询问/条件/效果体/弃牌步骤/respond 注册复用标版据守
+//     导出的 registerJushouFamily,仅注入 skipTag/flipOnUse 与 requestType/标题差异。
 //
 // 实现(基于标版据守):
-//   - use action:结束阶段发动 → 加翻面标签 + 摸 4 张 → 选一张手牌弃置/装备 → 标记已用。
-//     前置校验/弃置装备步骤/respond 注册复用标版据守导出的共享核心
-//     (validateJushouUse/jushouDiscardOrEquip/registerJushouDiscardRespond),
-//     仅询问 requestType('界据守/弃牌')与弹窗标题前缀不同。
+//   - 结束阶段入口:阶段开始(回合结束) before-hook(标/界共享)——旧的主动 use 动作
+//     在真实回合链里不可达,已移除。条件满足(自己回合/存活/未翻面/本回合未用)时
+//     askConfirm 询问;确认 → 加翻面标签 + 摸 4 张 → 选一张手牌弃置/装备 → 标记已用。
 //   - 翻面标签触发下一回合跳过(机制与悲歌/放逐一致,before-hook 消费标签 + cancel 阶段)。
-//   - 内部标签/localVars/requestType 键名保持原前缀 '据守/xxx'(不改为 '界据守/xxx')。
-import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
-import { applyAtom } from '../core/apply'
-import { popFrame, pushFrame } from '../core/frame';
-import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
-import { markOncePerTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
+//   - 内部标签/每回合限一次 vars 键沿用 '据守/翻面'、'据守/usedThisTurn';
+//     弃牌询问 requestType 为 '界据守/弃牌',confirm 询问 requestType 为 '界据守/confirm'。
+import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
+import { registerFlipSkipTurnHooks } from '../flows/face-down';
 import { defineConfirmAction } from '../util/skillRuntime';
-import {
-  validateJushouUse,
-  jushouDiscardOrEquip,
-  registerJushouDiscardRespond,
-} from './据守';
-import {
-  JIEJUSHOU_DISCARDED_KEY,
-  JUSHOU_FLIPPED_KEY,
-  JUSHOU_USED_THIS_TURN_KEY,
-} from '../rules/vars-keys';
+import { registerJushouFamily } from './据守';
+import { JIEJUSHOU_DISCARDED_KEY, JUSHOU_FLIPPED_KEY } from '../rules/vars-keys';
 
 const SKIP_TAG = JUSHOU_FLIPPED_KEY;
-const USED_KEY = JUSHOU_USED_THIS_TURN_KEY;
+const CONFIRM_RT = '界据守/confirm';
+const CONFIRM_TITLE = '是否发动据守?(翻面摸四张,然后弃置一张手牌)';
 const DISCARD_RT = JIEJUSHOU_DISCARDED_KEY;
 const DISCARD_PROMPT_TITLE = '界据守:选择一张手牌弃置(装备牌将改为使用)';
 
@@ -47,52 +38,26 @@ export function createSkill(id: string, ownerId: number): Skill {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  // ── use:主动发动界据守 ────────────────────────────────
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'use',
-    (state: GameState, _params: Record<string, Json>) =>
-      validateJushouUse(state, ownerId, { skipTag: SKIP_TAG }),
-    async (state: GameState, _params: Record<string, Json>) => {
-      // 限一次标记:同步设 vars + 回合用量 atom 投影 view(防 dispatch 重入)
-      await markOncePerTurn(state, ownerId, '据守');
-      await pushFrame(state, '界据守', ownerId, {});
-      try {
-        // 翻面:加标签(下一回合开始时被消费)
-        await flipFaceDown(state, ownerId, '据守');
-        // 摸四张牌,然后弃置一张手牌(若为装备牌则改为使用之)(标/界共享)
-        await applyAtom(state, { type: '摸牌', player: ownerId, count: 4 });
-        await jushouDiscardOrEquip(state, ownerId, DISCARD_RT, DISCARD_PROMPT_TITLE);
-      } finally {
-        await popFrame(state);
-      }
-    },
-  );
-
-  // ── respond:玩家选择弃置/使用的手牌(标/界共享注册)──
-  registerJushouDiscardRespond(state, skill.id, ownerId, DISCARD_RT);
+  // ── 结束阶段入口 + confirm/弃牌 respond(标/界共享注册)──
+  registerJushouFamily(state, skill.id, ownerId, {
+    skillId: skill.id,
+    confirmRt: CONFIRM_RT,
+    confirmTitle: CONFIRM_TITLE,
+    discardRt: DISCARD_RT,
+    discardPromptTitle: DISCARD_PROMPT_TITLE,
+    skipTag: SKIP_TAG,
+    flipOnUse: true,
+  });
 
   // ── 下一回合跳过:共用 face-down 通用版 hook 对(准备阶段消费翻面标签 + skipAll,
   //    阶段结束(准备) before-hook 主动推进回合) ────────────────
   registerFlipSkipTurnHooks(state, skill.id, ownerId, '据守');
-
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {
-  defineConfirmAction(api, 'use', {
+  defineConfirmAction(api, 'respond', {
     label: '界据守',
-    title: '是否发动据守?(翻面摸四张,然后弃置一张手牌)',
-    activeWhen: (ctx) => {
-      if (ctx.view.currentPlayerIndex !== ctx.perspectiveIdx) return false;
-      const phase = ctx.view.phase;
-      if (phase !== '弃牌' && phase !== '回合结束') return false;
-      const p = ctx.view.players[ctx.perspectiveIdx];
-      if (!p) return false;
-      if (p.turnUsage?.[USED_KEY]) return false;
-      return true;
-    },
+    title: CONFIRM_TITLE,
   });
 }
 

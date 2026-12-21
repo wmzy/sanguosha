@@ -17,6 +17,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = playerMaker({ character: '曹仁' });
@@ -118,5 +121,73 @@ describe('解围', () => {
     await waitForStable(harness.state);
 
     expect(harness.state.pendingSlots.get(0)).toBeUndefined();
+  });
+
+  // ─── 枚举漂移回归:效果①原料区域(装备区) ─────────────────────
+  it('枚举回归:无懈窗口下只枚举装备区原料(手牌里的装备牌不枚举),装备区牌转化提交被接受', async () => {
+    const wz = makeCard('wz', '无中生有', '♥', '2', '锦囊牌');
+    const handEquip = makeCard('gn', '诸葛连弩', '♣', 'A', '装备牌'); // 手牌里的装备牌:不是解围原料
+    const equipped = makeCard('dl', '的卢', '♣', '5', '装备牌'); // 装备区
+    const state = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '张飞',
+          hand: ['wz'],
+          skills: ['无中生有', '无懈可击'],
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P0',
+          character: '界曹仁',
+          hand: ['gn'],
+          equipment: { 防御马: 'dl' },
+          skills: ['解围', '无懈可击'],
+          health: 4,
+          maxHealth: 4,
+        }),
+      ],
+      cardMap: { wz, gn: handEquip, dl: equipped },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+    const P0 = harness.player('P0');
+
+    // P1 出无中生有 → 无懈可击广播窗口
+    await P1.useCardAndTarget('无中生有', 'wz', [0]);
+    P1.expectPending('请求回应');
+
+    // 无头枚举 + 审计(座次 1 = 界曹仁)
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 1);
+    const actions = enumerateBotActions(buildView(harness.state, 1), 1, skillActions);
+    expect(auditActionEnumeration(harness.state, 1, skillActions)).toEqual([]);
+
+    const jwActions = actions.filter((a) =>
+      a.message.preceding?.some((p) => p.skillId === '解围'),
+    );
+    // 修复前:手牌优先的原料池只取手牌里的装备牌 gn → 枚举出 preceding 必被拒
+    // (「现在不能使用解围」);修复后:严格按声明区域 ['装备'] 只取装备区的 dl。
+    expect(jwActions).toHaveLength(1);
+    expect(jwActions[0].message.skillId).toBe('无懈可击');
+    expect(jwActions[0].message.actionType).toBe('respond');
+    expect(jwActions[0].message.params).toMatchObject({ cardId: 'dl#解围' });
+    expect(jwActions[0].message.preceding?.[0]?.params).toMatchObject({ cardId: 'dl' });
+
+    // 装备区牌转化提交被接受:卸下 → 当作影子无懈可击 → 抵消 P1 的无中生有
+    await P0.transformThenRespond('解围', { cardId: 'dl' }, '无懈可击', {
+      cardId: 'dl#解围',
+    });
+    expect(harness.state.cardMap['dl#解围']?.name).toBe('无懈可击');
+    expect(harness.state.players[1].equipment['防御马']).toBeUndefined(); // 已卸下
+    // 反无懈窗口 → P1 不反无懈
+    P1.expectPending('请求回应');
+    await P1.pass();
+    await waitForStable(harness.state);
+    // 无中生有被抵消 → P1 未摸牌(手牌只因用掉 wz 而减少)
+    expect(harness.state.zones.discardPile).toEqual(expect.arrayContaining(['wz', 'dl']));
   });
 });

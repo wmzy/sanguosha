@@ -306,6 +306,8 @@ export function GameViewComponentImpl({
     handCardPlayability,
     transformMode,
     transformWrapperName,
+    transformEquipCandidateIds,
+    transformSelectedEquipIds,
     activeDistribute,
     isDistributeActive,
     distSelected,
@@ -901,6 +903,8 @@ export function GameViewComponentImpl({
               onEquipCardClick={handleEquipCardClick}
               respondCandidateEquipIds={respondCandidateEquipIds}
               selectedRespondEquipId={selectedRespondCardId}
+              transformCandidateEquipIds={transformEquipCandidateIds}
+              transformSelectedEquipIds={transformSelectedEquipIds}
             />
 
             <HandArea

@@ -1,8 +1,17 @@
 // tests/ai-mcp/playHandler.test.ts
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { runPlay, type PlayState } from '../../src/ai-mcp/playHandler';
 import type { HeadlessGameClient } from '../../src/client/headless/HeadlessGameClient';
+import {
+  clearRegistry,
+  getActionsForPlayer,
+  registerSkillActions,
+} from '../../src/client/skillActionRegistry';
 import type { ClientMessage as EngineClientMessage } from '../../src/engine/types';
+
+afterEach(() => {
+  clearRegistry();
+});
 
 // 最小 fake：只暴露 runPlay 需要的方法
 function makeFake(overrides: Partial<HeadlessGameClient> = {}): HeadlessGameClient {
@@ -240,5 +249,56 @@ describe('runPlay 增量 diff', () => {
     const res = await runPlay(fake, { waitTimeoutMs: 100, state: { lastView: null } });
     expect(res.myHand).toHaveLength(1);
     expect(res.myHand![0]).toMatchObject({ name: '杀' });
+  });
+
+  it('技能集合变化时清空并重注册技能目录:被移除技能的声明不再残留', async () => {
+    clearRegistry();
+    const view1 = makeViewStub({
+      players: [
+        { index: 0, name: 'P0', character: '刘备', health: 4, maxHealth: 4, alive: true, handCount: 4, hand: [], equipment: {}, skills: ['激将'], identity: '主公' },
+      ],
+    });
+    const fake = makeFake({
+      view: view1,
+      loadSkillActions: vi.fn(async (skillIds: string[], seatIndex?: number) => {
+        await registerSkillActions(seatIndex ?? 0, skillIds);
+      }),
+    });
+    await runPlay(fake, { waitTimeoutMs: 1 });
+    expect(getActionsForPlayer(0).map((a) => `${a.skillId}:${a.actionType}`)).toContain(
+      '激将:use',
+    );
+
+    // 模拟 破势 觉醒移除 决堰 / 失去技能:签名变化 → clearRegistry + 全量重注册
+    const view2 = makeViewStub({
+      players: [
+        { index: 0, name: 'P0', character: '刘备', health: 4, maxHealth: 4, alive: true, handCount: 4, hand: [], equipment: {}, skills: ['仁德'], identity: '主公' },
+      ],
+    });
+    (fake as unknown as { view: unknown }).view = view2;
+    await runPlay(fake, { waitTimeoutMs: 1 });
+    const keys = getActionsForPlayer(0).map((a) => `${a.skillId}:${a.actionType}`);
+    expect(keys).toContain('仁德:use');
+    expect(keys).not.toContain('激将:use');
+  });
+
+  it('技能签名不变时不重复注册', async () => {
+    const loadSkillActions = vi.fn(async (skillIds: string[], seatIndex?: number) => {
+      await registerSkillActions(seatIndex ?? 0, skillIds);
+    });
+    const fake = makeFake({
+      view: makeViewStub({
+        players: [
+          { index: 0, name: 'P0', character: '刘备', health: 4, maxHealth: 4, alive: true, handCount: 4, hand: [], equipment: {}, skills: ['激将'], identity: '主公' },
+        ],
+      }),
+      loadSkillActions,
+    });
+    await runPlay(fake, { waitTimeoutMs: 1 });
+    await runPlay(fake, { waitTimeoutMs: 1 });
+    expect(loadSkillActions).toHaveBeenCalledTimes(1);
+    expect(getActionsForPlayer(0).map((a) => `${a.skillId}:${a.actionType}`)).toContain(
+      '激将:use',
+    );
   });
 });

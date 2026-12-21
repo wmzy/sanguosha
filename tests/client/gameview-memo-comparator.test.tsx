@@ -13,7 +13,7 @@
 // 断言方式:渲染真实组件 + 换新 view 重渲染(父组件用 buildActionIndex + skillActivationKeysOf
 // 重算激活键,模拟 GameView/usePlayInteraction 的派生),只断言玩家可见的 DOM 变化。
 // comparator 误判「未变」→ impl 被跳过 → DOM 陈旧 → 下面的断言失败。
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { PlayerCardLarge } from '@/components/PlayerCardLarge';
 import { EquipColumn } from '@/components/EquipColumn';
@@ -293,5 +293,50 @@ describe('EquipColumn memo comparator · activeWhen 派生激活态', () => {
     rerender(ui(view2));
 
     expect(screen.getByText('⚡')).toBeDefined();
+  });
+});
+
+describe('EquipColumn · 转化原料候选(transform 候选/选中 props 穿透 memo)', () => {
+  it('候选/选中从 null→[]→["w1"] 变化必须更新 DOM,点击回调带 cardId', () => {
+    const equipCard = makeCard('w1', '青釭剑', '装备牌');
+    const view = makeView({
+      players: [makePlayer(0, 'P0', { equipment: { 武器: 'w1' } }), makePlayer(1, 'P1')],
+      cardMap: { w1: equipCard },
+    });
+    const onEquipCardClick = vi.fn();
+    const ui = (candidates: readonly string[] | null, selected: readonly string[]) => (
+      <GameViewProvider value={makeCtx(view, [])}>
+        <EquipColumn
+          onSkillAction={noopSkillAction}
+          activeSkillKeys={[]}
+          onEquipCardClick={onEquipCardClick}
+          transformCandidateEquipIds={candidates}
+          transformSelectedEquipIds={selected}
+        />
+      </GameViewProvider>
+    );
+    const { rerender } = render(ui(null, []));
+    // 非转化模式:装备区牌不可点
+    expect(screen.getByText('青釭剑').closest('[role="button"]')).toBeNull();
+
+    // null → []:仍不可点(空候选数组表示转化模式但无装备候选)
+    rerender(ui([], []));
+    expect(screen.getByText('青釭剑').closest('[role="button"]')).toBeNull();
+
+    // [] → ['w1']:变为可点,点击回调带装备 cardId
+    rerender(ui(['w1'], []));
+    expect(screen.getByText('青釭剑').closest('[role="button"]')).not.toBeNull();
+    fireEvent.click(screen.getByText('青釭剑'));
+    expect(onEquipCardClick).toHaveBeenCalledWith('w1');
+
+    // 选中态样式(经 memo 穿透更新)
+    const before = screen.getByText('青釭剑').closest('[role="button"]')!.className;
+    rerender(ui(['w1'], ['w1']));
+    const after = screen.getByText('青釭剑').closest('[role="button"]')!.className;
+    expect(after).not.toBe(before);
+
+    // 退出转化模式(null):不可点、样式复原
+    rerender(ui(null, []));
+    expect(screen.getByText('青釭剑').closest('[role="button"]')).toBeNull();
   });
 });

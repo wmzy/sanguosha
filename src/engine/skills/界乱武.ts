@@ -38,7 +38,8 @@ import {
 import { JIELUANWU_SLASHED_KEY, LUANWU_USED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-const USED_KEY = LUANWU_USED_KEY;
+/** 限定技已用标签(与标版乱武共享,见 乱武.ts) */
+const USED_TAG = LUANWU_USED_KEY;
 /** 他人响应界乱武主询问的 requestType(出杀选择写入/消费均由共享核心负责) */
 const REQUEST_TYPE = JIELUANWU_SLASHED_KEY;
 /** 界版追加:贾诩选择"视为使用杀"目标的 requestType/localVars key */
@@ -68,8 +69,8 @@ export function onInit(skill: Skill, state: GameState) {
       validateLuanwuUse(st, ownerId),
     async (st: GameState, _params: Record<string, Json>) => {
       const from = ownerId;
-      // 限定技标记:第一个 await 前设置,防 dispatch 重入
-      st.players[from].vars[USED_KEY] = true;
+      // 限定技标记:第一个 await 前打标签(「加标签」无 hook,同步生效并发布视图事件),防 dispatch 重入
+      void applyAtom(st, { type: '加标签', player: from, tag: USED_TAG });
       await pushFrame(state, '界乱武', from, {});
       try {
         // ── 主循环:从贾诩下家起,令他人选杀最近者或失1体力(标/界共享)──
@@ -139,7 +140,8 @@ export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '乱武',
     title: '乱武(限定技):令所有其他角色依次对距离最近者出杀,无法如此做者失去1点体力;结算后可视为使用一张无距离限制的【杀】',
-    activeWhen: (ctx) => defaultPlayActive(ctx),
+    activeWhen: (ctx) =>
+      defaultPlayActive(ctx) && !ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(USED_TAG),
   });
   // respond:被乱武问询的角色选杀+最近目标 / 贾诩选最终杀目标。前端按 pending prompt 渲染。
   defineLuanwuSlashRespondAction(api);

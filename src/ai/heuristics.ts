@@ -17,6 +17,7 @@ import type { Card, EquipSlot } from '../engine/types';
 import { STRONG_CHARACTERS } from '../engine/data/character-strength';
 import { discardKeepPriorityOf } from '../engine/atoms/请求回应';
 import { identityCamp } from '../engine/rules/camp';
+import { excludeBannedActions } from './loopGuard';
 
 /** 单动作评分结果。 */
 export interface ScoredAction {
@@ -679,11 +680,24 @@ function withDefaultTargets(action: AvailableAction): AvailableAction {
   };
 }
 
+/** pickBestAction 的可选参数(循环保护,见 ai/loopGuard.ts)。不传 = 原行为。 */
+export interface PickBestActionOptions {
+  /** 决策座次(动作键按座次区分)。 */
+  seat?: number;
+  /** 该局面下已证明无进展的动作键:该座次若还有别的候选则排除它们。 */
+  bannedKeys?: ReadonlySet<string>;
+}
+
 export function pickBestAction(
   view: AiViewSnapshot,
   actions: AvailableAction[],
+  options?: PickBestActionOptions,
 ): AvailableAction | null {
   if (actions.length === 0) return null;
-  const ranked = rankActions(view, actions);
+  const pool =
+    options?.seat !== undefined && options.bannedKeys
+      ? excludeBannedActions(actions, options.seat, options.bannedKeys)
+      : actions;
+  const ranked = rankActions(view, pool);
   return withDefaultTargets(ranked[0]);
 }

@@ -91,6 +91,18 @@ export interface DistributeInteraction {
   distSubmit: { canSubmit: boolean; label: string } | null;
 }
 
+/** allocate 追加分配时的 maxTargets 上限(DistributePrompt.maxTargets,界仁德=1):
+ *  向已有目标追加不受限;向新目标追加要求不同目标数仍 < maxTargets。 */
+function canAddAllocationTarget(
+  prev: Array<{ target: number }>,
+  targetIdx: number,
+  maxTargets: number | undefined,
+): boolean {
+  if (maxTargets === undefined) return true;
+  if (prev.some((a) => a.target === targetIdx)) return true;
+  return new Set(prev.map((a) => a.target)).size < maxTargets;
+}
+
 export function useDistributeInteraction(p: DistributeInteractionParams): DistributeInteraction {
   const {
     view,
@@ -233,8 +245,10 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
     (targetIdx: number) => {
       if (!activeDistribute) return;
       const maxPerTarget = activeDistribute.prompt.maxPerTarget ?? 99;
+      const maxTargets = activeDistribute.prompt.maxTargets;
       if (distSelected.size === 0) return;
       setDistAllocations((prev) => {
+        if (!canAddAllocationTarget(prev, targetIdx, maxTargets)) return prev;
         const already = prev
           .filter((a) => a.target === targetIdx)
           .reduce((s, a) => s + a.cardIds.length, 0);
@@ -303,7 +317,9 @@ export function useDistributeInteraction(p: DistributeInteractionParams): Distri
       // 遗计(内部 allocate):点玩家 = 分配当前选中牌
       if (distSelected.size > 0) {
         const maxPerTarget = activeDistribute.prompt.maxPerTarget ?? 99;
+        const maxTargets = activeDistribute.prompt.maxTargets;
         setDistAllocations((prev) => {
+          if (!canAddAllocationTarget(prev, idx, maxTargets)) return prev;
           const already = prev
             .filter((a) => a.target === idx)
             .reduce((s, a) => s + a.cardIds.length, 0);

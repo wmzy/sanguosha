@@ -12,6 +12,14 @@ import {
 import { applyAtom } from '../../src/engine/core/apply';
 import { 判定 as 判定Atom } from '../../src/engine/atoms/判定';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import {
+  botSkillActions,
+  enumerateBotActions,
+  resetBotActionCache,
+} from '../../src/server/bot';
+import { GUOSE_LEBUSI_TRICK_TAG_PREFIX } from '../../src/engine/rules/vars-keys';
 import type { GameState } from '../../src/engine/types';
 
 const makeCard = cardMaker({ type: '锦囊牌' });
@@ -96,6 +104,47 @@ describe('乐不思蜀', () => {
     });
     // 被拒绝:判定区仍只有 1 张,使用者手牌未消耗
     expect(harness.state.players[1].pendingTricks.length).toBe(1);
+    expect(harness.state.players[0].hand).toContain('l1');
+  });
+
+  it('目标判定区已有【国色】转化放置的乐不思蜀:目标不可选(枚举不列)、validate 拒绝、audit 为空', async () => {
+    // 转化牌在 cardMap 里仍是原牌名(闪),视图只能靠目标身上的标签判重;只按牌名判会漏
+    const card = makeCard('l1', '乐不思蜀', '♠');
+    const transformed = makeCard('t0', '闪', '♦');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P1', hand: ['l1'], skills: ['乐不思蜀', '回合管理'] }),
+        makePlayer({
+          index: 1,
+          name: 'P2',
+          skills: ['回合管理'],
+          pendingTricks: [{ name: '乐不思蜀', source: 2, card: transformed }],
+        }),
+        makePlayer({ index: 2, name: 'P3', skills: ['回合管理'] }),
+      ],
+      cardMap: { l1: card, t0: transformed },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    state.players[1].tags.push(`${GUOSE_LEBUSI_TRICK_TAG_PREFIX}t0`);
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const uses = actions.filter((a) => a.message.skillId === '乐不思蜀' && a.message.actionType === 'use');
+    expect(uses.length).toBeGreaterThan(0);
+    for (const a of uses) {
+      expect(a.validTargets).not.toContain(1);
+      expect(a.validTargets).toContain(2);
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    await harness.player('P1').expectRejected({
+      skillId: '乐不思蜀',
+      actionType: 'use',
+      params: { cardId: 'l1', target: 1 },
+    });
     expect(harness.state.players[0].hand).toContain('l1');
   });
 

@@ -49,10 +49,13 @@ export function onInit(skill: Skill, state: GameState) {
 
       // giveCard(distribute/allocate):校验 allocation
       // 至多 2 名其他角色 + 共计至多 2 张手牌 + 每目标至少 1 张 + 牌均在手 + 无重复
+      // 「至多两张」含 0 张:空分配 = 不交(下方 after-hook 对空分配 no-op);无头枚举器
+      // 对 allocate 型 prompt 的默认提交即 { allocation: [] },必须视为合法。
       const allocation = params.allocation as Allocation | undefined;
-      if (!Array.isArray(allocation) || allocation.length === 0) {
+      if (!Array.isArray(allocation)) {
         return '请选择分配方案';
       }
+      if (allocation.length === 0) return null;
       if (allocation.length > 2) return '至多交给两名其他角色';
       const totalCards = allocation.reduce((n, e) => n + e.cardIds.length, 0);
       if (totalCards > 2) return '至多交出两张手牌';

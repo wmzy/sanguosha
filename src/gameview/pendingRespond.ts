@@ -7,7 +7,7 @@
 //   cardFilter 优先取 skillActionRegistry 里保留的函数引用(不走 WS JSON 序列化);
 //   registry 异步加载窗口期取不到时,从 atom 类型本地重建兜底。
 
-import type { Card, GameView, Json, PendingView } from '../engine/types';
+import type { ActionContext, Card, GameView, Json, PendingView } from '../engine/types';
 import type { SkillActionDef } from './types';
 
 /** 安全读取 pending.atom.requestType(消除散落各处的 `as { requestType?: string }` 断言)。
@@ -155,18 +155,28 @@ export interface PendingRespondInfo {
   /** 求桃专用:按救援牌(桃/酒/急救红牌)找到对应的救援 skillId。
    *  非 null 时 handleRespond 优先用它路由,而非默认 skillId('桃')。 */
   rescueSkillForCard?: (c: Card) => string | undefined;
+  /** 求桃专用:无牌型救援动作(respondFor='桃/求桃' 且无 cardFilter 的 confirm 型 respond,
+   *  如界醇醪「移醇当酒」)——不选牌、直接提交空 params;当前是否可用由各自动作
+   *  activeWhen 读当前 view(marks 中醇数)判定。无头枚举(appendRespondActions)与
+   *  浏览器(AwaitingPrompt)共用此列表,两侧不各写一份筛选。 */
+  cardlessRescueActions?: SkillActionDef[];
 }
 
 /**
  * 推导当前 pending 的 respond 信息。
  * @param pending       当前 view.pending(可能为 null)
  * @param skillActions  当前 perspective 玩家的已注册技能 actions
+ * @param fallback      跨 ownerId 查找 respond action 的兜底(浏览器 registry)
+ * @param ctx           当前视角上下文:提供时,求桃分支会按各救援技声明的 activeWhen 过滤
+ *                      (如急救「回合外」——自己回合内的求桃窗口不得把红牌当急救枚举/路由);
+ *                      缺省保持旧行为(不评估 activeWhen)。
  * @returns skillId + cardFilter;pending 为 null 或无法推导时返回 null
  */
 export function resolvePendingRespond(
   pending: PendingView | null,
   skillActions: SkillActionDef[],
   fallback?: RespondActionFallback,
+  ctx?: ActionContext,
 ): PendingRespondInfo | null {
   if (!pending) return null;
   const atomType = pending.atom?.type ?? '';
@@ -200,7 +210,15 @@ export function resolvePendingRespond(
   // 为空时走兜底 skillId='桃' 但无 rescueSkillForCard → 点酒退回 '桃' → 桃 validate 拒绝酒。
   const PEACH_RESCUE = '桃/求桃';
   if (reqType === PEACH_RESCUE) {
-    const transformRescue = skillActions.filter((a) => a.respondFor === PEACH_RESCUE);
+    // activeWhen 过滤只针对显式声明的动作(如急救「回合外」);未声明时保持旧行为——不套
+    // isActiveAction 的 defaultPlayActive 兜底(阻塞型 pending 下它恒假,会把未声明的牌型
+    // 救援技误删)。cardless 救援技(界醇醪)的 activeWhen 由枚举器/等待区各自评估,同样受益。
+    const transformRescue = skillActions.filter(
+      (a) => a.respondFor === PEACH_RESCUE && (!ctx || !a.activeWhen || a.activeWhen(ctx)),
+    );
+    // 无牌型救援(界醇醪):respondFor='桃/求桃' 但无 cardFilter 的 confirm 动作,
+    // 不走「选一张手牌」路径,由枚举器/等待回应区按 activeWhen 单独列出。
+    const cardlessRescue = transformRescue.filter((a) => !extractCardFilterFromAction(a));
     const candidates = readCardFilterCandidates(pending);
     const candSet = candidates ? new Set(candidates) : null;
     const literalMatch: (c: Card) => boolean = candSet
@@ -216,6 +234,7 @@ export function resolvePendingRespond(
         if (c.name === '桃' || c.name === '酒') return c.name;
         return transformRescue.find((a) => extractCardFilterFromAction(a)?.(c))?.skillId;
       },
+      ...(cardlessRescue.length > 0 ? { cardlessRescueActions: cardlessRescue } : {}),
     };
   }
 

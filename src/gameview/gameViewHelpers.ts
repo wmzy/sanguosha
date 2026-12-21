@@ -24,6 +24,7 @@ import { TRANSFORM_ACTION_PREFIX } from '../engine/util/declaredActionType';
 import type { SkillActionDef } from './types';
 import { defaultPlayActive } from '../engine/rules/action-active';
 import { validateTargetSelection } from '../engine/rules/target-selection';
+import { viewCanAttack, type ViewCardContext } from '../engine/rules/viewDistance';
 
 // ─── use action 查找(filter-based) ───
 // 设计原则:action 声明即真相——技能 onMount 调 defineAction('use') 时通过
@@ -159,6 +160,48 @@ export function ownMaterialCards(
 ): Card[] {
   const hand = (me.hand ?? []).filter(filter);
   return [...hand, ...ownEquipCards(me.equipment, view.cardMap, filter)];
+}
+
+/** 转化原料的区域名(CardFilter.zones 的元素)。 */
+export type MaterialZone = '手牌' | '装备';
+
+/** 声明了 zones 时该区域是否允许作原料;未声明(undefined)恒允许(旧行为)。 */
+export function materialZoneAllows(
+  zones: readonly MaterialZone[] | undefined,
+  zone: MaterialZone,
+): boolean {
+  return !zones || zones.includes(zone);
+}
+
+/** 转化原料池(无头枚举 transformMaterialPool 与浏览器 usePlayInteraction 样本/候选共用):
+ *  - 未声明 zones:旧行为——手牌匹配数 ≥ minCards 时只取手牌,不足时并入装备区;
+ *  - 声明 zones:严格只取声明区域的匹配牌(手牌在前、装备区在后)。
+ *  区域是声明的一部分(解围「装备区的一张牌当无懈可击」),避免枚举出引擎 validate 必拒的手牌原料。 */
+export function materialPoolCardsFrom(
+  hand: readonly Card[] | undefined | null,
+  equipment: Partial<Record<string, string | null>> | undefined,
+  cardMap: GameView['cardMap'],
+  filter: (c: Card) => boolean,
+  minCards: number,
+  zones?: readonly MaterialZone[],
+): Card[] {
+  const handMatches = materialZoneAllows(zones, '手牌') ? (hand ?? []).filter(filter) : [];
+  if (!zones && handMatches.length >= minCards) return handMatches;
+  const equipMatches = materialZoneAllows(zones, '装备')
+    ? ownEquipCards(equipment, cardMap, filter)
+    : [];
+  return [...handMatches, ...equipMatches];
+}
+
+/** materialPoolCardsFrom 的玩家视角便捷入口(无头枚举侧)。 */
+export function materialPoolCards(
+  me: GameView['players'][number],
+  view: GameView,
+  filter: (c: Card) => boolean,
+  minCards: number,
+  zones?: readonly MaterialZone[],
+): Card[] {
+  return materialPoolCardsFrom(me.hand, me.equipment, view.cardMap, filter, minCards, zones);
 }
 
 /** 多卡转化的组合约束校验(乱击/界乱击:两张同花色)。浏览器(提交前拦截)与
@@ -822,6 +865,58 @@ export function targetConstraintCard(
   return respondWindow
     ? (respondCard ?? undefined)
     : effectiveTargetCard(selectedCard, selectedTargetFilter, usedCardName);
+}
+
+/** 转化产出牌的「影子卡」牌面上下文(与引擎 atoms/当作.ts 同式):
+ *  单张原料继承花色/点数/颜色;多张原料花色为空、颜色同色取该色否则无色、点数取首张;
+ *  id = 影子卡 id(原料 id 以 # 连接 + 技能 id,见 buildShadowCardId)。
+ *  用于产出【杀】的 per-card 严格判据(viewCanAttack 的 界武圣/界烈弓/诈降/成略/
+ *  界当先 与 viewCanSlash 的 成略/界弓骑 花色豁免都按使用牌/影子卡牌面判定)。 */
+export function transformCardContext(materials: Card[], skillId: string): ViewCardContext {
+  const first = materials[0];
+  if (!first) return {};
+  const color: Card['color'] =
+    materials.length === 1
+      ? first.color
+      : materials.every((m) => m.color === first.color)
+        ? first.color
+        : '无色';
+  return {
+    id: buildShadowCardId(
+      materials.map((m) => m.id),
+      skillId,
+    ),
+    suit: materials.length === 1 ? first.suit : '',
+    color,
+    rank: first.rank,
+  };
+}
+
+/** 让目标过滤与引擎「按使用牌严格校验」同判据(枚举器 / 提交校验专用):
+ *  杀 的 prompt.targetFilter 调 viewCanAttack 时不带牌(UI 宽松提示:per-card 豁免
+ *  界武圣/界烈弓/诈降/成略/界当先 激活即放行),照它枚举会列出引擎 杀.validate
+ *  (inAttackRange(state, ownerId, target, cardId))必拒的目标——「目标不合法」漂移。
+ *  这里把目标约束的使用牌(cardConstraint,含转化产出杀的原料牌)交给 viewCanAttack
+ *  的严格模式,原 filter 条件与带牌判定取交集。
+ *  转化产出杀的影子卡牌面与原料牌不同(多张原料花色为空等),调用方经 slashContext
+ *  传入 transformCardContext 的牌面;缺省用 card 本身(普通【杀】)。
+ *  非『杀』/无使用牌约束(代价牌、非使用牌 → undefined)原样返回。
+ *  与 effectiveTargetCard 同一口径:调用方先算 cardConstraint 再传入。 */
+export function withCardTargetFilter(
+  ownerId: number,
+  filter: TargetFilter,
+  card: Card | undefined,
+  slashContext?: ViewCardContext,
+): TargetFilter {
+  if (!card) return filter;
+  if (card.name !== '杀') return filter;
+  const context = slashContext ?? card;
+  const base = filter.filter;
+  return {
+    ...filter,
+    filter: (view, target) =>
+      (!base || base(view, target)) && viewCanAttack(view.players, ownerId, target, context),
+  };
 }
 
 // ─── 出牌操作按钮可见性 ───

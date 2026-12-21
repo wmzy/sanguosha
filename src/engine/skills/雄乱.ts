@@ -16,8 +16,8 @@
 //   ③ 目标不能使用/打出手牌:before-hook 询问闪/询问杀/请求回应(卡牌回应型)
 //      target===目标 → cancel(询问直接被取消,父流程视为未出牌 → 杀必中、不可救援)
 //
-// 限定技整局一次:player.vars['雄乱/used'](永久 vars,不被 回合结束 清理)。
-//   use action validate 校验;activeWhen 用默认出牌条件(validate 兜底已用状态)。
+// 限定技整局一次:player.tags 标签 '雄乱/used'(经「加标签」atom 投影到 view.players[].tags,不被 回合结束 清理)。
+//   use action validate 校验并强制只能指定一名其他角色;activeWhen 读视图标签,已用即隐藏按钮。
 import type {
   FrontendAPI,
   GameState,
@@ -42,8 +42,8 @@ import { EQUIP_SLOTS, slotOf } from '../util/equip-slot';
 
 const SKILL_NAME = '雄乱';
 
-/** player.vars key:限定技已用(整局一次,永久) */
-const USED_KEY = '雄乱/used';
+/** 限定技已用标签(player.tags,整局一次;经「加标签」atom 投影到 view.players[].tags) */
+const USED_TAG = '雄乱/used';
 /** turn.vars key:本回合雄乱指定的目标座次(回合结束自动清空) */
 const TARGET_VAR = XIONGLUAN_TARGET_VIEW_KEY;
 /** player.vars 废除前缀:'雄乱/废除:<区/槽>' = true 表示该区/槽已废除(永久) */
@@ -88,8 +88,12 @@ export function onInit(skill: Skill, state: GameState) {
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
-      if (st.players[ownerId]?.vars[USED_KEY]) return '雄乱已使用过(限定技)';
-      // 目标:前端 selectTarget 传 target 或 targets[0]
+      if (st.players[ownerId]?.tags.includes(USED_TAG)) return '雄乱已使用过(限定技)';
+      // 目标:前端 selectTarget 传 target 或 targets[0];dispatch 会补齐两种形状
+      // 只能指定一名其他角色(targets 多元素一律拒绝,不能只取 [0] 放行)
+      if (Array.isArray(params.targets) && params.targets.length !== 1) {
+        return '雄乱只能指定一名其他角色';
+      }
       const target =
         (params.target as number | undefined) ??
         (Array.isArray(params.targets) ? (params.targets as number[])[0] : undefined);
@@ -104,8 +108,8 @@ export function onInit(skill: Skill, state: GameState) {
         (Array.isArray(params.targets) ? (params.targets as number[])[0] : undefined);
       if (typeof target !== 'number') return;
 
-      // 1) 标记限定技已用(第一个 await 前设,防 dispatch 重入)
-      st.players[ownerId].vars[USED_KEY] = true;
+      // 1) 标记限定技已用(第一个 await 前打标签,「加标签」无 hook 同步生效并发布视图事件,防 dispatch 重入)
+      void applyAtom(st, { type: '加标签', player: ownerId, tag: USED_TAG });
 
       await pushFrame(st, SKILL_NAME, ownerId, { target });
       try {
@@ -248,7 +252,8 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '雄乱',
     style: 'danger',
-    activeWhen: (ctx) => defaultPlayActive(ctx),
+    activeWhen: (ctx) =>
+      defaultPlayActive(ctx) && !ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(USED_TAG),
     prompt: {
       type: 'selectTarget',
       title: '雄乱(限定技):指定一名其他角色,废除你的判定区和装备区,本回合对其使用牌无距离和次数限制,其本回合不能使用和打出手牌',

@@ -26,7 +26,7 @@ import { EQUIP_SLOTS } from '../util/equip-slot';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
-import { ABOLISH_PREFIX } from './决堰';
+import { isAbolished } from './决堰';
 import type { SkillModule } from '../types';
 
 const AWAKENED_KEY = '破势/awakened';
@@ -41,11 +41,11 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-/** 玩家的装备栏是否全部废除(5 个槽均有废除标记) */
+/** 玩家的装备栏是否全部废除(5 个槽均带「决堰/废除:<槽>」标签) */
 export function allSlotsAbolished(state: GameState, player: number): boolean {
-  const vars = state.players[player]?.vars;
-  if (!vars) return false;
-  return EQUIP_SLOTS.every((s) => vars[ABOLISH_PREFIX + s]);
+  const tags = state.players[player]?.tags;
+  if (!tags) return false;
+  return EQUIP_SLOTS.every((s) => isAbolished(tags, s));
 }
 
 export function onInit(skill: Skill, state: GameState) {

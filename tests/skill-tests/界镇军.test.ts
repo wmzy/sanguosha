@@ -20,6 +20,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
+import { validateClientMessage } from '../../src/engine/core/dispatch';
+import { buildView } from '../../src/engine/view/buildView';
+import { appendRespondActions, enumerateAvailableActions } from '../../src/gameview/availableActions';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -94,9 +97,11 @@ describe('界镇军', () => {
     await P0.respond('界镇军', { target: 1 });
     await waitForStable(harness.state);
 
-    // 询问选 X=3 张目标牌
-    await P0.respond('界镇军', { cardIds: ['t1', 't2', 't3'] });
-    await waitForStable(harness.state);
+    // 询问盲选 X=3 张目标手牌(每次选剩余手牌第 0 张 → t1/t2/t3)
+    for (let i = 0; i < 3; i++) {
+      await P0.respond('界镇军', { zone: 'hand', handIndex: 0 });
+      await waitForStable(harness.state);
+    }
 
     // 询问选项
     await P0.respond('界镇军', { option: 'self' });
@@ -167,9 +172,11 @@ describe('界镇军', () => {
     await P0.respond('界镇军', { target: 1 });
     await waitForStable(harness.state);
 
-    // X=2:弃 t1, t2
-    await P0.respond('界镇军', { cardIds: ['t1', 't2'] });
-    await waitForStable(harness.state);
+    // X=2:盲选弃 t1, t2
+    for (let i = 0; i < 2; i++) {
+      await P0.respond('界镇军', { zone: 'hand', handIndex: 0 });
+      await waitForStable(harness.state);
+    }
 
     // 选选项2
     await P0.respond('界镇军', { option: 'defer' });
@@ -269,9 +276,8 @@ describe('界镇军', () => {
     await P0.respond('界镇军', { target: 1 });
     await waitForStable(harness.state);
 
-    // 询问选 X 张:此时只允许选 1 张(validate 校验)
-    // 选 t1(1 张)→ 应被接受
-    await P0.respond('界镇军', { cardIds: ['t1'] });
+    // 询问选 X=1 张:盲选剩余手牌第 0 张 → t1
+    await P0.respond('界镇军', { zone: 'hand', handIndex: 0 });
     await waitForStable(harness.state);
 
     // 此时 N=1(只有 t1 是非装备)
@@ -332,8 +338,10 @@ describe('界镇军', () => {
     await P0.respond('界镇军', { target: 1 });
     await waitForStable(harness.state);
 
-    // X = 3-1 = 2:选 1 张手牌 t1 + 1 张装备 rw → N=1(只 t1 非装备)
-    await P0.respond('界镇军', { cardIds: ['t1', 'rw'] });
+    // X = 3-1 = 2:选 1 张装备 rw + 盲选 1 张手牌 t1 → N=1(只 t1 非装备)
+    await P0.respond('界镇军', { zone: 'equipment', cardId: 'rw' });
+    await waitForStable(harness.state);
+    await P0.respond('界镇军', { zone: 'hand', handIndex: 0 });
     await waitForStable(harness.state);
 
     // 询问选项:N=1,P0 手牌恰好 1 张,可选项1
@@ -389,8 +397,10 @@ describe('界镇军', () => {
     await waitForStable(harness.state);
     await P0.respond('界镇军', { target: 1 });
     await waitForStable(harness.state);
-    await P0.respond('界镇军', { cardIds: ['t1', 't2'] });
-    await waitForStable(harness.state);
+    for (let i = 0; i < 2; i++) {
+      await P0.respond('界镇军', { zone: 'hand', handIndex: 0 });
+      await waitForStable(harness.state);
+    }
     await P0.respond('界镇军', { option: 'defer' });
     await waitForStable(harness.state);
 
@@ -406,5 +416,200 @@ describe('界镇军', () => {
     expect(harness.state.players[1].hand).toEqual(['t3']);
     // 条目被消费
     expect(harness.state.turn.vars['界镇军/deferDraw']).toBeUndefined();
+  });
+
+  // ─── 盲选隐私回归:目标手牌只下发位置,不下发 cardId ─────────────
+
+  it('选牌只下发手牌位置:视图与增量无目标手牌 id,枚举动作均被引擎接受,非法位置被拒', async () => {
+    // P1 手牌3,体力1 → X = max(3-1,1) = 2
+    const t1 = makeCard('secret-card-1', '桃', '♥', '3');
+    const t2 = makeCard('secret-card-2', '闪', '♦', '4');
+    const t3 = makeCard('secret-card-3', '杀', '♣', '5');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['m1', 'm2', 'm3'],
+          skills: ['界镇军'],
+          health: 4,
+          maxHealth: 4,
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: [t1.id, t2.id, t3.id],
+          skills: [],
+          health: 1,
+          maxHealth: 4,
+        }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: [],
+          skills: [],
+          health: 4,
+          maxHealth: 4,
+        }),
+      ],
+      cardMap: {
+        m1: makeCard('m1', '杀'),
+        m2: makeCard('m2', '闪', '♥'),
+        m3: makeCard('m3', '桃', '♦'),
+        [t1.id]: t1,
+        [t2.id]: t2,
+        [t3.id]: t3,
+      },
+      currentPlayerIndex: 0,
+      phase: '准备',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+    const P2 = harness.player('P2');
+
+    const assertNoSecrets = (stage: string, ids: string[]) => {
+      for (const viewer of [0, 2]) {
+        const raw = JSON.stringify(buildView(harness.state, viewer));
+        for (const id of ids) {
+          expect(raw, `${stage}: viewer=${viewer} buildView 泄漏 ${id}`).not.toContain(id);
+        }
+      }
+      for (const [label, session] of [
+        ['P0', P0],
+        ['P2', P2],
+      ] as const) {
+        const raw = JSON.stringify(session.processedView);
+        for (const id of ids) {
+          expect(raw, `${stage}: ${label} 增量视图泄漏 ${id}`).not.toContain(id);
+        }
+      }
+    };
+    const assertEnumeratedActionsValid = (stage: string) => {
+      const view = buildView(harness.state, 0);
+      const actions = enumerateAvailableActions(view, 0, []);
+      appendRespondActions(view, [], actions, 0);
+      expect(actions.length, `${stage}: 应枚举出可选动作`).toBeGreaterThan(0);
+      for (const action of actions) {
+        const err = validateClientMessage(harness.state, action.message);
+        expect(err, `${stage}: ${action.description} 应被引擎接受`).toBeNull();
+      }
+    };
+
+    await startPrepare(harness, 0);
+    harness.processAllEvents();
+    P0.expectPending('请求回应');
+    assertNoSecrets('confirm', [t1.id, t2.id, t3.id]);
+    assertEnumeratedActionsValid('confirm');
+
+    await P0.respond('界镇军', { choice: true });
+    await waitForStable(harness.state);
+    P0.expectPending('请求回应');
+    assertNoSecrets('target', [t1.id, t2.id, t3.id]);
+    assertEnumeratedActionsValid('target');
+    // 非法目标:自己 / 无牌可弃的 P2
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { target: 0 },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { target: 2 },
+    });
+
+    await P0.respond('界镇军', { target: 1 });
+    await waitForStable(harness.state);
+    P0.expectPending('请求回应');
+    assertNoSecrets('pick-1', [t1.id, t2.id, t3.id]);
+    assertEnumeratedActionsValid('pick-1');
+    // 非法位置 / 非法区域 / 目标没有的装备
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { zone: 'hand', handIndex: 3 },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { zone: 'hand', handIndex: -1 },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { zone: 'hand', handIndex: 0.5 },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { zone: 'judge', cardId: 'x' },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { zone: 'equipment', cardId: t1.id },
+    });
+
+    // 第 1 张:盲选剩余手牌第 0 张 → t1
+    await P0.respond('界镇军', { zone: 'hand', handIndex: 0 });
+    await waitForStable(harness.state);
+    P0.expectPending('请求回应');
+    assertNoSecrets('pick-2', [t1.id, t2.id, t3.id]);
+    assertEnumeratedActionsValid('pick-2');
+    // 第 2 张:剩余手牌 2 张,index=2 越界
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { zone: 'hand', handIndex: 2 },
+    });
+    await P0.respond('界镇军', { zone: 'hand', handIndex: 0 }); // → t2
+    await waitForStable(harness.state);
+
+    // 目标 t1/t2 已弃置(公开信息),剩余隐藏手牌 t3 仍不可见
+    P0.expectPending('请求回应');
+    assertNoSecrets('option', [t3.id]);
+    assertEnumeratedActionsValid('option');
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { option: 'invalid' },
+    });
+
+    await P0.respond('界镇军', { option: 'self' });
+    await waitForStable(harness.state);
+    P0.expectPending('请求回应');
+    assertNoSecrets('own', [t3.id]);
+    assertEnumeratedActionsValid('own');
+    // 非法自己手牌选择:张数不足 / 不是自己手牌
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { cardIds: ['m1'] },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { cardIds: [t3.id, 'm1'] },
+    });
+    await P0.expectRejected({
+      skillId: '界镇军',
+      actionType: 'respond',
+      params: { cardIds: ['m1', 'm1'] },
+    });
+
+    await P0.respond('界镇军', { cardIds: ['m1', 'm2'] });
+    await waitForStable(harness.state);
+    harness.processAllEvents();
+
+    // 最终效果:目标失去 t1/t2,自己弃置 m1/m2,剩余隐藏手牌 t3 仍未泄漏
+    P0.expectNoPending();
+    expect(harness.state.players[1].hand).toEqual([t3.id]);
+    expect(harness.state.players[0].hand).toEqual(['m3']);
+    expect(harness.state.zones.discardPile).toEqual(
+      expect.arrayContaining([t1.id, t2.id, 'm1', 'm2']),
+    );
+    expect(harness.state.turn.vars['界镇军/usedThisTurn']).toBe(true);
+    assertNoSecrets('final', [t3.id]);
+    await waitForStable(harness.state);
   });
 });

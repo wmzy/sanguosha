@@ -1,6 +1,7 @@
 // tests/headless/availableActions.test.ts
 import { describe, it, expect, beforeEach } from 'vitest';
-import { enumerateAvailableActions } from '../../src/gameview/availableActions';
+import { enumerateAvailableActions, appendRespondActions } from '../../src/gameview/availableActions';
+import type { ActionDetail } from '../../src/gameview/availableActions';
 import { HeadlessGameClient } from '../../src/client/headless/HeadlessGameClient';
 import { clearRegistry } from '../../src/client/skillActionRegistry';
 import { SkillTestHarness, dispatchAndWait, makePlayer as sharedMakePlayer } from '../engine-harness';
@@ -688,6 +689,59 @@ describe('enumerateAvailableActions', () => {
     expect(dist!.validTargets).not.toContain(0);
   });
 
+  // 回归(界仁德「每次只能交给一名角色」= DistributePrompt.maxTargets:1):
+  // 枚举器默认消息是单目标分配,满足上限;maxTargets ≤ 0 时不可分配 → 不生成必拒动作。
+  it('界仁德分配:maxTargets=1 产出单目标 allocation,不超上限', () => {
+    const jieRende: SkillActionDef = {
+      skillId: '界仁德',
+      ownerId: 0,
+      actionType: 'use',
+      label: '界仁德',
+      prompt: {
+        type: 'distribute',
+        mode: 'allocate',
+        title: '界仁德：选择要送出的手牌和目标角色',
+        source: 'hand',
+        minPerTarget: 1,
+        maxPerTarget: 99,
+        minTotal: 1,
+        maxTotal: 99,
+        allowSelf: false,
+        maxTargets: 1,
+      },
+    };
+    const view = makeView(0, '出牌', [killCard, redCard]);
+    const actions = enumerateAvailableActions(view, 0, [jieRende]);
+    const dist = actions.find((x) => x.category === 'distribute');
+    expect(dist).toBeDefined();
+    const allocation = dist!.message.params.allocation as Array<{
+      target: number;
+      cardIds: string[];
+    }>;
+    expect(allocation).toEqual([{ target: 1, cardIds: [killCard.id] }]);
+    // 候选目标仍给出全部合法座位(每个都是单目标分配的合法目标)
+    expect(dist!.validTargets).toEqual([1]);
+
+    const unusable: SkillActionDef = {
+      ...jieRende,
+      prompt: {
+        type: 'distribute',
+        mode: 'allocate',
+        title: '界仁德：不可分配',
+        source: 'hand',
+        minPerTarget: 1,
+        maxPerTarget: 99,
+        minTotal: 1,
+        maxTotal: 99,
+        allowSelf: false,
+        maxTargets: 0,
+      },
+    };
+    expect(
+      enumerateAvailableActions(view, 0, [unusable]).filter((x) => x.category === 'distribute'),
+    ).toHaveLength(0);
+  });
+
   it('三种类别同时枚举不冲突', () => {
     const view = makeView(0, '出牌', [killCard, redCard]);
     const actions = enumerateAvailableActions(view, 0, [
@@ -1095,10 +1149,11 @@ describe('HeadlessGameClient.getAvailableActions() — choosePlayer pending', ()
 
     const actions = hgc.getAvailableActions();
     const respondActions = actions.filter((a) => a.category === 'respond');
-    // 多选(max>1):1 个描述性 action,validTargets=candidates,agent 填 targets
+    // 多选(max>1):1 个描述性 action,validTargets=candidates,默认 targets=前 min 个
+    // (可直接提交的确定性默认值),agent 仍可改 targets
     expect(respondActions).toHaveLength(1);
     expect(respondActions[0].validTargets).toEqual([1, 2]);
-    expect(respondActions[0].message.params).toEqual({ targets: [] });
+    expect(respondActions[0].message.params).toEqual({ targets: [1] });
   });
 });
 
@@ -1621,6 +1676,38 @@ describe('enumerateAvailableActions:非 useCard 型主动技', () => {
     expect(picked.map((a) => a.message.params.option)).toEqual(['武器', '防具']);
   });
 
+  // 回归(决堰已废除武器栏):选项级 activeWhen=false 的选项不枚举,但 variantIndex
+  // 仍保留其在 options 中的原始下标——浏览器按钮变体按同一序号查激活键(置灰)。
+  it('chooseOption 选项级 activeWhen:跳过不满足的选项并保留原始选项下标', () => {
+    const action: SkillActionDef = {
+      skillId: '决堰',
+      ownerId: 0,
+      actionType: 'use',
+      label: '决堰',
+      prompt: {
+        type: 'chooseOption',
+        title: '决堰:选择要废除的装备栏',
+        options: [
+          { value: '武器', label: '武器栏', activeWhen: () => false },
+          { value: '防具', label: '防具栏', activeWhen: () => true },
+        ],
+      },
+    };
+    const details: Array<ActionDetail | undefined> = [];
+    const actions = enumerateAvailableActions(
+      makeView(0, '出牌', []),
+      0,
+      [action],
+      (entry, detail) => {
+        if (entry.message.skillId === '决堰') details.push(detail);
+      },
+    );
+    const picked = actions.filter((a) => a.message.skillId === '决堰');
+    expect(picked.map((a) => a.message.params.option)).toEqual(['防具']);
+    expect(details).toHaveLength(1);
+    expect(details[0]?.variantIndex).toBe(1);
+  });
+
   it('与出牌/分配枚举并存不冲突', () => {
     const hand: Card[] = [
       { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' },
@@ -1882,5 +1969,89 @@ describe('enumerateAvailableActions:转化技回应窗口', () => {
     };
     const actions = enumerateAvailableActions(askKillView([s1, s2]), 0, [luanjiRespond]);
     expect(actions.filter((x) => x.category === 'transform')).toHaveLength(0);
+  });
+});
+
+// 求桃无牌型救援(界醇醪 移醇当酒):respondFor='桃/求桃' 且无 cardFilter 的 confirm 型
+// respond —— 不选牌、直接提交空 params;是否枚举由 activeWhen(读 view marks 的醇数)判定。
+describe('appendRespondActions:求桃无牌型救援(界醇醪)', () => {
+  const CHUN_PREFIX = '醇醪/醇:';
+  const CHUN_USED_ID = '醇醪/本轮已用';
+
+  function chunView(chunCount: number, usedThisRound = 0): GameView {
+    const view = makeView(0, '出牌', []);
+    view.turn.round = 1;
+    view.players[0].marks = [
+      ...Array.from({ length: chunCount }, (_, i) => ({
+        id: `${CHUN_PREFIX}sc${i}`,
+        scope: 0,
+        payload: { cardId: `sc${i}` },
+      })),
+      ...(usedThisRound > 0
+        ? [{ id: CHUN_USED_ID, scope: 0, payload: { round: 1, used: usedThisRound } }]
+        : []),
+    ];
+    view.pending = {
+      type: 'awaits',
+      atom: { type: '请求回应', requestType: '桃/求桃', target: 0 } as never,
+      prompt: {
+        type: 'useCard',
+        title: 'P1 濒死,使用桃/酒救援',
+        cardFilter: {
+          filter: (c: Card) => c.name === '桃' || c.name === '酒',
+          min: 1,
+          max: 1,
+        },
+      },
+      target: 0,
+      isBlocking: true,
+      totalMs: 50000,
+    };
+    return view;
+  }
+
+  /** 与 界醇醪 onMount 同源:marks 中醇数 ≥ X(=本轮已用+1)时才激活。 */
+  const chunRespond: SkillActionDef = {
+    skillId: '界醇醪',
+    ownerId: 0,
+    actionType: 'respond',
+    label: '醇醪',
+    respondFor: '桃/求桃',
+    prompt: {
+      type: 'confirm',
+      title: '醇醪:移去 X 张"醇"视为一张【酒】救援?',
+      confirmLabel: '移醇当酒',
+    },
+    activeWhen: (ctx) => {
+      const p = ctx.view.players[ctx.perspectiveIdx];
+      if (!p) return false;
+      const chun = p.marks.filter((m) => m.id.startsWith(CHUN_PREFIX)).length;
+      const used = p.marks.find((m) => m.id === CHUN_USED_ID)?.payload as
+        | { round?: number; used?: number }
+        | undefined;
+      const usedNow = used?.round === ctx.view.turn.round ? (used.used ?? 0) : 0;
+      return chun >= usedNow + 1;
+    },
+  };
+
+  it('醇数足够 → 枚举出空 params 的 respond;醇数不足 → 不枚举且保留 skip', () => {
+    const enoughView = chunView(1);
+    const enough = enumerateAvailableActions(enoughView, 0, [chunRespond]);
+    appendRespondActions(enoughView, [chunRespond], enough, 0);
+    const rescued = enough.filter(
+      (a) => a.message.skillId === '界醇醪' && a.message.actionType === 'respond',
+    );
+    expect(rescued).toHaveLength(1);
+    expect(rescued[0].message.params).toEqual({});
+    expect(rescued[0].category).toBe('respond');
+    // 求桃非强制:可选跳过仍在
+    expect(enough.some((a) => a.category === 'skip')).toBe(true);
+
+    // X=2(本轮已用 1 次)但只有 1 枚醇 → 不足
+    const shortView = chunView(1, 1);
+    const short = enumerateAvailableActions(shortView, 0, [chunRespond]);
+    appendRespondActions(shortView, [chunRespond], short, 0);
+    expect(short.some((a) => a.message.skillId === '界醇醪')).toBe(false);
+    expect(short.some((a) => a.category === 'skip')).toBe(true);
   });
 });

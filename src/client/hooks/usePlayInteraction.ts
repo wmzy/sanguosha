@@ -49,6 +49,8 @@ import {
   extractCardFilter,
   getTargetFilter,
   getSelfTarget,
+  materialPoolCardsFrom,
+  materialZoneAllows,
   ownEquipCards,
   selectedTargetNamesOf,
   targetShapeFor,
@@ -142,6 +144,10 @@ export interface PlayInteractionResult {
   /** 当前转化方向的产出牌名(由选中的牌决定;未选牌时为进入模式时的样本名)。
    *  按钮文案与主 action 查找都用它——多向转化技的方向必须跟随选牌。 */
   transformWrapperName: string | null;
+  /** 当前转化模式下装备区可点的原料牌 id(内容可比;非转化模式 null),EquipColumn clickable 判据 */
+  transformEquipCandidateIds: readonly string[] | null;
+  /** 当前转化模式下已选中的装备区原料牌 id(内容可比;仅高亮用) */
+  transformSelectedEquipIds: readonly string[];
   // ─── distribute ───
   distributeMode: { skillId: string; actionType: string; prompt: DistributePrompt } | null;
   activeDistribute: ActiveDistribute | null;
@@ -414,6 +420,8 @@ export function usePlayInteraction(
     handleTransformSelectAll,
     handleTransformInvert,
     cancelTransform,
+    transformEquipCandidateIds,
+    transformSelectedEquipIds,
   } = transformModeState;
 
   // distribute(主动技 + 被动遗计)
@@ -461,18 +469,33 @@ export function usePlayInteraction(
 
   // 选中牌已不在手牌(被打出/被偷/视图更新移除,或误点装备区装备)时清空,
   // 避免 selectedCardId 指向已不存在的牌 → 「取消选择」按钮残留却无牌高亮。
+  // 转化模式例外:原料区域允许装备区的转化技(界武圣/双雄/解围 等)选中装备区牌时保留。
   useEffect(() => {
     if (selectedCardId && !perspectiveHand.some((c) => c.id === selectedCardId)) {
-      setSelectedCardId(null);
-      setSelectedTarget(null);
+      const equipCard = transformMode
+        ? resolveOwnCard(perspectiveHand, perspectiveEquipment, view.cardMap, selectedCardId)
+        : undefined;
+      if (
+        !transformMode ||
+        !equipCard ||
+        !transformMode.cardFilter(equipCard) ||
+        !materialZoneAllows(transformMode.zones, '装备')
+      ) {
+        setSelectedCardId(null);
+        setSelectedTarget(null);
+      }
     }
     // 选中牌变化时清除 altAction 覆盖(避免覆盖指向已失效的牌)
     setAltActionOverride(null);
-  }, [selectedCardId, perspectiveHand]);
+  }, [selectedCardId, perspectiveHand, transformMode, perspectiveEquipment, view.cardMap]);
 
   // ─── 派生:选中的牌 + use action ───
+  // 转化模式允许装备区原料:选中牌解析与无头枚举同源(resolveOwnCard:手牌 ∪ 自己装备区)。
   const selectedCard = selectedCardId
-    ? (perspectiveHand.find((c) => c.id === selectedCardId) ?? null)
+    ? transformMode
+      ? (resolveOwnCard(perspectiveHand, perspectiveEquipment, view.cardMap, selectedCardId) ??
+        null)
+      : (perspectiveHand.find((c) => c.id === selectedCardId) ?? null)
     : null;
 
   // (转化方向 transformWrapperName 由 transform 子 hook 派生,方向随选牌;
@@ -491,7 +514,10 @@ export function usePlayInteraction(
           : undefined;
       const sourceCard: Card | undefined =
         transformMode.minCards > 1
-          ? (firstSelectedMaterial ?? perspectiveHand.find((c) => transformMode.cardFilter(c)))
+          ? (firstSelectedMaterial ??
+            (materialZoneAllows(transformMode.zones, '手牌')
+              ? perspectiveHand.find((c) => transformMode.cardFilter(c))
+              : undefined))
           : (selectedCard ?? undefined);
       if (!sourceCard) return undefined;
       return findUseActionByProducedName(skillActions, transformWrapperName, sourceCard);
@@ -691,11 +717,25 @@ export function usePlayInteraction(
       if (isDistributeActive && activeDistribute) {
         // 制衡(select)无目标选择;allocate 的可分配目标来自 distribute 条目 validTargets
         if ((activeDistribute.prompt.mode ?? 'allocate') === 'select') return false;
-        return distributeTargets(
-          actionIndex,
-          activeDistribute.skillId,
-          activeDistribute.actionType,
-        ).includes(i);
+        if (
+          !distributeTargets(
+            actionIndex,
+            activeDistribute.skillId,
+            activeDistribute.actionType,
+          ).includes(i)
+        ) {
+          return false;
+        }
+        // 目标角色数上限(prompt.maxTargets,界仁德「每次只能交给一名角色」= 1):
+        // 选满后其余座位不可再选;已选目标保持可点(再点取消,或内部 allocate 继续追加)。
+        const maxTargets = activeDistribute.prompt.maxTargets;
+        if (maxTargets === undefined) return true;
+        const chosenTargets = activeDistribute.externalTargetSelection
+          ? distTargetName
+            ? [view.players.findIndex((player) => player.name === distTargetName)]
+            : []
+          : [...new Set(distAllocations.map((a) => a.target))];
+        return chosenTargets.length < maxTargets || chosenTargets.includes(i);
       }
       if (isMyAwaiting && respondTargetFilter) {
         // 回应目标:条目契约(已选牌 → 该牌条目;未选牌 → 任一候选牌)
@@ -741,6 +781,8 @@ export function usePlayInteraction(
     [
       isDistributeActive,
       activeDistribute,
+      distTargetName,
+      distAllocations,
       actionIndex,
       perspectiveIdx,
       view,
@@ -915,8 +957,21 @@ export function usePlayInteraction(
         minCards: number,
         maxCards: number,
         targetFilter?: TargetFilter,
+        zones?: ReadonlyArray<'手牌' | '装备'>,
       ): void => {
-        const sample = perspectiveHand.find((c) => cardFilter(c));
+        // 样本牌取原料池首张(与无头枚举 materialPoolCardsFrom 同判据:声明了 zones 时只取声明
+        // 区域,如解围 ['装备'] 的样本须是装备区牌 → wrapperName 才能求对产出牌名);
+        // 未声明 zones 保持旧行为(仅手牌样本)。
+        const sample = zones
+          ? materialPoolCardsFrom(
+              perspectiveHand,
+              perspectiveEquipment,
+              view.cardMap,
+              cardFilter,
+              minCards,
+              zones,
+            )[0]
+          : perspectiveHand.find((c) => cardFilter(c));
         setTransformMode({
           skillId,
           actionType,
@@ -927,6 +982,7 @@ export function usePlayInteraction(
           minCards,
           maxCards,
           selectedCardIds: [],
+          ...(zones ? { zones } : {}),
           ...(targetFilter ? { targetFilter } : {}),
         });
         setSelectedCardId(null);
@@ -964,6 +1020,8 @@ export function usePlayInteraction(
               prompt.cardFilter.comboFilter,
               prompt.cardFilter.min ?? 1,
               prompt.cardFilter.max ?? 1,
+              undefined,
+              prompt.cardFilter.zones,
             );
             return;
           }
@@ -987,6 +1045,7 @@ export function usePlayInteraction(
               prompt.cardFilter.min ?? 1,
               prompt.cardFilter.max ?? 1,
               prompt.targetFilter,
+              prompt.cardFilter.zones,
             );
             return;
           }
@@ -1032,6 +1091,8 @@ export function usePlayInteraction(
       selectedTarget,
       nameToIndex,
       perspectiveHand,
+      perspectiveEquipment,
+      view.cardMap,
       send,
       submitSkillTarget,
       fillVariantCostCard,
@@ -1176,6 +1237,8 @@ export function usePlayInteraction(
     handCardPlayability,
     transformMode,
     transformWrapperName,
+    transformEquipCandidateIds,
+    transformSelectedEquipIds,
     distributeMode: distribute.distributeMode,
     activeDistribute,
     isDistributeActive,

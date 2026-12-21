@@ -3,18 +3,22 @@
 //
 // 设计(隐藏信息):
 //   - apply:手牌 → 弃牌堆(面朝下暂存)。牌的真实身份对其他人隐藏:
-//     弃牌堆在 view 中仅投影数量(discardPileCount),不下发牌面/牌名,
-//     故其他人只知道"于吉扣置了一张牌",不知其真身。扣牌者本人知道(由 ownerView 携带 cardId/牌面)。
+//     弃牌堆在 view 中仅投影数量(discardPileCount),且该牌在 core/face-down.ts 登记为
+//     暗置(可见座次 = [扣牌者])——cardMap / visibleCardMap / 处理区投影对其他人都不含它
+//     (cardId 本身编码牌面,只藏弃牌堆牌面不够)。扣牌者本人知道(由 ownerView 携带 cardId/牌面)。
 //   - cardId 同步写入 localVars['蛊惑/扣牌'],声明写入 localVars['蛊惑/声明'],
-//     供蛊惑 execute 后续揭示(展示 atom)/给牌(移动牌 弃牌堆→手牌)/按声明生效读取。
+//     供蛊惑 execute 后续揭示(展示 atom 清除暗置记录 → 亮出后全员可见)/给牌(移动牌
+//     弃牌堆→手牌)/按声明生效读取。
 //
 // 为什么入弃牌堆而非独立"蛊惑区":
-//   弃牌堆是唯一"只投影数量、不下发身份"的公共区(处理区会下发 cardId→经 cardMap 暴露身份)。
-//   面朝下扣置的牌语义上等同于"已离开手牌、身份未公开",入弃牌堆(数量+1)即可表达,
-//   且后续假牌分支可直接用「移动牌」(弃牌堆→质疑者手牌)取回,无需新造"取回扣牌"atom。
-//   成功(真牌/无人质疑)分支牌留在弃牌堆(即"已使用"),假牌分支牌被质疑者取走(弃牌堆-1)。
+//   弃牌堆在 view 中只投影数量、不下发身份;面朝下扣置的牌语义上等同于"已离开手牌、
+//   身份未公开",入弃牌堆(数量+1)+ 暗置登记即可表达,且后续假牌分支可直接用
+//   「移动牌」(弃牌堆→质疑者手牌)取回,无需新造"取回扣牌"atom。
+//   成功(真牌/无人质疑)分支牌留在弃牌堆(仍暗置,其他人始终看不到真身);假牌分支牌被
+//   质疑者取走(弃牌堆-1,进入其手牌后按手牌规则对他人隐藏)。
 import type { AtomDefinition, ViewEventSplit, ViewEvent, Card } from '../types';
 import { pushToDiscardPile, removeCardFromHand, requirePlayer, viewPlayer } from './_helpers';
+import { setFaceDown } from '../core/face-down';
 import { GUHUO_DECLARED_KEY, GUHUO_WITHHELD_KEY } from '../rules/vars-keys';
 
 export const 扣牌: AtomDefinition<{
@@ -36,6 +40,12 @@ export const 扣牌: AtomDefinition<{
     // 面朝下语义不变——弃牌堆在 view 中仅投影数量,入堆的是原卡还是影子 id 对其他玩家不可见。
     p.hand = p.hand.filter((id) => id !== atom.cardId);
     pushToDiscardPile(state, atom.cardId);
+    // 登记暗置(可见座次只有扣牌者本人):直到 展示 亮出(清除记录)或离开弃牌堆;
+    // 入堆 id 取实际入堆的那张(影子卡经 resolveDiscardEntry 还原为原卡 id)。
+    const entryId = state.zones.discardPile[state.zones.discardPile.length - 1];
+    if (entryId !== undefined) {
+      setFaceDown(state, entryId, [atom.player], { zone: '弃牌堆' });
+    }
     // 记录扣牌与声明,供蛊惑后续阶段读取
     state.localVars[GUHUO_WITHHELD_KEY] = atom.cardId;
     state.localVars[GUHUO_DECLARED_KEY] = atom.declaredName;

@@ -18,6 +18,7 @@
 //   对应 vars[varsKey] 非空时调用本 atom。
 import type { AtomDefinition, Card, GameView, ViewEventSplit, ViewEvent } from '../types';
 import { broadcast, cardInfos, pushToDiscardPile, requirePlayer, viewPlayer } from './_helpers';
+import { clearFaceDown } from '../core/face-down';
 
 export const 归还暂存牌: AtomDefinition<{ player: number; varsKey: string }> = {
   type: '归还暂存牌',
@@ -33,6 +34,9 @@ export const 归还暂存牌: AtomDefinition<{ player: number; varsKey: string }
     const player = state.players[atom.player];
     const list = (player.vars[atom.varsKey] as string[] | undefined) ?? [];
     delete player.vars[atom.varsKey];
+    // 离开暂存区:清除暗置记录(归入手牌按手牌规则隐藏;死亡入弃牌堆走单点重新裁决,
+    // 见 pushToDiscardPile)。
+    for (const id of list) clearFaceDown(state, id);
     if (!player.alive) {
       // 死亡:归还的牌直接进弃牌堆(单点入堆——暂存牌取自手牌,可能含转化影子卡)
       for (const id of list) {

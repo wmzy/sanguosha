@@ -3,15 +3,23 @@
 // 来源:debug 模式下制衡选牌状态在回合超时切换玩家后未清除的 bug 修复。
 // 归并建议:此文件是 client 出牌交互状态机 hook 的测试基座,
 //   后续 transformMode/distribute/选牌等相关回归均应追加到此处,勿再为单个 bug 新建孤岛文件。
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { createElement } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { usePlayInteraction } from '@/hooks/usePlayInteraction';
-import type { PlayInteractionParams } from '@/hooks/usePlayInteraction';
+import type { PlayInteractionParams, PlayInteractionResult } from '@/hooks/usePlayInteraction';
+import { EquipColumn } from '@/components/EquipColumn';
+import { GameViewProvider, type GameViewCtxValue } from '@/components/GameViewCtx';
 import { defaultPlayActive } from '@engine/rules/action-active';
 import type { SkillActionDef } from '@/skillActionRegistry';
 import type { Card, DistributePrompt, GameView, Json, PendingView } from '@engine/types';
 import { makeCard as sharedMakeCard, makePlayer } from '../engine-harness';
-import { buildView, dispatch as engineDispatch, registerSkillsFromState } from '../../src/engine/index';
+import {
+  buildView,
+  dispatch as engineDispatch,
+  registerSkillsFromState,
+  validateClientMessage,
+} from '../../src/engine/index';
 import { createGameState } from '../../src/engine/types';
 import { resolvePendingRespond } from '../../src/gameview/pendingRespond';
 import { getSkillModule } from '../../src/engine/skills/lifecycle';
@@ -549,6 +557,34 @@ function luangeAction(ownerId = 0): SkillActionDef {
       targetFilter: { min: 0, max: 0 },
     },
     transform: (card) => ({ name: '万箭齐发', sourceCardId: card.id, fromSkill: '乱击' }),
+  };
+}
+
+/** 解围(同款)transform action:装备区牌当无懈可击,原料区域由 zones 声明。
+ *  transform 回调按牌 id 区分样本来源(装备区牌 → 无懈可击;手牌里的装备牌不是合法样本),
+ *  以便断言进入转化模式时的样本 wrapperName 取自声明区域。 */
+function jieweiAction(zones?: Array<'手牌' | '装备'>, ownerId = 0): SkillActionDef {
+  return {
+    skillId: '解围',
+    ownerId,
+    actionType: 'transform',
+    label: '解围',
+    style: 'passive',
+    prompt: {
+      type: 'useCard',
+      title: '选择装备区的一张牌当无懈可击使用',
+      cardFilter: {
+        filter: (c: Card) => c.type === '装备牌',
+        min: 1,
+        max: 1,
+        ...(zones ? { zones } : {}),
+      },
+    },
+    transform: (card) => ({
+      name: card.id === 'c-equip-on' ? '无懈可击' : '假产出',
+      sourceCardId: card.id,
+      fromSkill: '解围',
+    }),
   };
 }
 
@@ -1755,6 +1791,83 @@ describe('usePlayInteraction · 转化模式(transformMode)', () => {
     expect(result.current.transformMode).toBeNull();
     expect(result.current.selectedCardId).toBeNull();
   });
+
+  // 回归:声明型转化技的原料区域(prompt.cardFilter.zones,如解围「装备区的一张牌当
+  // 无懈可击」)。浏览器候选/点选/样本方向与无头枚举同一判据(materialPoolCardsFrom /
+  // materialZoneAllows):此前手牌里的装备牌也能被解围选中当无懈可击 → 引擎 preceding
+  // validate 必拒。
+  it('原料区域 zones:["装备"] → 手牌装备牌不可点选,装备区牌可选中且样本取自装备区', () => {
+    const handEquip = makeCard({
+      id: 'c-hand-equip',
+      name: '诸葛连弩',
+      suit: '♣',
+      type: '装备牌',
+    });
+    const equipCard = makeCard({ id: 'c-equip-on', name: '青釭剑', suit: '♠', type: '装备牌' });
+    const view = makePlayView();
+    view.players[0].equipment = { 武器: 'c-equip-on' };
+    view.cardMap = { 'c-equip-on': equipCard };
+    const action = jieweiAction(['装备']);
+    const { result } = renderPlay(
+      makePlayParams({
+        view,
+        skillActions: [action],
+        perspectiveHand: [handEquip],
+      }),
+    );
+    act(() => result.current.handleSkillAction(action));
+    expect(result.current.transformMode?.zones).toEqual(['装备']);
+    // 样本取自装备区牌(手牌装备牌 c-hand-equip 会产出「假产出」,不得成为样本)
+    expect(result.current.transformMode?.wrapperName).toBe('无懈可击');
+    // 手牌里的装备牌不可作原料:点击不选中
+    act(() => result.current.handleCardClick(handEquip));
+    expect(result.current.selectedCardId).toBeNull();
+    // 装备区牌可点选(装备区点击经 GameView.handleEquipCardClick → handleCardClick)
+    act(() => result.current.handleCardClick(equipCard));
+    expect(result.current.selectedCardId).toBe('c-equip-on');
+    expect(result.current.transformWrapperName).toBe('无懈可击');
+  });
+
+  it('原料区域 zones:未声明保持旧行为(手牌装备牌可选中);zones:["手牌"] 反向排除装备区牌', () => {
+    const handEquip = makeCard({
+      id: 'c-hand-equip',
+      name: '诸葛连弩',
+      suit: '♣',
+      type: '装备牌',
+    });
+    const equipCard = makeCard({ id: 'c-equip-on', name: '青釭剑', suit: '♠', type: '装备牌' });
+    const view = makePlayView();
+    view.players[0].equipment = { 武器: 'c-equip-on' };
+    view.cardMap = { 'c-equip-on': equipCard };
+
+    // 未声明 zones:旧行为 —— 手牌里的装备牌可点选
+    const legacy = jieweiAction();
+    const { result: legacyRes } = renderPlay(
+      makePlayParams({
+        view,
+        skillActions: [legacy],
+        perspectiveHand: [handEquip],
+      }),
+    );
+    act(() => legacyRes.current.handleSkillAction(legacy));
+    act(() => legacyRes.current.handleCardClick(handEquip));
+    expect(legacyRes.current.selectedCardId).toBe('c-hand-equip');
+
+    // zones:['手牌']:手牌装备牌可选中,装备区牌被排除
+    const handOnly = jieweiAction(['手牌']);
+    const { result: handRes } = renderPlay(
+      makePlayParams({
+        view,
+        skillActions: [handOnly],
+        perspectiveHand: [handEquip],
+      }),
+    );
+    act(() => handRes.current.handleSkillAction(handOnly));
+    act(() => handRes.current.handleCardClick(equipCard));
+    expect(handRes.current.selectedCardId).toBeNull();
+    act(() => handRes.current.handleCardClick(handEquip));
+    expect(handRes.current.selectedCardId).toBe('c-hand-equip');
+  });
 });
 
 // ─── 回归:双击出牌必须清 pendingSkillAction ───
@@ -2254,6 +2367,135 @@ describe('usePlayInteraction · distribute(仁德 externalTargetSelection 主动
     // 未点玩家(无 distTargetName)
     act(() => result.current.handleDistSubmit());
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+// 回归(界仁德「每次只能交给一名角色」):distribute prompt 的 maxTargets 上限
+// 必须同时被座位可选性(isTargetable)与分配写入(handleDistAllocate/handleSeatClick)拦截。
+describe('usePlayInteraction · distribute maxTargets(界仁德「仅一名目标」)', () => {
+  /** 3 人视图(P2 存活):用于验证选满上限后另一名合法目标不可再选。 */
+  function make3pView(): GameView {
+    const view = makePlayView();
+    view.players.push({
+      index: 2,
+      name: 'P2',
+      character: 'X',
+      health: 4,
+      maxHealth: 4,
+      alive: true,
+      equipment: {},
+      skills: [],
+      handCount: 0,
+      marks: [],
+    });
+    return view;
+  }
+
+  it('externalTargetSelection:选满 maxTargets=1 后另一座位不可选,取消后可重选', () => {
+    const send = vi.fn();
+    const prompt: DistributePrompt = {
+      type: 'distribute',
+      mode: 'allocate',
+      title: '界仁德',
+      source: 'hand',
+      minTotal: 1,
+      maxTotal: 99,
+      minPerTarget: 1,
+      maxPerTarget: 99,
+      allowSelf: false,
+      maxTargets: 1,
+    };
+    const action: SkillActionDef = {
+      skillId: '界仁德',
+      ownerId: 0,
+      actionType: 'use',
+      label: '界仁德',
+      prompt,
+      activeWhen: (ctx) => defaultPlayActive(ctx),
+    };
+    const { result } = renderPlay(
+      makePlayParams({
+        view: make3pView(),
+        skillActions: [action],
+        perspectiveHand: [KILL_CARD],
+        send,
+      }),
+    );
+    act(() =>
+      result.current.setDistributeMode({ skillId: '界仁德', actionType: 'use', prompt }),
+    );
+    act(() => result.current.handleDistToggle(KILL_CARD.id));
+    // 未选目标前 P1/P2 均可选
+    expect(result.current.isTargetable(1)).toBe(true);
+    expect(result.current.isTargetable(2)).toBe(true);
+    // 点 P1 设为目标 → 选满 1 个:P2 不可选(点它被拦下,目标不变)
+    act(() => result.current.handleTargetClick('P1'));
+    expect(result.current.distTargetName).toBe('P1');
+    expect(result.current.isTargetable(2)).toBe(false);
+    act(() => result.current.handleTargetClick('P2'));
+    expect(result.current.distTargetName).toBe('P1');
+    // 再点 P1 取消目标 → P2 重新可选
+    expect(result.current.isTargetable(1)).toBe(true);
+    act(() => result.current.handleTargetClick('P1'));
+    expect(result.current.distTargetName).toBeNull();
+    expect(result.current.isTargetable(2)).toBe(true);
+    // 改选 P2 并提交:单目标 allocation
+    act(() => result.current.handleTargetClick('P2'));
+    act(() => result.current.handleDistSubmit());
+    expect(sentCalls(send)).toEqual([
+      {
+        skillId: '界仁德',
+        actionType: 'use',
+        params: { allocation: [{ target: 2, cardIds: [KILL_CARD.id] }] },
+      },
+    ]);
+  });
+
+  it('内部 allocate:达 maxTargets 后不能分配给新目标,仍可向已选目标追加', () => {
+    const send = vi.fn();
+    const view = make3pView();
+    const prompt = yijiPrompt({ cardIds: ['d1', 'd2', 'd3'], maxTargets: 1 });
+    const pending: PendingView = {
+      type: 'awaits',
+      atom: { type: '请求回应', params: {} } as unknown as PendingView['atom'],
+      prompt,
+      target: 0,
+      isBlocking: true,
+    };
+    const { result } = renderPlay(
+      makePlayParams({
+        view,
+        skillActions: [],
+        send: send as PlayInteractionParams['send'],
+        isPerspectiveAwaiting: true,
+        pending,
+        pendingRespondInfo: { skillId: '遗计' },
+      }),
+    );
+    // 分配 d1 给 P1
+    act(() => result.current.handleDistToggle('d1'));
+    act(() => result.current.handleTargetClick('P1'));
+    expect(result.current.distAllocations).toEqual([{ target: 1, cardIds: ['d1'] }]);
+    // 已选满 1 个目标:P2 不可选,P1 仍可点(追加)
+    expect(result.current.isTargetable(2)).toBe(false);
+    expect(result.current.isTargetable(1)).toBe(true);
+    // 选 d2 点 P2 → 被 isTargetable 拦下,不新增 P2
+    act(() => result.current.handleDistToggle('d2'));
+    act(() => result.current.handleTargetClick('P2'));
+    expect(result.current.distAllocations).toEqual([{ target: 1, cardIds: ['d1'] }]);
+    // 点 P1 追加:同一目标不受 maxTargets 限制
+    act(() => result.current.handleTargetClick('P1'));
+    expect(result.current.distAllocations).toEqual([
+      { target: 1, cardIds: ['d1'] },
+      { target: 1, cardIds: ['d2'] },
+    ]);
+    // 直接调 handleDistAllocate(P2) 也被 maxTargets 拦下
+    act(() => result.current.handleDistToggle('d3'));
+    act(() => result.current.handleDistAllocate(2));
+    expect(result.current.distAllocations).toEqual([
+      { target: 1, cardIds: ['d1'] },
+      { target: 1, cardIds: ['d2'] },
+    ]);
   });
 });
 
@@ -3109,5 +3351,174 @@ describe('usePlayInteraction · 浏览器动作契约(真实引擎)', () => {
     expect(state.players[1].hand).not.toContain(SHAN_CARD.id);
     expect(state.pendingSlots.size).toBe(0);
     state.pendingSlots.clear();
+  });
+
+  it('解围(zones:["装备"])转化模式:装备区牌可点选,提交的无懈可击消息被 validateClientMessage 接受', async () => {
+    const WZ = makeCard({ id: 'wz', name: '无中生有', suit: '♥', rank: '2', type: '锦囊牌' });
+    const GN = makeCard({ id: 'gn', name: '诸葛连弩', suit: '♣', rank: 'A', type: '装备牌' });
+    const DL = makeCard({ id: 'dl', name: '的卢', suit: '♣', rank: '5', type: '装备牌' });
+    const state = createGameState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          character: '界曹仁',
+          hand: [GN.id],
+          equipment: { 防御马: DL.id },
+          skills: ['解围', '无懈可击'],
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          character: '测试',
+          hand: [WZ.id],
+          skills: ['无中生有', '无懈可击'],
+        }),
+      ],
+      cardMap: { [WZ.id]: WZ, [GN.id]: GN, [DL.id]: DL },
+      phase: '出牌',
+      currentPlayerIndex: 1,
+      turn: { round: 1, phase: '出牌', vars: {} },
+    });
+    await registerSkillsFromState(state);
+    // P1 使用无中生有 → 广播型询问无懈可击窗口打开(P0 可回应)
+    const opened = await engineDispatch(state, {
+      skillId: '无中生有',
+      actionType: 'use',
+      ownerId: 1,
+      params: { cardId: WZ.id, targets: [1] },
+      baseSeq: state.seq,
+    });
+    expect(opened.accepted).toBe(true);
+    await opened.settle;
+
+    const view = buildView(state, 0);
+    expect(view.pending).not.toBeNull();
+    const actions = await collectBrowserActions(0, state.players[0].skills);
+    const jiewei = actions.find((a) => a.skillId === '解围' && a.actionType === 'transform');
+    expect(jiewei).toBeDefined();
+
+    const send = vi.fn();
+    const params = makePlayParams({
+      view,
+      skillActions: actions,
+      perspectiveHand: [GN],
+      pending: view.pending,
+      isPerspectiveAwaiting: true,
+      send,
+    });
+    let latestPlay: PlayInteractionResult | null = null;
+    const Harness = () => {
+      const play = usePlayInteraction(false, true, params);
+      latestPlay = play;
+      const ctx: GameViewCtxValue = {
+        view,
+        perspectiveIdx: 0,
+        perspectiveName: 'P0',
+        isSpectating: false,
+        canOperate: true,
+        currentPlayerName: 'P1',
+        skillActions: actions,
+        send,
+      };
+      return createElement(GameViewProvider, {
+        value: ctx,
+        children: createElement(EquipColumn, {
+          onSkillAction: play.handleSkillAction,
+          activeSkillKeys: play.activeSkillKeys,
+          onEquipCardClick: (cardId: string) => {
+            const card = view.cardMap[cardId];
+            if (card) play.handleCardClick(card);
+          },
+          transformCandidateEquipIds: play.transformEquipCandidateIds,
+          transformSelectedEquipIds: play.transformSelectedEquipIds,
+        }),
+      });
+    };
+    const { unmount } = render(createElement(Harness));
+
+    // 非转化模式:装备区牌没有交互入口(不是 role=button)
+    expect(screen.getByText('的卢').closest('[role="button"]')).toBeNull();
+
+    // 进入解围转化模式:装备区候选牌(防御马·的卢)变为可点击
+    act(() => latestPlay!.handleSkillAction(jiewei!));
+    expect(latestPlay!.transformMode?.skillId).toBe('解围');
+    expect(latestPlay!.transformEquipCandidateIds).toEqual([DL.id]);
+    expect(screen.getByText('的卢').closest('[role="button"]')).not.toBeNull();
+
+    // 点击装备区牌 → 选中为转化原料
+    fireEvent.click(screen.getByText('的卢'));
+    expect(latestPlay!.selectedCardId).toBe(DL.id);
+    expect(latestPlay!.transformSelectedEquipIds).toEqual([DL.id]);
+
+    // 提交(回应无懈可击) → 浏览器消息被引擎 validate 接受
+    act(() => latestPlay!.handleTransformPlay(''));
+    expect(send).toHaveBeenCalledTimes(1);
+    const [skillId, actionType, sentParams, preceding] = send.mock.calls[0] as [
+      string,
+      string,
+      Record<string, Json>,
+      Array<{ skillId: string; actionType: string; params: Record<string, Json> }> | undefined,
+    ];
+    expect(validateClientMessage(state, {
+      skillId,
+      actionType,
+      ownerId: 0,
+      params: sentParams,
+      baseSeq: 0,
+      ...(preceding ? { preceding } : {}),
+    })).toBeNull();
+
+    unmount();
+    state.pendingSlots.clear();
+  });
+
+  it('转化模式 zones:["手牌"] 时装备区牌仍不可点(不在候选区域)', () => {
+    const handEquip = makeCard({ id: 'c-hand-equip', name: '诸葛连弩', suit: '♣', type: '装备牌' });
+    const equipCard = makeCard({ id: 'c-equip-on', name: '青釭剑', suit: '♠', type: '装备牌' });
+    const view = makePlayView();
+    view.players[0].equipment = { 武器: equipCard.id };
+    view.cardMap = { [equipCard.id]: equipCard };
+    const handOnly = jieweiAction(['手牌']);
+    const params = makePlayParams({
+      view,
+      skillActions: [handOnly],
+      perspectiveHand: [handEquip],
+    });
+    let latestPlay: PlayInteractionResult | null = null;
+    const Harness = () => {
+      const play = usePlayInteraction(true, true, params);
+      latestPlay = play;
+      const ctx: GameViewCtxValue = {
+        view,
+        perspectiveIdx: 0,
+        perspectiveName: 'P0',
+        isSpectating: false,
+        canOperate: true,
+        currentPlayerName: 'P0',
+        skillActions: [handOnly],
+        send: params.send,
+      };
+      return createElement(GameViewProvider, {
+        value: ctx,
+        children: createElement(EquipColumn, {
+          onSkillAction: play.handleSkillAction,
+          activeSkillKeys: play.activeSkillKeys,
+          onEquipCardClick: (cardId: string) => {
+            const card = view.cardMap[cardId];
+            if (card) play.handleCardClick(card);
+          },
+          transformCandidateEquipIds: play.transformEquipCandidateIds,
+          transformSelectedEquipIds: play.transformSelectedEquipIds,
+        }),
+      });
+    };
+    const { unmount } = render(createElement(Harness));
+    act(() => latestPlay!.handleSkillAction(handOnly));
+    expect(latestPlay!.transformMode?.skillId).toBe('解围');
+    // zones 只含手牌 → 装备区候选为空,装备区牌不可点
+    expect(latestPlay!.transformEquipCandidateIds).toEqual([]);
+    expect(screen.getByText('青釭剑').closest('[role="button"]')).toBeNull();
+    unmount();
   });
 });

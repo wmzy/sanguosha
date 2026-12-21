@@ -6,7 +6,7 @@
 // 与标版蔡夫人献州描述完全一致(标版蔡夫人未实现,独立创建界版文件)。
 //
 // 实现要点:
-//   - 限定技:player.vars['界献州/used'](整局一次,不被 回合结束 自动清理)。
+//   - 限定技:player.tags 标签 '界献州/used'(整局一次,不被 回合结束 自动清理;标签经 view.players[].tags 投影,activeWhen 据此隐藏按钮)。
 //   - 主动 use action:出牌阶段对一名其他存活角色发动,自己装备区需有牌。
 //   - 交牌流程:逐张 卸下(从装备区回手)+ 给予(手牌→目标手牌)。卸下保证武器
 //     距离 vars / 马匹 vars 与装备自带技能被正确清理(与 装备通用 替换流程对齐)。
@@ -47,8 +47,8 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const SKILL_ID = '界献州';
 const DISPLAY_NAME = '献州';
 
-/** 整局一次标记(限定技)。后缀 /used 不在 回合结束 自动清理列表,持久跨回合。 */
-const USED_KEY = `${SKILL_ID}/used`;
+/** 限定技已用标签(player.tags,整局一次;经「加标签」atom 投影到 view.players[].tags) */
+const USED_TAG = `${SKILL_ID}/used`;
 /** 询问 RT:目标选择 1(回血)/2(造伤) */
 const OPTION_RT = `${SKILL_ID}/option`;
 /** 询问 RT:造伤路径下,目标选择至多 X 名攻击范围内角色 */
@@ -96,7 +96,7 @@ export function onInit(skill: Skill, state: GameState): void {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
       const self = st.players[ownerId];
-      if (self.vars[USED_KEY]) return '献州已使用过(限定技)';
+      if (self.tags.includes(USED_TAG)) return '献州已使用过(限定技)';
       if (equippedCardIds(st, ownerId).length === 0) return '装备区无牌,无法发动';
       const target = params.target;
       if (typeof target !== 'number') return '需要指定目标';
@@ -108,8 +108,8 @@ export function onInit(skill: Skill, state: GameState): void {
       const from = ownerId;
       const target = params.target as number;
 
-      // 同步设限定技标记(防 dispatch 重入;参考 markOncePerTurn 同样思路)。
-      st.players[from].vars[USED_KEY] = true;
+      // 同步打限定技标签(防 dispatch 重入;「加标签」无 hook,同步生效并发布视图事件)。
+      void applyAtom(st, { type: '加标签', player: from, tag: USED_TAG });
 
       await pushFrame(st, SKILL_ID, from, { ...params });
 
@@ -254,7 +254,9 @@ export function onMount(skill: Skill, api: FrontendAPI) {
       if (!defaultPlayActive(ctx)) return false;
       const me = ctx.view.players[ctx.perspectiveIdx];
       if (!me) return false;
-      // 装备区需有牌(限定技"已使用"由后端 validate 兜底;view 不暴露持久 vars)
+      // 限定技已用标签经 view.players[].tags 投影:已用即隐藏按钮(与 validate 同读)
+      if (me.tags?.includes(USED_TAG)) return false;
+      // 装备区需有牌
       return Object.values(me.equipment).some((id) => !!id);
     },
   });

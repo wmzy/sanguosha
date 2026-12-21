@@ -1,7 +1,8 @@
 // 桃 CardEffect — 基本牌·桃的使用结算。
 //
 // resolve: 回复目标 1 点体力。
-// target.kind='wounded': 可对包括自己在内的已受伤角色使用。
+// target.kind='wounded': 出牌阶段只能对自己(且已受伤)使用;对他人用桃只走濒死求桃
+// 的 respond 路径(见下方 respond.validate / playRescueCard)。
 
 import type { Card } from '../../types';
 import { applyAtom } from '../../core/apply';
@@ -10,15 +11,17 @@ import { firstTarget, requireHandCard, requireRequestType } from '../../util/ski
 import type { CardEffect, GameState, ResolveCtx } from '../../types';
 import { QIUTAO_SAVED_KEY } from '../../rules/vars-keys';
 
-/** 桃的牌特有校验：目标必须已受伤 */
+/** 桃的牌特有校验：出牌阶段只能对自己使用(且自己须已受伤);
+ *  对他人使用桃仅限濒死求桃的 respond 路径(不受此校验约束)。 */
 function canUsePeach(
   state: import('../../types').GameState,
   ownerId: number,
   params: Record<string, import('../../types').Json>,
 ): string | null {
   const target = firstTarget(params) ?? ownerId;
-  return state.players[target]?.alive === true &&
-    state.players[target]?.health < state.players[target]?.maxHealth
+  if (target !== ownerId) return '出牌阶段只能对自己使用桃';
+  const self = state.players[ownerId];
+  return self?.alive === true && self.health < self.maxHealth
     ? null
     : '桃只能对受伤角色使用';
 }
@@ -88,8 +91,10 @@ export const peachEffect: CardEffect = {
     targetFilter: {
       min: 0,
       max: 1,
-      // 仅受伤角色可选（含自己），防止选满血目标后被后端拒绝
+      // 出牌阶段只能对自己使用桃:仅自己已受伤时可选(与 canUsePeach 同源)
+      allowSelf: true,
       filter: (view, target) => {
+        if (target !== view.currentPlayerIndex) return false;
         const p = view.players[target];
         return p?.alive === true && p.health < p.maxHealth;
       },

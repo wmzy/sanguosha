@@ -9,7 +9,7 @@
 //
 // 流程(限定技,出牌阶段):
 //   1. use:出牌阶段、自己回合、无阻塞 pending、存活、未用过、有其他存活角色。
-//      立即标记 player.vars['界焚城/used']=true(限定技,整局一次,防重入)。
+//      立即打标签 '界焚城/used'(「加标签」atom,限定技,整局一次,防重入;标签经 view.players[].tags 投影,已用即隐藏按钮)。
 //   2. 询问李儒选择一名其他存活角色作为起点(choosePlayer)。
 //   3. 从起点按座次依次遍历每个其他存活角色 P:
 //      - 询问 P:选 1 弃 X 张(X > 上家弃牌数,X ≤ 手牌数)或 选 2 受 2 点火伤。
@@ -20,7 +20,7 @@
 //   4. 第一位目标的 lastCount=0(须弃 ≥1 张)。
 //
 // 关键点:
-//   - 限定技整局一次:player.vars['界焚城/used'](永久 vars,不被自动清理)。
+//   - 限定技整局一次:player.tags 标签 '界焚城/used'(永久,不被自动清理;activeWhen 读视图标签隐藏已用按钮)。
 //   - 起点选择:李儒可选任意其他存活角色;遍历按座次从该起点开始,回到李儒前停。
 //   - "上家弃牌数":初始为 0;若上家选 2(受伤)则 lastCount 不变(按 OL 规则,
 //     "上家弃置的牌数"指实际弃牌的张数;上家受伤时未弃牌,沿用更上一家的张数。
@@ -47,7 +47,8 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界焚城';
 const DISPLAY_NAME = '焚城';
-const USED_KEY = '界焚城/used';
+/** 限定技已用标签(player.tags,整局一次;经「加标签」atom 投影到 view.players[].tags) */
+const USED_TAG = '界焚城/used';
 
 const START_RT = '界焚城/选起点';
 const CONFIRM_RT = '界焚城/选效果';
@@ -83,15 +84,15 @@ export function onInit(skill: Skill, state: GameState) {
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
-      if (st.players[ownerId]?.vars[USED_KEY]) return '焚城已使用过(限定技)';
+      if (st.players[ownerId]?.tags.includes(USED_TAG)) return '焚城已使用过(限定技)';
       const others = st.players.filter((p) => p.alive && p.index !== ownerId);
       if (others.length === 0) return '场上没有其他存活角色';
       return null;
     },
     async (st: GameState, _params: Record<string, Json>): Promise<void> => {
       const from = ownerId;
-      // 限定技标记:第一个 await 前设置,防 dispatch 重入
-      st.players[from].vars[USED_KEY] = true;
+      // 限定技标记:第一个 await 前打标签(「加标签」无 hook,同步生效并发布视图事件),防 dispatch 重入
+      void applyAtom(st, { type: '加标签', player: from, tag: USED_TAG });
       await pushFrame(st, SKILL_ID, from, {});
 
       try {
@@ -244,7 +245,8 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
     label: DISPLAY_NAME,
     style: 'danger',
     title: '焚城(限定技):选一名其他角色开始,所有其他角色依次弃比上家多的牌或受2点火焰伤害',
-    activeWhen: (ctx) => defaultPlayActive(ctx),
+    activeWhen: (ctx) =>
+      defaultPlayActive(ctx) && !ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(USED_TAG),
   });
   // respond:目标按 pending prompt 渲染(choosePlayer/confirm/distribute 三种轮转)
   defineConfirmAction(api, 'respond', {

@@ -22,8 +22,10 @@
 //
 // 颜色状态同步:turn.vars['双雄/color'] 由 after-hook 写入 state(后端 transform
 // validate 读)。view 侧经「回合用量」atom 同步到 players[me].turnUsage['双雄/color'],
-// 供前端 transform 的 activeWhen/cardFilter 读取(processedView 不增量维护 turn.vars)。
+// 供前端 transform 的 activeWhen 读取(processedView 不增量维护 turn.vars);
+// cardFilter 只按 actionType 声明色过滤,不依赖状态。
 import type {
+  Card,
   FrontendAPI,
   GameState,
   HookResult,
@@ -36,42 +38,63 @@ import { skipPhase } from '../rules/skip-phase';
 import { defaultPlayActive } from '../rules/action-active';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { SHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
+import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
 import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerJudgeCardHook, registerPhaseStartHook, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '双雄/confirm';
+const DISPLAY_NAME = '双雄';
 /** turn.vars + view.turnUsage:拼点判定牌颜色(红/黑),供后端 transform validate + 前端 activeWhen 读 */
 const COLOR_KEY = SHUANGXIONG_COLOR_VIEW_KEY;
+type DeclaredColor = Card['color'];
+/** 声明维度 = 原料牌颜色(红/黑):每个声明色一个 `transform:<颜色>` action,
+ *  客户端选牌即声明,与后端 validate 的 cardPredicate 同源。 */
+const DECLARED_COLORS: readonly DeclaredColor[] = ['红', '黑'];
 
-const OPTIONS: TransformActionOptions = {
-  outputName: '决斗',
-  // 核心:本回合已发动双雄(判定牌颜色已记)且手牌颜色与判定牌颜色不同(红 vs 黑)
-  cardPredicate: (s, _ownerId, cardIds) => {
-    const judgeColor = s.turn.vars[COLOR_KEY] as string | undefined;
-    const card = s.cardMap[cardIds[0]];
-    return typeof judgeColor === 'string' && judgeColor !== '' && !!card && card.color !== judgeColor;
-  },
-  invalidError: '双雄:需要一张与本回合判定牌颜色不同的手牌',
-  mount: {
-    label: '双雄',
-    style: 'danger',
-    prompt: {
-      type: 'useCardAndTarget',
-      title: '选择一张与本回合判定牌颜色不同的手牌当决斗使用',
-      cardFilter: { filter: () => true, min: 1, max: 1 },
-      targetFilter: { min: 1, max: 1 },
+/** 按声明色构造转化配置:原料牌颜色 === 声明色,且与本回合判定牌颜色不同。
+ *  activeWhen 同时要求「手牌存在声明色」——与枚举器 transformMaterialPool「手牌无匹配才
+ *  回退装备区」的语义对齐(否则装备区同色牌会被枚举/渲染出来但 validate 只认手牌)。
+ *  requireProducedUsable:产出【决斗】此刻需有合法目标(与枚举器 resolveProducedAction 同源)。 */
+function transformOptionsFor(declaredColor: DeclaredColor): TransformActionOptions {
+  return {
+    outputName: '决斗',
+    actionType: `${TRANSFORM_ACTION_PREFIX}${declaredColor}`,
+    requireProducedUsable: true,
+    // 核心:本回合已发动双雄(判定牌颜色已记)且原料牌颜色 === 声明色 ≠ 判定牌颜色
+    cardPredicate: (s, _ownerId, cardIds) => {
+      const judgeColor = s.turn.vars[COLOR_KEY] as string | undefined;
+      const card = s.cardMap[cardIds[0]];
+      return (
+        typeof judgeColor === 'string' &&
+        judgeColor !== '' &&
+        judgeColor !== declaredColor &&
+        !!card &&
+        card.color === declaredColor
+      );
     },
-    activeWhen: (ctx) => {
-      if (!defaultPlayActive(ctx)) return false;
-      const p = ctx.view.players[ctx.perspectiveIdx];
-      if (!p?.hand) return false;
-      const judgeColor = p.turnUsage?.[COLOR_KEY];
-      if (typeof judgeColor !== 'string' || judgeColor === '') return false;
-      // 存在颜色不同的手牌时激活
-      return p.hand.some((c) => c.color !== judgeColor);
+    invalidError: '双雄:需要一张与本回合判定牌颜色不同的手牌',
+    mount: {
+      label: `${DISPLAY_NAME}·${declaredColor}`,
+      style: 'danger',
+      prompt: {
+        type: 'useCardAndTarget',
+        title: `选择一张${declaredColor}色手牌当决斗使用(需与本回合判定牌颜色不同)`,
+        cardFilter: { filter: (c: Card) => c.color === declaredColor, min: 1, max: 1 },
+        targetFilter: { min: 1, max: 1 },
+      },
+      activeWhen: (ctx) => {
+        if (!defaultPlayActive(ctx)) return false;
+        const p = ctx.view.players[ctx.perspectiveIdx];
+        if (!p?.hand) return false;
+        const judgeColor = p.turnUsage?.[COLOR_KEY];
+        if (typeof judgeColor !== 'string' || judgeColor === '') return false;
+        if (judgeColor === declaredColor) return false;
+        // 存在声明色的手牌时激活
+        return p.hand.some((c) => c.color === declaredColor);
+      },
     },
-  },
-};
+  };
+}
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -142,21 +165,26 @@ export function onInit(skill: Skill, state: GameState) {
   // transform action:把一张与判定牌颜色不同的手牌转化为影子"决斗"(新建 Card 实体,
   // shadowOf 指向原卡)。作为 preceding 在 决斗.use 之前执行。
   // 决斗.use validate 读 cardMap[影子id] 看到"决斗"通过。决斗技能零感知双雄。
-  registerTransformAction(state, skill.id, ownerId, OPTIONS);
+  // 每个声明色一个 action(actionType=`transform:<红|黑>`),与前端按钮一一对应。
+  for (const declaredColor of DECLARED_COLORS) {
+    registerTransformAction(state, skill.id, ownerId, transformOptionsFor(declaredColor));
+  }
 
 }
 
 export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'respond', {
-    label: '双雄',
+    label: DISPLAY_NAME,
     title: '是否发动双雄?',
   });
 
   // 转化技 transform:把一张异色手牌当【决斗】。前端两步 UI(选牌+目标),
-  // 提交时 preceding=[双雄.transform] + 主 action=决斗.use。
-  // cardFilter 放宽为任意手牌(颜色匹配由后端 validate 兜底),
-  // activeWhen 仅在已发动双雄且存在异色手牌时激活按钮。
-  mountTransformAction(api, skill.id, OPTIONS);
+  // 提交时 preceding=[双雄.transform:<颜色>] + 主 action=决斗.use。
+  // 每个声明色一个按钮;cardFilter 按声明色过滤,activeWhen 要求已发动双雄、
+  // 声明色 ≠ 判定牌颜色且手牌存在声明色。
+  for (const declaredColor of DECLARED_COLORS) {
+    mountTransformAction(api, skill.id, transformOptionsFor(declaredColor));
+  }
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

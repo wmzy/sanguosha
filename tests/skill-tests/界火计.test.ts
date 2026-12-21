@@ -22,6 +22,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
   sharedMakePlayer({
@@ -344,5 +347,33 @@ describe('界火计', () => {
     expect(harness.state.atomHistory.indexOf(reveals[0])).toBeLessThan(
       harness.state.atomHistory.indexOf(ends[0]),
     );
+  });
+
+  // ─── 枚举回归:手牌与装备区红色牌均进入转化原料枚举且 validate 接受 ───
+  it('枚举回归:手牌与装备区红牌均进入界火计转化枚举,且提交均被 validate 接受', async () => {
+    const redHand = makeCard('h1', '桃', '♥', 'A');
+    const redEquip = makeCard('e1', '赤兔', '♦', '5', '装备牌', '进攻马');
+    const victim = makeCard('x1', '闪', '♥', '2');
+    const state = buildState({
+      p1Hand: ['h1'],
+      p1Equipment: { 进攻马: 'e1' },
+      p2Hand: ['x1'],
+      extraCards: { h1: redHand, e1: redEquip, x1: victim },
+    });
+    // 审计全量枚举需注册当前回合玩家的结束阶段动作(回合管理:end)
+    state.players[0].skills.push('回合管理');
+    await harness.setup(state);
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const huajiActions = actions.filter((a) =>
+      a.message.preceding?.some((p) => p.skillId === '界火计'),
+    );
+    const materialIds = huajiActions.map((a) => a.message.preceding![0].params.cardId);
+    expect(materialIds).toEqual(expect.arrayContaining(['h1', 'e1']));
+    for (const a of huajiActions) {
+      expect(validateClientMessage(harness.state, a.message)).toBeNull();
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
   });
 });

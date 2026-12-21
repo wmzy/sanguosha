@@ -256,6 +256,11 @@ export function onInit(skill: Skill, state: GameState) {
       const target = atom.target;
       if (typeof target !== 'number' || target < 0) return;
       if (target === ownerId) return; // owner 自己不受禁色影响
+      // 「不能使用或打出」只限制出牌/回应;强制选牌(mandatory,如 界节命/英魂 的弃牌询问)
+      // 与弃牌阶段(__弃牌)的「弃置/选择」不是使用或打出,不得改写其候选——否则被禁色牌
+      // 数 > 可弃上限时候选数 < 必须数,目标无合法提交(只能等超时兜底)。
+      if (atom.mandatory === true) return;
+      if (atom.requestType === '__弃牌') return;
       const player = ctx.state.players[target];
       if (!player?.alive) return;
       const ban = bannedColor(player.tags);

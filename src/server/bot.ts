@@ -91,13 +91,20 @@ export function enumerateBotActions(
 /**
  * 选一个可直接提交的 bot 动作;无可行动作返回 null。
  * 决策 = heuristics 评分(pickBestAction),纯函数、确定性(同分保持枚举顺序)。
+ * bannedKeys(可选,来自 ai/loopGuard.ts):同一局面已证明无进展的动作键;该座次还有别的
+ * 候选时排除它们,避免贪心在同一局面无限重选(如 激将 无人应答)。
  */
 export function chooseBotAction(
   view: GameView,
   seat: number,
   skillActions: SkillActionDef[],
+  bannedKeys?: ReadonlySet<string>,
 ): ClientMessage | null {
   const actions = enumerateBotActions(view, seat, skillActions);
-  const best = pickBestAction(projectView(view), actions);
+  const best = pickBestAction(
+    projectView(view),
+    actions,
+    bannedKeys ? { seat, bannedKeys } : undefined,
+  );
   return best?.message ?? null;
 }

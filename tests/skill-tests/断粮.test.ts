@@ -18,6 +18,10 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { DUANLIANG_TRICK_TAG_PREFIX, hasDuanliangInJudge } from '../../src/engine/skills/断粮';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { GameState } from '../../src/engine/types';
 
 describe('断粮', () => {
@@ -221,5 +225,117 @@ describe('断粮', () => {
       actionType: 'use',
       params: { cardId: 'c1', target: 1 },
     });
+  });
+
+  // ─── 9. 契约盲区回归:判定区已有转化兵粮寸断 → targetFilter 同源排除 ──
+  it('契约盲区回归:目标判定区已有转化兵粮寸断 → 枚举目标排除它、validate 拒绝且审计为空', async () => {
+    const kill = makeCard('c1', '杀', '♠', '7');
+    const transformed = makeCard('t0', '杀', '♣', '5');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮', '回合管理'] }),
+        makePlayer({
+          index: 1,
+          name: '目标1',
+          hand: ['d1'],
+          skills: ['回合管理'],
+          tags: [`${DUANLIANG_TRICK_TAG_PREFIX}t0`],
+        }),
+        makePlayer({ index: 2, name: '目标2', hand: ['d2', 'd3'], skills: ['回合管理'] }),
+      ],
+      cardMap: {
+        c1: kill,
+        t0: transformed,
+        d1: makeCard('d1', '闪', '♥', '5'),
+        d2: makeCard('d2', '闪', '♥', '6'),
+        d3: makeCard('d3', '闪', '♥', '7'),
+      },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    // 转化牌 cardMap 牌名仍是原牌「杀」,判定区快照 name='兵粮寸断';view 只投影 card id
+    state.players[1].pendingTricks = [{ name: '兵粮寸断', source: 0, card: transformed }];
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const view = buildView(harness.state, 0);
+    expect(view.players[1].pendingTricks).toEqual(['t0']);
+    expect(view.cardMap['t0']?.name).toBe('杀');
+    expect(
+      hasDuanliangInJudge([{ id: 't0', name: view.cardMap['t0']?.name }], view.players[1].tags),
+    ).toBe(true);
+
+    const actions = enumerateBotActions(view, 0, skillActions);
+    const duanliang = actions.filter((a) => a.message.skillId === '断粮');
+    expect(duanliang).toHaveLength(1);
+    expect(duanliang[0].validTargets).toEqual([2]);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    expect(
+      validateClientMessage(harness.state, {
+        skillId: '断粮',
+        actionType: 'use',
+        ownerId: 0,
+        params: { cardId: 'c1', target: 1 },
+        baseSeq: harness.state.seq,
+      })?.reason,
+    ).toBe('目标判定区已有兵粮寸断');
+
+    // 枚举出的动作可直接提交并被引擎接受(端到端:放置 + 目标 tag 投影)
+    const P0 = harness.player('徐晃');
+    await P0.triggerAction(
+      duanliang[0].message.skillId,
+      duanliang[0].message.actionType,
+      duanliang[0].message.params,
+    );
+    expect(harness.state.players[2].pendingTricks.map((t) => t.name)).toEqual(['兵粮寸断']);
+    expect(harness.state.players[2].tags).toContain(`${DUANLIANG_TRICK_TAG_PREFIX}c1`);
+  });
+
+  // ─── 10. 契约盲区回归:全部目标被兵粮占据 → 断粮不枚举动作 ──────────
+  it('契约盲区回归:全部目标判定区已有兵粮寸断 → 不枚举断粮动作、审计为空', async () => {
+    const kill = makeCard('c1', '杀', '♠', '7');
+    const native = makeCard('t1', '兵粮寸断', '♣', 'A', '锦囊牌');
+    const transformed = makeCard('t0', '杀', '♣', '5');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: '徐晃', hand: ['c1'], skills: ['断粮', '回合管理'] }),
+        makePlayer({ index: 1, name: '目标1', hand: ['d1'], skills: ['回合管理'] }),
+        makePlayer({
+          index: 2,
+          name: '目标2',
+          hand: ['d2', 'd3'],
+          skills: ['回合管理'],
+          tags: [`${DUANLIANG_TRICK_TAG_PREFIX}t0`],
+        }),
+      ],
+      cardMap: {
+        c1: kill,
+        t0: transformed,
+        t1: native,
+        d1: makeCard('d1', '闪', '♥', '5'),
+        d2: makeCard('d2', '闪', '♥', '6'),
+        d3: makeCard('d3', '闪', '♥', '7'),
+      },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    state.players[1].pendingTricks = [{ name: '兵粮寸断', source: 0, card: native }];
+    state.players[2].pendingTricks = [{ name: '兵粮寸断', source: 0, card: transformed }];
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const view = buildView(harness.state, 0);
+    expect(
+      hasDuanliangInJudge([{ id: 't1', name: view.cardMap['t1']?.name }], view.players[1].tags),
+    ).toBe(true);
+    expect(
+      hasDuanliangInJudge([{ id: 't0', name: view.cardMap['t0']?.name }], view.players[2].tags),
+    ).toBe(true);
+    const actions = enumerateBotActions(view, 0, skillActions);
+    expect(actions.some((a) => a.message.skillId === '断粮')).toBe(false);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
   });
 });

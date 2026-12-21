@@ -30,7 +30,7 @@ import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { currentRequestType, defineConfirmAction, engineCanPlayNowReason, firstTarget, requireRequestType } from '../util/skillRuntime';
 import { ownsCard, ownedCardIds } from '../util/player-query';
-import { isGuoseCard } from './国色';
+import { hasLebusiInJudge, isGuoseCard, LEBUSI_TRICK_TAG_PREFIX } from './国色';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -46,9 +46,17 @@ const CARD_KEY = '界国色/cardId';
 const TARGET_KEY = '界国色/target';
 const TRICK_TARGET_KEY = '界国色/trickTarget';
 
+/** state 侧判定区是否有乐不思蜀(原生或转化放置都算;validate 与候选计算共用) */
+function _hasLeOnPlayer(p: GameState['players'][number]): boolean {
+  return hasLebusiInJudge(
+    p.pendingTricks.map((t) => ({ id: t.card.id, name: t.name })),
+    p.tags,
+  );
+}
+
 /** 场上是否存在乐不思蜀 */
 function _anyLeOnField(state: GameState): boolean {
-  return state.players.some((p) => p.pendingTricks.some((t) => t.name === TRICK_NAME));
+  return state.players.some(_hasLeOnPlayer);
 }
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -151,10 +159,10 @@ export function onInit(skill: Skill, state: GameState) {
         const target = firstTarget(params);
         if (typeof target !== 'number') return '请选择目标';
         if (target === ownerId) return '不能对自己使用';
-        if (!st.players[target]?.alive) return '目标不存在或已死亡';
+        const targetPlayer = st.players[target];
+        if (!targetPlayer?.alive) return '目标不存在或已死亡';
         // 目标判定区已有乐不思蜀时不可使用(与乐不思蜀自身/国色规则一致)
-        if (st.players[target].pendingTricks.some((t) => t.name === TRICK_NAME))
-          return '目标判定区已有乐不思蜀';
+        if (_hasLeOnPlayer(targetPlayer)) return '目标判定区已有乐不思蜀';
         return null;
       }
 
@@ -172,7 +180,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof trickTarget !== 'number') return '请选择一名角色';
       const tp = st.players[trickTarget];
       if (!tp?.alive) return '目标无效';
-      if (!tp.pendingTricks.some((t) => t.name === TRICK_NAME)) {
+      if (!_hasLeOnPlayer(tp)) {
         return '该角色判定区没有乐不思蜀';
       }
       return null;
@@ -203,6 +211,13 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
 
   delete st.localVars[CARD_KEY];
   delete st.localVars[TARGET_KEY];
+  // 乐不思蜀无距离限制:排除自己、死亡角色与判定区已有乐不思蜀者。
+  // candidates 是可序列化投影(浏览器经 SSE JSON 拿不到 filter 函数),
+  // filter 供引擎进程内枚举;两者共用 _hasLeOnPlayer 判据。
+  const targetCandidates = st.players
+    .map((p, i) => ({ p, i }))
+    .filter(({ p, i }) => i !== ownerId && p.alive && !_hasLeOnPlayer(p))
+    .map(({ i }) => i);
   await applyAtom(st, {
     type: '请求回应',
     requestType: USE_RT,
@@ -218,9 +233,19 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
       targetFilter: {
         min: 1,
         max: 1,
-        // 乐不思蜀无距离限制:排除自己与死亡角色即可(与国色/乐不思蜀一致)
-        filter: (view, t) =>
-          t !== ownerId && view.players[t]?.alive === true,
+        candidates: targetCandidates,
+        filter: (view, t) => {
+          if (t === ownerId) return false;
+          const tp = view.players[t];
+          if (tp?.alive !== true) return false;
+          return !hasLebusiInJudge(
+            (tp.pendingTricks ?? []).map((id) => ({
+              id,
+              name: view.cardMap[id]?.name,
+            })),
+            tp.tags,
+          );
+        },
       },
     },
     timeout: TIMEOUT_SEC.selectCardOrTarget,
@@ -241,6 +266,12 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
     trickName: TRICK_NAME,
     fallback: { suit: '♦', color: '红', rank: 'A' },
     allowEquipment: true,
+  });
+  // 目标 tag 标记「该 cardId 在判定区是乐不思蜀」,供 view targetFilter 共源判重
+  await applyAtom(st, {
+    type: '加标签',
+    player: target,
+    tag: `${LEBUSI_TRICK_TAG_PREFIX}${cardId}`,
   });
 }
 
@@ -273,7 +304,7 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
   // 故从 state 直接查 PendingTrick.name,显式传 candidates(投影层不再跑 filter)。
   const trickCandidates = st.players
     .map((p, i) => ({ p, i }))
-    .filter(({ p, i }) => i !== ownerId && p.alive && p.pendingTricks.some((t) => t.name === TRICK_NAME))
+    .filter(({ p, i }) => i !== ownerId && p.alive && _hasLeOnPlayer(p))
     .map(({ i }) => i);
   await applyAtom(st, {
     type: '请求回应',
@@ -293,7 +324,7 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
   if (typeof trickTarget !== 'number') return;
   const tp = st.players[trickTarget];
   if (!tp?.alive) return;
-  if (!tp.pendingTricks.some((t) => t.name === TRICK_NAME)) return;
+  if (!_hasLeOnPlayer(tp)) return;
 
   // 弃置方片牌(弃置 atom 原生支持手牌/装备区跨区域弃牌)
   await applyAtom(st, { type: '弃置', player: ownerId, cardIds: [cardId], voluntary: true });

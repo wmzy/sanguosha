@@ -657,6 +657,55 @@ describe('濒死求桃链:端到端(harness)', () => {
     expect(harness.state.pendingSlots.size).toBe(0);
   });
 
+  it('用例5:P1(界恩怨)被杀死 → 阵亡后不再触发「受到伤害后」(不向死人询问,无残留 pending)', async () => {
+    // 回归背景:伤害流程里「受到伤害后」无条件发出,濒死结算中已阵亡的目标仍会被问到
+    // 界恩怨/界奸雄 的 confirm;死亡座次的 pending 不投影给任何客户端 → 只能等超时。
+    const slash: Card = makeCard('k1', '杀', '♠', '7');
+    const decoy1: Card = makeCard('d1', '杀', '♥', '9');
+    const decoy0: Card = makeCard('dc0', '杀', '♣', '3');
+    const decoy2: Card = makeCard('dc2', '杀', '♣', '4');
+    const decoy3: Card = makeCard('dc3', '杀', '♣', '5');
+    const state: GameState = createGameState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: [slash.id, decoy0.id], skills: ['杀'] }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: [decoy1.id],
+          skills: ['桃', '闪', '界恩怨'],
+          health: 1,
+          maxHealth: 4,
+        }),
+        makePlayer({ index: 2, name: 'P2', hand: [decoy2.id], skills: ['桃', '闪'] }),
+        makePlayer({ index: 3, name: 'P3', hand: [decoy3.id], skills: ['桃', '闪'] }),
+      ],
+      cardMap: {
+        [slash.id]: slash,
+        [decoy1.id]: decoy1,
+        [decoy0.id]: decoy0,
+        [decoy2.id]: decoy2,
+        [decoy3.id]: decoy3,
+      },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+      turn: { round: 1, phase: '出牌', vars: {} },
+    });
+    await harness.setup(state);
+
+    await harness.player('P0').useCardAndTarget('杀', slash.id, [1]);
+    await harness.player('P1').pass(); // 不出闪
+    expect(readAskTarget(harness.state)).toBe(0);
+    await harness.player('P0').pass();
+    await harness.player('P3').pass();
+    await harness.player('P2').pass();
+    await harness.player('P1').pass(); // 自己也不出桃
+
+    expect(harness.state.players[1].alive).toBe(false);
+    // 阵亡后不再向座次 1 询问「受到伤害后」的技能(界恩怨),流程干净收尾
+    expect(harness.state.pendingSlots.size).toBe(0);
+    expect(harness.state.players[0].health).toBe(4);
+  });
+
   // ─────────────────────────────────────────────────────────────
   // 用例 5:同回合两次濒死 → 两条独立求桃链(链1 救回,链2 跨链标志清除)
   // ─────────────────────────────────────────────────────────────

@@ -8,6 +8,13 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, disableAutoCompare, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import {
+  botSkillActions,
+  enumerateBotActions,
+  resetBotActionCache,
+} from '../../src/server/bot';
 import type { GameState, PlayerState } from '../../src/engine/types';
 import { createRng } from '../../src/engine/util/rng';
 
@@ -250,6 +257,18 @@ describe('界当先', () => {
     await harness.waitForStable();
     await LH.respond('界当先', { choice: true }); // 牌堆
     await harness.waitForStable();
+
+    // 视图投影与引擎同源:turnUsage 存该张杀的 cardId(viewDistance 带牌严格匹配),
+    // 枚举器把超距目标列为这张杀的可选目标,审计为空
+    const view = buildView(harness.state, 0);
+    expect(view.players[0]?.turnUsage?.['当先/noRangeActive']).toBe('dk2');
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const slashUse = enumerateBotActions(view, 0, skillActions).find(
+      (a) => a.message.skillId === '杀' && a.message.actionType === 'use' && a.message.params.cardId === 'dk2',
+    );
+    expect(slashUse?.validTargets).toContain(2);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
 
     // P2 在座次2,与 P0 距离为 2(超出徒手攻击范围 1)
     // 当先杀无距离限制 → 可以指定 P2

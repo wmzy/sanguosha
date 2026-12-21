@@ -25,7 +25,7 @@ setSkillModuleOverride('从谏', async () => 从谏Module);
 
 const ABOLISH_PREFIX = '雄乱/废除:';
 const TARGET_VAR = '雄乱/目标';
-const USED_KEY = '雄乱/used';
+const USED_TAG = '雄乱/used';
 
 function makePlayer(opts: {
   index: number;
@@ -113,7 +113,7 @@ describe('雄乱', () => {
     expect(vars[`${ABOLISH_PREFIX}防御马`]).toBe(true);
     expect(vars[`${ABOLISH_PREFIX}宝物`]).toBe(true);
     // 限定技已用
-    expect(vars[USED_KEY]).toBe(true);
+    expect(harness.state.players[0].tags).toContain(USED_TAG);
     // 本回合目标
     expect(harness.state.turn.vars[TARGET_VAR]).toBe(1);
   });
@@ -145,7 +145,7 @@ describe('雄乱', () => {
     const P0 = harness.player('张绣');
 
     await P0.triggerAction('雄乱', 'use', { target: 1 });
-    expect(harness.state.players[0].vars[USED_KEY]).toBe(true);
+    expect(harness.state.players[0].tags).toContain(USED_TAG);
 
     await P0.expectRejected({ skillId: '雄乱', actionType: 'use', params: { target: 1 } });
   });
@@ -227,7 +227,7 @@ describe('雄乱', () => {
     const P0 = harness.player('张绣');
 
     await P0.expectRejected({ skillId: '雄乱', actionType: 'use', params: { target: 0 } });
-    expect(harness.state.players[0].vars[USED_KEY]).toBeUndefined();
+    expect(harness.state.players[0].tags).not.toContain(USED_TAG);
   });
 
   // ─── validate:非自己回合不能发动 ──────────────────
@@ -237,7 +237,7 @@ describe('雄乱', () => {
     const P0 = harness.player('张绣');
 
     await P0.expectRejected({ skillId: '雄乱', actionType: 'use', params: { target: 1 } });
-    expect(harness.state.players[0].vars[USED_KEY]).toBeUndefined();
+    expect(harness.state.players[0].tags).not.toContain(USED_TAG);
   });
 
   // ─── 废除后不可再装装备(永久) ─────────────────────

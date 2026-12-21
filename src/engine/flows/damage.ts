@@ -75,9 +75,14 @@ export async function runDamageFlow(
   });
 
   // 时机6:受到伤害后(目标方:奸雄/反馈/遗计/刚烈)
-  await applyAtom(state, {
-    type: '受到伤害后', source, target, amount, cardId, damageType,
-  });
+  // 目标已在濒死结算中阵亡则不触发:阵亡角色的技能失效;且死亡座次的 pending 不投影给任何客户端
+  // (view/pending.ts 对 !alive 的槽不投影),向其询问只会卡到超时(多种子契约测试实测:
+  // 界恩怨 / 界奸雄 向已死座次询问 → 全客户端 0 动作)。
+  if (state.players[target]?.alive === true) {
+    await applyAtom(state, {
+      type: '受到伤害后', source, target, amount, cardId, damageType,
+    });
+  }
 
   // 时机7:伤害结算结束后(酒诗②/连环传导——可能触发新伤害)
   await applyAtom(state, {

@@ -269,7 +269,10 @@ export async function projectSlashExtra(
 }
 
 /** 投影「本回合无限出杀」到 view.turnUsage['杀/unlimited/<来源>']。
- *  前端 viewSlashMax 按 '杀/unlimited/' 前缀任一真值判定 ∞(咆哮/界咆哮/界父魂/雄乱/成略 等)。 */
+ *  前端 viewSlashMax 按 '杀/unlimited/' 前缀任一真值判定 ∞(咆哮/界咆哮/界父魂/雄乱 等)。
+ *  仅用于 registerSlashUnlimitedProvider 的提供者;per-card 豁免器(registerSlashExemptor:
+ *  成略 弃牌花色 / 界弓骑 豁免花色)不得调用本函数投影无限——应按牌面花色投影
+ *  成略/suits、杀/exemptSuit,由 viewCanSlash(view, player, card) 逐卡判定。 */
 export async function projectSlashUnlimited(
   state: GameState,
   player: number,

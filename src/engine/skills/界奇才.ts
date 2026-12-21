@@ -57,6 +57,10 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   // 主动拦截:任何 discard 模式的选牌面板(过河拆桥/寒冰剑/挑衅/奇制/界弓骑/涯角/
   // 界刚烈/界旋风 等)目标为 owner 时,在 toViewEvents 前就地过滤 prompt.equipment 中的
   // 防具/宝物 → 前端不展示、不可选、超时 fallback 也不命中。
+  // 过滤后若已无任何候选(目标手牌 0、判定区空、装备只剩被保护的防具/宝物),取消这次
+  // 「请求回应」atom:空候选的 pickTargetCard pending 客户端枚举不出任何回应(无 skip),
+  // 只能死锁到超时;cancel 后 applyAtom 返回 null,askPickTargetCard 按「未选」落空
+  // (与超时同语义),且不进 actionLog/pending,cancel 由确定性 before-hook 重放复现。
   // obtain 模式(顺手牵羊/反馈/征荣 等)不拦截 → 仍可获得装备。
   registerBeforeHook(state, skill.id, ownerId, '请求回应', async (ctx) => {
     const atom = ctx.atom as {
@@ -66,6 +70,8 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
         mode?: string;
         target?: number;
         equipment?: Array<{ slot: string; cardId: string }>;
+        judge?: unknown[];
+        handCount?: number;
       };
     };
     // 仅拦截 discard 模式的选牌面板(弃置他人装备的途径远不止过河拆桥)
@@ -82,6 +88,13 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
         if (e.slot === '宝物') return false; // 奇才保护宝物
         return true;
       });
+    }
+    // 过滤后无任何候选 → 取消请求回应,不弹空面板
+    const handCount = atom.prompt?.handCount ?? 0;
+    const judgeCount = atom.prompt?.judge?.length ?? 0;
+    const equipmentCount = atom.prompt?.equipment?.length ?? 0;
+    if (handCount === 0 && judgeCount === 0 && equipmentCount === 0) {
+      return { kind: 'cancel' };
     }
   });
 

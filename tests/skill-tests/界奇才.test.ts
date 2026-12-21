@@ -14,7 +14,7 @@
 //   5. 关键:过河拆桥不能弃界黄月英的防具
 //   6. 关键(界版新增):过河拆桥不能弃界黄月英的宝物
 //   7. 边界:过河拆桥仍可弃界黄月英的武器(未受保护)
-//   8. 边界:过河拆桥目标仅防具+宝物(均受保护)且无手牌 → 使用被拒(无可弃牌)
+//   8. 边界:过河拆桥目标仅防具+宝物(均受保护)且无手牌 → 过滤后无候选,取消请求回应不弹空面板
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makePlayer, cardMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
@@ -175,8 +175,8 @@ describe('界奇才', () => {
     expect(harness.state.zones.discardPile).toContain('wp1');
   });
 
-  // ─── 8. 边界:仅防具+宝物时使用通过,选牌面板过滤后均不可弃 ──
-  it('过河拆桥目标 P2(界奇才)装备区仅防具+宝物 → 使用通过(不再预检保护),选牌面板过滤后均不可弃', async () => {
+  // ─── 8. 边界:仅防具+宝物时使用通过;过滤后无候选 → 取消请求回应(不弹空面板) ──
+  it('过河拆桥目标 P2(界奇才)装备区仅防具+宝物 → 过滤后无候选,取消请求回应不弹空面板,防具/宝物保留', async () => {
     const gq = makeCard('gq1', '过河拆桥', '♠', '3');
     const armor = makeCard('ar1', '八卦阵', '♠', '2', '装备牌');
     const treasure = makeCard('tr1', '木牛流马', '♦', 'A', '装备牌');
@@ -202,16 +202,24 @@ describe('界奇才', () => {
     await P1.useCardAndTarget('过河拆桥', 'gq1', [1]);
     await P1.pass(); // 无懈窗口
 
-    // 选牌面板:界奇才 before-hook 已过滤防具/宝物 → 均不可选
+    // 界奇才 before-hook 过滤掉防具/宝物后无任何候选(无手牌/判定牌) → 取消「请求回应」atom,
+    // 不创建空候选 pickTargetCard pending(否则客户端枚举不出任何回应,只能死锁到超时)
+    P1.expectNoPending();
+    expect(
+      (harness.state.atomHistory as Array<{ kind: string; atom?: { prompt?: { type?: string } } }>).some(
+        (e) => e.kind === 'atom' && e.atom?.prompt?.type === 'pickTargetCard',
+      ),
+    ).toBe(false);
+    // 选牌窗口已不存在:提交选牌回应被拒
     await P1.expectRejected({
       skillId: '过河拆桥',
       actionType: 'respond',
       params: { zone: 'equipment', cardId: 'ar1' },
     });
-
-    // 无可弃牌 → 超时后防具/宝物仍在装备区(过河拆桥落空,不弃置受保护装备)
-    await P1.pass(); // 选牌面板超时
+    // 过河拆桥落空:防具/宝物仍在装备区,未进弃牌堆
     expect(harness.state.players[1].equipment['防具']).toBe('ar1');
     expect(harness.state.players[1].equipment['宝物']).toBe('tr1');
+    expect(harness.state.zones.discardPile).not.toContain('ar1');
+    expect(harness.state.zones.discardPile).not.toContain('tr1');
   });
 });

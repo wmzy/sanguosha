@@ -30,12 +30,20 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-/** 校验某座次是否为合法结姻目标:存活 + 已受伤 + 男性。 */
-function isValidTarget(state: GameState, target: number): boolean {
-  const p = state.players[target];
-  if (!p?.alive) return false;
-  if (p.health >= p.maxHealth) return false; // 已受伤 = health < maxHealth
-  return getGender(p.character) === '男';
+/** 结姻目标合法性(引擎 validate 与 mount targetFilter 同源):存活 + 已受伤 + 男性。 */
+export function isJieyinTarget(
+  p:
+    | {
+        alive?: boolean;
+        health?: number;
+        maxHealth?: number;
+        character?: string;
+      }
+    | undefined,
+): boolean {
+  if (!p || p.alive === false) return false;
+  if ((p.health ?? 0) >= (p.maxHealth ?? 0)) return false; // 已受伤 = health < maxHealth
+  return getGender(p.character ?? '') === '男';
 }
 
 /** 从 params 规范化出 { cardIds, target }。
@@ -88,7 +96,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (set.size !== 2) return '不能弃置相同的牌';
       if (!cardIds.every((id) => self.hand.includes(id))) return '牌不在手牌中';
       // 目标合法
-      if (!isValidTarget(state, target)) return '目标必须是已受伤的男性角色';
+      if (!isJieyinTarget(state.players[target])) return '目标必须是已受伤的男性角色';
       return null;
     },
     async (state: GameState, params: Record<string, Json>) => {
@@ -123,14 +131,15 @@ export function onMount(skill: Skill, api: FrontendAPI) {
       minPerTarget: 2,
       maxPerTarget: 2,
       allowSelf: false,
-      targetFilter: (view, target) => {
-        const p = view.players[target];
-        if (!p || p.alive === false) return false;
-        if ((p.health ?? 0) >= (p.maxHealth ?? 0)) return false;
-        return getGender(p.character) === '男';
-      },
+      targetFilter: (view, target) => isJieyinTarget(view.players[target]),
     },
-    activeWhen: (ctx) => activeUnlessUsedThisTurn('结姻')(ctx),
+    activeWhen: (ctx) => {
+      if (!activeUnlessUsedThisTurn('结姻')(ctx)) return false;
+      const me = ctx.view.players[ctx.perspectiveIdx];
+      if (!me) return false;
+      // 手牌不足两张时引擎 validate 必拒「手牌不足两张」→ 不激活
+      return (me.hand?.length ?? me.handCount ?? 0) >= 2;
+    },
   });
 }
 

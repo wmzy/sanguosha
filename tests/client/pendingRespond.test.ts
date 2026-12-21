@@ -9,7 +9,7 @@ import {
   resolvePendingRespond,
   getBroadcastKey,
 } from '../../src/gameview/pendingRespond';
-import type { Card, PendingView } from '../../src/engine/types';
+import type { ActionContext, Card, GameView, PendingView } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
 import type { SkillActionDef } from '../../src/client/skillActionRegistry';
 
@@ -203,5 +203,54 @@ describe('resolvePendingRespond: 求桃 rescue 路由(Bug2/Bug8)', () => {
     expect(info!.cardFilter?.(wine)).toBe(true);
     expect(info!.cardFilter?.(peach)).toBe(true);
     expect(info!.cardFilter?.(redSlash)).toBe(true);
+  });
+
+  it('P1 急救回合外声明(activeWhen): ctx 传入时按 activeWhen 过滤;未声明 activeWhen 的救援技不受影响', () => {
+    // 回归:急救 validate 要求回合外,但旧 resolvePendingRespond 求桃分支不看 activeWhen,
+    // 自己回合也枚举/高亮 急救:respond → 引擎拒「急救只能在回合外使用」。
+    // 修复:传 ctx(view/perspectiveIdx)时按 a.activeWhen(ctx) 直接求值;
+    // 未声明 activeWhen 的救援技保持旧行为(不被默认出牌校验误杀)。
+    const firstAid = (activeWhen?: (ctx: ActionContext) => boolean): SkillActionDef => ({
+      skillId: '急救',
+      ownerId: 0,
+      actionType: 'respond',
+      label: '急救',
+      style: 'primary',
+      respondFor: '桃/求桃',
+      ...(activeWhen ? { activeWhen } : {}),
+      prompt: {
+        type: 'useCard',
+        title: '急救',
+        cardFilter: { filter: (c: Card) => c.color === '红', min: 1, max: 1 },
+      },
+    });
+    const redSlash = {
+      id: 'r1',
+      name: '杀',
+      suit: '♥',
+      color: '红',
+      rank: '7',
+      type: '基本牌',
+    } as Card;
+    const pending = mkUseCardPending('桃/求桃', [], 0);
+    const ctx: ActionContext = { view: {} as GameView, perspectiveIdx: 0 };
+
+    // activeWhen=false + 传入 ctx → 被排除:红杀不再路由到急救/不高亮
+    const inactive = resolvePendingRespond(pending, [firstAid(() => false)], undefined, ctx);
+    expect(inactive!.rescueSkillForCard?.(redSlash)).toBeUndefined();
+    expect(inactive!.cardFilter?.(redSlash)).toBe(false);
+
+    // 未声明 activeWhen + 传入 ctx → 旧行为不变(红杀仍路由到急救)
+    const undeclared = resolvePendingRespond(pending, [firstAid()], undefined, ctx);
+    expect(undeclared!.rescueSkillForCard?.(redSlash)).toBe('急救');
+    expect(undeclared!.cardFilter?.(redSlash)).toBe(true);
+
+    // activeWhen=true + 传入 ctx → 正常路由
+    const active = resolvePendingRespond(pending, [firstAid(() => true)], undefined, ctx);
+    expect(active!.rescueSkillForCard?.(redSlash)).toBe('急救');
+
+    // 不传 ctx → 忽略 activeWhen(旧调用方行为不变)
+    const noCtx = resolvePendingRespond(pending, [firstAid(() => false)]);
+    expect(noCtx!.rescueSkillForCard?.(redSlash)).toBe('急救');
   });
 });

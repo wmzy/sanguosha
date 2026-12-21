@@ -18,6 +18,11 @@ import { registerAction, declareAlternativeResponse } from '../core/skill';
 import { requireRequestType } from '../util/skillRuntime';
 import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 
+/** 是否轮到回合外(急救唯一发动时机;引擎 validate 与 onMount activeWhen 共用同一判据)。 */
+function isOutsideOwnTurn(currentPlayerIndex: number, ownerId: number): boolean {
+  return currentPlayerIndex !== ownerId;
+}
+
 export function createSkill(id: string, ownerId: number): Skill {
   return {
     id,
@@ -42,7 +47,7 @@ export function onInit(skill: Skill, state: GameState) {
     'respond',
     (state: GameState, params: Record<string, Json>) => {
       // 回合外:自己回合内不得用急救(应用真桃)
-      if (state.currentPlayerIndex === ownerId) return '急救只能在回合外使用';
+      if (!isOutsideOwnTurn(state.currentPlayerIndex, ownerId)) return '急救只能在回合外使用';
       // 必须是针对自己的 桃/求桃 pending(ownerCheck 校验 atom.target 指向本座次)
       const check = requireRequestType(state, ownerId, ['桃/求桃'], {
         ownerCheck: ownerId,
@@ -85,6 +90,8 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
       title: '急救：将一张红色牌当桃使用',
       cardFilter: { filter: (c) => c.color === '红', min: 1, max: 1 },
     },
+    // 发动时机声明(与 validate 同判据:回合外才可发动;自己回合内求桃窗口不得枚举)
+    activeWhen: (ctx) => isOutsideOwnTurn(ctx.view.currentPlayerIndex, ctx.perspectiveIdx),
   });
 }
 

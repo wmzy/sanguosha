@@ -17,6 +17,9 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -256,5 +259,52 @@ describe('界直谏(OL 界限突破版)', () => {
       actionType: 'use',
       params: { cardId: 'rw', targets: [1] },
     });
+  });
+
+  it('契约盲区回归:界直谏可替换目标不被 targetFilter 排除,枚举动作被接受且审计为空', async () => {
+    const armorOld = makeEquip('rw1', '仁王盾', '防具', '♣', '2');
+    const armorNew = makeEquip('rw2', '白银狮子', '防具', '♣', '1');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P1', hand: ['rw2'], skills: ['界直谏', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P2', skills: [], equipment: { 防具: 'rw1' } }),
+        makePlayer({ index: 2, name: 'P3', skills: [] }),
+      ],
+      cardMap: { rw1: armorOld, rw2: armorNew },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const view = buildView(harness.state, 0);
+    const actions = enumerateBotActions(view, 0, skillActions);
+    const armorEntry = actions.find(
+      (a) => a.message.skillId === '界直谏' && a.message.actionType === 'use:防具',
+    );
+    expect(armorEntry).toBeDefined();
+    // 目标已有防具也可选(可替换)
+    expect(armorEntry?.validTargets).toEqual([1, 2]);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+    expect(
+      validateClientMessage(harness.state, {
+        skillId: '界直谏',
+        actionType: 'use:防具',
+        ownerId: 0,
+        params: { cardId: 'rw2', targets: [1] },
+        baseSeq: harness.state.seq,
+      }),
+    ).toBeNull();
+
+    // 枚举出的动作可直接提交并被引擎接受(端到端替换)
+    const P1 = harness.player('P1');
+    await P1.triggerAction(
+      armorEntry!.message.skillId,
+      armorEntry!.message.actionType,
+      armorEntry!.message.params,
+    );
+    expect(harness.state.players[1].equipment['防具']).toBe('rw2');
+    expect(harness.state.zones.discardPile).toContain('rw1');
   });
 });

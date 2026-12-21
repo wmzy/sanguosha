@@ -125,7 +125,7 @@ describe('界焚城', () => {
     expect(harness.state.players[3].health).toBe(1); // 3 - 2 = 1
     expect(harness.state.players[3].hand).toEqual(['p3a', 'p3b', 'p3c']); // 未弃
     // 限定技标记
-    expect(harness.state.players[0].vars['界焚城/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界焚城/used');
   });
 
   // ─── 2. 选 P2 起点 → 从 P2 开始逆时针遍历(P2 → P1 → P3)────────
@@ -267,7 +267,7 @@ describe('界焚城', () => {
           hand: [],
           skills: ['界焚城'],
           // 已用过限定技
-          vars: { '界焚城/used': true },
+          tags: ['界焚城/used'],
         }),
         makePlayer({
           index: 1,

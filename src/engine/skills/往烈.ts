@@ -14,14 +14,16 @@
 //
 // ② 不可响应 + 禁出牌:
 //   - 使用时 after-hook(仅 基本牌/普通锦囊):询问是否发动
-//   - 发动 → localVars[不可响应]=cardId + turn.vars[禁出牌]=ownerId
+//   - 发动 → localVars[不可响应]=cardId + 加标签[禁出牌](owner tags,投影到 view)
 //   - before-hook on 询问闪:cancel(镜像诈降红杀不可抵消)→ 目标无法出闪
 //   - before-hook on 请求回应(无懈可击):cancel → 无人可出无懈
 //   - 使用结算结束后 after-hook:清除 localVars[不可响应]
-//   - isCardBanned(validate.ts)检查 turn.vars[禁出牌] → 阻止后续出牌
+//   - 回合结束 after-hook:去标签[禁出牌]
+//   - isCardBanned(validate.ts)检查 owner.tags[禁出牌] → 阻止后续出牌
 //
-// turn.vars 在「回合结束」atom 自动清空 → 首张已用/禁出牌效果每回合重置。
+// turn.vars 在「回合结束」atom 自动清空 → 首张已用每回合重置;禁出牌标签由回合结束 hook 清除。
 import type { Card, GameState, HookResult, Skill } from '../types';
+import { applyAtom } from '../core/apply';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerDistanceExemptor } from '../rules/distance';
 import { WANGLIE_FIRST_VIEW_KEY, WANGLIE_PLAY_BLOCKED_KEY } from '../rules/vars-keys';
@@ -37,8 +39,8 @@ const FIRST_USED_VAR = '往烈/首张已用';
  *  (前端 viewEffectiveDistance 读 turnUsage[WANGLIE_FIRST_VIEW_KEY]),
  *  故在出牌阶段开始投影 true、首张牌用出后投影 false。 */
 const FIRST_VIEW_VAR = WANGLIE_FIRST_VIEW_KEY;
-/** turn.vars:发动不可响应后,本阶段不能再使用牌(值为被禁玩家座次)。 */
-const BAN_VAR = WANGLIE_PLAY_BLOCKED_KEY;
+/** 标签(owner.tags,投影到 view):发动不可响应后,本阶段不能再使用牌。 */
+const BAN_TAG = WANGLIE_PLAY_BLOCKED_KEY;
 /** localVars:当前不可响应的牌 id(使用结算结束后清除)。 */
 const UNRESPONDABLE_VAR = '往烈/不可响应';
 /** 询问 requestType:是否发动往烈。 */
@@ -124,7 +126,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     if (choice) {
       ctx.state.localVars[UNRESPONDABLE_VAR] = atom.cardId;
-      ctx.state.turn.vars[BAN_VAR] = ownerId;
+      await applyAtom(ctx.state, { type: '加标签', player: ownerId, tag: BAN_TAG });
     }
   }, { ownerIs: 'source' });
 
@@ -168,6 +170,12 @@ export function onInit(skill: Skill, state: GameState) {
       delete ctx.state.localVars[UNRESPONDABLE_VAR];
     }
   }, { ownerIs: 'source' });
+
+  // ─── 回合结束 after-hook:清除禁出牌标签(本回合生效,回合结束失效) ──
+  registerAfterHook(state, skill.id, ownerId, '回合结束', async (ctx) => {
+    if (!ctx.state.players[ownerId]?.tags.includes(BAN_TAG)) return;
+    await applyAtom(ctx.state, { type: '去标签', player: ownerId, tag: BAN_TAG });
+  }, { ownerIs: 'player' });
 }
 
 export const onMount = makeConfirmMount('respond', {

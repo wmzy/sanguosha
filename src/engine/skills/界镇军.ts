@@ -10,10 +10,14 @@
 //   其余完全一致。由于标版镇军尚未实现,直接独立创建界版文件。
 //
 // 流程(主动技,准备阶段触发,每回合一次):
-//   阶段开始(准备) after-hook → 询问发动 → 选目标 → 选X张目标牌弃置
+//   阶段开始(准备) after-hook → 询问发动 → 选目标 → 逐张盲选X张目标牌弃置
 //     → 数其中非装备牌数N → 选1或2:
 //       1. 选N张自己手牌弃置
 //       2. 记录延迟摸牌条目 → 阶段开始(回合结束) after-hook 消费,目标摸N张
+//
+// 选牌信息分级:目标手牌是暗牌,盲选只下发手牌张数(handIndex 按顺序快照解析);
+//   目标装备为明牌(下发 cardId)。不向使用者下发目标手牌 cardId——经
+//   flows/pick-card-panel 的 askPickTargetCardMany 逐张弹 pickTargetCard 面板。
 //
 // 限制与边界:
 //   - X = max(target.hand.length - target.health, 1)
@@ -25,7 +29,8 @@
 // 跨 atom 通信:
 //   - turn.vars['界镇军/usedThisTurn']:本回合是否已发动(由「回合结束」atom 自动清空)
 //   - turn.vars['界镇军/deferDraw']:延迟摸牌条目 {target, count},由结束阶段 hook 消费
-//   - state.localVars:四个 respond 询问的结果(target/cardIds/option/selfCardIds)
+//   - 各询问结果全部读取等待型 atom 返回值 result,respond validate 按 pending prompt
+//     形状(选项/剩余装备/手牌数)校验,不经 state.localVars 中继
 //
 // 命名:文件名/loader key/character skill name 均为 '界镇军'(避开标镇军冲突);
 //   内部 Skill.name = '镇军'(OL 官方技能名,玩家可见)。
@@ -41,9 +46,10 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction } from '../util/skillRuntime';
-import { totalCardCount, ownedCardIds, equipmentCardIds } from '../util/player-query';
+import { askConfirm, defineConfirmAction, optionOf, requireRequestType } from '../util/skillRuntime';
+import { totalCardCount, equipmentCardIds } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
+import { askPickTargetCardMany } from '../flows/pick-card-panel';
 
 const SKILL_ID = '界镇军';
 const DISPLAY_NAME = '镇军';
@@ -56,24 +62,28 @@ const DEFER_KEY = `${SKILL_ID}/deferDraw`;
 /** 询问 requestTypes */
 const RT_ASK_USE = `${SKILL_ID}/askUse`; // 发动?
 const RT_ASK_TARGET = `${SKILL_ID}/askTarget`; // 选目标
-const RT_ASK_CARDS = `${SKILL_ID}/askCards`; // 选目标的 X 张牌
+const RT_ASK_CARDS = `${SKILL_ID}/askCards`; // 逐张盲选目标 X 张牌
 const RT_ASK_OPTION = `${SKILL_ID}/askOption`; // 选选项 1 或 2
 const RT_ASK_OWN = `${SKILL_ID}/askOwn`; // 选自己 N 张手牌弃置(选项1)
 
-/** localVars 键 */
- // boolean
-const LV_TARGET = `${SKILL_ID}/target`; // number
-const LV_CARDS = `${SKILL_ID}/cards`; // string[]
-const LV_OPTION = `${SKILL_ID}/option`; // 'self' | 'defer'
-const OWN_KEY = `${SKILL_ID}/ownCards`; // string[]
+/** 响应参数里的目标座次:{target:number} 或 {targets:[number]} */
+function parseTargetParam(params: Record<string, Json> | null | undefined): number | undefined {
+  if (!params) return undefined;
+  if (typeof params.target === 'number') return params.target;
+  const targets = params.targets;
+  if (Array.isArray(targets) && typeof targets[0] === 'number') return targets[0];
+  return undefined;
+}
 
-/** 上下文 localVars 键(after-hook 写、respond validate 读。调词口由各步骤独立设置)
- *  - CTX_TARGET / CTX_X:RT_ASK_CARDS 询问时设置,validate 读取
- *  - CTX_N:RT_ASK_OPTION / RT_ASK_OWN 询问时设置,validate 读取
- */
-const CTX_TARGET = `${SKILL_ID}/ctx/target`;
-const CTX_X = `${SKILL_ID}/ctx/x`;
-const CTX_N = `${SKILL_ID}/ctx/n`;
+/** respond validate 读取的 pending prompt 形状 */
+interface ZhunPendingPrompt {
+  type?: string;
+  options?: Array<{ value?: string }>;
+  equipment?: Array<{ cardId?: string }>;
+  handCount?: number;
+  minTotal?: number;
+  maxTotal?: number;
+}
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -119,96 +129,66 @@ export function onInit(skill: Skill, state: GameState) {
         // choice=true/false
         return null;
       }
+      const slot = st.pendingSlots.get(ownerId);
+      const prompt = (slot?.atom as { prompt?: ZhunPendingPrompt } | undefined)?.prompt;
+
       if (rt === RT_ASK_TARGET) {
-        // {target: number} 或 {targets: [number]}
-        const t =
-          (typeof params.target === 'number' ? params.target : undefined) ??
-          (Array.isArray(params.targets) && typeof params.targets[0] === 'number'
-            ? (params.targets[0])
-            : undefined);
+        // {target: number} 或 {targets: [number]};目标须合法(非自己、存活、总牌数≥X)
+        if (prompt?.type !== 'choosePlayer') return '询问上下文异常';
+        const t = parseTargetParam(params);
         if (t === undefined) return '需要选择目标';
+        if (t === ownerId) return '不能选择自己';
+        const targetPlayer = st.players[t];
+        if (!targetPlayer?.alive) return '目标不存在或已阵亡';
+        const x = computeX(targetPlayer);
+        if (totalCardCount(targetPlayer) < x) return `目标牌数不足 ${x} 张`;
         return null;
       }
       if (rt === RT_ASK_CARDS) {
-        // {cardIds: string[]},长度=X,均在目标手牌或装备区
-        const cardIds = params.cardIds;
-        if (!Array.isArray(cardIds)) return '需要选择牌';
-        // 目标和 X 从 localVars 上下文读(after-hook 设置)
-        const promptTarget = st.localVars[CTX_TARGET] as number | undefined;
-        const promptX = st.localVars[CTX_X] as number | undefined;
-        if (typeof promptTarget !== 'number') return '询问上下文异常';
-        const targetPlayer = st.players[promptTarget];
-        if (!targetPlayer) return '目标不存在';
-        const equipSet = new Set(equipmentCardIds(targetPlayer));
-        for (const id of cardIds) {
-          if (typeof id !== 'string') return 'cardIds 必须为字符串数组';
-          if (!targetPlayer.hand.includes(id) && !equipSet.has(id)) return '牌不在目标区域';
+        // 单张盲选:装备 {zone:'equipment',cardId} / 手牌 {zone:'hand',handIndex}
+        if (prompt?.type !== 'pickTargetCard') return '询问上下文异常';
+        if (params.zone === 'equipment') {
+          if (typeof params.cardId !== 'string') return '需要选择一张装备牌';
+          if (!(prompt.equipment ?? []).some((e) => e.cardId === params.cardId)) {
+            return '牌不在目标装备区';
+          }
+          return null;
         }
-        // 长度须 = X
-        if (typeof promptX === 'number' && cardIds.length !== promptX) {
-          return `需要选择 ${promptX} 张牌`;
+        if (params.zone === 'hand') {
+          const handIndex = params.handIndex;
+          if (typeof handIndex !== 'number' || !Number.isInteger(handIndex) || handIndex < 0) {
+            return '手牌位置不合法';
+          }
+          if (handIndex >= (prompt.handCount ?? 0)) return '手牌位置超出范围';
+          return null;
         }
-        // 不能重复
-        if (new Set(cardIds).size !== cardIds.length) return '不能重复选牌';
-        return null;
+        return '需要选择手牌或装备牌';
       }
       if (rt === RT_ASK_OPTION) {
-        // option='self'|'defer' 或 choice=true/false
+        // 选项 1 self / 选项 2 defer(选项列表由 pending prompt 限定合法性)
+        if (prompt?.type !== 'chooseOption') return '询问上下文异常';
         const opt = params.option;
-        if (opt !== 'self' && opt !== 'defer') {
-          // 兼容 choice=true/false(true=self/false=defer)
-          if (typeof params.choice === 'boolean') return null;
-          return "option 必须为 'self' 或 'defer'";
-        }
-        // 选项1须自己手牌数 ≥ N(从 localVars 读)
-        if (opt === 'self') {
-          const promptN = st.localVars[CTX_N] as number | undefined;
-          const myHand = st.players[ownerId]?.hand.length ?? 0;
-          if (typeof promptN === 'number' && myHand < promptN) {
-            return `手牌不足,不能选选项1(需 ${promptN} 张)`;
-          }
-        }
+        if (typeof opt !== 'string') return '需要选择一项';
+        if (!(prompt.options ?? []).some((o) => o.value === opt)) return '无效的选项';
         return null;
       }
       // RT_ASK_OWN: {cardIds: string[]},长度=N,均在自己手牌
+      if (prompt?.type !== 'distribute') return '询问上下文异常';
       const cardIds = params.cardIds;
       if (!Array.isArray(cardIds)) return '需要选择牌';
-      const promptN = st.localVars[CTX_N] as number | undefined;
+      const need = typeof prompt.minTotal === 'number' ? prompt.minTotal : prompt.maxTotal;
+      if (typeof need !== 'number') return '询问上下文异常';
       const self = st.players[ownerId];
       if (!self) return '玩家不存在';
       for (const id of cardIds) {
         if (typeof id !== 'string') return 'cardIds 必须为字符串数组';
         if (!self.hand.includes(id)) return '牌不在自己手牌中';
       }
-      if (typeof promptN === 'number' && cardIds.length !== promptN) {
-        return `需要选择 ${promptN} 张牌`;
-      }
+      if (cardIds.length !== need) return `需要选择 ${need} 张牌`;
       if (new Set(cardIds).size !== cardIds.length) return '不能重复选牌';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === RT_ASK_TARGET) {
-        const t =
-          (typeof params.target === 'number' ? params.target : undefined) ??
-          (Array.isArray(params.targets) && typeof params.targets[0] === 'number'
-            ? (params.targets[0])
-            : undefined);
-        if (typeof t === 'number') st.localVars[LV_TARGET] = t;
-      } else if (rt === RT_ASK_CARDS) {
-        st.localVars[LV_CARDS] = params.cardIds;
-      } else if (rt === RT_ASK_OPTION) {
-        const opt = params.option;
-        if (opt === 'self' || opt === 'defer') {
-          st.localVars[LV_OPTION] = opt;
-        } else {
-          // choice=true→self / false→defer
-          st.localVars[LV_OPTION] = params.choice === true ? 'self' : 'defer';
-        }
-      } else if (rt === RT_ASK_OWN) {
-        st.localVars[OWN_KEY] = params.cardIds;
-      }
-    },
+    async () => {},
   );
 
   // ── 准备阶段 after-hook:界镇军主流程 ──
@@ -249,8 +229,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
 
       // ── 2. 询问选目标(有牌且总牌数≥X 才合法)──
-      delete ctx.state.localVars[LV_TARGET];
-      await applyAtom(ctx.state, {
+      const targetResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: RT_ASK_TARGET,
         target: ownerId,
@@ -270,44 +249,31 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
-      const target = ctx.state.localVars[LV_TARGET] as number | undefined;
-      if (typeof target !== 'number' || !ctx.state.players[target]?.alive) {
+      const target = parseTargetParam(targetResponse?.result);
+      if (target === undefined || target === ownerId) {
         // 未选到有效目标 → 撤销 USED
         delete ctx.state.turn.vars[USED_KEY];
         return;
       }
       const targetPlayer = ctx.state.players[target];
+      if (!targetPlayer?.alive) {
+        delete ctx.state.turn.vars[USED_KEY];
+        return;
+      }
       const X = computeX(targetPlayer);
       if (totalCardCount(targetPlayer) < X) {
         delete ctx.state.turn.vars[USED_KEY];
         return;
       }
 
-      // ── 3. 询问选 X 张目标牌(手牌或装备)──
-      delete ctx.state.localVars[LV_CARDS];
-      // 写入上下文(供 respond validate 读取)
-      ctx.state.localVars[CTX_TARGET] = target;
-      ctx.state.localVars[CTX_X] = X;
-      await applyAtom(ctx.state, {
-        type: '请求回应',
+      // ── 3. 逐张盲选 X 张目标牌(手牌只给位置,装备明牌)──
+      const picked = await askPickTargetCardMany(ctx.state, ownerId, target, targetPlayer, {
         requestType: RT_ASK_CARDS,
-        target: ownerId,
-        prompt: {
-          type: 'distribute',
-          mode: 'select',
-          title: `镇军:选择 ${targetPlayer.name} 的 ${X} 张牌弃置(可从手牌或装备区)`,
-          // 静态列出目标当前所有牌(供前端展示;真实面杀手牌为暗牌,前端可渲染牌背)
-          cardIds: ownedCardIds(targetPlayer),
-          minTotal: X,
-          maxTotal: X,
-        },
-        timeout: TIMEOUT_SEC.respondDefault,
+        title: `镇军:选择 ${targetPlayer.name} 的牌弃置(可从手牌或装备区)`,
+        count: X,
       });
-
-      const pickedRaw = ctx.state.localVars[LV_CARDS];
-      const picked = Array.isArray(pickedRaw) ? (pickedRaw as string[]) : [];
-      if (picked.length !== X) {
-        // 异常:不应发生(validate 已校验长度)
+      if (picked?.length !== X) {
+        // 超时/退出/中途无效 → 整技能放弃,不部分弃牌
         delete ctx.state.turn.vars[USED_KEY];
         return;
       }
@@ -321,38 +287,37 @@ export function onInit(skill: Skill, state: GameState) {
       // ── 4. 询问选选项 ──
       const myHandCount = ctx.state.players[ownerId].hand.length;
       const canOption1 = myHandCount >= N;
-      delete ctx.state.localVars[LV_OPTION];
-      // 写入 N 上下文(供选项1/自己选牌 validate 读取)
-      ctx.state.localVars[CTX_N] = N;
-      await applyAtom(ctx.state, {
+      const optionResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: RT_ASK_OPTION,
         target: ownerId,
         prompt: {
-          type: 'confirm',
+          type: 'chooseOption',
           title:
             N === 0
               ? '镇军:其中无非装备牌,两选项均无额外效果'
               : canOption1
                 ? `镇军:选项1(你弃置 ${N} 张手牌) 还是 选项2(结束阶段 ${targetPlayer.name} 摸 ${N} 张)?`
                 : `镇军:手牌不足 ${N} 张,只能选选项2(结束阶段 ${targetPlayer.name} 摸 ${N} 张)`,
-          confirmLabel: canOption1 ? `选项1:弃置 ${N} 张` : `(手牌不足)`,
-          cancelLabel: `选项2:${targetPlayer.name} 摸 ${N} 张`,
+          options: canOption1
+            ? [
+                { value: 'self', label: `选项1:弃置 ${N} 张手牌` },
+                { value: 'defer', label: `选项2:结束阶段 ${targetPlayer.name} 摸 ${N} 张` },
+              ]
+            : [{ value: 'defer', label: `选项2:结束阶段 ${targetPlayer.name} 摸 ${N} 张` }],
         },
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
-      const option = ctx.state.localVars[LV_OPTION] as 'self' | 'defer' | undefined;
-      // 手牌不足时强制走选项2(防止 validate 已挡但 choice 仍传 true)
+      const option = optionOf(optionResponse?.result ?? undefined);
+      // 手牌不足/超时无回应时走选项2(保持原 confirm 超时默认 defer 的语义)
       const useOption: 'self' | 'defer' =
         option === 'self' && canOption1 ? 'self' : 'defer';
 
       if (useOption === 'self') {
         // ── 选项1:你弃置 N 张手牌 ──
         if (N > 0) {
-          delete ctx.state.localVars[OWN_KEY];
-          await applyAtom(ctx.state, {
+          const ownResponse = await applyAtom(ctx.state, {
             type: '请求回应',
             requestType: RT_ASK_OWN,
             target: ownerId,
@@ -366,10 +331,11 @@ export function onInit(skill: Skill, state: GameState) {
             },
             timeout: TIMEOUT_SEC.respondDefault,
           });
-
-          const ownRaw = ctx.state.localVars[OWN_KEY];
-          const ownIds = Array.isArray(ownRaw) ? (ownRaw as string[]) : [];
-          // 实际弃置的牌数 = min(N, 实选),防异常
+          const ownRaw = ownResponse?.result?.cardIds;
+          const ownIds = Array.isArray(ownRaw)
+            ? ownRaw.filter((id): id is string => typeof id === 'string')
+            : [];
+          // 超时/无回应时 ownIds 为空 → 不额外弃牌(与原行为一致)
           if (ownIds.length > 0) {
             await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: ownIds });
           }

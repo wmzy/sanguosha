@@ -113,10 +113,11 @@ export function usePendingState(
   const deadlineTotalMs = pending?.totalMs ?? view.deadlineTotalMs;
 
   // memo:一次 resolve,避免渲染期多次调用(AwaitingPrompt/GameView 手牌 map 原先各调 4+ 次)。
-  // 依赖 pending + skillActions 引用;skillActions 由 useSkillActions 在 view 变化时更新引用。
+  // 依赖 pending + skillActions + view/perspectiveIdx 引用(救援技 activeWhen 读 view:
+  // 如急救按 currentPlayerIndex 判回合外);skillActions 由 useSkillActions 在 view 变化时更新引用。
   const pendingRespondInfo = useMemo(
-    () => resolvePendingRespond(pending, skillActions),
-    [pending, skillActions],
+    () => resolvePendingRespond(pending, skillActions, undefined, { view, perspectiveIdx }),
+    [pending, skillActions, view, perspectiveIdx],
   );
   const broadcastKey = useMemo(() => (pending ? getBroadcastKey(pending) : ''), [pending]);
   // 广播型 pending 已本地跳过(原 GameView/AwaitingPrompt 两处同判据各算一份,收敛至此)

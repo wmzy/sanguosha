@@ -24,14 +24,35 @@
 //   乐不思蜀被无懈可击抵消或判定结束后,由 乐不思蜀.ts 的 移除延时锦囊 清 pendingTricks。
 //   无次数限制(描述明确)。
 import type { Card, FrontendAPI, GameView, GameState, Json, Skill, SkillModule } from '../types';
+import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
 import { defaultPlayActive } from '../rules/action-active';
 import { registerAction } from '../core/skill';
 import { engineCanPlayNow, firstTarget } from '../util/skillRuntime';
 import { ownsCard } from '../util/player-query';
+import { GUOSE_LEBUSI_TRICK_TAG_PREFIX } from '../rules/vars-keys';
 
 const TRICK_NAME = '乐不思蜀';
+
+/** 国色/界国色 转化放置的乐不思蜀在 view 侧无牌名(原牌可能是方块杀/闪/装备),
+ *  用目标 tag 记录「该 cardId 在判定区是乐不思蜀」;判据与 target.pendingTricks 取交集,
+ *  过期 tag 无害。国色与界国色共用同一前缀,保证两侧 targetFilter 口径一致。 */
+export const LEBUSI_TRICK_TAG_PREFIX = GUOSE_LEBUSI_TRICK_TAG_PREFIX;
+
+/** 目标判定区是否已有乐不思蜀(引擎 validate 与 mount targetFilter 同源判据):
+ *  tricks 的元素带 name 时(引擎 state / view.cardMap 可查牌名)按牌名判;
+ *  转化牌看 tags 上的 cardId 标记。 */
+export function hasLebusiInJudge(
+  tricks: readonly { id: string; name?: string }[],
+  tags: readonly string[] | undefined,
+): boolean {
+  return tricks.some(
+    (t) =>
+      t.name === TRICK_NAME ||
+      (tags ?? []).includes(`${LEBUSI_TRICK_TAG_PREFIX}${t.id}`),
+  );
+}
 
 /** 国色可用牌:方块(♦)牌(手牌或装备区)——界国色 复用同一判据 */
 export function isGuoseCard(card: Card | undefined): boolean {
@@ -72,8 +93,14 @@ export function onInit(skill: Skill, state: GameState) {
       const targetPlayer = state.players[target];
       if (!targetPlayer?.alive) return '目标不存在或已死亡';
       // 目标判定区已有乐不思蜀时不可使用(与乐不思蜀自身规则一致)
-      if (targetPlayer.pendingTricks.some((t) => t.name === TRICK_NAME))
+      if (
+        hasLebusiInJudge(
+          targetPlayer.pendingTricks.map((t) => ({ id: t.card.id, name: t.name })),
+          targetPlayer.tags,
+        )
+      ) {
         return '目标判定区已有乐不思蜀';
+      }
 
       // 距离:与乐不思蜀一致——乐不思蜀无距离限制,可对任意其他角色使用
       // 时机(自己回合+出牌阶段+无阻塞,存活已由上方早退校验)由 engineCanPlayNow 统一判定
@@ -94,6 +121,12 @@ export function onInit(skill: Skill, state: GameState) {
         trickName: TRICK_NAME,
         fallback: { suit: '♦', color: '红', rank: 'A' },
         allowEquipment: true,
+      });
+      // 目标 tag 标记「该 cardId 在判定区是乐不思蜀」,供 view targetFilter 共源判重
+      await applyAtom(state, {
+        type: '加标签',
+        player: target as number,
+        tag: `${LEBUSI_TRICK_TAG_PREFIX}${cardId}`,
       });
 
       await popFrame(state);
@@ -120,6 +153,18 @@ export function onMount(skill: Skill, api: FrontendAPI) {
           const tp = view.players[t];
           if (!tp) return false;
           if (tp.alive === false) return false;
+          // 判定区已有乐不思蜀(原生或转化放置) → 不可选(与引擎 validate 同源判据)
+          if (
+            hasLebusiInJudge(
+              (tp.pendingTricks ?? []).map((id) => ({
+                id,
+                name: view.cardMap[id]?.name,
+              })),
+              tp.tags,
+            )
+          ) {
+            return false;
+          }
           return true;
         },
       },

@@ -25,6 +25,9 @@ import {
 import '../../src/engine/atoms';
 import { suitColor } from '../../src/engine/types';
 import { applyAtom } from '../../src/engine/core/apply';
+import { validateClientMessage } from '../../src/engine/core/dispatch';
+import { buildView } from '../../src/engine/view/buildView';
+import { appendRespondActions, enumerateAvailableActions } from '../../src/gameview/availableActions';
 import type { Card, GameState } from '../../src/engine/types';
 
 function makeWeapon(
@@ -96,10 +99,16 @@ describe('界破军', () => {
     await P0.respond('界破军', { choice: true });
     await harness.waitForStable();
 
-    // 选牌询问:X = P1.health = 4。选 3 张移出,使 P1 剩 1 张手牌 = P0 出杀后的 1 张
+    // 先选张数:X = P1.health = 4,选 3 张移出,使 P1 剩 1 张手牌 = P0 出杀后的 1 张
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['t1', 't2', 't3'] });
+    await P0.respond('界破军', { option: '3' });
     await harness.waitForStable();
+    // 再逐张盲选(手牌按位置):连续选第 1 张 → t1,t2,t3
+    for (let i = 0; i < 3; i++) {
+      P0.expectPending('请求回应');
+      await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
+      await harness.waitForStable();
+    }
 
     // 牌已移出:hand 只剩 t4,vars 记录
     expect(harness.state.players[1].hand).toEqual(['t4']);
@@ -235,7 +244,10 @@ describe('界破军', () => {
 
     // X = P1.health = 4,P1 只有 1 张装备,选 1 张
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['p1w'] });
+    await P0.respond('界破军', { option: '1' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界破军', { zone: 'equipment', cardId: 'p1w' });
     await harness.waitForStable();
 
     // 装备已移出:槽位空,vars 记录
@@ -286,11 +298,16 @@ describe('界破军', () => {
     await P0.expectRejected({
       skillId: '界破军',
       actionType: 'respond',
-      params: { cardIds: ['t1', 't2', 't3'] },
+      params: { option: '3' },
     });
-    // 选 2 张 → 通过
-    await P0.respond('界破军', { cardIds: ['t1', 't2'] });
+    // 选 2 张 → 通过,再逐张盲选 2 张
+    await P0.respond('界破军', { option: '2' });
     await harness.waitForStable();
+    for (let i = 0; i < 2; i++) {
+      P0.expectPending('请求回应');
+      await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
+      await harness.waitForStable();
+    }
 
     expect(harness.state.players[1].hand).toEqual(['t3']);
     expect(harness.state.players[1].vars['界破军/移出']).toEqual(['t1', 't2']);
@@ -437,7 +454,10 @@ describe('界破军', () => {
     await P0.respond('界破军', { choice: true });
     await harness.waitForStable();
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['t1'] });
+    await P0.respond('界破军', { option: '1' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
     await harness.waitForStable();
 
     expect(harness.state.players[1].hand).toEqual(['t2']);
@@ -506,7 +526,10 @@ describe('界破军', () => {
     await P0.respond('界破军', { choice: true });
     await harness.waitForStable();
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['t1a'] });
+    await P0.respond('界破军', { option: '1' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
     await harness.waitForStable();
     expect(harness.state.players[1].vars['界破军/移出']).toEqual(['t1a']);
 
@@ -554,7 +577,10 @@ describe('界破军', () => {
     await P0.respond('界破军', { choice: true });
     await harness.waitForStable();
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['t1'] });
+    await P0.respond('界破军', { option: '1' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
     await harness.waitForStable();
     expect(harness.state.players[1].vars['界破军/移出']).toEqual(['t1']);
 
@@ -607,7 +633,10 @@ describe('界破军', () => {
     await P0.respond('界破军', { choice: true });
     await harness.waitForStable();
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['p1w'] });
+    await P0.respond('界破军', { option: '1' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界破军', { zone: 'equipment', cardId: 'p1w' });
     await harness.waitForStable();
     expect(harness.state.players[1].equipment['武器']).toBeUndefined();
     expect(harness.state.players[1].equipment['防具']).toBe('p1a');
@@ -658,7 +687,10 @@ describe('界破军', () => {
     await P0.respond('界破军', { choice: true });
     await harness.waitForStable();
     P0.expectPending('请求回应');
-    await P0.respond('界破军', { cardIds: ['t1'] });
+    await P0.respond('界破军', { option: '1' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
     await harness.waitForStable();
     await settleP;
 
@@ -678,5 +710,105 @@ describe('界破军', () => {
     expect(harness.state.players[1].vars['界破军/移出']).toBeUndefined();
     expect(harness.state.players[1].vars['界破军/移出回合']).toBeUndefined();
     expect(harness.state.players[1].hand).toEqual(['t1']);
+  });
+
+  // ─── 盲选协议:不泄漏目标手牌 cardId / 枚举可执行 / 非法注入被拒 ───
+  it('选牌只下发手牌位置:视图与增量无目标手牌 id,枚举动作均被引擎接受,非法位置被拒', async () => {
+    const slash = makeCard('s1', '杀', '♠', '5');
+    const t1 = makeCard('secret-card-1', '桃', '♥', '3');
+    const t2 = makeCard('secret-card-2', '闪', '♦', '4');
+    const o1 = makeCard('observer-card', '桃', '♣', '8');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', hand: ['s1'], skills: ['杀', '界破军'], health: 4 }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: [t1.id, t2.id],
+          skills: [],
+          health: 4,
+          character: '曹操',
+        }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          hand: [o1.id],
+          skills: [],
+          health: 4,
+          character: '曹操',
+        }),
+      ],
+      cardMap: { s1: slash, [t1.id]: t1, [t2.id]: t2, [o1.id]: o1 },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    state.zones = { deck: [], discardPile: [], processing: [] };
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+    const P2 = harness.player('P2');
+
+    const assertNoSecrets = (stage: string) => {
+      for (const viewer of [0, 2]) {
+        const raw = JSON.stringify(buildView(harness.state, viewer));
+        expect(raw, `${stage}: viewer=${viewer} buildView 泄漏 secret-card-1`).not.toContain(t1.id);
+        expect(raw, `${stage}: viewer=${viewer} buildView 泄漏 secret-card-2`).not.toContain(t2.id);
+      }
+      expect(
+        JSON.stringify(P0.processedView),
+        `${stage}: P0 增量视图泄漏目标手牌`,
+      ).not.toContain(t1.id);
+      expect(
+        JSON.stringify(P2.processedView),
+        `${stage}: P2 增量视图泄漏目标手牌`,
+      ).not.toContain(t2.id);
+    };
+    const assertEnumeratedActionsValid = (stage: string) => {
+      const view = buildView(harness.state, 0);
+      const actions = enumerateAvailableActions(view, 0, []);
+      appendRespondActions(view, [], actions, 0);
+      expect(actions.length, `${stage}: 应枚举出可选动作`).toBeGreaterThan(0);
+      for (const action of actions) {
+        const err = validateClientMessage(harness.state, action.message);
+        expect(err, `${stage}: ${action.description} 应被引擎接受`).toBeNull();
+      }
+    };
+
+    await P0.useCardAndTarget('杀', 's1', [1]);
+    P0.expectPending('请求回应');
+    assertNoSecrets('confirm');
+
+    await P0.respond('界破军', { choice: true });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    assertNoSecrets('count');
+    assertEnumeratedActionsValid('count');
+    await P0.expectRejected({
+      skillId: '界破军',
+      actionType: 'respond',
+      params: { option: '3' },
+    });
+
+    await P0.respond('界破军', { option: '2' });
+    await harness.waitForStable();
+    P0.expectPending('请求回应');
+    assertNoSecrets('pick-1');
+    assertEnumeratedActionsValid('pick-1');
+    await P0.expectRejected({
+      skillId: '界破军',
+      actionType: 'respond',
+      params: { zone: 'hand', handIndex: 2 },
+    });
+    await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
+    await harness.waitForStable();
+
+    P0.expectPending('请求回应');
+    assertNoSecrets('pick-2');
+    assertEnumeratedActionsValid('pick-2');
+    await P0.respond('界破军', { zone: 'hand', handIndex: 0 });
+    await harness.waitForStable();
+
+    expect(harness.state.players[1].vars['界破军/移出']).toEqual([t1.id, t2.id]);
+    assertNoSecrets('after-move');
+    await harness.waitForStable();
   });
 });

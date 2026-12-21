@@ -6,6 +6,7 @@
 // 会形成 engine→client 反向依赖。故放 engine 层,与 ActionContext(engine/types)同层。
 // client/utils/gameViewHelpers 的 DEFAULT_PLAY_ACTIVE 复用此处,消除重复。
 import type { ActionContext } from '../types';
+import type { ViewCardContext } from './viewDistance';
 import {
   SLASH_USED_COUNT_KEY,
   SLASH_EXEMPT_SUIT_KEY,
@@ -13,7 +14,38 @@ import {
   SLASH_EXTRA_PREFIX,
   SLASH_BLOCKED_PREFIX,
   SLASH_TARGET_PREFIX,
+  CHENGLUE_SUITS_VIEW_KEY,
+  GONGQI_ACTIVE_VIEW_KEY,
 } from './vars-keys';
+
+type ViewPlayer = ActionContext['view']['players'][number];
+type TurnUsage = NonNullable<ViewPlayer['turnUsage']>;
+
+/** 成略的 per-card 花色豁免集合(view 投影 turnUsage['成略/suits'],镜像引擎 suitInChenglue:
+ *  非空数组且含牌花色)。 */
+function viewChenglueSuits(tu: TurnUsage): string[] {
+  const suits = tu[CHENGLUE_SUITS_VIEW_KEY];
+  return Array.isArray(suits) && suits.length > 0
+    ? suits.filter((s): s is string => typeof s === 'string' && s !== '')
+    : [];
+}
+
+/** 某张【杀】是否命中出杀次数豁免(镜像引擎两处 registerSlashExemptor 的 cardId 判据):
+ *   · 成略:牌花色 ∈ turnUsage['成略/suits'](本阶段弃置牌花色;牌面来自所选杀/影子卡);
+ *   · 界弓骑:turnUsage['界弓骑/active']===true 且牌花色 === turnUsage['杀/exemptSuit']。
+ *  card 缺省(技能级 activeWhen 的无卡门):只要存在可能命中的花色即 true——
+ *  具体某张杀是否合法由枚举器传 card 走严格判据。 */
+function viewSlashExempted(tu: TurnUsage, card: ViewCardContext | undefined): boolean {
+  const suits = viewChenglueSuits(tu);
+  if (card) {
+    if (typeof card.suit === 'string' && card.suit !== '' && suits.includes(card.suit)) return true;
+  } else if (suits.length > 0) {
+    return true;
+  }
+  const exemptSuit = tu[SLASH_EXEMPT_SUIT_KEY];
+  if (typeof exemptSuit !== 'string' || exemptSuit === '') return false;
+  return !card || (tu[GONGQI_ACTIVE_VIEW_KEY] === true && card.suit === exemptSuit);
+}
 
 /** 默认出牌激活条件:当前视角回合 + 出牌阶段 + 无阻塞型 pending。
  *  非阻塞型 pending(出牌窗口)不阻止出牌/用技。这是绝大多数主动出牌/用技场景的
@@ -99,8 +131,16 @@ export function viewSlashUsed(view: ActionContext['view'], player: number): numb
   return typeof used === 'number' ? used : 0;
 }
 
-/** 前端视角下某玩家本回合是否还能出杀(已用 < 上限,且未被回合制效果阻断)。 */
-export function viewCanSlash(view: ActionContext['view'], player: number): boolean {
+/** 前端视角下某玩家本回合是否还能出杀(未被回合制效果阻断,且已用 < 上限)。
+ *  传入具体【杀】的牌面上下文时与引擎 canSlash(state, player, cardId) 同判据:
+ *  出杀豁免(成略 同花色 / 界弓骑 豁免花色)只对该牌生效,其余看 已用 < 上限;
+ *  不传(技能级 activeWhen 门)为存在性宽松判据——存在可豁免花色或未达上限即 true,
+ *  枚举器据此放行后逐卡传 card 严格收紧(见 availableActions buildCardPlaySkeleton)。 */
+export function viewCanSlash(
+  view: ActionContext['view'],
+  player: number,
+  card?: ViewCardContext,
+): boolean {
   const p = view.players[player];
   if (!p) return false;
   const tu = p.turnUsage ?? {};
@@ -108,16 +148,7 @@ export function viewCanSlash(view: ActionContext['view'], player: number): boole
   for (const [k, v] of Object.entries(tu)) {
     if (k.startsWith(SLASH_BLOCKED_PREFIX) && v) return false;
   }
-  // 花色豁免:同花色杀无次数限制
-  const exemptSuit = tu[SLASH_EXEMPT_SUIT_KEY];
-  if (typeof exemptSuit === 'string' && exemptSuit !== '') {
-    if (view.viewer === player) {
-      const hand = p.hand;
-      if (hand?.some((c) => c.name === '杀' && c.suit === exemptSuit)) return true;
-    } else {
-      // 他人视角无法看手牌,保守允许(只影响 UI 渲染,后端权威校验)
-      return true;
-    }
-  }
+  // 出杀豁免(per-card 花色豁免器):传牌严格判牌面,无卡按存在性宽松放行
+  if (viewSlashExempted(tu, card)) return true;
   return viewSlashUsed(view, player) < viewSlashMax(view, player);
 }

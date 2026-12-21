@@ -248,3 +248,21 @@ export function playRulesEqual(a: PlayRules | null, b: PlayRules | null): boolea
     a.multiTarget === b.multiTarget
   );
 }
+
+/** 求桃窗口无牌型救援按钮(AwaitingPrompt 壳按 view + activeWhen 投影):内容比较。 */
+export interface RescueButton {
+  skillId: string;
+  label: string;
+}
+
+export function rescueButtonsEqual(
+  a: readonly RescueButton[],
+  b: readonly RescueButton[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].skillId !== b[i].skillId || a[i].label !== b[i].label) return false;
+  }
+  return true;
+}

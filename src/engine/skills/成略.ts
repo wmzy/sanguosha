@@ -52,7 +52,6 @@ import {
 import type { SkillModule } from '../types';
 import { CHENGLUE_STATE_VIEW_KEY, CHENGLUE_SUITS_VIEW_KEY } from '../rules/vars-keys';
 import { setTurnVarUsage, createYinYangState } from '../rules/turn-usage';
-import { projectSlashUnlimited } from '../rules/slash-quota';
 import { requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -228,13 +227,13 @@ export function onInit(skill: Skill, state: GameState) {
           ),
         );
         if (suits.length > 0) {
-          // 投影到 view.turnUsage:
-          //  - '成略/suits':供 viewDistance 放宽目标距离(同花色牌无距离限制)
-          //  - '杀/unlimited/成略':供 viewSlashMax 放宽出杀次数(同花色杀无次数限制)
-          // 前端均宽松放行(无法感知选中卡花色);后端 SlashExemptor/AttackRangeExemptor/
-          // DistanceExemptor 按 cardId 花色严格校验(仅同花色放行)。
+          // 投影到 view.turnUsage:'成略/suits' —— 供 viewDistance 的 per-card 距离/攻击范围
+          // 豁免与 action-active.viewCanSlash 的 per-card 出杀次数豁免按所选牌花色严格判定
+          // (与引擎 SlashExemptor/AttackRangeExemptor/DistanceExemptor 同一判据 suitInChenglue)。
+          // 注意:不得投影 '杀/unlimited/成略' —— 成略在引擎侧是 per-card 花色豁免器而非
+          // 无限出杀提供者,投影无限会让 viewSlashMax=∞ → 枚举器列出非豁免花色的杀被
+          // 引擎 canSlash 拒('出杀次数已达上限')。
           await setTurnVarUsage(st, from, SUITS_VAR, suits);
-          await projectSlashUnlimited(st, from, '成略');
         }
       }
 

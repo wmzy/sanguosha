@@ -15,7 +15,7 @@
 //   "目标未出牌"兜底分支——安全无副作用(不会卡死或复制卡牌),陆抗不参与拼点。
 import type { HookResult, Skill, GameState } from '../types';
 import { registerBeforeHook } from '../core/skill';
-import { ABOLISH_PREFIX } from './决堰';
+import { isAbolished } from './决堰';
 import type { SkillModule } from '../types';
 import { slotOf } from '../util/equip-slot';
 
@@ -84,7 +84,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!card) return;
       const slot = slotOf(card);
       if (!slot) return;
-      if (ctx.state.players[ownerId]?.vars[ABOLISH_PREFIX + slot]) {
+      if (isAbolished(ctx.state.players[ownerId]?.tags, slot)) {
         return { kind: 'cancel' };
       }
     }, { ownerIs: 'player' },

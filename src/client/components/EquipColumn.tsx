@@ -19,6 +19,9 @@ import { useSkillDescReady } from '../hooks/useSkillDescReady';
 import { useHoverTooltip } from '../hooks/useHoverTooltip';
 import { useGameView } from './GameViewCtx';
 
+/** 空 id 数组常量(comparator 兜底,避免每次比较分配新数组) */
+const EMPTY_STRING_IDS: readonly string[] = [];
+
 /** 空槽短标签(马槽并排时用短名) */
 const EMPTY_SLOT_LABEL: Record<EquipSlot, string> = {
   武器: '武器',
@@ -47,6 +50,12 @@ export interface EquipColumnProps {
   respondCandidateEquipIds?: Set<string> | null;
   /** 回应窗口已选中的装备 cardId(与手牌 selectedRespondCardId 同源) */
   selectedRespondEquipId?: string | null;
+  /** 转化模式(解围/界武圣/界父魂 等)下可点的装备区原料 cardId(内容可比数组;
+   *  null = 非转化模式)。与手牌转化候选同源(usePlayInteraction 经
+   *  materialPoolCardsFrom 派生),决定装备区是否整体切到「选牌候选」语义。 */
+  transformCandidateEquipIds?: readonly string[] | null;
+  /** 转化模式下已选中的装备区原料 cardId(内容可比数组;仅高亮用) */
+  transformSelectedEquipIds?: readonly string[];
 }
 
 /** 内部 memo impl 的 props(含从 context 转发下来的共享字段)。 */
@@ -74,6 +83,8 @@ export function EquipColumnImpl({
   onEquipCardClick,
   respondCandidateEquipIds,
   selectedRespondEquipId,
+  transformCandidateEquipIds,
+  transformSelectedEquipIds,
 }: EquipColumnImplProps) {
   useSkillDescReady();
   const p = view.players[perspectiveIdx];
@@ -83,6 +94,10 @@ export function EquipColumnImpl({
   // 避免候选装备的技能按钮抢占点击(候选牌点击走 onEquipCardClick → handleCardClick
   // 的回应选中分支)。
   const inRespondPick = respondCandidateEquipIds != null;
+  // 转化模式(装备区可作原料,如解围/界武圣/界父魂):与回应选牌同构,装备区切到
+  // 「选牌候选」语义。候选集合为 null 表示非转化模式;空数组表示转化模式但装备区
+  // 无候选(纯手牌转化技)——仍抑制技能按钮(与手牌置灰的模态一致),但不可点。
+  const inTransformPick = transformCandidateEquipIds != null;
   const equipSkillActions = equipSkillActionsOf(skillActions);
   // ⚡ = 索引里有该装备技能的动作条目(枚举器已按 activeWhen / 合法目标 / 代价牌过滤);
   // 组件不再调 isActiveAction 二次判定。
@@ -111,22 +126,29 @@ export function EquipColumnImpl({
     // confirm 弹窗,如寒冰剑的 respond-confirm action 无 activeWhen 在出牌阶段被判 active)。
     // 回应选牌窗口(界天香/界鬼才)同理抑制,装备技能按钮让位给候选点选。
     const rawSkill = activeSkillByEquipName.get(name);
-    const activeSkill = (isDistributeActive || inRespondPick) ? undefined : rawSkill;
-    // distribute 与回应选牌共用「候选点选」语义,合并为单一 {dist, candidate, selected}
-    // 派生:两窗口互斥(GameView 在 distribute 激活时不下发 respondCandidateEquipIds,
-    // 回应选牌激活时不产生 distSelected),clickable/handleClick/stateHint 只看 candidate;
-    // 样式类仍按 dist 分派(equipDistCandidate/equipSelected vs equipRespond*),DOM 不变。
+    const activeSkill =
+      isDistributeActive || inRespondPick || inTransformPick ? undefined : rawSkill;
+    // distribute / 回应选牌 / 转化模式共用「候选点选」语义,合并为单一
+    // {kind, candidate, selected} 派生:三窗口互斥,clickable/handleClick/stateHint
+    // 只看 candidate;样式类按 kind 分派(dist→equipDistCandidate/equipSelected,
+    // respond→equipRespond*, transform→equipTransform*),DOM 不变。
     const pick: EquipPickState = isDistributeActive
       ? {
-          dist: true,
+          kind: 'dist',
           candidate: !!distCandidateEquipIds?.has(id),
           selected: !!distSelectedEquipIds?.has(id),
         }
-      : {
-          dist: false,
-          candidate: !!respondCandidateEquipIds?.has(id),
-          selected: selectedRespondEquipId === id,
-        };
+      : inTransformPick
+        ? {
+            kind: 'transform',
+            candidate: !!transformCandidateEquipIds?.includes(id),
+            selected: !!transformSelectedEquipIds?.includes(id),
+          }
+        : {
+            kind: 'respond',
+            candidate: !!respondCandidateEquipIds?.has(id),
+            selected: selectedRespondEquipId === id,
+          };
     const clickable = !!activeSkill || pick.candidate;
     const handleClick = activeSkill
       ? () => onSkillAction(activeSkill)
@@ -170,8 +192,8 @@ export function EquipColumnImpl({
 /** 装备卡「候选点选」状态:distribute(制衡/仁德)与回应选牌(界天香/界鬼才)两窗口
  *  合并后的单一派生(原先 isDist 系列与 isRespond 系列两套平行状态位)。 */
 interface EquipPickState {
-  /** true=distribute 窗口;false=回应选牌窗口(决定候选/选中样式类取哪一套) */
-  dist: boolean;
+  /** 选牌窗口种类(决定候选/选中样式类取哪一套):distribute / 回应选牌 / 转化原料 */
+  kind: 'dist' | 'respond' | 'transform';
   /** 该装备是选牌候选(可点击选中) */
   candidate: boolean;
   /** 该装备已被选中 */
@@ -192,8 +214,8 @@ function EquipItem({
   name: string;
   tooltipText: string;
   activeSkill: SkillActionDef | undefined;
-  /** 候选点选状态(两窗口合并派生);dist 决定 equipDistCandidate/equipSelected 与
-   *  equipRespondCandidate/equipRespondSelected 哪一套样式类生效 */
+  /** 候选点选状态(窗口合并派生);kind 决定采用 distribute、回应选牌还是
+   *  转化原料那一套样式类 */
   pick: EquipPickState;
   clickable: boolean;
   handleClick: (() => void) | undefined;
@@ -207,10 +229,12 @@ function EquipItem({
         className={cx(
           styles.equipColumnItem,
           activeSkill && styles.equipSkillActive,
-          pick.dist && pick.candidate && styles.equipDistCandidate,
-          pick.dist && pick.selected && styles.equipSelected,
-          !pick.dist && pick.candidate && styles.equipRespondCandidate,
-          !pick.dist && pick.selected && styles.equipRespondSelected,
+          pick.kind === 'dist' && pick.candidate && styles.equipDistCandidate,
+          pick.kind === 'dist' && pick.selected && styles.equipSelected,
+          pick.kind === 'respond' && pick.candidate && styles.equipRespondCandidate,
+          pick.kind === 'respond' && pick.selected && styles.equipRespondSelected,
+          pick.kind === 'transform' && pick.candidate && styles.equipTransformCandidate,
+          pick.kind === 'transform' && pick.selected && styles.equipTransformSelected,
         )}
         role={clickable ? 'button' : undefined}
         onClick={handleClick}
@@ -258,6 +282,12 @@ function equipColumnPropsEqual(prev: EquipColumnImplProps, next: EquipColumnImpl
     )
       return false;
   }
+  // 转化装备候选:null(非转化模式)与数组(转化模式,可能为空)语义不同
+  // (inTransformPick 决定是否抑制装备技能按钮),必须先比较 null 性再比内容。
+  if (
+    (prev.transformCandidateEquipIds == null) !== (next.transformCandidateEquipIds == null)
+  )
+    return false;
   const fieldsEqual =
     prev.perspectiveIdx === next.perspectiveIdx &&
     prev.canOperate === next.canOperate &&
@@ -273,7 +303,15 @@ function equipColumnPropsEqual(prev: EquipColumnImplProps, next: EquipColumnImpl
       prev.respondCandidateEquipIds ?? new Set(),
       next.respondCandidateEquipIds ?? new Set(),
     ) &&
-    prev.selectedRespondEquipId === next.selectedRespondEquipId;
+    prev.selectedRespondEquipId === next.selectedRespondEquipId &&
+    shallowArrayEqual(
+      prev.transformCandidateEquipIds ?? EMPTY_STRING_IDS,
+      next.transformCandidateEquipIds ?? EMPTY_STRING_IDS,
+    ) &&
+    shallowArrayEqual(
+      prev.transformSelectedEquipIds ?? EMPTY_STRING_IDS,
+      next.transformSelectedEquipIds ?? EMPTY_STRING_IDS,
+    );
   if (!fieldsEqual) return false;
   // 「⚡ 可发动」来自父组件从动作索引派生的 activeSkillKeys(内容可比的数组):装备技能
   // 的激活态依赖 activeWhen / 合法目标 / 代价牌,逐字段枚举 view 必然漏 → 比较键集合。

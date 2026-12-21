@@ -15,6 +15,7 @@
 // 本文件同时导出 createDuanliangSkill 工厂(断粮族共享实现),界断粮 复用之,
 // 仅注入 距离放松判据(引擎侧 + view 侧同源)与本回合伤害追踪 hook 差异。
 import type { Card, GameView, FrontendAPI, GameState, Json, Skill } from '../types';
+import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
 import { defaultPlayActive } from '../rules/action-active';
@@ -22,8 +23,26 @@ import { registerAction } from '../core/skill';
 import { engineCanPlayNow } from '../util/skillRuntime';
 import { effectiveDistance } from '../rules/distance';
 import { viewEffectiveDistance } from '../rules/viewDistance';
+import { DUANLIANG_TRICK_TAG_PREFIX as DUANLIANG_TRICK_TAG_PREFIX_KEY } from '../rules/vars-keys';
 
 const TRICK_NAME = '兵粮寸断';
+/** 断粮转化的兵粮寸断在 view 侧无牌名(原牌可能是杀/酒/装备),用目标 tag 记录
+ *  「该 cardId 在判定区是兵粮寸断」;判据与 target.pendingTricks 取交集,过期 tag 无害。 */
+export const DUANLIANG_TRICK_TAG_PREFIX = DUANLIANG_TRICK_TAG_PREFIX_KEY;
+
+/** 目标判定区是否已有兵粮寸断(引擎 validate 与 mount targetFilter 同源判据):
+ *  tricks 的元素带 name 时(引擎 state / view.cardMap 可查牌名)按牌名判;
+ *  转化牌看 tags 上的 cardId 标记。 */
+export function hasDuanliangInJudge(
+  tricks: readonly { id: string; name?: string }[],
+  tags: readonly string[] | undefined,
+): boolean {
+  return tricks.some(
+    (t) =>
+      t.name === TRICK_NAME ||
+      (tags ?? []).includes(`${DUANLIANG_TRICK_TAG_PREFIX}${t.id}`),
+  );
+}
 
 /** 断粮可用牌:黑色(♠/♣)的基本牌或装备牌 */
 function isDuanliangCard(card: Card | undefined): boolean {
@@ -79,8 +98,14 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
         const targetPlayer = state.players[target];
         if (!targetPlayer?.alive) return '目标不存在或已死亡';
         // 目标判定区已有兵粮寸断时不可使用(与兵粮寸断自身规则一致)
-        if (targetPlayer.pendingTricks.some((t) => t.name === TRICK_NAME))
+        if (
+          hasDuanliangInJudge(
+            targetPlayer.pendingTricks.map((t) => ({ id: t.card.id, name: t.name })),
+            targetPlayer.tags,
+          )
+        ) {
           return '目标判定区已有兵粮寸断';
+        }
 
         // 距离规则:版本各自放松判据,否则须 ≤1
         const inRange =
@@ -104,6 +129,12 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
           cardId,
           trickName: TRICK_NAME,
           fallback: { suit: '♣', color: '黑', rank: 'A' },
+        });
+        // 目标 tag 标记「该 cardId 在判定区是兵粮寸断」,供 view targetFilter 共源判重
+        await applyAtom(state, {
+          type: '加标签',
+          player: target,
+          tag: `${DUANLIANG_TRICK_TAG_PREFIX}${cardId}`,
         });
 
         await popFrame(state);
@@ -130,6 +161,18 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
             const tp = view.players[t];
             if (!tp) return false;
             if (tp.alive === false) return false;
+            // 判定区已有兵粮寸断 → 不可选(与引擎 validate 同源判据)
+            if (
+              hasDuanliangInJudge(
+                (tp.pendingTricks ?? []).map((id) => ({
+                  id,
+                  name: view.cardMap[id]?.name,
+                })),
+                tp.tags,
+              )
+            ) {
+              return false;
+            }
             if (opts.rangeRelaxedView(view, me, t)) return true; // 无距离限制
             return viewEffectiveDistance(view.players, me, t) <= 1;
           },

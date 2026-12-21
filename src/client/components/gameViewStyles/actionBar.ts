@@ -169,6 +169,26 @@ export const equipRespondSelected = css`
   background: rgba(${greenSelectedColors.rgb}, 0.22);
   box-shadow: 0 0 12px rgba(${greenSelectedColors.rgb}, 0.5);
 `;
+// 装备卡片:转化模式候选态(金色高亮,与手牌 handCardTransform 同色系
+// tokens.goldCandidateColors,光晕/背景挡位按装备卡尺寸微调;解围/界武圣/界父魂 等
+// 装备区可作转化原料)
+export const equipTransformCandidate = css`
+  cursor: pointer;
+  border-color: ${goldCandidateColors.border};
+  background: rgba(${goldCandidateColors.rgb}, 0.1);
+  box-shadow: 0 0 8px rgba(${goldCandidateColors.rgb}, 0.45);
+  &:hover {
+    background: rgba(${goldCandidateColors.rgb}, 0.2);
+  }
+`;
+// 装备卡片:转化模式已选中态(向右偏移 + 绿色高亮,与 equipRespondSelected 同构;
+// 色系 tokens.greenSelectedColors)
+export const equipTransformSelected = css`
+  transform: translateX(8px);
+  border-color: ${greenSelectedColors.border};
+  background: rgba(${greenSelectedColors.rgb}, 0.2);
+  box-shadow: 0 0 10px rgba(${greenSelectedColors.rgb}, 0.5);
+`;
 // 装备卡片:可发动技能徽标(靠右)
 export const equipSkillBadge = css`
   margin-left: auto;

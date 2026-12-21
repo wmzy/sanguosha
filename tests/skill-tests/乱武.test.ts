@@ -81,7 +81,7 @@ describe('乱武', () => {
 
     expect(harness.state.players[1].health).toBe(3); // 失去1点体力
     // 限定技标记已设
-    expect(harness.state.players[0].vars['乱武/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('乱武/used');
   });
 
   // ─── 2. 有杀角色 → 对距离最近者出杀并结算 ─────────────────
@@ -157,7 +157,7 @@ describe('乱武', () => {
     await harness.waitForStable();
     await P2.pass(); // P2 无杀失血
     await harness.waitForStable();
-    expect(harness.state.players[0].vars['乱武/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('乱武/used');
 
     // 第二次发动 → 被拒绝
     await JX.expectRejected({ skillId: '乱武', actionType: 'use', params: {} });

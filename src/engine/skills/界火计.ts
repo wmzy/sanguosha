@@ -63,7 +63,8 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
     prompt: {
       type: 'useCardAndTarget',
       title: '选择一张红色牌(手牌或装备)当火攻使用',
-      cardFilter: { filter: (c: Card) => c.color === '红', min: 1, max: 1 },
+      // zones 与 includeEquipment 校验同源:红色牌含装备区,无头枚举/浏览器按此取原料
+      cardFilter: { filter: (c: Card) => c.color === '红', min: 1, max: 1, zones: ['手牌', '装备'] },
       targetFilter: {
         min: 1,
         max: 1,

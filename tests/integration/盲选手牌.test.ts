@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard as sharedMakeCard } from '../engine-harness';
 import '../../src/engine/atoms';
+import { applyAtom } from '../../src/engine/core/apply';
 import type { Card, GameState } from '../../src/engine/types';
 import { createGameState } from '../../src/engine/types';
 
@@ -231,5 +232,56 @@ describe('选牌面板(pickTargetCard)', () => {
 
     expect(harness.state.players[1].pendingTricks).toHaveLength(0);
     expect(harness.state.players[0].hand).toContain('lb1');
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // 8. 目标在选牌前被清空(无懈链中被移出至暂存区) → 不弹空面板
+  // ─────────────────────────────────────────────────────────────
+  it('目标被清空后过河拆桥不再弹 pickTargetCard 面板,流程正常收尾', async () => {
+    const state = buildState({ p2Hand: ['v1'] });
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+
+    await P1.useCardAndTarget('过河拆桥', 'gq1', [1]);
+    // 模拟无懈链中目标手牌被界谦逊「移出至暂存区」清空(装备/判定区此时也为空)
+    await applyAtom(harness.state, {
+      type: '移出至暂存区',
+      source: 1,
+      target: 1,
+      cardIds: ['v1'],
+      varsKey: '界谦逊/移出',
+    });
+    await P1.pass();
+
+    P1.expectNoPending();
+    expect(harness.state.pendingSlots.size).toBe(0);
+    expect(harness.state.players[1].hand).toEqual([]);
+    expect(harness.state.zones.discardPile).toContain('gq1');
+    expect(JSON.stringify(P1.processedView)).not.toContain('pickTargetCard');
+  });
+
+  it('目标被清空后顺手牵羊不再弹 pickTargetCard 面板,流程正常收尾', async () => {
+    const state = buildState({ p2Hand: ['v1'] });
+    state.players[0].hand = ['sq1'];
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+
+    await P1.triggerAction('顺手牵羊', 'use', { cardId: 'sq1', target: 1 });
+    // 模拟无懈链中目标手牌被清空(装备/判定区此时也为空)
+    await applyAtom(harness.state, {
+      type: '移出至暂存区',
+      source: 1,
+      target: 1,
+      cardIds: ['v1'],
+      varsKey: '界谦逊/移出',
+    });
+    await P1.pass();
+
+    P1.expectNoPending();
+    expect(harness.state.pendingSlots.size).toBe(0);
+    expect(harness.state.players[1].hand).toEqual([]);
+    expect(harness.state.players[0].hand).not.toContain('v1');
+    expect(harness.state.zones.discardPile).toContain('sq1');
+    expect(JSON.stringify(P1.processedView)).not.toContain('pickTargetCard');
   });
 });

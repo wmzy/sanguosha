@@ -59,6 +59,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
+import { clearConcealedSource, setConcealedSource } from '../core/face-down';
 import { registerAction, declareAlternativeResponse } from '../core/skill';
 import { canSlash } from '../rules/slash-quota';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
@@ -68,6 +69,7 @@ import {
   GUHUO_DECLARED_KEY,
   QIUTAO_SAVED_KEY,
   JIU_NEXT_KILL_BONUS_KEY,
+  JIU_UNLIMITED_KEY,
 } from '../rules/vars-keys';
 import { viewCanAttack } from '../rules/viewDistance';
 import { viewCanSlash } from '../rules/action-active';
@@ -108,11 +110,19 @@ async function resolveGuSlash(
   target: number,
   cardId: string,
 ): Promise<void> {
-  await runVirtualSlash(state, source, target, {
-    prefix: '蛊惑',
-    physicalCard: state.cardMap[cardId],
-    charge: true,
-  });
+  // 虚拟杀借用扣牌的花色/点数/伤害属性,但扣牌本身是暗置的:登记隐藏来源,
+  // 让视图投影对不知情视角脱敏虚拟杀的 suit/rank/color(底牌展示/公开后自动恢复原样)。
+  const virtualId = `蛊惑:杀:${source}:${target}:${state.seq}`;
+  setConcealedSource(state, virtualId, cardId);
+  try {
+    await runVirtualSlash(state, source, target, {
+      prefix: '蛊惑',
+      physicalCard: state.cardMap[cardId],
+      charge: true,
+    });
+  } finally {
+    clearConcealedSource(state, virtualId);
+  }
 }
 
 /** 将扣牌(在弃牌堆)经 弃牌堆→手牌→当作(影子 outputName)→手牌→处理区 提供到当前结算帧。
@@ -132,7 +142,9 @@ async function provideAsBasicToProcessing(
     from: { zone: '弃牌堆' },
     to: { zone: '手牌', player: yuji },
   });
-  const shadowId = `${concealedId}#${skillKey}${outputName}`;
+  // 影子 id 必须不透明:不得内嵌扣牌 cardId(cardId 形如 杀-♣6-92 编码牌面),
+  // 视图投影会把它作为公开影子 id 下发,内嵌扣牌 id 会直接泄漏真牌身份。
+  const shadowId = `${skillKey}:${outputName}:${yuji}:${state.seq}`;
   // 当作:扣牌(在手牌)→ 影子 outputName(手牌);影子 name=outputName 供处理区检测
   await applyAtom(state, {
     type: '当作',
@@ -166,6 +178,8 @@ async function applyDeclaredEffect(
     if (!state.players[tgt]?.alive) return;
     await applyAtom(state, { type: '回复体力', target: tgt, amount: 1, source });
   } else if (declaredName === '酒') {
+    // 与 酒 牌的 resolveWine 同口径:记「酒/usedThisTurn」(每回合限一次,经回合用量通道投影到视图)
+    await markOncePerTurn(state, source, '酒');
     await applyAtom(state, {
       type: '加标记',
       player: source,
@@ -295,9 +309,17 @@ export function registerGuEntries(
           if (!canSlash(st, ownerId, cardId)) return '出杀次数已达上限';
         } else if (declaredName === '桃') {
           const target = (params.target as number | undefined) ?? ownerId;
+          // 出牌阶段只能对自己使用(与 桃 牌的 canUsePeach 同口径);救他人只走求桃的 rescue 入口
+          if (target !== ownerId) return '出牌阶段只能对自己使用桃';
           const tp = st.players[target];
           if (!tp?.alive) return '目标不存在';
           if (tp.health >= tp.maxHealth) return '桃只能对受伤角色使用';
+        } else if (declaredName === '酒') {
+          // 与 酒 牌的 canUseWine 同口径:使用方法Ⅰ(增伤)每回合限一次(正向探针实测:喝过酒后
+          // 引擎仍放行 蛊惑:use:酒,而枚举器按产出牌可用性不列);「酒/无次数限制」标签者豁免。
+          if (usedThisTurn(st, ownerId, '酒') && !self.tags.includes(JIU_UNLIMITED_KEY)) {
+            return '本回合已使用过酒';
+          }
         }
         return null;
       },
@@ -307,7 +329,7 @@ export function registerGuEntries(
         const target = params.target as number | undefined;
         // 限一次标记:第一个 await 前设置,防 dispatch 重入
         await markOncePerTurn(st, from, deps.skillKey);
-        await pushFrame(st, '蛊惑', from, { cardId, declaredName });
+        await pushFrame(st, '蛊惑', from, { declaredName });
         try {
           const result = await deps.runQuestioning(st, from, cardId, declaredName);
           if (!result.voided) {
@@ -356,7 +378,7 @@ export function registerGuEntries(
         const from = ownerId;
         const cardId = params.cardId as string;
         await markOncePerTurn(st, from, deps.skillKey);
-        await pushFrame(st, '蛊惑', from, { cardId, declaredName });
+        await pushFrame(st, '蛊惑', from, { declaredName });
         let notVoided: boolean;
         let downCard: string;
         try {
@@ -461,7 +483,9 @@ export function mountGuActions(api: FrontendAPI, skillKey: string): void {
       targetFilter: {
         min: 0,
         max: 1,
+        // 与 validate 同口径:只能对自己(出牌阶段使用桃 = 自疗)
         filter: (view, t) => {
+          if (t !== view.viewer) return false;
           const p = view.players[t];
           return p?.alive === true && p.health < p.maxHealth;
         },

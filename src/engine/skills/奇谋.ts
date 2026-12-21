@@ -7,8 +7,8 @@
 //   - execute:
 //       1. 请求回应('奇谋/选X', chooseOption 1..当前体力)选 X;
 //          超时/无效 → 直接返回,限定技不消耗(标记在确认 X 之后才写,同武烈)。
-//       2. 标记 player.vars['奇谋/used']=true(整局一次,持久限定技走后端 validate 拦截,
-//          对齐乱武/界乱武约定——turnUsage 每回合清空,不能承载整局标记)。
+//       2. 打标签 '奇谋/used'(「加标签」atom,整局一次;对齐乱武/界乱武约定——turnUsage 每回合
+//          清空,不能承载整局标记;标签经 view.players[].tags 投影,activeWhen 据此隐藏已用按钮)。
 //       3. 失去 X 点体力(X=当前体力会进入濒死求桃;失血致死且无人救 → 后续效果不发)。
 //       4. 存活 → 摸 X 张牌。
 //       5. 本回合距离 -X:state 侧 vars['距离/进攻修正'] += X
@@ -38,8 +38,8 @@ import {
 import { requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-/** 限定技已用标记(player.vars,整局一次,无自动清理后缀) */
-const USED_KEY = '奇谋/used';
+/** 限定技已用标签(player.tags,整局一次;经「加标签」atom 投影到 view.players[].tags) */
+const USED_TAG = '奇谋/used';
 /** 选X问询 requestType(前缀=skillId) */
 const X_REQUEST = '奇谋/选X';
 /** localVars key:选X结果(number,respond 写,execute 读) */
@@ -73,7 +73,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
-      if (st.players[ownerId].vars[USED_KEY]) return '奇谋已使用过(限定技)';
+      if (st.players[ownerId].tags.includes(USED_TAG)) return '奇谋已使用过(限定技)';
       if (st.players[ownerId].health < 1) return '没有体力可失去';
       return null;
     },
@@ -104,8 +104,8 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       delete st.localVars[X_KEY];
       if (typeof x !== 'number' || x < 1 || x > hp) return; // 超时/无效 → 不消耗
 
-      // 2) 限定技标记:确认 X 后写(整局一次)
-      me.vars[USED_KEY] = true;
+      // 2) 限定技标记:确认 X 后打标签(整局一次;「加标签」无 hook,同步生效并发布视图事件)
+      void applyAtom(st, { type: '加标签', player: ownerId, tag: USED_TAG });
 
       await pushFrame(st, '奇谋', ownerId, { x });
       try {
@@ -211,7 +211,8 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
     title: '是否发动奇谋?(限定技)',
     description:
       '出牌阶段:失去任意点体力并摸等量的牌,本回合你计算与其他角色的距离-X且使用【杀】的限制次数+X',
-    activeWhen: (ctx) => defaultPlayActive(ctx),
+    activeWhen: (ctx) =>
+      defaultPlayActive(ctx) && !ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(USED_TAG),
   });
   // respond:选 X。前端按 pending 自带的 chooseOption options 渲染按钮(同化身)。
   defineConfirmAction(api, 'respond', {

@@ -120,6 +120,10 @@ export async function askPickTargetCard(
           cardName: t.card.name,
         }));
   const handCount = targetPlayer.hand.length;
+  // 三个区域全空(例如目标在锦囊无懈窗口中被界谦逊「移出至暂存区」清空):
+  // 不弹面板(否则 pickTargetCard pending 候选为空、无 skip 动作,所有客户端卡到超时),
+  // 直接按「未选到牌」返回 undefined,由调用方正常收尾。
+  if (equipment.length === 0 && judge.length === 0 && handCount === 0) return undefined;
 
   // 手牌存在时,追加顺序快照(重放确定性)
   if (handCount > 0) {
@@ -203,6 +207,102 @@ export async function askPickTargetCard(
   const handIndex = result?.handIndex ?? 0;
   const pickedCard = targetPlayer.hand[handIndex] ?? targetPlayer.hand[0];
   return pickedCard ? { zone: 'hand', cardId: pickedCard } : undefined;
+}
+
+/** 连续盲选多张牌的选项(界破军:选目标 1~X 张牌移出游戏)。
+ *  不暴露目标手牌 cardId——面板只给手牌张数与装备/判定明牌;每次选择按面板打开时的
+ *  手牌顺序快照解析 handIndex。 */
+export interface AskPickTargetCardsOptions {
+  requestType: string;
+  title: string;
+  /** 需要的张数(>0)。逐次弹 pickTargetCard,标题带 (step/count)。 */
+  count: number;
+  includeJudge?: boolean;
+}
+
+/** 连续盲选 count 张牌并返回按选择顺序的 cardId 列表(不执行任何转移)。
+ *  - 手牌顺序快照只在第一次面板前追加一次(appendHandOrderEntry,重放确定性);
+ *  - 已选中的牌从后续面板候选中剔除(handIndex 对应剩余手牌顺序);
+ *  - 任一步超时/回应无效返回 undefined(整个技能放弃,不部分执行)。
+ *  装备保护(界奇才)由调用方 prompt 不设 mode='discard' 避开,本函数不感知。 */
+export async function askPickTargetCardMany(
+  state: GameState,
+  from: number,
+  target: number,
+  targetPlayer: GameState['players'][number],
+  opts: AskPickTargetCardsOptions,
+): Promise<string[] | undefined> {
+  if (opts.count <= 0) return [];
+  const handOrder = [...targetPlayer.hand];
+  if (handOrder.length > 0) appendHandOrderEntry(state, target);
+  const picked: string[] = [];
+  const pickedSet = new Set<string>();
+  for (let step = 0; step < opts.count; step++) {
+    const equipment = Object.entries(targetPlayer.equipment)
+      .filter(([, id]) => typeof id === 'string' && !pickedSet.has(id))
+      .map(([slot, id]) => ({ slot, cardId: id, cardName: state.cardMap[id]?.name ?? '?' }));
+    const judge =
+      opts.includeJudge === true
+        ? targetPlayer.pendingTricks
+            .filter((t) => !pickedSet.has(t.card.id))
+            .map((t) => ({ cardId: t.card.id, cardName: t.card.name }))
+        : [];
+    const unpickedHand = handOrder.filter((id) => !pickedSet.has(id));
+    if (equipment.length === 0 && judge.length === 0 && unpickedHand.length === 0) {
+      return undefined;
+    }
+    const response = await applyAtom(state, {
+      type: '请求回应',
+      requestType: opts.requestType,
+      target: from,
+      prompt: {
+        type: 'pickTargetCard',
+        title: opts.count > 1 ? `${opts.title}(${step + 1}/${opts.count})` : opts.title,
+        target,
+        equipment,
+        judge,
+        handCount: unpickedHand.length,
+      },
+      timeout: TIMEOUT_SEC.respondDefault,
+    });
+    const result = response?.result as
+      | { zone?: unknown; cardId?: unknown; handIndex?: unknown }
+      | null
+      | undefined;
+    if (!result) return undefined;
+    let chosen: string | undefined;
+    if (result.zone === 'equipment') {
+      if (
+        typeof result.cardId === 'string' &&
+        !pickedSet.has(result.cardId) &&
+        equipment.some((e) => e.cardId === result.cardId)
+      ) {
+        chosen = result.cardId;
+      }
+    } else if (result.zone === 'judge') {
+      if (
+        typeof result.cardId === 'string' &&
+        !pickedSet.has(result.cardId) &&
+        judge.some((j) => j.cardId === result.cardId)
+      ) {
+        chosen = result.cardId;
+      }
+    } else if (result.zone === 'hand') {
+      const handIndex = result.handIndex;
+      if (
+        typeof handIndex === 'number' &&
+        Number.isInteger(handIndex) &&
+        handIndex >= 0 &&
+        handIndex < unpickedHand.length
+      ) {
+        chosen = unpickedHand[handIndex];
+      }
+    }
+    if (chosen === undefined) return undefined;
+    picked.push(chosen);
+    pickedSet.add(chosen);
+  }
+  return picked;
 }
 
 /** 弹 pickTargetCard 选牌面板,使用者(from)从目标区域选一张牌(弃置或获得)。

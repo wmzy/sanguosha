@@ -10,6 +10,7 @@
 import type {
   FrontendAPI,
   GameState,
+  GameView,
   Json,
   Skill,
   SkillModule,
@@ -19,6 +20,8 @@ import { registerAction, registerBeforeHook, registerAfterHook } from '../../cor
 import { optional, pObject, pSeats, pString } from '../../util/paramSchema';
 import { validateCardUse, computeAutoTargets } from '../../skills/cards/validate';
 import { getCardEffect, getAllCardEffects } from '../../skills/cards';
+import { defaultPlayActive } from '../../rules/action-active';
+import { PLAY_BLOCK_TAGS } from '../../rules/vars-keys';
 import { chargeOnSettle, resumeDelayedSettlement, runUseFlow } from '../../flows/use-card';
 
 import { registerWineHook } from './酒';
@@ -143,6 +146,9 @@ export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   for (const [cardName, effect] of getAllCardEffects()) {
+    // '生效前' 牌为纯回应牌（闪/无懈可击）：只有 respond 入口，无主动 use action
+    // （与 onMount 跳过口径一致；validateCardUse 同样拒绝，双保险）。
+    if (effect.timing === '生效前') continue;
     registerAction(
       state,
       cardName,
@@ -182,6 +188,13 @@ export function onInit(skill: Skill, state: GameState): void {
   }
 }
 
+/** 视角玩家是否被禁出牌:与引擎 isCardBanned 同源,读 view.players[].tags
+ *  (PLAY_BLOCK_TAGS:义绝/往烈 的 turn-scoped 禁出牌标签)。 */
+function isViewPlayBanned(view: GameView, seat: number): boolean {
+  const tags = view.players[seat]?.tags;
+  return !!tags && PLAY_BLOCK_TAGS.some((t) => tags.includes(t));
+}
+
 /** 使用牌的 UI：按卡名注册 use action 的 UI 配置（从 CardEffect 注册表驱动）。
  *  每张 CardEffect 的 prompt/label/style/activeWhen 成为一个 use action 定义。
  *  skillIdOverride=卡名（与 onInit 按卡名注册的 engine action 对齐）。 */
@@ -189,13 +202,19 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
   for (const [cardName, effect] of getAllCardEffects()) {
     // '生效前' 牌为纯回应牌（闪/无懈可击）：在效果生效前作为回应打出，无主动 use 入口。
     if (effect.timing === '生效前') continue;
+    const baseActive = effect.activeWhen;
     api.defineAction(
       'use',
       {
         label: effect.label,
         style: effect.style,
         prompt: effect.prompt,
-        ...(effect.activeWhen ? { activeWhen: effect.activeWhen } : {}),
+        // 显式并入缺省出牌条件(defaultPlayActive,与 isActiveAction 的缺省分支等价)
+        // + 禁出牌标签判据(isCardBanned 同源):禁出牌期间手牌不再可点、枚举器不再列出 use。
+        activeWhen: (ctx) =>
+          defaultPlayActive(ctx) &&
+          !isViewPlayBanned(ctx.view, ctx.perspectiveIdx) &&
+          (baseActive ? baseActive(ctx) : true),
       },
       cardName,
     );

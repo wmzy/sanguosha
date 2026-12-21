@@ -89,7 +89,7 @@ describe('界乱武', () => {
     await harness.waitForStable();
 
     // 限定技标记
-    expect(harness.state.players[0].vars['乱武/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('乱武/used');
     // P2 未受额外伤害
     expect(harness.state.players[1].health).toBe(3);
   });
@@ -181,7 +181,7 @@ describe('界乱武', () => {
     await harness.waitForStable();
     await JX.pass(); // 跳过最终杀
     await harness.waitForStable();
-    expect(harness.state.players[0].vars['乱武/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('乱武/used');
 
     await JX.expectRejected({ skillId: '界乱武', actionType: 'use', params: {} });
   });

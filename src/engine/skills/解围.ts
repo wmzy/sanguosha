@@ -338,8 +338,9 @@ export function onMount(skill: Skill, api: FrontendAPI) {
     style: 'passive',
     prompt: {
       type: 'useCard',
-      title: '选择一张装备牌当无懈可击使用',
-      cardFilter: { filter: (c: Card) => c.type === '装备牌', min: 1, max: 1 },
+      title: '选择装备区的一张牌当无懈可击使用',
+      // 原料区域声明与 validate(仅装备区的牌)同源:手牌里的装备牌不是解围原料。
+      cardFilter: { filter: (c: Card) => c.type === '装备牌', min: 1, max: 1, zones: ['装备'] },
     },
     transform: (card: Card) => ({
       name: '无懈可击',

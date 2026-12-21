@@ -27,6 +27,9 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Faction, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -376,5 +379,61 @@ describe('界仁德', () => {
     await P1.respond('界仁德', { option: '不使用' });
     await harness.waitForStable();
     expect(harness.state.pendingSlots.size).toBe(0);
+  });
+
+  // ─── 契约盲区回归:已给目标投影 + 枚举器剔除 + maxTargets 声明 ──
+
+  it('契约盲区回归:已给目标经 turnUsage 投影,枚举器剔除已给目标且审计为空;prompt 声明 maxTargets=1', async () => {
+    const c1 = makeCard('c1', '杀', '♠', 'A');
+    const c2 = makeCard('c2', '杀', '♠', '2');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          hand: ['c1', 'c2'],
+          health: 4,
+          maxHealth: 4,
+          skills: ['界仁德', '回合管理'],
+        }),
+        makePlayer({ index: 1, name: 'P2', hand: [], health: 4, maxHealth: 4 }),
+        makePlayer({ index: 2, name: 'P3', hand: [], health: 4, maxHealth: 4 }),
+      ],
+      cardMap: { c1, c2 },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+
+    // 声明侧:界仁德 distribute prompt 带 maxTargets=1(「仅一名目标」)
+    resetBotActionCache();
+    const actionsBefore = await botSkillActions(harness.state, 0);
+    const rendeDef = actionsBefore.find(
+      (a) => a.skillId === '界仁德' && a.actionType === 'use',
+    );
+    expect(rendeDef?.prompt.type).toBe('distribute');
+    if (rendeDef?.prompt.type === 'distribute') {
+      expect(rendeDef.prompt.maxTargets).toBe(1);
+    }
+
+    // 给 P2 一张 → 已给目标进入 view.turnUsage
+    await P1.triggerAction('界仁德', 'use', {
+      targets: [{ target: 1, cardIds: ['c1'] }],
+    });
+    expect(harness.state.pendingSlots.size).toBe(0);
+    expect(harness.state.players[0].vars['仁德/givenTargets']).toEqual([1]);
+    expect(P1.view.players[0].turnUsage?.['仁德/givenTargets']).toEqual([1]);
+
+    // 枚举器不再列出已给过的 P2;所有枚举动作都能被引擎接受
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+    const enumerated = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const rendeAction = enumerated.find(
+      (a) => a.message.skillId === '界仁德' && a.message.actionType === 'use',
+    );
+    expect(rendeAction).toBeDefined();
+    expect(rendeAction?.validTargets).toEqual([2]);
   });
 });

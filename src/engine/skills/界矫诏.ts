@@ -16,23 +16,24 @@
 //   - rollback: 主 action validate 失败时撤销转化(工厂删影子 + extraRollback 清限一次标记,
 //     手牌由 dispatch 快照还原)
 //   - 限一次: player.vars['界矫诏/usedThisTurn'](后缀 /usedThisTurn 由「回合结束」atom 自动清空)
-//   - 本轮已用牌名: state.localVars['界矫诏/已用牌名'](string[],本轮范围)
-//     配合 state.localVars['界矫诏/lastRound'] 记录上次重置轮次,新轮重置为空数组
+//   - 本轮已用牌名: owner 的 tags 携带 `界矫诏/已用牌名/<round>/<牌名>`(PlayerState.tags 恒投影到
+//     view.players[].tags——validate 读 state.players[].tags、activeWhen 读 view.players[].tags,
+//     两侧同源;新轮 tag 轮次不符自然失效,标记时懒清理旧轮 tag;validate 纯只读无副作用)
 //   - 已用牌名追踪: 注册「结算帧入栈」after hook——任何玩家 push 任何 frame(skillId 为
-//     基本牌/普通锦囊牌名)时,自动追加到已用牌名集合(Set 语义,防重复)
+//     基本牌/普通锦囊牌名)时,经 `加标签` atom 追加(Set 语义,防重复)
 //
 // 命名: 文件名/loader key/character skill name 均为 '界矫诏'(避开标矫诏冲突);
 //   内部 Skill.name = '矫诏'(OL 官方技能名,玩家可见)。
 //
 // 待澄清: 文档未说明"修改矫诏"(殚心)对矫诏的具体效果,故本实现按文档逐字:
 //   矫诏效果恒为基础版本,殚心仅做计数(见 界殚心.ts)。
-import type { ActionContext, FrontendAPI, GameState, Json, Skill } from '../types';
+import type { ActionContext, FrontendAPI, GameState, GameView, Json, Skill } from '../types';
 import { setPlayerVarUsage } from '../rules/turn-usage';
+import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
 import { engineCanPlayNowReason } from '../util/skillRuntime';
-import { getCardEffect } from './cards';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
 import { NORMAL_TRICK_NAMES } from './cards/non-delay-tricks';
 import {
@@ -47,10 +48,24 @@ const DISPLAY_NAME = '矫诏';
 
 /** 本回合是否已用过矫诏(限一次)。后缀 /usedThisTurn 由「回合结束」atom 自动清空。 */
 const USED_KEY = `${SKILL_ID}/usedThisTurn`;
-/** 本轮已使用的牌名集合(string[])。 */
-const USED_NAMES_KEY = `${SKILL_ID}/已用牌名`;
-/** 上次重置已用牌名的轮次(number)。 */
-const LAST_ROUND_KEY = `${SKILL_ID}/lastRound`;
+/** 本轮已用牌名的 tag 前缀:`${SKILL_ID}/已用牌名/<round>/<牌名>`。
+ *  轮次编码进 tag → 新轮旧 tag 自然失效(无需懒重置);tags 恒投影到 view,
+ *  validate(state.tags) 与 activeWhen(view.tags) 同一份数据。 */
+const USED_TAG_PREFIX = `${SKILL_ID}/已用牌名/`;
+
+function usedNameTag(round: number, name: string): string {
+  return `${USED_TAG_PREFIX}${round}/${name}`;
+}
+
+/** 本轮该牌名是否已有角色使用过(引擎侧:读 owner 的 tags,纯只读)。 */
+function usedThisRound(state: GameState, ownerId: number, name: string): boolean {
+  return state.players[ownerId]?.tags.includes(usedNameTag(state.turn.round, name)) ?? false;
+}
+
+/** 本轮该牌名是否已有角色使用过(view 侧:与 validate 同一份 tag,供 activeWhen)。 */
+function usedThisRoundInView(view: GameView, ownerId: number, name: string): boolean {
+  return view.players[ownerId]?.tags?.includes(usedNameTag(view.turn.round, name)) ?? false;
+}
 
 /**
  * 矫诏可声明的目标牌名(基本牌 + 普通锦囊)——技能自身的有意子集,由单一来源派生:
@@ -70,25 +85,22 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-/** 本轮已用牌名集合(读取时自动按 round 重置)。 */
-function readUsedNames(state: GameState): string[] {
-  const currentRound = state.turn.round;
-  const lastRound = state.localVars[LAST_ROUND_KEY];
-  if (lastRound !== currentRound) {
-    state.localVars[LAST_ROUND_KEY] = currentRound;
-    state.localVars[USED_NAMES_KEY] = [];
-    return [];
-  }
-  const v = state.localVars[USED_NAMES_KEY];
-  return Array.isArray(v) ? (v as string[]) : [];
-}
-
-/** 标记一个牌名为本轮已用(Set 语义,防重复)。 */
-function markUsedName(state: GameState, name: string): void {
+/** 标记一个牌名为本轮已用(Set 语义,防重复),并懒清理旧轮遗留 tag。
+ *  经 加标签/去标签 atom 写入(同步快路径:第一个 await 前生效并投影到 view)。 */
+async function markUsedName(state: GameState, ownerId: number, name: string): Promise<void> {
   if (!ALLOWED_NAMES.has(name)) return;
-  const list = readUsedNames(state);
-  if (!list.includes(name)) {
-    state.localVars[USED_NAMES_KEY] = [...list, name];
+  const self = state.players[ownerId];
+  if (!self) return;
+  const round = state.turn.round;
+  const currentPrefix = `${USED_TAG_PREFIX}${round}/`;
+  for (const tag of self.tags.filter(
+    (t) => t.startsWith(USED_TAG_PREFIX) && !t.startsWith(currentPrefix),
+  )) {
+    await applyAtom(state, { type: '去标签', player: ownerId, tag });
+  }
+  const tag = usedNameTag(round, name);
+  if (!self.tags.includes(tag)) {
+    await applyAtom(state, { type: '加标签', player: ownerId, tag });
   }
 }
 
@@ -102,6 +114,8 @@ function transformOptionsFor(outputName: string): TransformActionOptions {
   return {
     outputName,
     actionType: `${TRANSFORM_ACTION_PREFIX}${outputName}`,
+    // 产出牌此刻不可主动使用(如【桃】自己未受伤)时 validate 拒绝(与枚举器同源,纯只读)
+    requireProducedUsable: true,
     validate: (st: GameState, ownerId: number, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
@@ -111,8 +125,7 @@ function transformOptionsFor(outputName: string): TransformActionOptions {
       const cardId = params.cardId as string | undefined;
       if (typeof cardId !== 'string') return '需要选择一张牌';
       if (!self.hand.includes(cardId)) return '牌不在手牌中';
-      const used = readUsedNames(st);
-      if (used.includes(outputName)) return `本轮已有角色使用过【${outputName}】`;
+      if (usedThisRound(st, ownerId, outputName)) return `本轮已有角色使用过【${outputName}】`;
       return null;
     },
     // 限一次标记:同步设 vars(防 dispatch 重入)+ 回合用量 atom 投影 view(前端禁用按钮)。
@@ -139,8 +152,8 @@ function transformOptionsFor(outputName: string): TransformActionOptions {
         description: '出牌阶段限一次;转化后按声明的牌正常结算',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      // 本轮已用牌名集合是引擎侧 localVars(未投影到 view),故 activeWhen 无法按牌名禁用;
-      // 已用牌名的重复声明由后端 validate 拒绝(`本轮已有角色使用过【X】`)。
+      // 与 validate 同源:本轮该牌名已用(tag 投影)→ 隐藏;产出牌不可主动使用(桃未受伤等)
+      // 由 requireProducedUsable 的 activeWhen 包装追加同一判据。
       activeWhen: nameActiveWhen(outputName),
     },
   };
@@ -164,18 +177,8 @@ export function onInit(skill: Skill, state: GameState): void {
     const name = atom.skillId;
     if (typeof name !== 'string') return;
     if (!ALLOWED_NAMES.has(name)) return;
-    markUsedName(ctx.state, name);
+    await markUsedName(ctx.state, ownerId, name);
   });
-}
-
-/** 声明的牌名此刻能否被主动使用(与 使用牌 的 onMount 同源判据):
- *  timing='生效前' 的纯回应牌(闪/无懈可击)无主动 use 入口;牌自身 activeWhen 不满足
- *  (如 桃 需自己已受伤)时同样不可用 —— 这类声明点了会走到死路(主 action 不存在/被拒)。 */
-function declaredUsable(ctx: ActionContext, name: string): boolean {
-  const effect = getCardEffect(name);
-  if (!effect) return true; // 未注册 card-effect(装备等)按可用处理
-  if (effect.timing === '生效前') return false;
-  return !effect.activeWhen || effect.activeWhen(ctx);
 }
 
 /** 基础激活:出牌阶段 + 本回合未用过矫诏 + 有手牌(onMount activeWhen 与工厂 mount 共用)。 */
@@ -187,10 +190,10 @@ function baseActiveWhen(ctx: ActionContext): boolean {
   return (p.handCount ?? 0) > 0;
 }
 
-/** 声明牌名的按钮还需该牌此刻可用(与无头枚举/后端 validate 同源):
- *  如【桃】需自己已受伤,未受伤时点了会走到死路(产出牌 use action 未激活)。 */
+/** 声明牌名的按钮需:基础激活 + 本轮该牌名未被使用过(与 validate 同源,tag 投影)。 */
 function nameActiveWhen(name: string): (ctx: ActionContext) => boolean {
-  return (ctx: ActionContext): boolean => baseActiveWhen(ctx) && declaredUsable(ctx, name);
+  return (ctx: ActionContext): boolean =>
+    baseActiveWhen(ctx) && !usedThisRoundInView(ctx.view, ctx.perspectiveIdx, name);
 }
 
 export function onMount(skill: Skill, api: FrontendAPI) {

@@ -21,13 +21,14 @@
 //   · 桃:目标须已受伤(health<maxHealth),存活。
 //   · 酒:仅对自己,标记下一张杀伤害+1。
 //   - 转化卡:用 `仁德:杀:${source}:${target}:${seq}` 等虚拟卡 id,无实体;不入弃牌堆。
-import type { GameState, GameView, Json } from '../types';
+import type { FrontendAPI, GameState, GameView, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { removeCard, upsertCard } from '../core/card-map';
 import { registerAction } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
 import { canSlash } from '../rules/slash-quota';
 import { usedThisTurn } from '../rules/once-per-turn';
+import { projectTurnUsage } from '../rules/turn-usage';
 import { runUseFlow } from '../flows/use-card';
 import { requireRequestType, firstTarget, defineConfirmAction, currentRequestType } from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
@@ -35,6 +36,16 @@ import { createRendeSkill, type RendeOptions } from './仁德';
 import type { SkillModule } from '../types';
 import { JIU_UNLIMITED_KEY, RENDE_BASIC_USED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
+
+/** 本回合已给过牌的目标列表(权威存 player.vars,后缀 /givenTargets 随「回合结束」清空;
+ *  经 projectTurnUsage 投影 view.players[ownerId].turnUsage 供 distribute targetFilter 共源)。 */
+const GIVEN_TARGETS_KEY = '仁德/givenTargets';
+
+/** view 侧判据(distribute 面板与无头枚举共用):该目标本回合是否已收过界仁德的牌。 */
+export function isGivenTargetView(view: GameView, ownerId: number, target: number): boolean {
+  const given = view.players[ownerId]?.turnUsage?.[GIVEN_TARGETS_KEY];
+  return Array.isArray(given) && given.includes(target);
+}
 
 // localVars keys(界刘备视为使用基本牌流程)
 const BASIC_CHOICE_VAR = '仁德/basicChoice';
@@ -73,22 +84,23 @@ const OPTIONS: RendeOptions = {
     const self = state.players[ownerId];
     const distinctTargets = new Set(normalized.map((t) => t.target));
     const singleTarget = distinctTargets.size === 1;
-    const givenTargets = Array.isArray(self.vars['仁德/givenTargets'])
-      ? (self.vars['仁德/givenTargets'] as number[])
+    const givenTargets = Array.isArray(self.vars[GIVEN_TARGETS_KEY])
+      ? (self.vars[GIVEN_TARGETS_KEY] as number[])
       : [];
     const notGivenBefore = !givenTargets.includes(normalized[0].target);
     return singleTarget && notGivenBefore;
   },
   afterGive: async (state, from, targets, shouldOfferBasic) => {
     const self = state.players[from];
-    // 记录已给目标(本回合不能再给)
-    const givenTargets = Array.isArray(self.vars['仁德/givenTargets'])
-      ? (self.vars['仁德/givenTargets'] as number[])
+    // 记录已给目标(本回合不能再给),并同步投影到 view(客户端 targetFilter 读 turnUsage)
+    const givenTargets = Array.isArray(self.vars[GIVEN_TARGETS_KEY])
+      ? (self.vars[GIVEN_TARGETS_KEY] as number[])
       : [];
     for (const t of targets) {
       if (!givenTargets.includes(t.target)) givenTargets.push(t.target);
     }
-    self.vars['仁德/givenTargets'] = givenTargets;
+    self.vars[GIVEN_TARGETS_KEY] = givenTargets;
+    await projectTurnUsage(state, from, GIVEN_TARGETS_KEY, givenTargets);
 
     // 界仁德核心新增:本阶段首次给出第二张 → 询问视为使用基本牌
     if (!shouldOfferBasic) return;
@@ -222,6 +234,40 @@ const OPTIONS: RendeOptions = {
   },
 };
 
-export const { createSkill, onInit, onMount } = createRendeSkill(OPTIONS);
+const rende = createRendeSkill(OPTIONS);
+
+export const { createSkill, onInit } = rende;
+
+/** 在工厂注册的 distribute use 动作上注入「本回合已给过的目标不可再选」targetFilter,
+ *  与 extraValidate 同源(读投影 key);其余 action(respond confirm 等)原样转发。 */
+export function onMount(skill: Skill, api: FrontendAPI): void {
+  const wrappedApi: FrontendAPI = {
+    ...api,
+    defineAction(actionType, opts, skillIdOverride) {
+      if (
+        actionType === 'use' &&
+        opts.prompt.type === 'distribute'
+      ) {
+        api.defineAction(
+          actionType,
+          {
+            ...opts,
+            prompt: {
+              ...opts.prompt,
+              // 界仁德「每次只能交给一名角色」:枚举器/浏览器分配面板读同一上限
+              maxTargets: 1,
+              targetFilter: (view, target) =>
+                !isGivenTargetView(view, skill.ownerId, target),
+            },
+          },
+          skillIdOverride,
+        );
+        return;
+      }
+      api.defineAction(actionType, opts, skillIdOverride);
+    },
+  };
+  rende.onMount(skill, wrappedApi);
+}
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

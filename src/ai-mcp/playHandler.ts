@@ -7,7 +7,14 @@ import type { HeadlessGameClient } from '../client/headless/HeadlessGameClient';
 import type { ClientMessage as EngineClientMessage, ViewEvent, Card } from '../engine/types';
 import { projectView, projectDiff, type ViewStateDiff } from '../ai/viewProjector';
 import { pickBestAction } from '../ai/heuristics';
+import { clearRegistry } from '../client/skillActionRegistry';
 import type { AiViewSnapshot, AvailableAction } from '../client/headless/types';
+
+/** 每个 HeadlessGameClient 上次注册技能目录时的签名(players 的 name+skills 组合)。
+ *  签名变化(选将、觉醒失去/获得技能、化身)时 clearRegistry + 全量重注册,对齐浏览器
+ *  useSkillActions:旧实现只补注册不清空,技能被移除(如 破势 移除 决堰)后其声明残留,
+ *  getAvailableActions 会枚举出引擎已卸载的 action(提交恒被拒)。 */
+const lastSkillSignature = new WeakMap<HeadlessGameClient, string>();
 
 /** play 工具跨调用持久状态（由调用方持有，传入每次 runPlay）。 */
 export interface PlayState {
@@ -82,14 +89,20 @@ export async function runPlay(hgc: HeadlessGameClient, input: PlayInput): Promis
     hgc.sendAction(input.action!.message);
     lastActionResult = 'accepted';
   }
-  // 自动注册技能：选将后 view 有 character + skills 但 registry 可能未注册。
-  // 每次调 play 时检查并补注册（幂等：registerSkillActions 重复调用无害）。
+  // 自动同步技能目录:选将后/技能集合变化时(view.players 的 name+skills 组合变化)
+  // clearRegistry + 全量重注册,与浏览器 useSkillActions 同构。技能被移除后旧声明不再
+  // 残留;签名不变时不重注册(避免每次 play 清空全局注册表)。
   const v = hgc.view;
   if (v) {
-    for (const p of v.players) {
-      if (p.character && p.skills.length > 0) {
-        await hgc.loadSkillActions(p.skills, p.index);
+    const signature = v.players.map((p) => `${p.name}:${p.skills.join(',')}`).join('|');
+    if (lastSkillSignature.get(hgc) !== signature) {
+      clearRegistry();
+      for (const p of v.players) {
+        if (p.character && p.skills.length > 0) {
+          await hgc.loadSkillActions(p.skills, p.index);
+        }
       }
+      lastSkillSignature.set(hgc, signature);
     }
   }
   const timeoutMs = input.waitTimeoutMs ?? Infinity;

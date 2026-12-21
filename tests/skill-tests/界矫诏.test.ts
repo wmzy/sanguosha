@@ -41,15 +41,18 @@ const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
   });
 
 const USED_KEY = '界矫诏/usedThisTurn';
-const USED_NAMES_KEY = '界矫诏/已用牌名';
+const USED_TAG_PREFIX = '界矫诏/已用牌名/';
 
 function usedThisTurn(state: GameState, ownerId: number): boolean {
   return !!state.players[ownerId]?.vars[USED_KEY];
 }
 
-function usedNames(state: GameState): string[] {
-  const v = state.localVars[USED_NAMES_KEY];
-  return Array.isArray(v) ? (v as string[]) : [];
+/** 本轮已用牌名(投影在 owner 的 tags:`界矫诏/已用牌名/<round>/<牌名>`)。 */
+function usedNames(state: GameState, ownerId = 0): string[] {
+  const prefix = `${USED_TAG_PREFIX}${state.turn.round}/`;
+  return (state.players[ownerId]?.tags ?? [])
+    .filter((t) => t.startsWith(prefix))
+    .map((t) => t.slice(prefix.length));
 }
 
 describe('界矫诏', () => {

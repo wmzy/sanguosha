@@ -10,8 +10,9 @@
 //   2. 视图收敛:每个 viewer 的增量视图(eventsForViewer + applyView)必须等于 buildView。
 //   3. 泄漏不变量:viewer 的视图(除 cardMap 外)不得引用该 viewer 从未在事件流里见过、
 //      也不在自己手牌里的 cardId —— 覆盖 turn.vars / 帧参数 / 标记等所有「随手把内部
-//      cardId 塞进公开字段」的通道;另:他人当前手牌 id 不得出现在视图任何位置
-//      (含 cardMap 的键与牌面,cardMap 按视角过滤)。
+//       cardId 塞进公开字段」的通道;另:他人当前手牌 id 与暗置牌(扣牌 / 拼点扣置 /
+//      移出至暂存区)对不可见座次的 id 不得出现在视图任何位置(含 cardMap 的键与牌面,
+//      cardMap 按视角过滤)。
 //   4. 引擎 onError 全程为空。
 //
 // 策略:AI 启发式(pickBestAction)选动作,确定性;无真实等待,用 dispatch 返回的
@@ -27,11 +28,13 @@ import {
   whenIdle,
 } from '../../src/engine/index';
 import { applyAtom } from '../../src/engine/core/apply';
+import { runDetached } from '../../src/engine/core/run-tracker';
 import { findActionEntry } from '../../src/engine/core/skill';
 import { getAtomDef } from '../../src/engine/core/atom';
 import { createStandardDeck } from '../../src/engine/core/deck';
 import { eventsForViewer } from '../../src/engine/view/events-for-viewer';
 import { framePublicCardIds } from '../../src/engine/view/card-visibility';
+import { activeFaceDown } from '../../src/engine/core/face-down';
 import {
   deepDiff,
   normalizeViewForCompare,
@@ -212,7 +215,9 @@ function assertNoHiddenLeak(
       .join(', ')}`,
   ).toEqual([]);
 
-  // 2) 他人当前手牌 id 不得出现在该 viewer 视图的任何位置(含 cardMap 键/牌面)。
+  // 2) 他人当前手牌 id 与暗置牌(扣牌 / 拼点扣置 / 移出至暂存区,core/face-down.ts)
+  //    对其不可见的 id 不得出现在该 viewer 视图的任何位置(含 cardMap 键/牌面、处理区
+  //    投影、帧参数、prompt 候选、标记等;cardId 本身编码牌面)。
   //    例外「亮出的牌」(结算帧 params.revealedIds,如五谷丰登的候选):亮出即公开,
   //    帧存活期间被选走后牌面与归属仍是公开信息,不算泄漏。
   const framePublic = framePublicCardIds(state);
@@ -223,14 +228,17 @@ function assertNoHiddenLeak(
       if (!framePublic.has(id)) hidden.add(id);
     }
   }
+  for (const [id, seats] of activeFaceDown(state)) {
+    if (!seats.includes(seat)) hidden.add(id);
+  }
   if (hidden.size === 0) return;
   const allFound = new Set<string>();
   collectCardIds(vs.view, universe, allFound);
   for (const id of Object.keys(vs.view.cardMap)) allFound.add(id);
-  const handLeaks = [...allFound].filter((id) => hidden.has(id));
+  const hiddenLeaks = [...allFound].filter((id) => hidden.has(id));
   expect(
-    handLeaks,
-    `step ${step}: viewer ${seat} 的视图泄漏了他人手牌 cardId: ${handLeaks
+    hiddenLeaks,
+    `step ${step}: viewer ${seat} 的视图泄漏了隐藏牌 cardId: ${hiddenLeaks
       .map((id) => `${id}(${state.cardMap[id]?.name ?? '?'})`)
       .join(', ')}`,
   ).toEqual([]);
@@ -282,10 +290,16 @@ describe('种子自对弈回归', () => {
     clearRegistry();
     for (const p of state.players) await registerSkillActions(p.index, p.skills);
 
-    // 启动第一回合(与 开局.ts 的收尾一致:回合开始 → 阶段开始/结束(准备))
-    await applyAtom(state, { type: '回合开始', player: 0 });
-    await applyAtom(state, { type: '阶段开始', player: 0, phase: '准备' });
-    await applyAtom(state, { type: '阶段结束', player: 0, phase: '准备' });
+    // 启动第一回合(与 开局.ts 的收尾一致:回合开始 → 阶段开始/结束(准备))。
+    // 必须持有一个 run credit(runDetached,与 dispatch 的 execute 同款记账):主公的首个自动阶段里
+    // 若有技能询问(如 裸衣 的摸牌阶段 confirm),applyAtom 会挂到 PendingSlot 上——在 run 里
+    // group.suspend() 释放 credit,whenIdle 正常返回,询问由主循环回应;直接 await applyAtom
+    // (无 credit)则挂起不放、卡到 30s 真实超时(超时路径还会绕过该询问、丢覆盖)。
+    runDetached(state, async (s) => {
+      await applyAtom(s, { type: '回合开始', player: 0 });
+      await applyAtom(s, { type: '阶段开始', player: 0, phase: '准备' });
+      await applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' });
+    });
     await whenIdle(state);
 
     const viewers = initViewers(state);

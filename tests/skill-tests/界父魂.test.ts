@@ -28,6 +28,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import { applyAtom } from '../../src/engine/core/apply';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -552,5 +555,43 @@ describe('界父魂', () => {
     expect(harness.state.players[0].equipment['武器']).toBe('w1');
     // 攻击范围 vars 恢复(非退化)
     expect(harness.state.players[0].vars['距离/出杀范围']).toBe(3);
+  });
+
+  // ─── 枚举回归:手牌匹配≥2 时装备区原料也进入组合枚举且 validate 接受 ───
+  it('枚举回归:手牌匹配≥2 时装备区牌仍进入界父魂双卡转化组合枚举,且提交均被 validate 接受', async () => {
+    const h1 = makeCard('h1', '杀', '♠', '7');
+    const h2 = makeCard('h2', '闪', '♥', '2');
+    const w1 = makeCard('e1', '青釭剑', '♣', '6', '装备牌', '武器');
+    const state = makeScenario({
+      p1Hand: ['h1', 'h2'],
+      p1Equip: { 武器: 'e1' },
+      p1Skills: ['界父魂', '杀', '回合管理'],
+      cardMap: { h1, h2, e1: w1 },
+    });
+    await harness.setup(state);
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const fuhunActions = actions.filter((a) =>
+      a.message.preceding?.some(
+        (p) => p.skillId === '界父魂' && p.actionType === 'transform',
+      ),
+    );
+    const pairs = fuhunActions.map(
+      (a) => (a.message.preceding![0].params as { cardIds: string[] }).cardIds,
+    );
+    // 3 张原料(2 手牌 + 1 装备)的 3 个两两组合,含装备区的 [h1,e1]/[h2,e1] 与纯手牌 [h1,h2]
+    expect(pairs).toHaveLength(3);
+    expect(pairs).toEqual(
+      expect.arrayContaining([
+        ['h1', 'h2'],
+        ['h1', 'e1'],
+        ['h2', 'e1'],
+      ]),
+    );
+    for (const a of fuhunActions) {
+      expect(validateClientMessage(harness.state, a.message)).toBeNull();
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
   });
 });

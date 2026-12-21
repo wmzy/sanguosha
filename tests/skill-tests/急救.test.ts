@@ -22,6 +22,9 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayerBase = playerMakerStrict({ character: '华佗' });
@@ -379,5 +382,71 @@ describe('急救', () => {
       actionType: 'respond',
       params: { cardId: 'r1' },
     });
+
+    // 枚举回归:自己回合内的求桃窗口不得把「红牌当急救」枚举/路由出来
+    // (求桃救援分支此前忽略 activeWhen → 枚举出必被拒的 急救:respond 漂移)
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 1);
+    const actions = enumerateBotActions(buildView(harness.state, 1), 1, skillActions);
+    const rescue = actions.filter(
+      (a) => a.message.skillId === '急救' && a.message.actionType === 'respond',
+    );
+    expect(rescue).toEqual([]);
+    expect(auditActionEnumeration(harness.state, 1, skillActions)).toEqual([]);
+  });
+
+  it('枚举回归:回合外求桃窗口枚举急救:respond,审计零漂移且提交被接受', async () => {
+    const slash = makeCard('c1', '杀', '♠', 'A');
+    const redCard = makeCard('r1', '过河拆桥', '♥', 'A', '锦囊牌');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['c1', 'p0s'],
+          skills: ['杀'],
+          health: 4,
+          maxHealth: 4,
+        }),
+        makePlayer({
+          index: 1,
+          name: '华佗',
+          hand: ['r1'],
+          skills: ['急救', '桃', '闪'],
+          health: 1,
+          maxHealth: 3,
+        }),
+      ],
+      cardMap: { c1: slash, r1: redCard, p0s: makeCard('p0s', '闪', '♣', '3') },
+      currentPlayerIndex: 0, // P0 回合 → 华佗处于回合外
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+    const HuaTuo = harness.player('华佗');
+
+    await P0.useCardAndTarget('杀', 'c1', [1]);
+    await HuaTuo.pass();
+    await P0.pass();
+    expect(harness.state.players[1].health).toBe(0);
+    // 求桃轮到华佗(target=1)
+    const slotAtom = [...harness.state.pendingSlots.values()][0].atom as { target?: number };
+    expect(slotAtom.target).toBe(1);
+
+    // 回合外:枚举出红牌当急救的 respond,且审计零漂移(枚举动作全部过 validate)
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 1);
+    const view = buildView(harness.state, 1);
+    const actions = enumerateBotActions(view, 1, skillActions);
+    const rescue = actions.filter(
+      (a) => a.message.skillId === '急救' && a.message.actionType === 'respond',
+    );
+    expect(rescue.length).toBeGreaterThan(0);
+    expect(auditActionEnumeration(harness.state, 1, skillActions)).toEqual([]);
+
+    // 提交枚举出的动作:红色手牌当桃自救,血量回升
+    await HuaTuo.respond('急救', { cardId: 'r1' });
+    expect(harness.state.players[1].health).toBe(1);
+    expect(harness.state.players[1].hand).not.toContain('r1');
   });
 });

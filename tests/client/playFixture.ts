@@ -25,6 +25,8 @@ export function makePlay(over: Partial<PlayInteractionResult> = {}): PlayInterac
     // ─── 转化模式 ───
     transformMode: null,
     transformWrapperName: null,
+    transformEquipCandidateIds: null,
+    transformSelectedEquipIds: [],
     // ─── distribute ───
     distributeMode: null,
     activeDistribute: null,

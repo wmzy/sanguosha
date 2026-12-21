@@ -23,6 +23,14 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { hasLebusiInJudge, LEBUSI_TRICK_TAG_PREFIX } from '../../src/engine/skills/国色';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import {
+  botSkillActions,
+  enumerateBotActions,
+  resetBotActionCache,
+} from '../../src/server/bot';
 import type { Card, GameState } from '../../src/engine/types';
 
 const makePlayer = playerMakerStrict({ character: '大乔', health: 3, maxHealth: 3 });
@@ -327,5 +335,121 @@ describe('国色', () => {
       if (cardFilter!(card)) allowed.push(cardId);
     }
     expect(allowed).toEqual(['c1']);
+  });
+
+  // ─── 10. 回归:目标判定区已有乐不思蜀(原生/转化) → 不枚举、validate 拒绝、
+  //     audit 为空;空闲目标可枚举并端到端放置 ───────────────────
+  it('目标判定区已有乐不思蜀(原生/转化)→ 不枚举、validate 拒绝、audit 为空;空闲目标可枚举并端到端放置', async () => {
+    const c1 = makeCard('c1', '杀', '♦', '7');
+    const c2 = makeCard('c2', '闪', '♦', '3');
+    const le1 = makeCard('le1', '乐不思蜀', '♠', '6', '锦囊牌');
+    const t0 = makeCard('t0', '杀', '♥', '9');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: '大乔',
+          hand: ['c1', 'c2'],
+          skills: ['国色', '回合管理'],
+        }),
+        makePlayer({
+          index: 1,
+          name: '原生乐',
+          skills: ['回合管理'],
+          pendingTricks: [{ name: '乐不思蜀', source: 0, card: le1 }],
+        }),
+        makePlayer({
+          index: 2,
+          name: '转化乐',
+          skills: ['回合管理'],
+          pendingTricks: [{ name: '乐不思蜀', source: 0, card: t0 }],
+          tags: [`${LEBUSI_TRICK_TAG_PREFIX}t0`],
+        }),
+        makePlayer({ index: 3, name: '空闲', skills: ['回合管理'] }),
+      ],
+      cardMap: { c1, c2, le1, t0 },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('大乔');
+
+    // view 侧:转化牌在 cardMap 里仍是原牌名(杀),只能靠目标 tag 认出是乐不思蜀
+    const view = buildView(harness.state, 0);
+    expect(view.players[1].pendingTricks ?? []).toEqual(['le1']);
+    expect(view.players[2].pendingTricks ?? []).toEqual(['t0']);
+    expect(view.cardMap['t0']?.name).toBe('杀');
+    const judgeHasLe = (seat: number): boolean =>
+      hasLebusiInJudge(
+        (view.players[seat].pendingTricks ?? []).map((id) => ({
+          id,
+          name: view.cardMap[id]?.name,
+        })),
+        view.players[seat].tags,
+      );
+    expect(judgeHasLe(1)).toBe(true); // 原生:按 cardMap 牌名
+    expect(judgeHasLe(2)).toBe(true); // 转化:按目标 tag
+    expect(judgeHasLe(3)).toBe(false);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(view, 0, skillActions);
+    const guoseActions = actions.filter(
+      (a) => a.message.skillId === '国色' && a.message.actionType === 'use',
+    );
+    expect(guoseActions.length).toBeGreaterThan(0);
+    // 原生乐(P1)与转化乐(P2)都被排除,只枚举空闲 P3
+    for (const action of guoseActions) {
+      expect(action.validTargets).toEqual([3]);
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    // validate:原生/转化两种已有乐不思蜀都拒绝
+    for (const target of [1, 2]) {
+      const rejected = validateClientMessage(harness.state, {
+        skillId: '国色',
+        actionType: 'use',
+        ownerId: 0,
+        params: { cardId: 'c1', target },
+        baseSeq: harness.state.seq,
+      });
+      expect(rejected?.reason).toBe('目标判定区已有乐不思蜀');
+    }
+
+    // 用枚举出的动作端到端放置到空闲 P3(c1 杀 → 乐不思蜀 + 目标 tag)
+    const forC1 = guoseActions.find((a) => a.message.params['cardId'] === 'c1');
+    expect(forC1).toBeDefined();
+    expect(forC1!.message.params).toMatchObject({ cardId: 'c1', targets: [3] });
+    expect(validateClientMessage(harness.state, forC1!.message)).toBeNull();
+    await P0.triggerAction(
+      forC1!.message.skillId,
+      forC1!.message.actionType,
+      forC1!.message.params,
+    );
+    await waitForStable(harness.state);
+    expect(harness.state.players[3].pendingTricks.map((t) => t.name)).toEqual(['乐不思蜀']);
+    expect(harness.state.players[3].pendingTricks[0].card.id).toBe('c1');
+    expect(harness.state.players[3].tags).toContain(`${LEBUSI_TRICK_TAG_PREFIX}c1`);
+    expect(harness.state.zones.discardPile).toContain('c1');
+    const viewAfter = buildView(harness.state, 0);
+    expect(viewAfter.players[3].pendingTricks ?? []).toEqual(['c1']);
+    expect(viewAfter.players[3].tags).toContain(`${LEBUSI_TRICK_TAG_PREFIX}c1`);
+    expect(viewAfter.cardMap['c1']?.name).toBe('杀');
+    expect(
+      hasLebusiInJudge(
+        (viewAfter.players[3].pendingTricks ?? []).map((id) => ({
+          id,
+          name: viewAfter.cardMap[id]?.name,
+        })),
+        viewAfter.players[3].tags,
+      ),
+    ).toBe(true);
+
+    // 放完后全部可指定目标(1/2/3)判定区都有乐不思蜀 → 剩余方块牌不再枚举出国色
+    resetBotActionCache();
+    const skillActions2 = await botSkillActions(harness.state, 0);
+    const actions2 = enumerateBotActions(buildView(harness.state, 0), 0, skillActions2);
+    expect(actions2.some((a) => a.message.skillId === '国色')).toBe(false);
+    expect(auditActionEnumeration(harness.state, 0, skillActions2)).toEqual([]);
   });
 });

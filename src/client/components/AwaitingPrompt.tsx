@@ -15,8 +15,12 @@ import { getPendingRequestType, pickTargetCardEntries } from '../../gameview/pen
 import { DEFAULT_FACTION_COLOR, fallbackFaction } from '../utils/characterVisuals';
 import { FACTION_BG } from './gameViewConstants';
 import { displaySkillName } from '../utils/skillDisplay';
-import { singleTargetParams, choosePlayerCandidates } from '../../gameview/gameViewHelpers';
-import { shallowArrayEqual } from '../utils/memo';
+import {
+  singleTargetParams,
+  choosePlayerCandidates,
+  isActiveAction,
+} from '../../gameview/gameViewHelpers';
+import { shallowArrayEqual, rescueButtonsEqual, type RescueButton } from '../utils/memo';
 import { CardBack } from './CardBack';
 import { useGameView, type GameViewCtxValue } from './GameViewCtx';
 
@@ -54,6 +58,8 @@ interface AwaitingPromptImplProps extends AwaitingPromptProps {
   chooseCandidates: number[];
   /** 壳投影:座位名(按座次下标,等价 view.players[i].name) */
   playerNames: string[];
+  /** 壳投影:求桃窗口的无牌型救援按钮(界醇醪 移醇当酒;壳按 view + activeWhen 求值) */
+  cardlessRescue: readonly RescueButton[];
 }
 
 // ─── choosePlayer 单选/多选分支的共用渲染件(原两分支逐字重复)───
@@ -98,6 +104,7 @@ function AwaitingPromptImpl(props: AwaitingPromptImplProps) {
     wuxieHint,
     chooseCandidates,
     playerNames,
+    cardlessRescue,
     pending,
     broadcastSkipped,
     respondCandidateCount,
@@ -405,8 +412,20 @@ function AwaitingPromptImpl(props: AwaitingPromptImplProps) {
                   ? needsTarget
                     ? `选择高亮的牌（共 ${respondableCount} 张可选），再选目标，点「打出」确认；或点「交出武器」跳过`
                     : `选择高亮的牌（共 ${respondableCount} 张可选），再点「打出」确认，或点「不回应」跳过`
-                  : '当前没有可出的牌回应，点「不回应」跳过'}
+                  : cardlessRescue.length > 0
+                    ? '当前没有可出的牌回应，可使用下列技能救援，或点「不回应」跳过'
+                    : '当前没有可出的牌回应，点「不回应」跳过'}
               </span>
+              {/* 求桃无牌型救援(界醇醪 移醇当酒):不选牌,直接发空 params */}
+              {cardlessRescue.map((b) => (
+                <button
+                  key={b.skillId}
+                  className={styles.promptBtnPrimary}
+                  onClick={() => send(b.skillId, 'respond', {})}
+                >
+                  {b.label}
+                </button>
+              ))}
             </div>
           );
         })()
@@ -515,20 +534,30 @@ function awaitingPromptPropsEqual(
   if (!optInSkipEqual(prev.autoSkipPrefs, next.autoSkipPrefs)) return false;
   if (!shallowArrayEqual(prev.chooseCandidates, next.chooseCandidates)) return false;
   if (!shallowArrayEqual(prev.playerNames, next.playerNames)) return false;
+  if (!rescueButtonsEqual(prev.cardlessRescue, next.cardlessRescue)) return false;
   return true;
 }
 
 const AwaitingPromptMemo = memo(AwaitingPromptImpl, awaitingPromptPropsEqual);
 
 /** context 消费壳:从 GameViewCtx 取 canOperate/perspectiveName/send 投影给 memo impl;
- *  按当前 view 算好 wuxieHint / chooseCandidates / playerNames 一并投影。 */
+ *  按当前 view 算好 wuxieHint / chooseCandidates / playerNames / cardlessRescue 一并投影。 */
 export function AwaitingPrompt(props: AwaitingPromptProps) {
-  const { view, canOperate, perspectiveName, send } = useGameView();
-  const { pending } = props;
+  const { view, perspectiveIdx, canOperate, perspectiveName, send } = useGameView();
+  const { pending, pendingRespondInfo } = props;
   const wuxieHint = computeWuxieHint(view, pending);
   const chooseCandidates =
     pending.prompt.type === 'choosePlayer' ? choosePlayerCandidates(view, pending.prompt) : [];
   const playerNames = view.players.map((p) => p.name);
+  // 求桃无牌型救援(界醇醪):activeWhen 读当前 view 的 marks 判醇数是否足够,
+  // 壳求值后投影成内容可比的按钮列表(impl 不读 view/activeWhen)。
+  const cardlessRescue: RescueButton[] =
+    (pending.prompt.type === 'useCard' || pending.prompt.type === 'useCardAndTarget') &&
+    pendingRespondInfo?.cardlessRescueActions?.length
+      ? pendingRespondInfo.cardlessRescueActions
+          .filter((a) => isActiveAction(a, { view, perspectiveIdx }))
+          .map((a) => ({ skillId: a.skillId, label: a.label }))
+      : [];
   return (
     <AwaitingPromptMemo
       {...props}
@@ -538,6 +567,7 @@ export function AwaitingPrompt(props: AwaitingPromptProps) {
       wuxieHint={wuxieHint}
       chooseCandidates={chooseCandidates}
       playerNames={playerNames}
+      cardlessRescue={cardlessRescue}
     />
   );
 }

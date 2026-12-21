@@ -1,9 +1,12 @@
 // src/engine/view/buildView.ts
 // 全量视图投影:buildView(state, viewer[, debug]) 产出某视角的 GameView。
-// cardMap 按视角过滤(view/card-visibility.ts):对 viewer 不可见 ⟺ 该牌在他人手牌里;
-// viewer=-1(旁观)隐藏所有手牌;debug=true(调试全量)返回整表副本。返回值恒为新对象,
-// 不别名 state.cardMap(Card 对象值仍与权威共享)。
+// cardMap 按视角过滤(view/card-visibility.ts):对 viewer 不可见 ⟺ 该牌在他人手牌里,
+// 或处于暗置状态(core/face-down.ts)且 viewer 不在其可见座次里;viewer=-1(旁观)隐藏
+// 所有手牌与未登记旁观(-1)的暗置牌;debug=true(调试全量)返回整表副本。返回值恒为新对象,
+// 不别名 state.cardMap(Card 对象值仍与权威共享)。处理区投影(zones.processing 与各结算帧
+// cards)按同一暗置规则过滤 cardId——否则暗置牌 id 会经处理区泄漏牌面。
 import type { GameState, GameView, ActionLogEntry, ClientMessage, Card } from '../types';
+import { activeFaceDown } from '../core/face-down';
 import { visibleCardMap } from './card-visibility';
 import { projectVisiblePending } from './pending';
 import { projectPlayer } from './projectPlayer';
@@ -104,6 +107,16 @@ export function buildView(state: GameState, viewer: number, debug = false): Game
 
   const pending = projectVisiblePending(state, viewer);
 
+  // 暗置牌(扣牌 / 拼点扣置 / 移出至暂存区)的 cardId 本身编码牌面,处理区投影
+  // (zones.processing 与各结算帧 cards)对不在可见座次里的 viewer 一律剔除;
+  // 与 cardMap 的规则同源(core/face-down.ts)。无暗置记录时零开销(共享空表)。
+  const faceDown = debug ? null : activeFaceDown(state);
+  const hideFaceDown = (id: string): boolean => {
+    if (faceDown === null || faceDown.size === 0) return false;
+    const seats = faceDown.get(id);
+    return seats !== undefined && !seats.includes(viewer);
+  };
+
   // deadline 来自 pending slot 的超时(出牌阶段的 __出牌 询问、询问闪/弃牌等)。
   // 无 pending 时为 null(没有倒计时)。
   const deadline = pending?.deadline ?? null;
@@ -141,13 +154,13 @@ export function buildView(state: GameState, viewer: number, debug = false): Game
       processing: [
         ...state.zones.processing,
         ...state.settlementStack.flatMap((f) => f.cards),
-      ],
+      ].filter((id) => !hideFaceDown(id)),
     },
     settlementStack: state.settlementStack.map((f) => ({
       skillId: f.skillId,
       from: f.from,
       params: { ...f.params },
-      cards: [...f.cards],
+      cards: f.cards.filter((id) => !hideFaceDown(id)),
       cancelled: f.cancelled,
     })),
   };

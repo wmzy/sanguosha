@@ -45,6 +45,12 @@ export interface CardFilter {
    *  与 ChoosePlayerPrompt.candidates 同构——前端据此重建 cardFilter(成员判断),
    *  解决技能代价弃牌(如 界放权/放权/据守)等 filter 无法跨进程传递的问题。 */
   candidates?: string[];
+  /** 原料区域声明(转化技用):声明后原料池**只**取这些区域里满足 filter 的牌
+   *  (如解围「装备区的一张牌当【无懈可击】使用」→ ['装备'])。
+   *  可序列化字面量数组,过 SSE 无损;缺省 = 旧行为(手牌优先,手牌匹配数不足
+   *  min/minCards 时并入装备区)。浏览器候选/点选与无头枚举共用同一判据
+   *  (gameViewHelpers.materialPoolCards / materialZoneAllows)。 */
+  zones?: Array<'手牌' | '装备'>;
   min: number;
   max: number;
 }
@@ -136,6 +142,9 @@ export interface DistributePrompt {
   /** allocate 模式:每个目标最少/最多收几张。默认 1..99。 */
   minPerTarget?: number;
   maxPerTarget?: number;
+  /** allocate 模式:可分配的目标角色数上限(缺省不限)。界仁德「每次只能交给一名角色」= 1。
+   *  引擎 extraValidate、枚举器与浏览器 distribute 面板读同一个值。 */
+  maxTargets?: number;
   /** 总选牌数限制(两种模式通用)。默认 1..99。select 模式主要约束。 */
   minTotal?: number;
   maxTotal?: number;
@@ -203,7 +212,15 @@ export interface ChooseOptionPrompt {
   type: 'chooseOption';
   title: string;
   description?: string;
-  options: Array<{ value: string; label: string; description?: string }>;
+  options: Array<{
+    value: string;
+    label: string;
+    description?: string;
+    /** 选项级激活条件(前端声明,与 action 级 activeWhen 同名同形):返回 false 的选项
+     *  不进入可用动作枚举(枚举器跳过该选项,但保留其在 options 中的原始下标作 variantIndex,
+     *  与浏览器按钮变体下标同源)。仅 onMount 的 SkillActionDef.prompt 使用,不进 wire。 */
+    activeWhen?: (ctx: ActionContext) => boolean;
+  }>;
   /** 武将牌可视化数据。key = option.value(武将名) */
   characterCards?: Record<string, { faction: Faction; skills: string[] }>;
 }

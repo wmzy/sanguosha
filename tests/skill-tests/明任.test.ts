@@ -260,7 +260,7 @@ describe('贞良(阳)', () => {
     const P0 = harness.player('P0');
 
     expect(getState(harness.state, 0)).toBe('阳');
-    await P0.triggerAction('贞良', 'use', { target: 1, cardId: 'r1' });
+    await P0.triggerAction('贞良', 'use:红', { target: 1, cardId: 'r1' });
     await harness.waitForStable();
 
     expect(harness.state.players[1].health).toBe(3); // 受 1 伤害
@@ -297,7 +297,7 @@ describe('贞良(阳)', () => {
 
     await P0.expectRejected({
       skillId: '贞良',
-      actionType: 'use',
+      actionType: 'use:红',
       params: { target: 1, cardId: 'b1' },
     });
     expect(getState(harness.state, 0)).toBe('阳'); // 未发动
@@ -333,7 +333,7 @@ describe('贞良(阳)', () => {
     // 4 人环形:P0→P2 距离 2,徒手攻击范围 1 → 超出
     await P0.expectRejected({
       skillId: '贞良',
-      actionType: 'use',
+      actionType: 'use:红',
       params: { target: 2, cardId: 'r1' },
     });
     expect(getState(harness.state, 0)).toBe('阳');
@@ -367,7 +367,7 @@ describe('贞良(阳)', () => {
 
     await P0.expectRejected({
       skillId: '贞良',
-      actionType: 'use',
+      actionType: 'use:红',
       params: { target: 1, cardId: 'r1' },
     });
   });
@@ -399,7 +399,7 @@ describe('贞良(阳)', () => {
 
     await P0.expectRejected({
       skillId: '贞良',
-      actionType: 'use',
+      actionType: 'use:红',
       params: { target: 1, cardId: 'r1' },
     });
   });

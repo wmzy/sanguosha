@@ -15,7 +15,7 @@ import type { Card, CardEffect, GameView } from '../../types';
 import { applyAtom } from '../../core/apply';
 import { runJudgeFlow } from '../../flows/judge';
 import { firstTarget } from '../../util/skillRuntime';
-import { distanceOneTargetFilter, distanceWithinOneOk } from './_distanceOne';
+import { distanceOneSeatFilter, distanceWithinOneOk } from './_distanceOne';
 
 /** createDelayedSkipEffect 可选项。 */
 export interface DelayedSkipOptions {
@@ -29,12 +29,15 @@ export interface DelayedSkipOptions {
   phase: '出牌' | '摸牌';
   /** 是否要求目标距离1内(兵粮寸断 true / 乐不思蜀 false)。 */
   withDistance: boolean;
+  /** 该延时锦囊被技能转化放置时落在目标身上的标签前缀(国色 / 断粮)。原生牌的 targetFilter 据此
+   *  排除「判定区已有同名转化牌」的目标——转化牌在视图 cardMap 里仍是原牌名,只按牌名判会漏。 */
+  trickTagPrefix: string;
 }
 
 /** 乐不思蜀/兵粮寸断 的 CardEffect 工厂:canUse 守卫链 + 判定跳阶段 resolve
  *  + 延时锦囊放置(target/prompt 投影)单源。 */
 export function createDelayedSkipEffect(opts: DelayedSkipOptions): CardEffect {
-  const { trickName, failSuit, skipTag, phase, withDistance } = opts;
+  const { trickName, failSuit, skipTag, phase, withDistance, trickTagPrefix } = opts;
   return {
     timing: '出牌阶段',
     target: withDistance
@@ -82,9 +85,10 @@ export function createDelayedSkipEffect(opts: DelayedSkipOptions): CardEffect {
           if (t === view.currentPlayerIndex) return false;
           const p = view.players[t];
           if (!p || p.alive === false) return false;
-          if (withDistance && !distanceOneTargetFilter(view, t)) return false;
+          if (withDistance && !distanceOneSeatFilter(view, t)) return false;
           const hasSame = (p.pendingTricks ?? []).some(
-            (id) => view.cardMap[id]?.name === trickName,
+            (id) =>
+              view.cardMap[id]?.name === trickName || (p.tags ?? []).includes(`${trickTagPrefix}${id}`),
           );
           return !hasSame;
         },

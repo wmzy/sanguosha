@@ -13,7 +13,13 @@ import { afterEach, describe, it, expect, vi, type Mock } from 'vitest';
 import { AwaitingPrompt } from '@/components/AwaitingPrompt';
 import { GameViewProvider, type GameViewCtxValue } from '@/components/GameViewCtx';
 import type { ActionPrompt } from '@engine/types/prompt';
-import type { Atom, Card, GameView, PendingView } from '@engine/types';
+import type { Atom, Card, GameState, GameView, PendingView, FrontendAPI } from '@engine/types';
+import { buildView, registerSkillsFromState, validateClientMessage } from '../../src/engine/index';
+import { getSkillModule } from '../../src/engine/skills/lifecycle';
+import { resolvePendingRespond } from '../../src/gameview/pendingRespond';
+import type { SkillActionDef } from '@/skillActionRegistry';
+import { makePlayer as makeEnginePlayer, makeState } from '../engine-harness';
+import '../../src/engine/atoms';
 
 const noop = () => {};
 
@@ -400,5 +406,140 @@ describe('AwaitingPrompt · 自动跳过开关', () => {
     );
     fireEvent.click(screen.getByText('以后自动跳过此类询问'));
     expect(onToggle).toHaveBeenCalledWith('无懈可击');
+  });
+});
+
+// 求桃无牌型救援(界醇醪 移醇当酒):
+//   界醇醪 的 respond 动作 respondFor='桃/求桃' 但无 cardFilter(不选牌,发空 params),
+//   此前等待回应区只渲染「选牌回应」提示 → 持有醇的玩家在浏览器里无法救援。
+//   现在:壳按 activeWhen(读 view 的 marks 判醇数是否够 X)投影出按钮,点击发
+//   send('界醇醪','respond',{}),且该消息必须被真实引擎 validateClientMessage 接受。
+describe('AwaitingPrompt · 求桃无牌型救援(界醇醪 移醇当酒)', () => {
+  /** 收集 界醇醪 真实 onMount 声明的浏览器 action(与 app 同源,不写全局 registry)。 */
+  async function collectChunActions(seat: number): Promise<SkillActionDef[]> {
+    const out: SkillActionDef[] = [];
+    const mod = await getSkillModule('界醇醪');
+    if (!mod?.onMount) return out;
+    const api: FrontendAPI = {
+      viewer: seat,
+      onEvent: () => () => {},
+      playEffect: () => {},
+      defineAction(actionType, opts, override) {
+        out.push({
+          skillId: override ?? '界醇醪',
+          ownerId: seat,
+          actionType,
+          label: opts.label,
+          style: opts.style,
+          prompt: opts.prompt,
+          transform: opts.transform,
+          activeWhen: opts.activeWhen,
+          respondFor: opts.respondFor,
+        });
+      },
+    };
+    mod.onMount(mod.createSkill('界醇醪', seat), api);
+    return out;
+  }
+
+  /** 濒死求桃场景:座次 0 持界醇醪与 chunCount 枚"醇",座次 1 濒死。
+   *  注入与 flows/death.ts 同形的求桃 pending 后构建该座次视图 + resolvePendingRespond。 */
+  async function buildRescuePending(chunCount: number) {
+    const state: GameState = makeState({
+      players: [
+        makeEnginePlayer({ index: 0, name: 'P0', hand: [], skills: ['界醇醪'] }),
+        makeEnginePlayer({ index: 1, name: 'P1', hand: [], skills: [], health: 0 }),
+      ],
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    state.players[0].marks = Array.from({ length: chunCount }, (_, i) => ({
+      id: `醇醪/醇:sc${i}`,
+      scope: 0,
+      payload: { cardId: `sc${i}` },
+    }));
+    await registerSkillsFromState(state);
+    const prompt = {
+      type: 'useCard' as const,
+      title: 'P1 濒死,使用桃/酒救援',
+      cardFilter: {
+        filter: (c: Card) => c.name === '桃' || c.name === '酒',
+        min: 1,
+        max: 1,
+      },
+    };
+    // 注入等待型 请求回应 pending(带 resolvedTimeoutMs,buildView 不读 definition)
+    state.pendingSlots.set(0, {
+      atom: { type: '请求回应', requestType: '桃/求桃', target: 0, prompt } as never,
+      definition: undefined as never,
+      startTime: 0,
+      deadline: 60_000,
+      resolvedTimeoutMs: 60_000,
+      createdSeq: 0,
+      resolve: () => {},
+      isBlocking: true,
+      isTimeout: false,
+      isPaused: false,
+      pause: () => {},
+    });
+    const view = buildView(state, 0);
+    const skillActions = await collectChunActions(0);
+    const info = resolvePendingRespond(view.pending, skillActions);
+    return { state, view, info };
+  }
+
+  it('醇数足够:显示「醇醪」救援按钮,点击发出的 respond 消息被引擎 validate 接受', async () => {
+    const { state, view, info } = await buildRescuePending(1);
+    expect(info?.cardlessRescueActions?.map((a) => a.skillId)).toEqual(['界醇醪']);
+
+    const send = makeSend();
+    renderPrompt(view.pending!, {
+      view,
+      send,
+      over: { pendingRespondInfo: info, respondCandidateCount: 0 },
+    });
+    const button = screen.getByRole('button', { name: '醇醪' });
+    fireEvent.click(button);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [skillId, actionType, params] = send.mock.calls[0] as [
+      string,
+      string,
+      Record<string, unknown>,
+    ];
+    expect([skillId, actionType]).toEqual(['界醇醪', 'respond']);
+    expect(params).toEqual({});
+    // 浏览器构造的消息原样过引擎 validate(动作契约)
+    expect(
+      validateClientMessage(state, {
+        skillId,
+        actionType,
+        ownerId: 0,
+        params: params as never,
+        baseSeq: state.seq,
+      }),
+    ).toBeNull();
+  });
+
+  it('醇数不足:不显示救援按钮(activeWhen 与 validate 同源)', async () => {
+    const { state, view, info } = await buildRescuePending(0);
+    // 动作仍在列表里(respondFor 匹配),但是否显示由 activeWhen 决定
+    expect(info?.cardlessRescueActions?.map((a) => a.skillId)).toEqual(['界醇醪']);
+
+    renderPrompt(view.pending!, {
+      view,
+      over: { pendingRespondInfo: info, respondCandidateCount: 0 },
+    });
+    expect(screen.queryByRole('button', { name: '醇醪' })).toBeNull();
+    expect(screen.getByText('当前没有可出的牌回应，点「不回应」跳过')).toBeTruthy();
+    // 同一状态下引擎也拒绝该消息(未放宽 validate)
+    expect(
+      validateClientMessage(state, {
+        skillId: '界醇醪',
+        actionType: 'respond',
+        ownerId: 0,
+        params: {},
+        baseSeq: state.seq,
+      })?.reason,
+    ).toBe('醇数不足');
   });
 });

@@ -1,16 +1,18 @@
 // tests/skill-tests/桃.test.ts
 // 桃(基本牌)技能测试:
-//   use:出牌阶段对已受伤角色使用,回复 1 体力。
+//   use:出牌阶段只能对自己使用(自己须已受伤),回复 1 体力。
 //   respond:濒死求桃时出桃救援(设 state.localVars['求桃/已救'] = true)
 //
 // 验证:
-//   1. 正面:出牌阶段对自己/他人使用,回 1 血 + 牌进弃牌堆
-//   2. 正面:濒死求桃 respond(用真实 造成伤害 → 濒死 → 求桃 流程,出桃救援)
-//   3. 负面:满血时 use 被拒绝(targetInjured 校验)
-//   4. 负面:非自己回合 use 被拒绝
-//   5. 负面:不在手牌的卡被拒绝
-//   6. 负面:牌名不是桃(用杀当桃)被拒绝
-//   7. 负面:无求桃 pending 时 respond 被拒绝
+//   1. 正面:出牌阶段对自己使用,回 1 血 + 牌进弃牌堆
+//   2. 正面:省略 targets 默认对自己使用,回 1 血
+//   3. 正面:濒死求桃 respond(用真实 造成伤害 → 濒死 → 求桃 流程,出桃救援)
+//   4. 负面:满血时 use 被拒绝(targetInjured 校验)
+//   5. 负面:出牌阶段对他人使用被拒绝(只能对自己使用;救他人只走求桃 respond)
+//   6. 负面:非自己回合 use 被拒绝
+//   7. 负面:不在手牌的卡被拒绝
+//   8. 负面:牌名不是桃(用杀当桃)被拒绝
+//   9. 负面:无求桃 pending 时 respond 被拒绝
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 
@@ -73,11 +75,32 @@ describe('桃', () => {
     });
   });
 
-  it('use:出牌阶段对受伤的其他角色使用 → 目标 +1 血', async () => {
+  it('use:省略 targets 默认对自己使用 → 血量 +1,桃进弃牌堆', async () => {
     const peach = makeCard('t1', '桃', '♥');
     const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 4, maxHealth: 4 }),
+        makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 3, maxHealth: 4 }),
+        makePlayer({ index: 1, name: 'P2', skills: [] }),
+      ],
+      cardMap: { t1: peach },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+
+    await P1.useCard('桃', 't1');
+
+    expect(harness.state.players[0].health).toBe(4);
+    expect(harness.state.zones.discardPile).toContain('t1');
+  });
+
+  it('use:出牌阶段对受伤的其他角色使用 → 拒绝(只能对自己使用桃)', async () => {
+    const peach = makeCard('t1', '桃', '♥');
+    const state: GameState = makeState({
+      players: [
+        // P1 自己也受伤(不是因满血被拒),排除「只能对自己」以外的原因
+        makePlayer({ index: 0, name: 'P1', hand: ['t1'], skills: ['桃'], health: 3, maxHealth: 4 }),
         makePlayer({ index: 1, name: 'P2', skills: [], health: 2, maxHealth: 4 }),
       ],
       cardMap: { t1: peach },
@@ -87,18 +110,20 @@ describe('桃', () => {
     await harness.setup(state);
     const P1 = harness.player('P1');
 
-    await P1.useCardAndTarget('桃', 't1', [1]);
-
-    expect(harness.state.players[1].health).toBe(3);
-    expect(harness.state.zones.discardPile).toContain('t1');
-    // view 级断言
-    P1.processEvents();
-    P1.expectView((v) => expect(v.players[1].health).toBe(3));
+    // 出牌阶段救他人只走濒死求桃 respond 路径,主动 use 只能指定自己
+    await P1.expectRejected({
+      skillId: '桃',
+      actionType: 'use',
+      params: { cardId: 't1', targets: [1] },
+    });
+    expect(harness.state.players[1].health).toBe(2);
+    expect(harness.state.players[0].health).toBe(3);
+    expect(harness.state.players[0].hand).toContain('t1');
   });
 
   // ─── 负面:use ─────────────────────────────
 
-  it('use:满血角色被选为目标 → 拒绝(targetInjured 校验)', async () => {
+  it('use:对其他角色使用(双方满血) → 拒绝(只能对自己使用桃)', async () => {
     const peach = makeCard('t1', '桃', '♥');
     const state: GameState = makeState({
       players: [
@@ -112,7 +137,7 @@ describe('桃', () => {
     await harness.setup(state);
     const P1 = harness.player('P1');
 
-    // P1 满血,P2 也满血 — P1 不能给 P2 用桃(targetInjured=false)
+    // 出牌阶段不能对他人用桃(targets=[1] 非自己)
     await P1.expectRejected({
       skillId: '桃',
       actionType: 'use',

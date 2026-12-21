@@ -20,6 +20,13 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import {
+  botSkillActions,
+  enumerateBotActions,
+  resetBotActionCache,
+} from '../../src/server/bot';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -498,5 +505,51 @@ describe('界除疠', () => {
     for (const id of harness.state.players[0].hand) {
       expect(cf!.filter!(harness.state.cardMap[id])).toBe(true);
     }
+  });
+
+  it('目标过滤与 validate 同源:无手牌且无装备的目标不可选(枚举不出、validate 拒);只有装备的目标可选', async () => {
+    // 回归背景:onMount targetFilter 只过滤自己与存活,枚举器把「无可弃置的牌」的目标列为可选,
+    // validate 拒「目标无可弃置的牌」(多种子契约测试实测)。
+    const c1 = makeCard('c1', '杀', '♥');
+    const p2a = makeCard('p2a', '杀', '♠');
+    const w3 = makeCard('w3', '诸葛连弩', '♣');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          character: '神将',
+          faction: '群',
+          hand: ['c1'],
+          skills: ['界除疠', '回合管理'],
+        }),
+        makePlayer({ index: 1, name: 'P1', character: '郝昭', faction: '魏', hand: [] }),
+        makePlayer({ index: 2, name: 'P2', character: '刘备', faction: '蜀', hand: ['p2a'] }),
+        makePlayer({ index: 3, name: 'P3', character: '孙权', faction: '吴', hand: [], equipment: { weapon: 'w3' } }),
+      ],
+      cardMap: { c1, p2a, w3 },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const uses = actions.filter((a) => a.message.skillId === '界除疠' && a.message.actionType === 'use');
+    expect(uses.length).toBeGreaterThan(0);
+    for (const a of uses) {
+      expect(a.validTargets).not.toContain(1);
+      expect(a.validTargets).toContain(2);
+      expect(a.validTargets).toContain(3);
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+    const P0 = harness.player('P0');
+    await P0.expectRejected({
+      skillId: '界除疠',
+      actionType: 'use',
+      params: { cardId: 'c1', targets: [1] },
+    });
+    expect(harness.state.players[0].hand).toContain('c1');
   });
 });

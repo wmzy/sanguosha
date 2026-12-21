@@ -23,6 +23,11 @@ import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import { createGameState } from '../../src/engine/types';
 import type { Card, Faction, PlayerState } from '../../src/engine/types';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { applyAtom } from '../../src/engine/core/apply';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
+import { WANGLIE_PLAY_BLOCKED_KEY } from '../../src/engine/rules/vars-keys';
 
 // 注册往烈技能(subagent 不碰 index.ts,测试中直接赋值)
 setSkillModuleOverride('往烈', () => import('../../src/engine/skills/往烈').then((m) => m.default));
@@ -232,8 +237,8 @@ describe('往烈', () => {
     expect(harness.state.players[1].health).toBe(3);
     // P2 的闪仍在手(没机会出)
     expect(harness.state.players[1].hand).toContain('dodge');
-    // 往烈禁出牌已设置
-    expect(harness.state.turn.vars['往烈/禁出牌']).toBe(0);
+    // 往烈禁出牌已设置为 owner 标签(turn-scoped,回合结束 hook 清除)
+    expect(harness.state.players[0].tags).toContain(WANGLIE_PLAY_BLOCKED_KEY);
   });
 
   // ─── 不发动往烈·正常询问闪 ──────────────────────────
@@ -275,7 +280,7 @@ describe('往烈', () => {
     // P2 不受伤
     expect(harness.state.players[1].health).toBe(4);
     // 往烈禁出牌未设置
-    expect(harness.state.turn.vars['往烈/禁出牌']).toBeUndefined();
+    expect(harness.state.players[0].tags).not.toContain(WANGLIE_PLAY_BLOCKED_KEY);
   });
 
   // ─── 发动往烈·锦囊不可被无懈 ────────────────────────
@@ -322,7 +327,7 @@ describe('往烈', () => {
     // P2 的无懈仍在手(没机会出)
     expect(harness.state.players[1].hand).toContain('wuxie');
     // 往烈禁出牌已设置
-    expect(harness.state.turn.vars['往烈/禁出牌']).toBe(0);
+    expect(harness.state.players[0].tags).toContain(WANGLIE_PLAY_BLOCKED_KEY);
   });
 
   // ─── 发动后禁出牌 ────────────────────────────────────
@@ -401,5 +406,69 @@ describe('往烈', () => {
       actionType: 'use',
       params: { cardId: 's1', targets: [1] },
     });
+  });
+
+  // ─── 契约盲区回归:禁出牌经 tags 投影到 view,客户端不再枚举必拒动作 ──
+
+  it('契约盲区回归:发动往烈后禁出牌标签进 view,枚举器不再出牌且审计为空', async () => {
+    const cardMap: Record<string, Card> = {
+      s1: makeCard('s1', '杀', '♠', '7'),
+      s2: makeCard('s2', '杀', '♠', '8'),
+    };
+    const state = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          character: '陈到',
+          hand: ['s1', 's2'],
+          skills: ['往烈', '回合管理'],
+        }),
+        makePlayer({ index: 1, name: 'P2', character: '曹操', health: 4, skills: ['闪'] }),
+      ],
+      cardMap,
+      currentPlayerIndex: 0,
+      phase: '出牌',
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
+    });
+    seedDeckCards(state);
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+
+    await P1.useCardAndTarget('杀', 's1', [1]);
+    await P1.respond('往烈', { choice: true });
+    expect(harness.state.players[0].tags).toContain(WANGLIE_PLAY_BLOCKED_KEY);
+    // 标签经 view 投影,客户端与 isCardBanned 同源
+    expect(P1.view.players[0].tags).toContain(WANGLIE_PLAY_BLOCKED_KEY);
+
+    // (b) 引擎侧仍拒绝禁出牌期的手牌使用
+    const message = {
+      skillId: '杀',
+      actionType: 'use',
+      ownerId: 0,
+      params: { cardId: 's2', targets: [1] },
+      baseSeq: harness.state.seq,
+    };
+    expect(validateClientMessage(harness.state, message)?.reason).toBe('你不能使用此牌');
+
+    // (a) 枚举器产出的动作全部被 validate 接受,且不再枚举被禁的 s2 使用动作
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+    const enumerated = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    expect(
+      enumerated.some(
+        (a) =>
+          a.message.skillId === '杀' &&
+          a.message.actionType === 'use' &&
+          a.message.params.cardId === 's2',
+      ),
+    ).toBe(false);
+
+    // 回合结束 → 标签清除,手牌恢复可用
+    await applyAtom(harness.state, { type: '回合结束', player: 0 });
+    expect(harness.state.players[0].tags).not.toContain(WANGLIE_PLAY_BLOCKED_KEY);
   });
 });

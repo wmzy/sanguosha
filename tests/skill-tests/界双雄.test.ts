@@ -243,10 +243,13 @@ describe('界双雄', () => {
     const p2HealthBefore = harness.state.players[1].health;
 
     // 转化:c1(♥红色,与弃置黑色异色)当决斗。影子 id = c1#界双雄
-    await P1.transformThenUse('界双雄', { cardId: 'c1' }, '决斗', {
-      cardId: 'c1#界双雄',
-      targets: [1],
-    });
+    await P1.transformThenUse(
+      '界双雄',
+      { cardId: 'c1' },
+      '决斗',
+      { cardId: 'c1#界双雄', targets: [1] },
+      'transform:红',
+    );
 
     // 影子卡已建立:名为"决斗"
     expect(harness.state.cardMap['c1#界双雄']).toBeDefined();
@@ -292,7 +295,12 @@ describe('界双雄', () => {
 
     await P1.expectRejected({
       skillId: '界双雄',
-      actionType: 'transform',
+      actionType: 'transform:黑', // 声明色 = 弃置牌颜色(同色)
+      params: { cardId: 'c1' },
+    });
+    await P1.expectRejected({
+      skillId: '界双雄',
+      actionType: 'transform:红', // 声明红但原料是黑牌
       params: { cardId: 'c1' },
     });
 
@@ -326,7 +334,7 @@ describe('界双雄', () => {
 
     await P1.expectRejected({
       skillId: '界双雄',
-      actionType: 'transform',
+      actionType: 'transform:黑',
       params: { cardId: 'c1' },
     });
 
@@ -359,11 +367,15 @@ describe('界双雄', () => {
     await P1.loadFrontend();
 
     const actions = P1.availableActions();
-    const transform = actions.find((a) => a.skillId === '界双雄' && a.actionType === 'transform');
-    expect(transform).toBeDefined();
-    expect(transform?.label).toBe('双雄');
-    expect(transform?.prompt.type).toBe('useCardAndTarget');
-    expect(typeof transform?.activeWhen).toBe('function');
+    const red = actions.find((a) => a.skillId === '界双雄' && a.actionType === 'transform:红');
+    const black = actions.find((a) => a.skillId === '界双雄' && a.actionType === 'transform:黑');
+    expect(red).toBeDefined();
+    expect(black).toBeDefined();
+    expect(red?.label).toBe('双雄·红');
+    expect(black?.label).toBe('双雄·黑');
+    expect(red?.prompt.type).toBe('useCardAndTarget');
+    expect(typeof red?.activeWhen).toBe('function');
+    expect(typeof black?.activeWhen).toBe('function');
 
     // respond 声明(摸牌阶段发动确认/选弃牌询问复用)
     const respond = actions.find((a) => a.skillId === '界双雄' && a.actionType === 'respond');

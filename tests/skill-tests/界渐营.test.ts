@@ -23,6 +23,8 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { projectTurnUsage } from '../../src/engine/rules/turn-usage';
+import { slashExtraKey } from '../../src/engine/rules/vars-keys';
 import type { Card, GameState } from '../../src/engine/types';
 
 const LAST_SUIT_KEY = '界渐营/lastSuit';
@@ -343,6 +345,10 @@ describe('界渐营', () => {
     await P0.useCardAndTarget('杀', 'f1', [1]);
     await harness.player(1).pass();
     expect(lastSuit(harness.state)).toBe('♥');
+
+    // 已出过一张杀:补一次出杀额度,使「转化杀」此刻仍可主动使用
+    // (产出牌可用性门与枚举器同源:出杀次数用尽时 transform:杀 会被 validate 拒绝)
+    await projectTurnUsage(harness.state, 0, slashExtraKey('测试'), 1);
 
     // 单独触发 transform(不 use)→ 检查影子卡花色
     await P0.triggerAction('界渐营', 'transform:杀', { cardId: 's1' });

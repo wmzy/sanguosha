@@ -37,7 +37,8 @@ const OPTIONS: TransformActionOptions = {
     prompt: {
       type: 'useCardAndTarget',
       title: '选择一张黑色牌当过河拆桥使用',
-      cardFilter: { filter: (c: Card) => c.color === '黑', min: 1, max: 1 },
+      // zones 与 includeEquipment 校验同源:黑色牌含装备区,无头枚举/浏览器按此取原料
+      cardFilter: { filter: (c: Card) => c.color === '黑', min: 1, max: 1, zones: ['手牌', '装备'] },
       // 目标过滤与过河拆桥一致:其他角色即可(后端 validate 独立校验非自身/存活/有牌)
       targetFilter: { min: 1, max: 1 },
     },

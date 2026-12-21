@@ -22,6 +22,10 @@ import {
 import '../../src/engine/atoms';
 import { setSkillModuleOverride } from '../../src/engine/skills/lifecycle';
 import { applyAtom } from '../../src/engine/core/apply';
+import { buildView } from '../../src/engine/index';
+import { JUZHAN_FORBIDDEN_KEY } from '../../src/engine/rules/vars-keys';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Faction, GameState, PlayerState } from '../../src/engine/types';
 
 // 注册拒战技能(subagent 不碰 index.ts,测试中直接赋值)
@@ -62,7 +66,7 @@ function currentRequestType(state: GameState): string | null {
 }
 
 const STATE_KEY = '拒战/态';
-const FORBIDDEN_VAR = '拒战/禁对';
+const FORBIDDEN_VAR = JUZHAN_FORBIDDEN_KEY;
 
 describe('拒战', () => {
   let harness: SkillTestHarness;
@@ -550,5 +554,81 @@ describe('拒战', () => {
     expect(harness.state.players[0].vars[STATE_KEY]).toBe('阴');
     // 禁制已随 turn.vars 清空(本回合未再触发)
     expect(harness.state.turn.vars[FORBIDDEN_VAR]).toBeUndefined();
+  });
+
+  // ─── 10. 契约盲区回归:禁对投影 view + 枚举器剔除被禁目标 + 审计为空 ──
+  it('契约盲区回归:禁对投影到 from 座次 turnUsage,枚举器剔除被禁目标且审计为空', async () => {
+    const state = makeState({
+      players: [
+        makePlayer({ index: 0, name: '严颜', skills: ['拒战'] }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          character: '曹操',
+          hand: ['s1', 's2', 'sn'],
+          equipment: { 武器: 'w1' },
+          skills: ['诸葛连弩', '回合管理'],
+          faction: '魏',
+        }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          character: '刘备',
+          hand: ['p2c'],
+          skills: ['回合管理'],
+        }),
+      ],
+      cardMap: {
+        s1: makeCard('s1', '杀', '♠', '7'),
+        s2: makeCard('s2', '杀', '♠', '8'),
+        sn: makeCard('sn', '顺手牵羊', '♠', '3', '锦囊牌'),
+        p2c: makeCard('p2c', '闪', '♥', '2'),
+        w1: { ...makeCard('w1', '诸葛连弩', '♣', 'A', '装备牌'), slashUnlimited: true },
+      },
+      currentPlayerIndex: 1,
+      phase: '出牌',
+      deck: [...DECK_IDS],
+      discardPile: [],
+      processing: [],
+    });
+    seedDeckCards(state);
+    await harness.setup(state);
+    const P0 = harness.player('严颜');
+    const P1 = harness.player('P1');
+
+    await P1.useCardAndTarget('杀', 's1', [0]);
+    await P0.respond('拒战', { choice: true });
+    await P0.pass(); // 不闪
+
+    // 禁对投影到 from(P1) 的视图 turnUsage
+    expect(harness.state.turn.vars[FORBIDDEN_VAR]).toEqual([{ from: 1, to: 0 }]);
+    expect(P1.view.players[1].turnUsage?.[FORBIDDEN_VAR]).toEqual([0]);
+
+    // 审计:枚举出的每个动作/目标都被引擎接受
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 1);
+    expect(auditActionEnumeration(harness.state, 1, skillActions)).toEqual([]);
+
+    const view = buildView(harness.state, 1);
+    const enumerated = enumerateBotActions(view, 1, skillActions);
+    const slashAction = enumerated.find(
+      (a) =>
+        a.message.skillId === '杀' &&
+        a.message.actionType === 'use' &&
+        a.message.params.cardId === 's2',
+    );
+    expect(slashAction).toBeDefined();
+    expect(slashAction?.validTargets).not.toContain(0);
+    expect(slashAction?.validTargets).toContain(2);
+
+    const snAction = enumerated.find(
+      (a) =>
+        a.message.skillId === '顺手牵羊' &&
+        a.message.actionType === 'use' &&
+        a.message.params.cardId === 'sn',
+    );
+    expect(snAction).toBeDefined();
+    expect(snAction?.validTargets).not.toContain(0);
+    expect(snAction?.validTargets).toContain(2);
   });
 });

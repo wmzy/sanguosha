@@ -18,10 +18,13 @@
 //     (cardId 列表,引擎权威)。buildView 不投影此字段。
 //   - apply:逐个从 target.hand 或 target.equipment 移除,追加到 vars[varsKey]。
 //     装备移除时同步清空对应槽位的距离 vars(武器)——与 卸下 atom 一致。
+//     移出的**手牌**在 core/face-down.ts 登记暗置(可见座次 = [target],暂存区 vars[varsKey]):
+//     暂存期间 cardMap / 处理区投影都不向其他人(含 source)暴露牌面与 cardId——破军是
+//     盲选移出,source(徐盛)也不该看到自己选走的是什么牌;装备牌本就公开,不登记。
 //   - toViewEvents:在 apply 之前调用,广播移出事件。信息分级——
-//       source(选牌者)与 target(牌主)看到 cardIds + 牌面;
-//       其他人只看到 handCount(hand 本就隐藏)+ 公开的装备 slot 变化。
-//   - applyView:从 target 视图移除手牌/装备槽;同步 handCount;source/target 视图记录 cardIds 供前端动画。
+//       target(牌主)看到 cardIds + 牌面(自身原牌,用于从 view.hand 精确移除);
+//       其他人(含 source)只看到 handCount(hand 本就隐藏)+ 公开的装备 slot 变化。
+//   - applyView:从 target 视图移除手牌/装备槽;同步 handCount。
 //   - 归还由 归还暂存牌 atom 处理(由具体技能的 回合结束 after-hook 触发)。
 //
 // 调用约定:
@@ -30,6 +33,7 @@
 //   - varsKey: 暂存键名,由调用方技能自行定义(如 '界破军/移出'),归还方须用同一键。
 import type { AtomDefinition, Card, EquipSlot, GameView, ViewEventSplit, ViewEvent } from '../types';
 import { cardInfos, clearEquipVars, clearEquipViewVars, decrementHandCount, removeCardsFromHand, removeFromEquipment, requirePlayer, viewPlayer } from './_helpers';
+import { clearFaceDown, setFaceDown } from '../core/face-down';
 import { equipSlotOf } from '../util/player-query';
 
 export const 移出至暂存区: AtomDefinition<{
@@ -59,6 +63,9 @@ export const 移出至暂存区: AtomDefinition<{
   apply(state, atom) {
     const target = state.players[atom.target];
     const removeSet = new Set(atom.cardIds);
+    const equipValues = new Set(
+      Object.values(target.equipment).filter((id): id is string => !!id),
+    );
     // 手牌移除
     target.hand = target.hand.filter((id) => !removeSet.has(id));
     // 装备区移除:被移出的槽位重建剔除;武器槽同步清距离 vars(与 卸下 一致,共享 clearEquipVars)
@@ -73,6 +80,19 @@ export const 移出至暂存区: AtomDefinition<{
       if (!list.includes(id)) list.push(id);
     }
     target.vars[atom.varsKey] = list;
+    // 暗置登记:手牌移出 → 只对牌主本人可见(暂存期间记录随 vars 列表同生共灭);
+    // 装备公开,清除可能残留的暗置记录(正常无记录)。
+    for (const id of atom.cardIds) {
+      if (equipValues.has(id)) {
+        clearFaceDown(state, id);
+      } else {
+        setFaceDown(state, id, [atom.target], {
+          zone: '暂存',
+          player: atom.target,
+          varsKey: atom.varsKey,
+        });
+      }
+    }
   },
   effect: { sound: 'flip', animation: 'slide', duration: 600 },
   toViewEvents(state, atom): ViewEventSplit {
@@ -81,7 +101,7 @@ export const 移出至暂存区: AtomDefinition<{
       .map((id) => state.cardMap[id])
       .filter((c): c is Card => !!c);
     const infos = cardInfos(cards);
-    // 区分手牌/装备(装备公开,所有人可见 cardId;手牌仅 target/source 可见)
+    // 区分手牌/装备(装备公开,所有人可见 cardId;手牌仅牌主本人可见——盲选移出)
     const handIds: string[] = [];
     const equipEntries: Array<{ slot: EquipSlot; cardId: string }> = [];
     for (const id of atom.cardIds) {
@@ -89,7 +109,7 @@ export const 移出至暂存区: AtomDefinition<{
       if (slot) equipEntries.push({ slot, cardId: id });
       else handIds.push(id);
     }
-    // source 与 target 视角:看到所有 cardIds + 牌面
+    // target(牌主)视角:看到所有 cardIds + 牌面(自身原牌)
     const privView: ViewEvent = {
       type: '移出至暂存区',
       source: atom.source,
@@ -99,7 +119,7 @@ export const 移出至暂存区: AtomDefinition<{
       handIds,
       equipEntries,
     };
-    // 其他人视角:手牌只见 count,装备可见 cardId+slot(公开信息)
+    // 其他人(含 source)视角:手牌只见 count(面朝下),装备可见 cardId+slot(公开信息)
     const othersView: ViewEvent = {
       type: '移出至暂存区',
       source: atom.source,
@@ -108,10 +128,7 @@ export const 移出至暂存区: AtomDefinition<{
       equipEntries,
     };
     return {
-      ownerViews: new Map([
-        [atom.source, privView],
-        [atom.target, privView],
-      ]),
+      ownerViews: new Map([[atom.target, privView]]),
       othersView,
     };
   },

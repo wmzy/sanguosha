@@ -19,6 +19,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
   sharedMakePlayer({ character: '界关羽', skills: ['界武圣'], ...o });
@@ -216,5 +219,30 @@ describe('界武圣', () => {
       actionType: 'use',
       params: { cardId: 'k1', targets: [2] },
     });
+  });
+
+  // ─── 枚举回归:手牌与装备区红色牌均进入转化原料枚举且 validate 接受 ───
+  it('枚举回归:手牌与装备区红牌均进入界武圣转化枚举,且提交均被 validate 接受', async () => {
+    const redHand = makeCard('h1', '杀', '♥', '6');
+    const redEquip = makeCard('e1', '的卢', '♥', '5', '装备牌', '防御马');
+    const state = makeFourPlayerState({
+      p1Hand: ['h1'],
+      p1Equip: { 防御马: 'e1' },
+      p1Skills: ['界武圣', '杀', '回合管理'],
+      cardMap: { h1: redHand, e1: redEquip },
+    });
+    await harness.setup(state);
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const wushengActions = actions.filter((a) =>
+      a.message.preceding?.some((p) => p.skillId === '界武圣'),
+    );
+    const materialIds = wushengActions.map((a) => a.message.preceding![0].params.cardId);
+    expect(materialIds).toEqual(expect.arrayContaining(['h1', 'e1']));
+    for (const a of wushengActions) {
+      expect(validateClientMessage(harness.state, a.message)).toBeNull();
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
   });
 });

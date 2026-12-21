@@ -4,7 +4,7 @@
 //    坐骑栏,使用牌无距离限制;宝物栏,获得'集智'。"
 //
 // 模式 B(主动技):registerAction 'use',出牌阶段限一次。
-//   execute:废除选定的装备栏(写 player.vars 永久标记)→ 本回合获得对应效果。
+//   execute:废除选定的装备栏(打 player.tags 废除标签)→ 本回合获得对应效果。
 //
 // 装备栏分组(官方"栏"概念,引擎 EquipSlot 有 5 个独立槽):
 //   武器栏 → ['武器']
@@ -12,7 +12,8 @@
 //   坐骑栏 → ['进攻马', '防御马'](OL 的"坐骑栏"覆盖两个马匹槽)
 //   宝物栏 → ['宝物']
 //
-// 废除存储:player.vars['决堰/废除:<槽>'] = true(永久,不被「回合结束」自动清理)。
+// 废除存储:player.tags 标签 '决堰/废除:<槽>'(永久,不被「回合结束」自动清理;经「加标签」atom
+//   投影到 view.players[].tags,activeWhen 与 validate 读同一份)。废除状态的读写统一走 isAbolished。
 //   装备防装钩子(防止往已废除的槽装装备)由 谦节.ts 统一注册(谦节为永久锁定技,
 //   决堰被破势移除后仍生效)。
 //
@@ -22,6 +23,7 @@
 //   坐骑:turn.vars['决堰/本回合:坐骑'] → distanceExemptor 返回 true
 //   宝物:applyAtom 添加技能 集智 + player.vars['决堰/集智临时'](回合结束 移除集智)
 import type {
+  ActionContext,
   EquipSlot,
   FrontendAPI,
   GameState,
@@ -44,9 +46,15 @@ import { handLimitBonusKey, getHandLimitBonus, JUEYAN_MOUNT_VIEW_KEY } from '../
 
 const SKILL_NAME = '决堰';
 
-/** 废除标记前缀(player.vars)。值 true 表示该槽已被废除,永久生效。
- *  谦节.ts / 破势.ts 均读取此前缀判定废除状态。 */
+/** 废除标签前缀(player.tags):`决堰/废除:<槽>` 表示该槽已被废除,永久生效。
+ *  标签是废除状态的唯一权威存储——经「加标签」atom 投影到 view.players[].tags,
+ *  前端 activeWhen 与引擎 validate 读同一份;谦节.ts / 破势.ts 均经 isAbolished 读取。 */
 export const ABOLISH_PREFIX = '决堰/废除:';
+
+/** 某装备槽是否已被决堰废除。传入玩家 tags:引擎判据与视图判据共用。 */
+export function isAbolished(tags: readonly string[] | undefined, slot: EquipSlot): boolean {
+  return !!tags?.includes(ABOLISH_PREFIX + slot);
+}
 
 /** 本回合武器效果标记(turn.vars,回合结束自动清空) */
 const TURN_WEAPON = '决堰/本回合:武器';
@@ -77,12 +85,12 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-/** 检查玩家某栏是否还有未废除的槽(可被决堰废除) */
-function canAbolishGroup(state: GameState, player: number, group: string): boolean {
+/** 检查玩家某栏是否还有未废除的槽(可被决堰废除)。传入玩家 tags:引擎 validate 与前端 activeWhen 共用。 */
+function canAbolishGroup(tags: readonly string[] | undefined, group: string): boolean {
   const slots = SLOT_GROUPS[group];
   if (!slots) return false;
   // 栏内只要有任一槽未废除即可废除整栏(废除时会标记栏内全部槽)
-  return slots.some((s) => !state.players[player]?.vars[ABOLISH_PREFIX + s]);
+  return slots.some((s) => !isAbolished(tags, s));
 }
 
 export function onInit(skill: Skill, state: GameState) {
@@ -103,7 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof group !== 'string' || !SLOT_CHOICES.includes(group as (typeof SLOT_CHOICES)[number])) {
         return '请选择要废除的装备栏';
       }
-      if (!canAbolishGroup(st, ownerId, group)) return '该装备栏已全部废除';
+      if (!canAbolishGroup(st.players[ownerId]?.tags, group)) return '该装备栏已全部废除';
       return null;
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
@@ -116,7 +124,7 @@ export function onInit(skill: Skill, state: GameState) {
       const slots = SLOT_GROUPS[group];
       const self = st.players[ownerId];
 
-      // 1) 废除栏内所有槽:若有装备则弃置,然后写废除标记
+      // 1) 废除栏内所有槽:若有装备则弃置,然后打废除标签
       for (const slot of slots) {
         const equipId = self.equipment[slot];
         if (equipId) {
@@ -128,7 +136,7 @@ export function onInit(skill: Skill, state: GameState) {
             to: { zone: '弃牌堆' },
           });
         }
-        st.players[ownerId].vars[ABOLISH_PREFIX + slot] = true;
+        void applyAtom(st, { type: '加标签', player: ownerId, tag: ABOLISH_PREFIX + slot });
       }
 
       // 2) 本回合对应效果
@@ -187,19 +195,44 @@ export function onInit(skill: Skill, state: GameState) {
   });
 }
 
+/** 出牌阶段激活条件:本回合未用过 + 至少还有一栏可废除(读视图标签,与引擎 validate 同判据)。 */
+function activeWhenAbolishable(ctx: ActionContext): boolean {
+  if (!activeUnlessUsedThisTurn(SKILL_NAME)(ctx)) return false;
+  const tags = ctx.view.players[ctx.perspectiveIdx]?.tags;
+  return SLOT_CHOICES.some((group) => canAbolishGroup(tags, group));
+}
+
 export function onMount(_skill: Skill, api: FrontendAPI) {
   api.defineAction('use', {
     label: '决堰',
     style: 'primary',
-    activeWhen: activeUnlessUsedThisTurn(SKILL_NAME),
+    activeWhen: activeWhenAbolishable,
     prompt: {
       type: 'chooseOption',
       title: '决堰:选择要废除的装备栏(本回合获得对应效果)',
+      // 每个选项的 activeWhen 与引擎 validate 同判据(canAbolishGroup 读视图标签):
+      // 已全部废除的栏位不再进入枚举,浏览器按钮也随激活键缺失置灰。
       options: [
-        { value: '武器', label: '武器栏 — 使用杀的限制次数+3' },
-        { value: '防具', label: '防具栏 — 摸三张牌且手牌上限+3' },
-        { value: '坐骑', label: '坐骑栏 — 使用牌无距离限制' },
-        { value: '宝物', label: '宝物栏 — 获得集智' },
+        {
+          value: '武器',
+          label: '武器栏 — 使用杀的限制次数+3',
+          activeWhen: (ctx) => canAbolishGroup(ctx.view.players[ctx.perspectiveIdx]?.tags, '武器'),
+        },
+        {
+          value: '防具',
+          label: '防具栏 — 摸三张牌且手牌上限+3',
+          activeWhen: (ctx) => canAbolishGroup(ctx.view.players[ctx.perspectiveIdx]?.tags, '防具'),
+        },
+        {
+          value: '坐骑',
+          label: '坐骑栏 — 使用牌无距离限制',
+          activeWhen: (ctx) => canAbolishGroup(ctx.view.players[ctx.perspectiveIdx]?.tags, '坐骑'),
+        },
+        {
+          value: '宝物',
+          label: '宝物栏 — 获得集智',
+          activeWhen: (ctx) => canAbolishGroup(ctx.view.players[ctx.perspectiveIdx]?.tags, '宝物'),
+        },
       ],
     },
   });

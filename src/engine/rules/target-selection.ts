@@ -1,5 +1,6 @@
 import type { Card, GameView, TargetFilter } from '../types';
 import { viewSlashTargetMax } from './action-active';
+import { JUZHAN_FORBIDDEN_KEY } from './vars-keys';
 
 /** 可跨 JSON 的选择契约。slots[i] 的候选只适用于 after 前缀，不是独立笛卡尔积。 */
 export interface TargetSelection {
@@ -50,6 +51,10 @@ export function targetCandidates(
   return view.players.filter((player) => {
     const target = player.index;
     if (!player.alive || selected.includes(target)) return false;
+    // 拒战禁制对:该座次本回合不能对 target 使用牌(引擎在「成为目标」before-hook 取消结算),
+    // 候选里直接剔除——所有分支一律适用,客户端不会提交一个必然被取消的目标。
+    const forbidden = view.players[ownerId]?.turnUsage?.[JUZHAN_FORBIDDEN_KEY];
+    if (Array.isArray(forbidden) && forbidden.includes(target)) return false;
     if (slot) return !slot.filter || slot.filter(view, target, { selected: [...selected] });
     if (target === ownerId && !filter.allowSelf) return false;
     if (candidates) return candidates.includes(target);

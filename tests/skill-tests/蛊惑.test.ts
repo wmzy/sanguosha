@@ -8,6 +8,15 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
+import { validateClientMessage, buildView } from '../../src/engine/index';
+import { markOncePerTurn } from '../../src/engine/rules/once-per-turn';
+import { incSlashUsed } from '../../src/engine/rules/slash-quota';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import {
+  botSkillActions,
+  enumerateBotActions,
+  resetBotActionCache,
+} from '../../src/server/bot';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
 
 function mkCard(
@@ -247,6 +256,27 @@ describe('蛊惑', () => {
     });
   });
 
+  it('声明桃只能对自己:对受伤他人 use:桃 被拒(与 桃 牌同口径,救他人只走 rescue)', async () => {
+    const t1 = mkCard('t1', '桃', '♥', '7');
+    await harness.setup(baseState({ yujiHand: ['t1'], cardMap: { t1 } }));
+    const YJ = harness.player('于吉');
+    harness.state.players[1].health = 2;
+
+    await YJ.expectRejected({
+      skillId: '蛊惑',
+      actionType: 'use:桃',
+      params: { cardId: 't1', target: 1 },
+    });
+    // targets 形状同样被拒(dispatch 入口归一成 target)
+    await YJ.expectRejected({
+      skillId: '蛊惑',
+      actionType: 'use:桃',
+      params: { cardId: 't1', targets: [1] },
+    });
+    expect(harness.state.players[0].hand).toContain('t1');
+    expect(harness.state.players[1].health).toBe(2);
+  });
+
   it('发动时机:非出牌阶段被拒', async () => {
     const s1 = mkCard('s1', '杀', '♠', '7');
     // 弃牌阶段(activeUse 仅在出牌阶段生效)
@@ -276,6 +306,78 @@ describe('蛊惑', () => {
     const marks = harness.state.players[0].marks;
     expect(marks.some((m) => m.id === '酒/nextKillDamageBonus')).toBe(true);
     expect(harness.state.zones.discardPile).toContain('j1');
+  });
+
+  it('声明酒与【酒】牌共用「每回合限一次」:蛊惑声明酒后,同回合不能再使用【酒】牌', async () => {
+    const j1 = mkCard('j1', '闪', '♥', '7');
+    const w1 = mkCard('w1', '酒', '♣', '9');
+    await harness.setup(baseState({ yujiHand: ['j1', 'w1'], cardMap: { j1, w1 } }));
+    const YJ = harness.player('于吉');
+    const P1 = harness.player('P1');
+    const P2 = harness.player('P2');
+
+    await YJ.triggerAction('蛊惑', 'use:酒', { cardId: 'j1' });
+    await P1.pass();
+    await P2.pass();
+    await harness.waitForStable();
+    expect(harness.state.players[0].hand).toEqual(['w1']);
+
+    // 与 酒 牌的 canUseWine 同口径:本回合已用过酒(经蛊惑)→ 酒 牌不可再用
+    const rejected = validateClientMessage(harness.state, {
+      skillId: '酒',
+      actionType: 'use',
+      ownerId: 0,
+      params: { cardId: 'w1', target: 0 },
+      baseSeq: harness.state.seq,
+    });
+    expect(rejected?.reason).toBe('本回合已使用过酒');
+    expect(harness.state.players[0].hand).toContain('w1');
+  });
+
+  it('本回合已使用过【酒】后,蛊惑声明酒被拒(与枚举器按产出牌可用性不列同源)', async () => {
+    const j1 = mkCard('j1', '闪', '♥', '7');
+    await harness.setup(baseState({ yujiHand: ['j1'], cardMap: { j1 } }));
+    await markOncePerTurn(harness.state, 0, '酒');
+
+    const rejected = validateClientMessage(harness.state, {
+      skillId: '蛊惑',
+      actionType: 'use:酒',
+      ownerId: 0,
+      params: { cardId: 'j1' },
+      baseSeq: harness.state.seq,
+    });
+    expect(rejected?.reason).toBe('本回合已使用过酒');
+    expect(harness.state.players[0].hand).toContain('j1');
+  });
+
+  it('出杀次数已用满时,拿【杀】当代价牌的声明(蛊惑声明酒)仍可枚举并提交(代价牌不按使用牌解释)', async () => {
+    // 回归背景:出牌骨架对「牌名是杀」的选中牌一律做出杀次数校验,把技能代价牌也当成了正在使用的杀——
+    // 出杀次数用满后,同一张杀经蛊惑声明桃/酒的替代出法从枚举里消失,而引擎仍放行。
+    const s1 = mkCard('s1', '杀', '♠', '7');
+    await harness.setup(baseState({ yujiHand: ['s1'], yujiHealth: 2, yujiMax: 3, cardMap: { s1 } }));
+    await incSlashUsed(harness.state, 0);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const declared = actions.filter((a) => a.message.skillId === '蛊惑').map((a) => a.message.actionType);
+    expect(declared).toContain('use:酒');
+    expect(declared).toContain('use:桃');
+    expect(declared).not.toContain('use:杀');
+    expect(actions.some((a) => a.message.skillId === '杀' && a.message.actionType === 'use')).toBe(false);
+    // 本夹具的于吉没有「回合管理」技能:目录对每个座次都声明了它,引擎侧该座次无注册条目——
+    // 这是夹具产物,不属于本用例的检查对象
+    expect(
+      auditActionEnumeration(harness.state, 0, skillActions).filter((d) => d.skillId !== '回合管理'),
+    ).toEqual([]);
+
+    const YJ = harness.player('于吉');
+    await YJ.triggerAction('蛊惑', 'use:酒', { cardId: 's1' });
+    await harness.player('P1').pass();
+    await harness.player('P2').pass();
+    await harness.waitForStable();
+    expect(harness.state.players[0].marks.some((m) => m.id === '酒/nextKillDamageBonus')).toBe(true);
+    expect(harness.state.zones.discardPile).toContain('s1');
   });
 
   // ─── fix①:响应路径(dodge/rescue)──

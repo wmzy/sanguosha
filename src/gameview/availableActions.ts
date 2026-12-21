@@ -27,7 +27,7 @@ import {
   buildTransformSubmitMessage,
   comboSatisfied,
   resolveDistributeCardIds,
-  ownMaterialCards,
+  materialPoolCards,
   expandActionVariants,
   choosePlayerCandidates,
   selectTargetCandidates,
@@ -38,6 +38,8 @@ import {
   distributeAllocateCandidates,
   effectiveTargetCard,
   usedCardNameOfMessage,
+  withCardTargetFilter,
+  transformCardContext,
   isFreePlayWindow,
   type PlayRules,
 } from './gameViewHelpers';
@@ -52,7 +54,7 @@ import {
   rescueSkillFor,
   pickTargetCardEntries,
 } from './pendingRespond';
-import { viewSlashTargetMax } from '../engine/rules/action-active';
+import { viewCanSlash, viewSlashTargetMax } from '../engine/rules/action-active';
 import {
   resolveTargetSelection,
   validateTargetSelection,
@@ -215,8 +217,24 @@ function buildCardPlaySkeleton(
   /** 目标收尾上下文(需目标型才有):附注给进程内消费方,与 finalize 同一组 filter/card */
   targetContext?: ActionDetail;
 } | null {
-  const targetFilter = getTargetFilter(action.prompt);
-  const rules = derivePlayRules(targetFilter, getSelfTarget(action.prompt));
+  const rawTargetFilter = getTargetFilter(action.prompt);
+  const rules = derivePlayRules(rawTargetFilter, getSelfTarget(action.prompt));
+  // 目标收尾的 use 牌约束:主出牌的 skillId===牌名 → 选中牌即使用牌(杀本体,动态上限
+  // 生效);替代出法(义绝/断粮,skillId≠牌名)的选中牌是代价牌 → undefined。
+  // 只有「这张牌就是正在使用的杀」(usedCardName === '杀':skillId === 牌名,或转化产出杀)才做
+  // 出杀次数的 per-card 校验与攻击范围收紧;技能代价牌哪怕恰好是杀(蛊惑扣杀声明桃/酒、离间弃杀)
+  // 不按使用牌解释——否则出杀次数用满后这些替代出法会从枚举里消失(引擎仍放行)。
+  const usedCardName = usedCardNameOfMessage({ skillId: action.skillId }, card);
+  const cardConstraint = effectiveTargetCard(card, rawTargetFilter, usedCardName);
+  const usedSlash = usedCardName === '杀' ? cardConstraint : undefined;
+  // 出杀次数严格 per-card 校验:与引擎 validateCardUse.checkUsageLimit → canSlash(cardId)
+  // 同判据(成略 弃牌花色 / 界弓骑 豁免花色按所选【杀】牌面判定);杀的 activeWhen 是无卡
+  // 宽松门(viewCanSlash 存在性),这里对实际选中的牌收紧,已用满上限的非豁免花色杀不枚举。
+  if (usedSlash && !viewCanSlash(view, seatIndex, usedSlash)) return null;
+  // 杀 的目标过滤按引擎 inAttackRange(cardId) 的严格判据收紧(per-card 攻击范围豁免)
+  const targetFilter = rawTargetFilter
+    ? withCardTargetFilter(seatIndex, rawTargetFilter, usedSlash)
+    : null;
   // 算合法目标（allowSelf 时含自己）
   const validTargets = computeValidTargets(view, seatIndex, targetFilter, rules);
   // 需要目标但无合法目标(如距离不够),跳过此牌
@@ -229,16 +247,9 @@ function buildCardPlaySkeleton(
     baseSeq: 0,
   };
   const targetProjection: Partial<Pick<AvailableAction, 'targetSelection' | 'minTarget' | 'maxTarget'>> = {};
-  // 目标收尾(原尾部 flatMap 下沉,算一次):需要目标的 useCardAndTarget/selectTarget
-  // 型动作。use 牌约束:主出牌的 skillId===牌名 → 选中牌即使用牌(杀本体,动态上限
-  // 生效);替代出法(义绝/断粮,skillId≠牌名)的选中牌是代价牌 → undefined。
+  // 目标收尾(原尾部 flatMap 下沉,算一次):需要目标的 useCardAndTarget/selectTarget 型动作。
   let targetContext: ActionDetail | undefined;
   if (rules.needsTarget && targetFilter) {
-    const cardConstraint = effectiveTargetCard(
-      card,
-      targetFilter,
-      usedCardNameOfMessage(message, card),
-    );
     const fin = finalizeTargetContract(view, seatIndex, targetFilter, cardConstraint, []);
     if (!fin) return null;
     message.params = { ...message.params, targets: fin.targets };
@@ -303,16 +314,17 @@ function enumeratePlayActions(
  *  手牌匹配数 ≥ minCards(丈八 handCount≥2 / 武圣 手中有红牌 / 乱击 两张同花色),
  *  装备区不会被并入 → 不会为纯手牌技枚举出引擎必拒的组合。
  *  手牌匹配数已够时不并入装备区:前端无法从 cardFilter 区分「原料含装备区」
- *  (界父魂与丈八蛇矛的声明完全相同),只有手牌不足时才需要装备区兜底。 */
+ *  (界父魂与丈八蛇矛的声明完全相同),只有手牌不足时才需要装备区兜底。
+ *  声明了 cardFilter.zones(如解围「仅装备区」)时严格按声明区域取(单一判据见
+ *  gameViewHelpers.materialPoolCards,浏览器同源)。 */
 function transformMaterialPool(
   me: GameView['players'][number],
   view: GameView,
   filter: (c: Card) => boolean,
   minCards: number,
+  zones?: readonly ('手牌' | '装备')[],
 ): Card[] {
-  const hand = (me.hand ?? []).filter(filter);
-  if (hand.length >= minCards) return hand;
-  return ownMaterialCards(me, view, filter);
+  return materialPoolCards(me, view, filter, minCards, zones);
 }
 
 /** 转化·回应路径(被要求打出某牌):产出牌名由 transform 回调按首张原料求值,
@@ -376,7 +388,20 @@ function buildTransformUseAction(
 ): AvailableAction | null {
   const gate = resolveProducedAction(skillActions, action, materials[0], ctx);
   if (!gate) return null;
-  const { wrapperName, targetFilter: cardTargetFilter, rules: cardRules } = gate;
+  const { wrapperName, targetFilter: rawCardTargetFilter, rules: cardRules } = gate;
+  // 产出牌为杀:影子卡牌面(与引擎『当作』atom 同式——多张原料花色为空等)。
+  const slashContext = wrapperName === '杀' ? transformCardContext(materials, action.skillId) : undefined;
+  // 转化产出【杀】同样受出杀次数约束(引擎 canSlash 读影子卡花色 → 成略/界弓骑 豁免)
+  if (slashContext && !viewCanSlash(view, seatIndex, slashContext)) return null;
+  // 产出牌需目标时,use 牌约束 =「首张原料牌 + 产出牌名」(影子 id 不在 cardMap,
+  // 以原料代位——与浏览器 targetConstraintCard 的转化分支同源)。
+  const cardConstraint = effectiveTargetCard(materials[0], rawCardTargetFilter, wrapperName);
+  // 产出牌为杀(武圣/龙胆/界武圣 红牌当杀…)时目标过滤按引擎 inAttackRange(cardId)
+  // 的严格判据收紧:影子卡牌面(单原料继承原料花色/点数/颜色;多原料花色为空)决定
+  // per-card 豁免(界武圣仅方片杀、界烈弓按杀点数、成略按弃牌花色)。
+  const cardTargetFilter = rawCardTargetFilter
+    ? withCardTargetFilter(seatIndex, rawCardTargetFilter, cardConstraint, slashContext)
+    : null;
   // 算合法目标（allowSelf 时含自己，与 enumeratePlayActions 同模式）
   const validTargets = computeValidTargets(view, seatIndex, cardTargetFilter, cardRules);
   // 需要目标但无合法目标(如距离不够)→ 跳过该组合
@@ -399,17 +424,10 @@ function buildTransformUseAction(
   // 回退 transform 自身 prompt),字段取舍口径见 targetProjectionOf。
   const bounds = targetBoundsOf((gate.produced ?? action).prompt, cardRules);
   const slashMax = slashTargetMaxOf(view, seatIndex, { name: wrapperName }, cardRules);
-  // 目标收尾(原尾部 flatMap 下沉,算一次):产出牌需目标时,use 牌约束 =
-  // 「首张原料牌 + 产出牌名」(影子 id 不在 cardMap,以原料代位——与浏览器
-  // targetConstraintCard 的转化分支同源),预填最小合法 targets + 契约。
+  // 目标收尾(原尾部 flatMap 下沉,算一次):产出牌需目标时,预填最小合法 targets + 契约。
   let targetProjection: Partial<Pick<AvailableAction, 'targetSelection' | 'minTarget' | 'maxTarget'>> = {};
   let targetContext: ActionDetail | undefined;
   if (cardRules.needsTarget && cardTargetFilter) {
-    const cardConstraint = effectiveTargetCard(
-      materials[0],
-      cardTargetFilter,
-      usedCardNameOfMessage(message, undefined),
-    );
     const fin = finalizeTargetContract(view, seatIndex, cardTargetFilter, cardConstraint, []);
     if (!fin) return null;
     message.params = { ...message.params, targets: fin.targets };
@@ -479,7 +497,7 @@ function enumerateTransformActions(
     const minCards = cardFilter.min ?? 1;
     // 原料池与单卡分支同源(手牌∪装备区,手牌不足时并入装备区)——界武圣/奇袭
     // 的装备区红/黑牌此前被整类漏枚举(引擎 validate 接受装备区原料)。
-    const matchingCards = transformMaterialPool(me, view, filter, minCards);
+    const matchingCards = transformMaterialPool(me, view, filter, minCards, cardFilter.zones);
 
     if (minCards > 1) {
       // 多卡转化(丈八蛇矛/乱击/界乱击):为每对匹配牌生成一个具体 action,
@@ -584,6 +602,9 @@ function enumerateDistributeActions(
     } else {
       // allocate 模式(仁德):分配手牌给目标
       // 候选判定与浏览器 isTargetable/distribute 点座位共享 distributeAllocateCandidates
+      // 产物是单目标默认分配,只要 prompt.maxTargets(界仁德=1)≥ 1 即满足上限;
+      // 显式 ≤ 0 表示不可分配 → 不生成必拒动作。
+      if (prompt.maxTargets !== undefined && prompt.maxTargets < 1) continue;
       const validTargets = distributeAllocateCandidates(view, seatIndex, prompt);
       const target = validTargets[0];
       const perTarget = Math.max(1, prompt.minPerTarget ?? 1);
@@ -670,13 +691,17 @@ function describeMultiSelectAction(
   max: number,
   extraParams: Record<string, Json> = {},
 ): AvailableAction {
+  // 预填「取前 min 个合法目标」这一确定性可执行默认值(类比单选逐候选、
+  // pushDiscardAction 预填前 N 张):空 targets 对 min >= 1 恒被 validate 拒
+  // (界甘露「需要选择两名角色」),agent 仍可改 targets;min === 0(可选目标)保持 []。
+  const defaultTargets = min > 0 ? validTargets.slice(0, min) : [];
   return {
     description: base.description,
     message: {
       skillId: base.skillId,
       actionType: base.actionType,
       ownerId: base.ownerId,
-      params: { targets: [], ...extraParams },
+      params: { targets: defaultTargets, ...extraParams },
       baseSeq: 0,
     },
     validTargets,
@@ -761,6 +786,10 @@ function enumeratePromptActions(
     if (prompt.type === 'chooseOption') {
       for (let optIndex = 0; optIndex < prompt.options.length; optIndex++) {
         const opt = prompt.options[optIndex];
+        // 选项级 activeWhen(与引擎 validate 同判据):不满足的选项不进入枚举,但下标仍是
+        // 其在 options 中的原始序——浏览器 skillActivationKeysOf 按同一序号查激活键,
+        // 被跳过的选项没有激活键(按钮置灰不可点)。
+        if (opt.activeWhen && !opt.activeWhen(ctx)) continue;
         const entry: AvailableAction = {
           description: `发动【${action.label}】:${opt.label}`,
           message: { ...base, params: { option: opt.value } },
@@ -968,12 +997,21 @@ export function appendRespondActions(
   };
   if (!view.pending) return;
   const pending = view.pending;
+  // 观察者视角:别的座次的单播 pending(target >= 0 且非本座次)在 view.pending 中是
+  // 「等待回应」只读占位(projectVisiblePending 的 actionable=false),本座次无权回应,
+  // 不得生成任何 respond/skip——否则 confirm 分支按 requestType 首段拼出的回应在该座次
+  // 没有 respond entry,被引擎判 unknownAction。浏览器 actionIndex 与
+  // getPendingRequestedName 用同一判据;广播型(target < 0,无懈可击)对所有存活座次开放。
+  if (pending.target >= 0 && pending.target !== ownerId) return;
   /** respond 信息:调用方已解析(浏览器 usePendingState memo)时直接用,否则自行 resolve。
    *  显式 null 视为「已解析为无」,不再走 resolve。 */
   const resolveInfo = (): PendingRespondInfo | null =>
     respondInfo !== undefined
       ? respondInfo
-      : resolvePendingRespond(pending, skillActions, respondFallback);
+      : resolvePendingRespond(pending, skillActions, respondFallback, {
+          view,
+          perspectiveIdx: ownerId,
+        });
   // 卡牌回应 silent 模式(target 有手牌但无匹配牌):target 不被询问。
   // 不为该 pending 生成任何 skip/respond action,让短延时 slot 自然超时
   // (否则 AI 会提前 skip 绕过延时,暴露"无匹配牌"信息)。广播型(target<0)永不为 silent。
@@ -1191,10 +1229,25 @@ export function appendRespondActions(
           // 这样整理牌堆后顺序不变，是无需 LLM 补参的可执行动作。
           // 判据用 prompt.topBottom(引擎显式声明),不按 requestType 前缀猜——
           // 三个技能的 requestType 分别是 观星/界观星/恂恂,按字面量匹配会漏两个。
+          // 置顶张数由 minTotal 决定(默认消息必须可直接提交,见 types.ts):
+          //   minTotal > 0(恂恂:须恰好置顶 2 张)→ 从 observed 尾部(牌堆顶侧)取
+          //   minTotal 张倒序作 top,其余按原序置底;
+          //   minTotal 缺省/0(观星/界观星:置顶数自由)→ 全部留顶、bottom 空。
           const observed = distPrompt.cardIds ?? [];
+          const minTop = distPrompt.minTotal ?? 0;
+          const maxTop = distPrompt.maxTotal ?? observed.length;
+          const topCount =
+            minTop > 0
+              ? Math.min(Math.max(minTop, 1), Math.min(maxTop, observed.length))
+              : observed.length;
+          const top = observed.slice(observed.length - topCount).reverse();
+          const bottom = observed.slice(0, observed.length - topCount);
           out.push({
-            description: `发动【${info.skillId}】（观星：全部留在牌堆顶，保持原顺序）`,
-            message: respondMsg(info.skillId, { top: [...observed].reverse(), bottom: [] }),
+            description:
+              minTop > 0
+                ? `发动【${info.skillId}】（置顶 ${topCount} 张，其余置于牌堆底）`
+                : `发动【${info.skillId}】（观星：全部留在牌堆顶，保持原顺序）`,
+            message: respondMsg(info.skillId, { top, bottom }),
             validTargets: [],
             category: 'distribute',
           });
@@ -1315,6 +1368,18 @@ export function appendRespondActions(
         };
         details?.(entry, { respondCard: card });
         out.push(entry);
+      }
+      // 无牌型救援(界醇醪 移醇当酒:respondFor='桃/求桃' 且无 cardFilter 的 confirm 动作):
+      // 不选牌、直接提交空 params;activeWhen 读当前 view(醇数 ≥ X)判定,不满足不枚举。
+      // 牌型救援(桃/酒/急救红牌)仍走上面的 candidates 分支。
+      for (const action of info.cardlessRescueActions ?? []) {
+        if (!isActiveAction(action, { view, perspectiveIdx: ownerId })) continue;
+        out.push({
+          description: `回应【${action.skillId}】（${action.label}）`,
+          message: respondMsg(action.skillId, {}),
+          validTargets: [],
+          category: 'respond',
+        });
       }
       // 没有可出的牌或策略性不出：提供 skip
       pushOptionalSkip(info.skillId, candidates.length > 0);

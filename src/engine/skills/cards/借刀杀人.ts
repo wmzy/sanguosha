@@ -110,6 +110,10 @@ function canUseBorrowedSword(
   ownerId: number,
   params: Record<string, import('../../types').Json>,
 ): string | null {
+  // 双目标形状(A=借刀目标, B=杀的目标):多余目标拒绝(与 prompt targetFilter.max=2 同源)
+  if (Array.isArray(params.targets) && (params.targets as unknown[]).length > 2) {
+    return '只能指定 2 个目标';
+  }
   const parsed = parseBorrowedSwordTargets(params);
   if (!parsed) return typeof params.target === 'number' ? 'killTarget required' : 'target required';
   const { target: targetIdx, killTarget: killTargetIdx } = parsed;

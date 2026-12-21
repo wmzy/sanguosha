@@ -398,7 +398,7 @@ describe('界谦逊', () => {
   });
 
   // ─── 8. 他人对陆逊使用顺手牵羊 → 谦逊触发 → 确认 → 手牌移出 ────────────
-  it('他人对陆逊使用顺手牵羊 → 无懈超时 → 谦逊触发 → 确认 → 手牌移出(顺手牵羊仅剩装备/判定可选)', async () => {
+  it('他人对陆逊使用顺手牵羊 → 无懈超时 → 谦逊触发 → 确认 → 手牌移出(无牌可获取,不弹选牌面板)', async () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
     const scroll = makeCard('spy', '顺手牵羊', '♠', '4', '锦囊牌');
@@ -430,11 +430,11 @@ describe('界谦逊', () => {
     expect(harness.state.players[0].hand).toEqual([]);
     expect(harness.state.players[0].vars['界谦逊/移出']).toEqual(['c1', 'c2']);
 
-    // 顺手牵羊继续:弹选牌面板让 P1 选一张牌(此时陆逊手牌为空,只剩装备/判定区可选)
-    // 简单 pass(超时默认 handIndex=0,但 hand 空 → pickedCard=undefined → 不获得任何牌)
-    P1.expectPending('请求回应');
-    await P1.respond('顺手牵羊', { zone: 'hand', handIndex: 0 });
-    await harness.waitForStable();
+    // 顺手牵羊继续:陆逊手牌为空且无装备/判定区牌 → 没有可获取的牌,不弹选牌面板
+    // (三区皆空时不建 pickTargetCard 询问——旧实现会弹一个空面板,只能等超时)
+    P1.expectNoPending();
+    expect(harness.state.pendingSlots.size).toBe(0);
+    expect(harness.state.zones.discardPile).toContain('spy');
 
     // 谦逊移出的牌仍在 vars(未被顺手牵羊获得)
     expect(harness.state.players[0].vars['界谦逊/移出']).toEqual(['c1', 'c2']);
@@ -443,7 +443,7 @@ describe('界谦逊', () => {
   });
 
   // ─── 9. 他人对陆逊使用过河拆桥 → 谦逊触发 → 确认 → 手牌移出 ────────────
-  it('他人对陆逊使用过河拆桥 → 无懈超时 → 谦逊触发 → 确认 → 手牌移出(过河拆桥无可弃牌)', async () => {
+  it('他人对陆逊使用过河拆桥 → 无懈超时 → 谦逊触发 → 确认 → 手牌移出(无牌可弃,不弹选牌面板)', async () => {
     const c1 = makeCard('c1', '杀', '♠', '5');
     const c2 = makeCard('c2', '闪', '♥', '3');
     const scroll = makeCard('gcq', '过河拆桥', '♠', '4', '锦囊牌');
@@ -475,10 +475,10 @@ describe('界谦逊', () => {
     expect(harness.state.players[0].hand).toEqual([]);
     expect(harness.state.players[0].vars['界谦逊/移出']).toEqual(['c1', 'c2']);
 
-    // 过河拆桥继续:选牌面板(hand 空 → pickedCard=undefined → 不弃任何牌)
-    P1.expectPending('请求回应');
-    await P1.respond('过河拆桥', { zone: 'hand', handIndex: 0 });
-    await harness.waitForStable();
+    // 过河拆桥继续:陆逊已无任何牌 → 没有可弃置的牌,不弹选牌面板,锦囊正常进弃牌堆
+    P1.expectNoPending();
+    expect(harness.state.pendingSlots.size).toBe(0);
+    expect(harness.state.zones.discardPile).toContain('gcq');
 
     // 谦逊移出的牌未进弃牌堆(移出 ≠ 弃置)
     expect(harness.state.zones.discardPile).not.toContain('c1');

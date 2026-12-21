@@ -58,6 +58,7 @@ import {
 import { validateActionParams } from '../../src/engine/core/dispatch';
 import { findActionEntry, hasBlockingPending } from '../../src/engine/core/skill';
 import { applyAtom } from '../../src/engine/core/apply';
+import { runDetached } from '../../src/engine/core/run-tracker';
 import { createStandardDeck } from '../../src/engine/core/deck';
 import { parseParams } from '../../src/engine/util/paramSchema';
 import { createRng, shuffle } from '../../src/engine/util/rng';
@@ -215,6 +216,9 @@ interface ListedAction {
   validTargets: number[];
   minTarget: number;
   maxTarget: number;
+  /** 有序槽位目标(如 借刀杀人 的「借刀目标 → 杀的目标」):候选按槽位逐个求解(resolveTargetSelection),
+   *  `validTargets` 只是各槽候选的并集,不能按笛卡尔积口径判覆盖——这类动作的目标组合一律视为已覆盖。 */
+  orderedSlots: boolean;
 }
 
 /** 候选参数是否被某条已列出动作覆盖。
@@ -239,6 +243,7 @@ function coveredByListed(candidate: Record<string, Json>, listed: ListedAction[]
     }
     if (!ok) continue;
     if (candTargets === undefined) return true;
+    if (item.orderedSlots) return true;
     if (item.validTargets.length === 0) return true;
     if (candTargets.length < item.minTarget || candTargets.length > item.maxTarget) continue;
     if (candTargets.every((t) => item.validTargets.includes(t))) return true;
@@ -366,6 +371,7 @@ export function probePlayWindow(
     validTargets: number[],
     minTarget: number,
     maxTarget: number,
+    orderedSlots = false,
   ): void => {
     const entry = findActionEntry(state, skillId, seat, actionType);
     let eff: Record<string, Json>;
@@ -378,15 +384,23 @@ export function probePlayWindow(
     }
     const key = actionKeyOf(skillId, actionType);
     const arr = listedByAction.get(key) ?? [];
-    arr.push({ params: canonicalParams(eff), validTargets, minTarget, maxTarget });
+    arr.push({ params: canonicalParams(eff), validTargets, minTarget, maxTarget, orderedSlots });
     listedByAction.set(key, arr);
   };
   for (const action of listed) {
     const message: ClientMessage = action.message;
     const declaredTargets = isNumberArray(message.params['targets']) ? message.params['targets'].length : 1;
     const min = action.minTarget ?? 1;
-    const max = action.maxTarget ?? Math.max(1, declaredTargets);
-    addListed(message.skillId, message.actionType, message.params, action.validTargets ?? [], min, max);
+    const max = action.maxTarget ?? Math.max(declaredTargets, 1);
+    addListed(
+      message.skillId,
+      message.actionType,
+      message.params,
+      action.validTargets ?? [],
+      min,
+      max,
+      (action.targetSelection?.slots?.length ?? 0) > 0,
+    );
     // 转化技的 transform action 作为 preceding 子动作出现:它也属于「已枚举」的动作。
     for (const pre of message.preceding ?? []) {
       addListed(pre.skillId, pre.actionType, pre.params, [], 0, 0);
@@ -400,7 +414,15 @@ export function probePlayWindow(
   for (const { skillId, actionType } of candidateActionEntries(state, seat)) {
     const entry = findActionEntry(state, skillId, seat, actionType);
     if (!entry) continue;
-    const listedParams = listedByAction.get(actionKeyOf(skillId, actionType));
+    // 声明型动作(如 直谏 的通用 use 与枚举器声明的 use:<栏位> 变体)是同一能力的两种入口:
+    // 引擎侧通用 actionType 没有被单独枚举,但它的 `actionType:<声明>` 变体被枚举即视为客户端已覆盖。
+    let listedParams = listedByAction.get(actionKeyOf(skillId, actionType));
+    if (!listedParams) {
+      const variantPrefix = actionKeyOf(skillId, `${actionType}:`);
+      for (const [key, val] of listedByAction) {
+        if (key.startsWith(variantPrefix)) listedParams = [...(listedParams ?? []), ...val];
+      }
+    }
     const allCandidates = buildCandidateParams(state, seat, skillId, actionType);
     const seenKeys = new Set<string>();
     let singleDimValid = false;
@@ -586,9 +608,13 @@ export async function runProbeGame(
     clearRegistry();
     for (const p of st.players) await registerSkillActions(p.index, p.skills);
 
-    await applyAtom(st, { type: '回合开始', player: 0 });
-    await applyAtom(st, { type: '阶段开始', player: 0, phase: '准备' });
-    await applyAtom(st, { type: '阶段结束', player: 0, phase: '准备' });
+    // 启动第一回合:必须持有一个 run credit(runDetached,与 dispatch 的 execute 同款记账)——
+    // 主公首个自动阶段若有技能询问,无 credit 的 applyAtom 会挂到 30s 真实超时并绕过该询问。
+    runDetached(st, async (s) => {
+      await applyAtom(s, { type: '回合开始', player: 0 });
+      await applyAtom(s, { type: '阶段开始', player: 0, phase: '准备' });
+      await applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' });
+    });
     await whenIdle(st);
 
     let gameOver = false;

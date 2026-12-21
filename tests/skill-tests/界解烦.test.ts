@@ -11,7 +11,7 @@
 //   2. happy path:受影响者选令摸牌 → 目标摸一张牌
 //   3. 第一轮发动:turn.vars['界解烦/resetOnEnd'] 被设
 //   4. 非第一轮发动:turn.vars['界解烦/resetOnEnd'] 不设
-//   5. 限定技只用一次:第二次发动被拒绝(USED_KEY 已设)
+//   5. 限定技只用一次:第二次发动被拒绝(已用标签已设)
 //   6. 攻击范围外角色不被询问(座位距离 > 武器范围)
 //   7. 选择弃武器但无武器 → 自动改为令摸牌
 //   8. 非自己回合 → 拒绝
@@ -89,7 +89,7 @@ describe('界解烦', () => {
     expect(harness.state.players[2].hand).not.toContain('w2');
     expect(harness.state.zones.discardPile).toContain('w2');
     // 限定技已用
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
     // P3 摸一张(P4 选令摸牌);P2 选弃武器不令 P3 摸
     expect(harness.state.players[3].hand.length).toBe(1);
     // 第一轮标记被设
@@ -135,7 +135,7 @@ describe('界解烦', () => {
 
     // P3 摸 2 张(两人都选令摸牌)
     expect(harness.state.players[3].hand.length).toBe(p3HandBefore + 2);
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
   });
 
   // ─── 第一轮发动:turn.vars reset 标记被设 ────────────
@@ -168,7 +168,7 @@ describe('界解烦', () => {
     await P4.respond('界解烦', { choice: false });
 
     expect(harness.state.turn.vars['界解烦/resetOnEnd']).toBe(0);
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
   });
 
   // ─── 非第一轮发动:不设 RESET_ON_END_VAR ────────────
@@ -200,7 +200,7 @@ describe('界解烦', () => {
     await P4.respond('界解烦', { choice: false });
 
     expect(harness.state.turn.vars['界解烦/resetOnEnd']).toBeUndefined();
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
   });
 
   // ─── 限定技只用一次:第二次发动被拒绝 ────────────
@@ -211,7 +211,7 @@ describe('界解烦', () => {
           index: 0,
           name: 'P0',
           skills: ['界解烦'],
-          vars: { '界解烦/used': true },
+          tags: ['界解烦/used'],
         }),
         makePlayer({ index: 1, name: 'P1', character: '曹操' }),
       ],
@@ -307,11 +307,11 @@ describe('界解烦', () => {
     expect(harness.state.players[3].hand.length).toBe(p3Before + 2);
     // P2 未弃任何牌(防御性回退不产生弃置)
     expect(harness.state.players[2].hand.length).toBe(p2HandBefore);
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
   });
 
-  // ─── 第一轮发动后回合结束 → USED_KEY 被清空(限定技重置) ────────────
-  it('第一轮发动 + 回合结束 → USED_KEY 被清空', async () => {
+  // ─── 第一轮发动后回合结束 → 已用标签被清空(限定技重置) ────────────
+  it('第一轮发动 + 回合结束 → 已用标签被清空', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
@@ -339,7 +339,7 @@ describe('界解烦', () => {
     await P4.respond('界解烦', { choice: false });
 
     // 验证标记已设
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
     expect(harness.state.turn.vars['界解烦/resetOnEnd']).toBe(0);
 
     // 触发回合结束 atom(直接 applyAtom)
@@ -347,12 +347,12 @@ describe('界解烦', () => {
     void applyAtom(harness.state, { type: '回合结束', player: 0 });
     await harness.waitForStable();
 
-    // USED_KEY 被清空(限定技视为未发动)
-    expect(harness.state.players[0].vars['界解烦/used']).toBeUndefined();
+    // 已用标签被清空(限定技视为未发动)
+    expect(harness.state.players[0].tags).not.toContain('界解烦/used');
   });
 
-  // ─── 非第一轮发动后回合结束 → USED_KEY 保留 ────────────
-  it('非第一轮发动 + 回合结束 → USED_KEY 保留', async () => {
+  // ─── 非第一轮发动后回合结束 → 已用标签保留 ────────────
+  it('非第一轮发动 + 回合结束 → 已用标签保留', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P0', skills: ['界解烦'] }),
@@ -379,7 +379,7 @@ describe('界解烦', () => {
     P4.expectPending('请求回应');
     await P4.respond('界解烦', { choice: false });
 
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
     expect(harness.state.turn.vars['界解烦/resetOnEnd']).toBeUndefined();
 
     // 触发回合结束 atom
@@ -387,8 +387,8 @@ describe('界解烦', () => {
     void applyAtom(harness.state, { type: '回合结束', player: 0 });
     await harness.waitForStable();
 
-    // USED_KEY 保留(非第一轮不重置)
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    // 已用标签保留(非第一轮不重置)
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
   });
 
   // ─── 非自己回合 → 拒绝 ────────────
@@ -439,6 +439,6 @@ describe('界解烦', () => {
     await P1.respond('界解烦', { choice: false });
 
     expect(harness.state.players[0].hand.length).toBeGreaterThan(0);
-    expect(harness.state.players[0].vars['界解烦/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界解烦/used');
   });
 });

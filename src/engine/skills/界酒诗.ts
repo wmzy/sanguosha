@@ -44,6 +44,7 @@ import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import { askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { JIEJIUSHI_FLIP_BACK_KEY } from '../rules/vars-keys';
+import { defaultPlayActive } from '../rules/action-active';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界酒诗';
@@ -66,9 +67,14 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
+/** 武将牌正面朝上(无任意 '/翻面' 后缀标签;引擎 validate 与 view activeWhen 共用)。 */
+export function isJiusiFaceUp(tags: readonly string[]): boolean {
+  return !tags.some((t) => t.endsWith('/翻面'));
+}
+
 /** 武将牌是否背面朝上(存在任意 '/翻面' 后缀标签) */
-function isFlipped(tags: string[]): boolean {
-  return tags.some((t) => t.endsWith('/翻面'));
+function isFlipped(tags: readonly string[]): boolean {
+  return !isJiusiFaceUp(tags);
 }
 
 /** 翻回正面:清除所有 '/翻面' 后缀标签,并补发「翻面后」时机(与 flipFaceDown 对称,
@@ -108,7 +114,7 @@ export function onInit(skill: Skill, state: GameState) {
       const self = st.players[ownerId];
       const selfAlive = self?.alive === true;
       // 仅正面朝上时可发动(描述:"翻至背面")
-      const faceUp = !isFlipped(self?.tags ?? []);
+      const faceUp = isJiusiFaceUp(self?.tags ?? []);
       const ok = myTurn && inPlayPhase && free && selfAlive && faceUp;
       return ok ? null : '现在不能发动酒诗';
     },
@@ -172,13 +178,11 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
     label: DISPLAY_NAME,
     title: '是否发动酒诗?(翻至背面,视为使用一张酒)',
     activeWhen: (ctx) => {
-      if (ctx.view.currentPlayerIndex !== ctx.perspectiveIdx) return false;
-      if (ctx.view.phase !== '出牌') return false;
       const p = ctx.view.players[ctx.perspectiveIdx];
       if (!p) return false;
-      // 注:武将牌朝向(tags)未投影到 view,前端无法直接判断已翻面。
-      // 后端 use validate 会拒绝已翻面时的发动(返回 '现在不能发动酒诗')。
-      return true;
+      // Same-source predicate as engine validate: default play window (my turn + play
+      // phase + no blocking pending) + alive + face-up (tags projected into view).
+      return defaultPlayActive(ctx) && p.alive === true && isJiusiFaceUp(p.tags ?? []);
     },
   });
   defineConfirmAction(api, 'respond', { label: DISPLAY_NAME, title: '酒诗', confirmLabel: '确认', cancelLabel: '取消', style: 'default' });

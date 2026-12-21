@@ -57,7 +57,7 @@ const EXITING_KEY = '当先/exiting';
 const DMG_IN_PHASE_KEY = '当先/damageInPhase';
 /** turn.vars:无距离限制杀的 cardId(仅对当先获得的该张杀生效)。 */
 const NORANGE_KILL_KEY = '当先/noRangeKillCardId';
-/** turn.vars + view.turnUsage:无距离杀激活(布尔投影,供前端 viewCanAttack 宽松放行)。 */
+/** turn.vars + view.turnUsage:无距离杀的投影(值 = 该张杀的 cardId;viewDistance 带牌严格匹配,无牌按真值宽松)。 */
 const NORANGE_ACTIVE_KEY = DANGXIAN_NO_RANGE_VIEW_KEY;
 /** view.turnUsage:额外出牌阶段激活(布尔投影,供前端 'end' action activeWhen 精确 gating)。
  *  后端用 turn.vars[ACTIVE_KEY] 判断;前端无法读 turn.vars,须经 回合用量 atom 同步投影,
@@ -199,9 +199,9 @@ export function onInit(skill: Skill, state: GameState) {
         });
         // 标记此杀为无距离限制:后端攻击范围豁免器按 cardId 精确放行
         ctx.state.turn.vars[NORANGE_KILL_KEY] = killCardId;
-        // 同步投影到 view.turnUsage,供前端 viewCanAttack 宽松放行超距目标
-        // (前端无法感知具体 cardId,故宽松放行所有目标;后端豁免器按 cardId 严格校验)
-        await setTurnVarUsage(ctx.state, ownerId, NORANGE_ACTIVE_KEY, true);
+        // 同步投影到 view.turnUsage(值 = 该张杀的 cardId):viewDistance 的界当先豁免按
+        // turnUsageCardId 严格匹配这张杀,与引擎豁免器同一判据;不带牌面的 UI 门按真值宽松放行。
+        await setTurnVarUsage(ctx.state, ownerId, NORANGE_ACTIVE_KEY, killCardId);
       }
     }
 

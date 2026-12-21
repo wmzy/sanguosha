@@ -18,6 +18,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 
 const makePlayer = playerMaker({ character: '甘宁', skills: ['奇袭', '过河拆桥'] });
 
@@ -400,5 +403,40 @@ describe('奇袭', () => {
     expect(harness.state.zones.discardPile).toContain('c1');
     // 无残留 pending
     expect(harness.state.pendingSlots.size).toBe(0);
+  });
+
+  // ─── 枚举回归:手牌与装备区黑色牌均进入转化原料枚举且 validate 接受 ───
+  it('枚举回归:手牌与装备区黑牌均进入奇袭转化枚举,且提交均被 validate 接受', async () => {
+    const blackHand = makeCard('h1', '杀', '♠', 'A');
+    const blackEquip = makeCard('e1', '绝影', '♣', '5', '装备牌', '防御马');
+    const victim = makeCard('v1', '闪', '♥', '5');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          hand: ['h1'],
+          equipment: { 防御马: 'e1' },
+          skills: ['奇袭', '过河拆桥', '回合管理'],
+        }),
+        makePlayer({ index: 1, name: 'P2', character: '曹操', hand: ['v1'], skills: [] }),
+      ],
+      cardMap: { h1: blackHand, e1: blackEquip, v1: victim },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const qixiActions = actions.filter((a) =>
+      a.message.preceding?.some((p) => p.skillId === '奇袭'),
+    );
+    const materialIds = qixiActions.map((a) => a.message.preceding![0].params.cardId);
+    expect(materialIds).toEqual(expect.arrayContaining(['h1', 'e1']));
+    for (const a of qixiActions) {
+      expect(validateClientMessage(harness.state, a.message)).toBeNull();
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
   });
 });

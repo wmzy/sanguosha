@@ -24,12 +24,17 @@ import type {
   EquipSlot,
   FrontendAPI,
   GameState,
+  GameView,
   Json,
 } from '../../types';
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
 import { removeCard } from '../../core/card-map';
+import { getCardEffect } from '../../flows/card-effect-registry';
+import { defaultPlayActive } from '../../rules/action-active';
+import { resolveTargetSelection } from '../../rules/target-selection';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../../rules/vars-keys';
+import { buildView } from '../../view/buildView';
 import { pArray, pObject, pString } from '../paramSchema';
 import { engineCanPlayNow, isAskedKillSlot } from './misc';
 
@@ -146,6 +151,15 @@ export interface TransformActionOptions {
     cardIds: string[],
     shadowId: string,
   ) => void;
+  /** 要求产出牌「此刻能被主动使用」(可被 getCardEffect 查到且非 timing='生效前'、
+   *  effect.activeWhen 成立(桃需自己已受伤 / 杀需仍有出杀次数)、需要目标时当前 view
+   *  至少有合法最小目标组合)——与无头/浏览器枚举器 resolveProducedAction 同源判据,
+   *  防止「转化 preceding validate 只查原料,不管产出牌此刻能否用」导致
+   *  引擎接受一个客户端永远发不出的转化(反向漏枚举/前后端不一致)。
+   *  validate 侧:自定义/默认 validate 通过后再跑同一判据;activeWhen 侧:在 mount.activeWhen
+   *  (缺省 defaultPlayActive)之后追加同一判据。默认关闭(既有工厂用户行为不变)。
+   *  注意:按固定 opts.outputName 求值(outputNameOf 动态多向转化不适用)。 */
+  requireProducedUsable?: boolean;
   /** onMount defineAction 声明(mountTransformAction 消费)。 */
   mount?: TransformMountOptions;
 }
@@ -177,6 +191,58 @@ function refitEquipment(
     const card = state.cardMap[cardId];
     self.vars[DISTANCE_ATTACK_RANGE_KEY] = card?.range ?? 1;
   }
+}
+
+// ────────────────────────── 产出牌可用性门(validate ↔ activeWhen 同源) ──────────────────────────
+
+/** view 侧判据:产出牌 cardName 此刻能否被 ownerId 主动使用(出牌路径)。
+ *  与枚举器 resolveProducedAction/hasUseEntry/computeValidTargets/finalizeTargetContract
+ *  同一档判据(无头/浏览器枚举据此决定是否列出该转化):
+ *  - 未注册 card-effect(装备等)→ 可用(枚举器同样乐观);
+ *  - timing === '生效前'(闪/无懈可击)→ 无主动 use 入口;
+ *  - effect.activeWhen 存在且为假(桃需自己已受伤 / 杀需仍有出杀次数)→ 不可用;
+ *  - prompt 需要目标(useCardAndTarget 非 selfTarget / selectTarget,且 min/max>0)但当前
+ *    view 下无合法最小目标组合 → 不可用。
+ *  纯只读:只读 view + resolveTargetSelection,不写 state(禁止试执行再还原)。 */
+export function producedCardUseErrorInView(
+  view: GameView,
+  ownerId: number,
+  cardName: string,
+  sourceCardId?: string,
+): string | null {
+  const effect = getCardEffect(cardName);
+  if (!effect) return null;
+  if (effect.timing === '生效前') return `【${cardName}】不能在出牌阶段主动使用`;
+  if (effect.activeWhen && !effect.activeWhen({ view, perspectiveIdx: ownerId })) {
+    return `当前不能使用【${cardName}】`;
+  }
+  const prompt = effect.prompt;
+  const targetFilter =
+    prompt.type === 'useCardAndTarget' || prompt.type === 'selectTarget'
+      ? prompt.targetFilter
+      : null;
+  const selfTarget = prompt.type === 'useCardAndTarget' && prompt.selfTarget === true;
+  const needsTarget =
+    !!targetFilter && !selfTarget && ((targetFilter.slots?.length ?? 0) > 0 || targetFilter.max >= 1);
+  if (needsTarget && targetFilter) {
+    const source = sourceCardId ? view.cardMap[sourceCardId] : undefined;
+    // 与枚举器 effectiveTargetCard 一致:用产出牌名替换原卡名(杀按动态目标上限)
+    const card = source ? { ...source, name: cardName } : undefined;
+    if (!resolveTargetSelection(view, ownerId, targetFilter, card).targets) {
+      return `【${cardName}】当前没有合法目标`;
+    }
+  }
+  return null;
+}
+
+/** 状态侧包装:按 ownerId 视角 buildView 后求同一判据(与枚举器所用的 view 完全同源)。 */
+export function producedCardUseError(
+  state: GameState,
+  ownerId: number,
+  cardName: string,
+  sourceCardId?: string,
+): string | null {
+  return producedCardUseErrorInView(buildView(state, ownerId), ownerId, cardName, sourceCardId);
 }
 
 /**
@@ -239,8 +305,18 @@ export function registerTransformAction(
     return opts.extraValidate?.(st, ownerId, params) ?? null;
   };
 
-  const validateAction = (st: GameState, params: Record<string, Json>): string | null =>
-    opts.validate ? opts.validate(st, ownerId, params) : defaultValidate(st, params);
+  const validateAction = (st: GameState, params: Record<string, Json>): string | null => {
+    const base = opts.validate ? opts.validate(st, ownerId, params) : defaultValidate(st, params);
+    if (base !== null) return base;
+    if (!opts.requireProducedUsable) return null;
+    // 业务错误优先;产出牌门与枚举器 resolveProducedAction 同源(纯只读 view 判据)
+    const sourceCardId = readTransformCardIds(params, opts.execute ? 1 : count, opts.paramKey)?.[0];
+    const producedName = opts.outputNameOf
+      ? opts.outputNameOf(sourceCardId ? (st.cardMap[sourceCardId]?.name ?? '') : '')
+      : opts.outputName;
+    if (!producedName) return opts.invalidError ?? '转化条件不满足';
+    return producedCardUseError(st, ownerId, producedName, sourceCardId);
+  };
 
   const executeAction = async (st: GameState, params: Record<string, Json>): Promise<void> => {
     // 自定义 execute(急袭:田 → 影子,不走「当作」)
@@ -352,6 +428,15 @@ export function mountTransformAction(
 ): void {
   const m = opts.mount;
   if (!m) return;
+  // requireProducedUsable:activeWhen 与引擎 validate 追加上同一档产出牌门
+  // (先查技能自身谓词,再查产出牌此刻可主动使用——与枚举器 resolveProducedAction 同源)
+  let activeWhen: ActionActiveWhen | undefined = m.activeWhen;
+  if (opts.requireProducedUsable) {
+    const base = m.activeWhen ?? defaultPlayActive;
+    activeWhen = (ctx) =>
+      base(ctx) &&
+      producedCardUseErrorInView(ctx.view, ctx.perspectiveIdx, opts.outputName) === null;
+  }
   api.defineAction(opts.actionType ?? 'transform', {
     label: m.label,
     style: m.style,
@@ -367,6 +452,6 @@ export function mountTransformAction(
             fromSkill: skillId,
           }),
         }),
-    ...(m.activeWhen ? { activeWhen: m.activeWhen } : {}),
+    ...(activeWhen ? { activeWhen } : {}),
   });
 }

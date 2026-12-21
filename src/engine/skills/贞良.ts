@@ -22,7 +22,7 @@
 //   - "置入弃牌堆"= 移动牌 from.zone='处理区' && to.zone='弃牌堆'(巨象同款判定)。
 //   - 颜色用 card.color(红/黑);无色(多卡转化合成)永不与任(红/黑)同色 → 不触发。
 //   - 一个 respond action 按 requestType 分支(阴确认 / 阴选目标)。
-import type { FrontendAPI, GameView, GameState, Json, Skill } from '../types';
+import type { Card, FrontendAPI, GameView, GameState, Json, Skill } from '../types';
 import type { Color, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
@@ -50,6 +50,27 @@ const YIN_TARGET_KEY = '贞良/阴/目标';
 const USED_COLORS_KEY = '贞良/阴/usedColors';
 
 type ColorMap = Record<string, Color>;
+
+/** 阳「弃一张与"任"同色的牌」的颜色二选一声明:每个可能颜色注册一个 action
+ *  (`use:红` / `use:黑`,沿用声明型转化技把声明编码进 actionType 的做法)。
+ *  枚举层按 activeWhen(任颜色 === 声明颜色)+ 静态 cardFilter(牌颜色 === 声明颜色)
+ *  只产出与任同色的牌——validate 要求「与任同色」是 view 态判据,静态 cardFilter
+ *  表达不了(此前单一 `use` + `() => true` filter 把异色牌也枚举出来 → 引擎必拒)。 */
+const DECLARED_COLORS = [
+  { color: '红', actionType: 'use:红' },
+  { color: '黑', actionType: 'use:黑' },
+] as const;
+
+/** 从 view 读任的颜色(引擎侧同源判据:marks 明任/任 payload.cardId → cardMap.color)。 */
+function renColorOfView(view: GameView, seat: number): '红' | '黑' | null {
+  const p = view.players[seat];
+  if (!p) return null;
+  const renMark = p.marks.find((m) => m.id === REN_MARK_ID);
+  const renCardId = (renMark?.payload as { cardId?: string } | undefined)?.cardId;
+  if (typeof renCardId !== 'string') return null;
+  const renColor = view.cardMap[renCardId]?.color;
+  return renColor === '红' || renColor === '黑' ? renColor : null;
+}
 
 /** 转换态读写(缺省 '阳';发动翻转后与拥有者「回合开始」重同步时投影 turnUsage)。 */
 const { getState, syncStateView } = createYinYangState(STATE_KEY);
@@ -110,60 +131,63 @@ export function onInit(skill: Skill, state: GameState) {
     },
   );
 
-  // ── 阳:主动 use ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'use',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const playError = engineCanPlayNowReason(st, ownerId);
-      if (playError) return playError;
-      const self = st.players[ownerId];
-      if (usedThisTurn(st, ownerId, SKILL_ID)) return '本回合已使用过贞良';
-      if (getState(st, ownerId) !== '阳') return '当前为阴状态,无法发动阳';
-      // 须有任
-      const renColor = getRenColor(st, ownerId);
-      if (!renColor) return '没有"任",无法发动贞良';
-      // 目标:攻击范围内一名其他存活角色
-      const target = params.target;
-      if (typeof target !== 'number') return '需要指定目标';
-      if (target === ownerId) return '不能对自己发动贞良';
-      if (!st.players[target]?.alive) return '目标不合法';
-      if (!inAttackRange(st, ownerId, target)) return '目标不在攻击范围内';
-      // 弃牌:一张与任同色的手牌
-      const cardId = params.cardId;
-      if (typeof cardId !== 'string') return '需要选择一张牌';
-      if (!self.hand.includes(cardId)) return '牌不在手牌中';
-      const card = st.cardMap[cardId];
-      if (card?.color !== renColor) return '必须弃置一张与"任"颜色相同的牌';
-      return null;
-    },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const from = ownerId;
-      const target = params.target as number;
-      const cardId = params.cardId as string;
+  // ── 阳:主动 use(按声明颜色各一个 action:use:红 / use:黑)──
+  for (const { color: declaredColor, actionType } of DECLARED_COLORS) {
+    registerAction(
+      state,
+      skill.id,
+      ownerId,
+      actionType,
+      (st: GameState, params: Record<string, Json>): string | null => {
+        const playError = engineCanPlayNowReason(st, ownerId);
+        if (playError) return playError;
+        const self = st.players[ownerId];
+        if (usedThisTurn(st, ownerId, SKILL_ID)) return '本回合已使用过贞良';
+        if (getState(st, ownerId) !== '阳') return '当前为阴状态,无法发动阳';
+        // 须有任,且声明颜色须与任同色(声明是动作的一部分,防陈旧/伪造声明)
+        const renColor = getRenColor(st, ownerId);
+        if (!renColor) return '没有"任",无法发动贞良';
+        if (renColor !== declaredColor) return '"任"的颜色与声明不符';
+        // 目标:攻击范围内一名其他存活角色
+        const target = params.target;
+        if (typeof target !== 'number') return '需要指定目标';
+        if (target === ownerId) return '不能对自己发动贞良';
+        if (!st.players[target]?.alive) return '目标不合法';
+        if (!inAttackRange(st, ownerId, target)) return '目标不在攻击范围内';
+        // 弃牌:一张与任同色的手牌(声明颜色 === 任颜色,故等同牌色 === 声明颜色)
+        const cardId = params.cardId;
+        if (typeof cardId !== 'string') return '需要选择一张牌';
+        if (!self.hand.includes(cardId)) return '牌不在手牌中';
+        const card = st.cardMap[cardId];
+        if (card?.color !== renColor) return '必须弃置一张与"任"颜色相同的牌';
+        return null;
+      },
+      async (st: GameState, params: Record<string, Json>): Promise<void> => {
+        const from = ownerId;
+        const target = params.target as number;
+        const cardId = params.cardId as string;
 
-      // 限一次 + 翻转为阴(同步写 vars,防 dispatch 重入)
-      await markOncePerTurn(st, from, SKILL_ID);
-      st.players[from].vars[STATE_KEY] = '阴';
-      await syncStateView(st, from);
+        // 限一次 + 翻转为阴(同步写 vars,防 dispatch 重入)
+        await markOncePerTurn(st, from, SKILL_ID);
+        st.players[from].vars[STATE_KEY] = '阴';
+        await syncStateView(st, from);
 
-      await pushFrame(st, `${SKILL_ID}(阳)`, from, { target, cardId });
+        await pushFrame(st, `${SKILL_ID}(阳)`, from, { target, cardId });
 
-      // 弃置一张与任同色的牌
-      if (st.players[from].hand.includes(cardId)) {
-        await applyAtom(st, { type: '弃置', player: from, cardIds: [cardId] });
-      }
+        // 弃置一张与任同色的牌
+        if (st.players[from].hand.includes(cardId)) {
+          await applyAtom(st, { type: '弃置', player: from, cardIds: [cardId] });
+        }
 
-      // 对目标造成 1 点伤害(来源为发动者,经完整伤害流程,可被防具等减伤)
-      if (st.players[target]?.alive) {
-        await runDamageFlow(st, from, target, 1);
-      }
+        // 对目标造成 1 点伤害(来源为发动者,经完整伤害流程,可被防具等减伤)
+        if (st.players[target]?.alive) {
+          await runDamageFlow(st, from, target, 1);
+        }
 
-      await popFrame(st);
-    },
-  );
+        await popFrame(st);
+      },
+    );
+  }
 
   // ── 使用时 after-hook:记录卢植使用的牌(覆盖 杀/桃/锦囊/闪/无懈 等)──
   registerAfterHook(state, skill.id, ownerId, '使用时', async (ctx) => {
@@ -259,43 +283,44 @@ export function onInit(skill: Skill, state: GameState) {
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {
-  api.defineAction('use', {
-    label: SKILL_ID,
-    style: 'danger',
-    prompt: {
-      type: 'useCardAndTarget',
-      title: '贞良(阳):弃一张与"任"同色的牌,对攻击范围内一名角色造成1点伤害',
-      cardFilter: { filter: () => true, min: 1, max: 1 },
-      targetFilter: {
-        min: 1,
-        max: 1,
-        filter: (view: GameView, t: number) =>
-          viewCanAttack(view.players, view.currentPlayerIndex, t),
+  // 每个可能颜色一个声明 action(use:红 / use:黑):cardFilter 静态限定牌色,
+  // activeWhen 读 view 判定「任颜色 === 声明颜色」——validate 的「弃与任同色牌」
+  // 由此与声明同源(异色牌不再被枚举)。
+  for (const { color: declaredColor, actionType } of DECLARED_COLORS) {
+    api.defineAction(actionType, {
+      label: SKILL_ID,
+      style: 'danger',
+      prompt: {
+        type: 'useCardAndTarget',
+        title: '贞良(阳):弃一张与"任"同色的牌,对攻击范围内一名角色造成1点伤害',
+        cardFilter: { filter: (c: Card) => c.color === declaredColor, min: 1, max: 1 },
+        targetFilter: {
+          min: 1,
+          max: 1,
+          filter: (view: GameView, t: number) =>
+            viewCanAttack(view.players, view.currentPlayerIndex, t),
+        },
       },
-    },
-    activeWhen: (ctx) => {
-      if (!defaultPlayActive(ctx)) return false;
-      const p = ctx.view.players[ctx.perspectiveIdx];
-      if (!p) return false;
-      // 仅阳状态可发动(读 turnUsage;回合开始已重新同步)
-      if (p.turnUsage?.[STATE_KEY] === '阴') return false;
-      // 本回合未用过
-      if (p.turnUsage?.['贞良/usedThisTurn']) return false;
-      // 须有任
-      const renMark = p.marks.find((m) => m.id === REN_MARK_ID);
-      const renCardId = (renMark?.payload as { cardId?: string } | undefined)?.cardId;
-      if (typeof renCardId !== 'string') return false;
-      const renColor = ctx.view.cardMap[renCardId]?.color;
-      if (renColor !== '红' && renColor !== '黑') return false;
-      // 须有与任同色的手牌
-      const hasMatch = (p.hand ?? []).some((c) => c.color === renColor);
-      if (!hasMatch) return false;
-      // 须存在其他存活角色(攻击范围由 targetFilter 提示,此处只查有无其他存活角色)
-      return ctx.view.players.some(
-        (other) => other.index !== ctx.perspectiveIdx && other.alive,
-      );
-    },
-  });
+      activeWhen: (ctx) => {
+        if (!defaultPlayActive(ctx)) return false;
+        const p = ctx.view.players[ctx.perspectiveIdx];
+        if (!p) return false;
+        // 仅阳状态可发动(读 turnUsage;回合开始已重新同步)
+        if (p.turnUsage?.[STATE_KEY] === '阴') return false;
+        // 本回合未用过
+        if (p.turnUsage?.['贞良/usedThisTurn']) return false;
+        // 任须同色(与 validate 的 renColor === declaredColor 同判据)
+        if (renColorOfView(ctx.view, ctx.perspectiveIdx) !== declaredColor) return false;
+        // 须有与任同色的手牌
+        const hasMatch = (p.hand ?? []).some((c) => c.color === declaredColor);
+        if (!hasMatch) return false;
+        // 须存在其他存活角色(攻击范围由 targetFilter 提示,此处只查有无其他存活角色)
+        return ctx.view.players.some(
+          (other) => other.index !== ctx.perspectiveIdx && other.alive,
+        );
+      },
+    });
+  }
 
   defineConfirmAction(api, 'respond', {
     label: SKILL_ID,

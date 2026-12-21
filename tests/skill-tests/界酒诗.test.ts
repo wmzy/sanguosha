@@ -23,6 +23,10 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { isJiusiFaceUp } from '../../src/engine/skills/界酒诗';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -330,5 +334,124 @@ describe('界酒诗', () => {
       actionType: 'respond',
       params: { choice: true },
     });
+  });
+
+  // ─── 契约盲区回归:activeWhen 与 validate 同源(时机/翻面)─────────
+
+  it('契约盲区回归:已翻面 → activeWhen 关、不枚举界酒诗、审计为空', async () => {
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          skills: ['界酒诗', '回合管理'],
+          tags: ['酒诗/翻面'],
+        }),
+        makePlayer({ index: 1, name: 'P1', skills: [] }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const def = skillActions.find((a) => a.skillId === '界酒诗' && a.actionType === 'use');
+    expect(def).toBeDefined();
+
+    const view = buildView(harness.state, 0);
+    expect(isJiusiFaceUp(view.players[0].tags ?? [])).toBe(false);
+    expect(def?.activeWhen?.({ view, perspectiveIdx: 0 })).toBe(false);
+    const actions = enumerateBotActions(view, 0, skillActions);
+    expect(
+      actions.some((a) => a.message.skillId === '界酒诗' && a.message.actionType === 'use'),
+    ).toBe(false);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+  });
+
+  it('契约盲区回归:非出牌阶段/非自己回合 → activeWhen 关、不枚举、审计为空', async () => {
+    for (const scenario of [
+      { currentPlayerIndex: 0, phase: '摸牌' as const },
+      { currentPlayerIndex: 1, phase: '出牌' as const },
+    ]) {
+      const local = new SkillTestHarness();
+      const state: GameState = makeState({
+        players: [
+          makePlayer({ index: 0, name: 'P0', skills: ['界酒诗', '回合管理'] }),
+          makePlayer({ index: 1, name: 'P1', skills: [] }),
+        ],
+        cardMap: {},
+        currentPlayerIndex: scenario.currentPlayerIndex,
+        phase: scenario.phase,
+      });
+      await local.setup(state);
+
+      resetBotActionCache();
+      const skillActions = await botSkillActions(local.state, 0);
+      const def = skillActions.find((a) => a.skillId === '界酒诗' && a.actionType === 'use');
+      expect(def).toBeDefined();
+      const view = buildView(local.state, 0);
+      expect(def?.activeWhen?.({ view, perspectiveIdx: 0 })).toBe(false);
+      const actions = enumerateBotActions(view, 0, skillActions);
+      expect(
+        actions.some((a) => a.message.skillId === '界酒诗' && a.message.actionType === 'use'),
+      ).toBe(false);
+      expect(auditActionEnumeration(local.state, 0, skillActions)).toEqual([]);
+    }
+  });
+
+  it('契约盲区回归:合法时机枚举界酒诗并被接受,用后翻面按钮消失、审计为空', async () => {
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', skills: ['界酒诗', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P1', skills: [] }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const def = skillActions.find((a) => a.skillId === '界酒诗' && a.actionType === 'use');
+    expect(def).toBeDefined();
+
+    const view = buildView(harness.state, 0);
+    expect(isJiusiFaceUp(view.players[0].tags ?? [])).toBe(true);
+    expect(def?.activeWhen?.({ view, perspectiveIdx: 0 })).toBe(true);
+    const action = enumerateBotActions(view, 0, skillActions).find(
+      (a) => a.message.skillId === '界酒诗' && a.message.actionType === 'use',
+    );
+    expect(action).toBeDefined();
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    const P0 = harness.player('P0');
+    await P0.triggerAction(
+      action!.message.skillId,
+      action!.message.actionType,
+      action!.message.params,
+    );
+    expect(harness.state.players[0].tags).toContain('酒诗/翻面');
+
+    // 用后武将牌已翻面:view 同步 tags,按钮不再枚举,validate 仍给出原拒绝文案
+    const viewAfter = buildView(harness.state, 0);
+    expect(isJiusiFaceUp(viewAfter.players[0].tags ?? [])).toBe(false);
+    expect(def?.activeWhen?.({ view: viewAfter, perspectiveIdx: 0 })).toBe(false);
+    const actionsAfter = enumerateBotActions(viewAfter, 0, skillActions);
+    expect(
+      actionsAfter.some((a) => a.message.skillId === '界酒诗' && a.message.actionType === 'use'),
+    ).toBe(false);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+    expect(
+      validateClientMessage(harness.state, {
+        skillId: '界酒诗',
+        actionType: 'use',
+        ownerId: 0,
+        params: {},
+        baseSeq: harness.state.seq,
+      })?.reason,
+    ).toBe('现在不能发动酒诗');
   });
 });

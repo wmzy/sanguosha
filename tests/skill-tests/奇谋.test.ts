@@ -103,7 +103,7 @@ describe('奇谋', () => {
 
     expect(state.players[0].health).toBe(2); // 4 - 2
     expect(state.players[0].hand.length).toBe(2); // 摸 2
-    expect(state.players[0].vars['奇谋/used']).toBe(true); // 限定技已消耗
+    expect(state.players[0].tags).toContain('奇谋/used'); // 限定技已消耗
     expect(state.players[0].vars['距离/进攻修正']).toBe(2);
     expect(effectiveDistance(state, 0, 2)).toBe(1); // 2 - 2 → 下限 1
     expect(slashMax(state, 0)).toBe(3); // 额定 1 + 额外 2
@@ -135,7 +135,7 @@ describe('奇谋', () => {
     const WY = harness.player('界魏延');
 
     await WY.expectRejected({ skillId: '奇谋', actionType: 'use', params: {} });
-    expect(state.players[0].vars['奇谋/used']).toBeUndefined();
+    expect(state.players[0].tags).not.toContain('奇谋/used');
   });
 
   // ─── 4. 负面:非自己回合发动 → 拒绝 ───
@@ -145,7 +145,7 @@ describe('奇谋', () => {
     const WY = harness.player('界魏延');
 
     await WY.expectRejected({ skillId: '奇谋', actionType: 'use', params: {} });
-    expect(state.players[0].vars['奇谋/used']).toBeUndefined();
+    expect(state.players[0].tags).not.toContain('奇谋/used');
   });
 
   // ─── 5. 负面:选X回应非法值 → 拒绝,pending 保留,合法值仍可提交 ───
@@ -177,7 +177,7 @@ describe('奇谋', () => {
 
     expect(state.players[0].health).toBe(4);
     expect(state.players[0].hand.length).toBe(0);
-    expect(state.players[0].vars['奇谋/used']).toBeUndefined();
+    expect(state.players[0].tags).not.toContain('奇谋/used');
     expect(state.players[0].vars['距离/进攻修正']).toBeUndefined();
 
     // 未消耗 → 可再次发动(若被拒绝则无 pending,expectPending 会抛错)
@@ -205,7 +205,7 @@ describe('奇谋', () => {
     expect(slashMax(state, 0)).toBe(1);
     expect(effectiveDistance(state, 0, 1)).toBe(1); // 2人局距离回到 1
     // 限定技标记是整局一次,不随回合清空
-    expect(state.players[0].vars['奇谋/used']).toBe(true);
+    expect(state.players[0].tags).toContain('奇谋/used');
     WY.expectView((v) => {
       const p = v.players.find((pl) => pl.index === 0)!;
       expect(p.turnUsage?.['杀/extra/奇谋']).toBeUndefined();
@@ -229,6 +229,6 @@ describe('奇谋', () => {
     expect(state.players[0].hand.length).toBe(0); // 未摸牌
     expect(state.players[0].vars['距离/进攻修正']).toBeUndefined(); // 无增益
     expect(state.players[0].marks.some((m) => m.id === '奇谋/距离')).toBe(false);
-    expect(state.players[0].vars['奇谋/used']).toBe(true); // 限定技已消耗
+    expect(state.players[0].tags).toContain('奇谋/used'); // 限定技已消耗
   });
 });

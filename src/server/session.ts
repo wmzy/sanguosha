@@ -45,6 +45,7 @@ import { setRoomStatus, occupiedSeatEntries, broadcastMessage } from './room';
 import { sendSafe } from './connection';
 import { saveRoom, deletePersistedRoom } from './persistence';
 import { botSkillActions, chooseBotAction } from './bot';
+import { createLoopGuard, dispatchKeyOfMessage, progressFingerprint } from '../ai/loopGuard';
 import { auditActionEnumeration, type ActionDrift } from './action-audit';
 import { appendEventJournal, resetEventJournal } from './eventJournal';
 import { appendGameHistory, buildHistoryEntry, buildReplayFile } from './gameHistory';
@@ -170,6 +171,11 @@ export class GameSession {
   private afkTimer: ReturnType<typeof setInterval> | null = null;
   private botTimer: ReturnType<typeof setTimeout> | null = null;
   private botTickBusy = false;
+  /** bot 循环保护(见 ai/loopGuard.ts):同一局面反复选无进展动作时,有限步内改选别的动作。
+   *  与 state 实例绑定——新一局/恢复产生新 state 时自动重建,不跨局残留。 */
+  private botLoopGuard = createLoopGuard();
+  private botLoopGuardState: GameState | null = null;
+  private botLoopStep = 0;
   /** 视图一致性影子:按 viewer 用事件流增量维护(viewReducer),与权威 buildView 对账。
    *  两档使用(见 checkViewShadow / runViewAudit):debug 档逐 atom 对比全部 viewer,仅
    *  viewCheckEnabled(debug 房或 SGS_VIEW_CHECK=1)时启用;生产档逐稳定点对账单个轮转
@@ -892,6 +898,11 @@ export class GameSession {
     this.botTickBusy = true;
     try {
       const state = this.state;
+      if (this.botLoopGuardState !== state) {
+        this.botLoopGuardState = state;
+        this.botLoopGuard = createLoopGuard();
+        this.botLoopStep = 0;
+      }
       for (const seat of this.botSeats) {
         if (!state.players[seat]) continue;
         const view = buildView(state, seat);
@@ -904,7 +915,12 @@ export class GameSession {
         if (!ownPending && !ownPlayTurn) continue;
         const actions = await botSkillActions(state, seat);
         if (this.destroyed || this.state !== state) return;
-        const msg = chooseBotAction(view, seat, actions);
+        // 循环保护:登记当前局面指纹;同一指纹重复后,该座次已证明无进展的动作不再选
+        const step = this.botLoopStep++;
+        const fingerprint = progressFingerprint(state);
+        this.botLoopGuard.observe(step, fingerprint);
+        const banned = this.botLoopGuard.banned(fingerprint);
+        const msg = chooseBotAction(view, seat, actions, banned);
         if (!msg) {
           this.logger.warn('bot: 无可执行动作', {
             seat,
@@ -914,7 +930,9 @@ export class GameSession {
           continue;
         }
         const result = await dispatch(state, { ...msg, ownerId: seat, baseSeq: state.seq });
-        if (!result.accepted) {
+        if (result.accepted) {
+          this.botLoopGuard.recordDispatched(step, dispatchKeyOfMessage(seat, msg));
+        } else {
           this.logger.warn('bot action rejected', {
             seat,
             skillId: msg.skillId,

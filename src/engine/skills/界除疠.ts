@@ -153,15 +153,17 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
       // filter:()=>true(自身弃牌=任意手牌;装备区由后端 validate 权威处理):
       // 缺失则 AI/无头客户端枚举不出该动作
       cardFilter: { filter: () => true, min: 1, max: 1 },
-      // 前端只过滤"其他存活角色";势力各不相同由后端 validate 强制(UI 提示无法跨选项目校验)
+      // 与 validate 同源:目标须是其他存活角色且有可弃置的牌(手牌或装备区)。势力各不相同由后端
+      // validate 强制——逐候选的 filter 表达不了跨选项约束;枚举默认消息只取一名目标,不会触犯。
       targetFilter: {
         min: 1,
         max: 99,
         filter: (view, target) => {
           if (target === view.currentPlayerIndex) return false;
-          const tp = view.players.find((p) => p.index === target);
+          const tp = view.players[target];
           if (!tp || tp.alive === false) return false;
-          return true;
+          const hasEquip = Object.values(tp.equipment ?? {}).some(Boolean);
+          return tp.handCount > 0 || hasEquip;
         },
       },
     },

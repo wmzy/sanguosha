@@ -30,7 +30,8 @@
 //
 // 颜色状态同步:turn.vars['界双雄/color'] 由 after-hook 写入 state(后端 transform
 // validate 读)。view 侧经「回合用量」atom 同步到 players[me].turnUsage['界双雄/color'],
-// 供前端 transform 的 activeWhen/cardFilter 读取(processedView 不增量维护 turn.vars)。
+// 供前端 transform 的 activeWhen 读取(processedView 不增量维护 turn.vars);
+// cardFilter 只按 actionType 声明色过滤,不依赖状态。
 //
 // 伤害牌时序:造成伤害 atom 触发时 cardId 在 frame.cards(处理区),父 execute 收尾会
 // applyAtom(移动牌, 处理区→弃牌堆) 将其入弃牌堆。本技能不在造成伤害时拿取(可能有多张,
@@ -40,6 +41,7 @@
 // 命名:文件名/loader key/character skill name 均为 '界双雄'(避开标双雄冲突);
 //   内部 Skill.name = '双雄'(OL 官方技能名,玩家可见)。
 import type {
+  Card,
   FrontendAPI,
   GameState,
   Json,
@@ -55,11 +57,14 @@ import { defaultPlayActive } from '../rules/action-active';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { JIESHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
+import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
 import { askConfirm, currentRequestType, defineConfirmAction, effectiveCardId, mountTransformAction, registerTransformAction, requireRequestType, type TransformActionOptions } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界双雄';
 const DISPLAY_NAME = '双雄';
+type DeclaredColor = Card['color'];
+const DECLARED_COLORS: readonly DeclaredColor[] = ['红', '黑'];
 
 /** localVars key:正常开始的摸牌阶段所属玩家(被跳过时不设,镜像 界将驰/截辎) */
 const NORMAL_KEY = '界双雄/normalDrawPhase';
@@ -84,41 +89,51 @@ export function createSkill(id: string, ownerId: number): Skill {
   };
 }
 
-/** 影子卡 id 由工厂统一构造:${原id}#界双雄('界双雄' 后缀 = 技能 id,避免与标版影子卡冲突) */
-const TRANSFORM_OPTIONS: TransformActionOptions = {
-  outputName: '决斗',
-  // 核心:本回合已发动过双雄(弃置牌颜色已记)且手牌颜色与弃置牌颜色不同(红 vs 黑)
-  cardPredicate: (s, _ownerId, cardIds) => {
-    const discardColor = s.turn.vars[COLOR_KEY] as string | undefined;
-    const card = s.cardMap[cardIds[0]];
-    return (
-      typeof discardColor === 'string' &&
-      discardColor !== '' &&
-      !!card &&
-      card.color !== discardColor
-    );
-  },
-  invalidError: '双雄:需要一张与本回合弃置牌颜色不同的手牌',
-  mount: {
-    label: DISPLAY_NAME,
-    style: 'danger',
-    prompt: {
-      type: 'useCardAndTarget',
-      title: '选择一张与本回合弃置牌颜色不同的手牌当决斗使用',
-      cardFilter: { filter: () => true, min: 1, max: 1 },
-      targetFilter: { min: 1, max: 1 },
+/** 影子卡 id 由工厂统一构造:${原id}#界双雄('界双雄' 后缀 = 技能 id,避免与标版影子卡冲突)。
+ *  每个声明色(原料牌颜色)一个 `transform:<红|黑>` action,与前端按钮一一对应。
+ *  activeWhen 同时要求「手牌存在声明色」——与枚举器 transformMaterialPool「手牌无匹配才
+ *  回退装备区」的语义对齐(否则装备区同色牌会被枚举/渲染出来但 validate 只认手牌)。
+ *  requireProducedUsable:产出【决斗】此刻需有合法目标(与枚举器 resolveProducedAction 同源)。 */
+function transformOptionsFor(declaredColor: DeclaredColor): TransformActionOptions {
+  return {
+    outputName: '决斗',
+    actionType: `${TRANSFORM_ACTION_PREFIX}${declaredColor}`,
+    requireProducedUsable: true,
+    // 核心:本回合已发动过双雄(弃置牌颜色已记)且原料牌颜色 === 声明色 ≠ 弃置牌颜色
+    cardPredicate: (s, _ownerId, cardIds) => {
+      const discardColor = s.turn.vars[COLOR_KEY] as string | undefined;
+      const card = s.cardMap[cardIds[0]];
+      return (
+        typeof discardColor === 'string' &&
+        discardColor !== '' &&
+        discardColor !== declaredColor &&
+        !!card &&
+        card.color === declaredColor
+      );
     },
-    activeWhen: (ctx) => {
-      if (!defaultPlayActive(ctx)) return false;
-      const p = ctx.view.players[ctx.perspectiveIdx];
-      if (!p?.hand) return false;
-      const discardColor = p.turnUsage?.[COLOR_KEY];
-      if (typeof discardColor !== 'string' || discardColor === '') return false;
-      // 存在颜色不同的手牌时激活
-      return p.hand.some((c) => c.color !== discardColor);
+    invalidError: '双雄:需要一张与本回合弃置牌颜色不同的手牌',
+    mount: {
+      label: `${DISPLAY_NAME}·${declaredColor}`,
+      style: 'danger',
+      prompt: {
+        type: 'useCardAndTarget',
+        title: `选择一张${declaredColor}色手牌当决斗使用(需与本回合弃置牌颜色不同)`,
+        cardFilter: { filter: (c: Card) => c.color === declaredColor, min: 1, max: 1 },
+        targetFilter: { min: 1, max: 1 },
+      },
+      activeWhen: (ctx) => {
+        if (!defaultPlayActive(ctx)) return false;
+        const p = ctx.view.players[ctx.perspectiveIdx];
+        if (!p?.hand) return false;
+        const discardColor = p.turnUsage?.[COLOR_KEY];
+        if (typeof discardColor !== 'string' || discardColor === '') return false;
+        if (discardColor === declaredColor) return false;
+        // 存在声明色的手牌时激活
+        return p.hand.some((c) => c.color === declaredColor);
+      },
     },
-  },
-};
+  };
+}
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -275,7 +290,9 @@ export function onInit(skill: Skill, state: GameState) {
   // 作为 preceding 在 决斗.use 之前执行。决斗.use validate 读 cardMap[影子id] 看到"决斗"通过。
   // 决斗技能零感知双雄——它看到的永远是 cardMap 里的一张"决斗"。
   // 五件套由 skillRuntime 转化技工厂统一实现(弃置牌颜色谓词维度)。
-  registerTransformAction(state, skill.id, ownerId, TRANSFORM_OPTIONS);
+  for (const declaredColor of DECLARED_COLORS) {
+    registerTransformAction(state, skill.id, ownerId, transformOptionsFor(declaredColor));
+  }
 
 }
 
@@ -286,10 +303,12 @@ export function onMount(skill: Skill, api: FrontendAPI) {
   });
 
   // 转化技 transform:把一张异色手牌当【决斗】。前端两步 UI(选牌+目标),
-  // 提交时 preceding=[界双雄.transform] + 主 action=决斗.use。
-  // cardFilter 放宽为任意手牌(颜色匹配由后端 validate 兜底),
-  // activeWhen 仅在已发动双雄且存在异色手牌时激活按钮。
-  mountTransformAction(api, skill.id, TRANSFORM_OPTIONS);
+  // 提交时 preceding=[界双雄.transform:<颜色>] + 主 action=决斗.use。
+  // 每个声明色一个按钮;cardFilter 按声明色过滤,activeWhen 要求已发动双雄、
+  // 声明色 ≠ 弃置牌颜色且手牌存在声明色。
+  for (const declaredColor of DECLARED_COLORS) {
+    mountTransformAction(api, skill.id, transformOptionsFor(declaredColor));
+  }
 }
 
 export default { createSkill, onInit, onMount } satisfies SkillModule;

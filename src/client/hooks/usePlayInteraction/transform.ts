@@ -30,6 +30,8 @@ import type { PlayRules } from '../../../gameview/gameViewHelpers';
 import {
   buildTransformSubmitMessage,
   isActiveAction,
+  materialPoolCardsFrom,
+  materialZoneAllows,
   producedNameOf,
   resolveOwnCard,
 } from '../../../gameview/gameViewHelpers';
@@ -43,6 +45,9 @@ export interface TransformMode {
   skillId: string;
   actionType: string;
   cardFilter: (c: Card) => boolean;
+  /** 原料区域声明(来自 prompt.cardFilter.zones,如解围 ['装备']):声明后只有这些区域的牌
+   *  可作原料(候选/点选/选牌按钮与无头枚举 materialPoolCards 同判据);缺省 = 旧行为。 */
+  zones?: ReadonlyArray<'手牌' | '装备'>;
   /** 多卡转化的组合约束(来自 prompt.cardFilter.comboFilter,如 乱击 两张同花色)。
    *  单卡 filter 表达不了「两张牌之间」的约束;缺了它玩家能选中非法组合并提交,
    *  引擎 validate 拒绝(点了没反应)。 */
@@ -89,6 +94,12 @@ export interface TransformModeInteraction {
   /** 多卡转化:反选(超 maxCards 时按 FIFO 取尾部) */
   handleTransformInvert: () => void;
   cancelTransform: () => void;
+  /** 当前转化模式下可点的装备区原料 cardId(内容可比、已排序;非转化模式为 null)。
+   *  EquipColumn 据此把装备区原料渲染成可点(pick 候选),判据与无头枚举
+   *  materialPoolCardsFrom 同源:声明 zones=['装备'] 或旧兜底(手牌匹配不足)时命中。 */
+  transformEquipCandidateIds: readonly string[] | null;
+  /** 当前转化模式下已选中的装备区原料 cardId(内容可比、已排序;仅高亮用)。 */
+  transformSelectedEquipIds: readonly string[];
 }
 
 export function useTransformMode(p: TransformModeParams): TransformModeInteraction {
@@ -104,6 +115,23 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
   } = p;
 
   const [transformMode, setTransformMode] = useState<TransformMode | null>(null);
+
+  /** 一张原料牌所在区域(手牌/装备区);两边都不在 → undefined。 */
+  const materialZoneOf = useCallback(
+    (cardId: string): '手牌' | '装备' | undefined =>
+      perspectiveHand.some((c) => c.id === cardId)
+        ? '手牌'
+        : Object.values(perspectiveEquipment ?? {}).some((id) => id === cardId)
+          ? '装备'
+          : undefined,
+    [perspectiveHand, perspectiveEquipment],
+  );
+  /** 牌是否落在声明的原料区域内(未声明 zones → 恒真:旧行为;与无头枚举同一判据)。 */
+  const zoneAllowsCard = useCallback(
+    (zones: ReadonlyArray<'手牌' | '装备'> | undefined, cardId: string) =>
+      !zones || materialZoneAllows(zones, materialZoneOf(cardId) ?? '手牌'),
+    [materialZoneOf],
+  );
 
   // 转化模式自动取消:转化条件(回合/装备/手牌)随 view 变化可能不再满足
   // (如出牌阶段超时回合结束、丈八蛇矛被卸下、手牌不足)。此时若仍停留在转化模式,
@@ -134,7 +162,9 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
           : [];
     if (ids.length === 0 || !transformMode.transform) return transformMode.wrapperName;
     const card = resolveOwnCard(perspectiveHand, perspectiveEquipment, view.cardMap, ids[0]);
-    if (!card || !transformMode.cardFilter(card)) return transformMode.wrapperName;
+    if (!card || !transformMode.cardFilter(card) || !zoneAllowsCard(transformMode.zones, card.id)) {
+      return transformMode.wrapperName;
+    }
     return producedNameOf(transformMode.transform, card);
   })();
 
@@ -145,6 +175,7 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
     (card: Card) => {
       if (!transformMode) return;
       if (!transformMode.cardFilter(card)) return;
+      if (!zoneAllowsCard(transformMode.zones, card.id)) return;
       if (transformMode.minCards > 1) {
         setSelectedCardId(null);
         setTransformMode(
@@ -165,13 +196,16 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
         }
       }
     },
-    [transformMode, selectedCardId, setSelectedCardId, setSelectedTarget],
+    [transformMode, selectedCardId, setSelectedCardId, setSelectedTarget, zoneAllowsCard],
   );
 
   const handleTransformSelectAllImpl = useCallback(() => {
     setTransformMode((prev) => {
       if (!prev) return prev;
-      const candidates = perspectiveHand.filter(prev.cardFilter);
+      // 声明原料区域不含手牌(如解围 ['装备'])时手牌无候选:与其同源(materialZoneAllows)
+      const candidates = materialZoneAllows(prev.zones, '手牌')
+        ? perspectiveHand.filter(prev.cardFilter)
+        : [];
       // 有组合约束(乱击:两张同花色)时选出一组**满足约束**的组合,
       // 否则「全选」会选中前 maxCards 张(可能不同花色)→ 提交被拦。
       if (prev.comboFilter) {
@@ -197,7 +231,9 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
   const handleTransformInvertImpl = useCallback(() => {
     setTransformMode((prev) => {
       if (!prev) return prev;
-      const candidates = perspectiveHand.filter(prev.cardFilter).map((c) => c.id);
+      const candidates = (
+        materialZoneAllows(prev.zones, '手牌') ? perspectiveHand.filter(prev.cardFilter) : []
+      ).map((c) => c.id);
       return {
         ...prev,
         selectedCardIds: invertOrdered(candidates, prev.selectedCardIds, prev.maxCards),
@@ -212,6 +248,51 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
     setSelectedTarget(null);
   }, [setSelectedCardId, setSelectedTarget]);
 
+  // 装备区原料候选(EquipColumn 的 clickable 唯一判据):与无头枚举共享
+  // materialPoolCardsFrom——声明 zones 时严格取声明区域,未声明走旧兜底(手牌匹配
+  // 不足 minCards 时才并入装备区);返回的 id 数组排序后内容可比(EquipColumn memo
+  // comparator 按内容比较,不依赖引用)。非转化模式返回 null,供 EquipColumn 区分
+  // 「非转化模式」与「转化模式但装备区无候选(如纯手牌技)」。
+  const transformEquipCandidateIds = useMemo<readonly string[] | null>(() => {
+    if (!transformMode) return null;
+    const equipIds = new Set(
+      Object.values(perspectiveEquipment ?? {}).filter((id): id is string => typeof id === 'string'),
+    );
+    const ids = materialPoolCardsFrom(
+      perspectiveHand,
+      perspectiveEquipment,
+      view.cardMap,
+      transformMode.cardFilter,
+      transformMode.minCards,
+      transformMode.zones,
+    )
+      .filter((c) => equipIds.has(c.id))
+      .map((c) => c.id);
+    ids.sort();
+    return ids;
+  }, [
+    transformMode,
+    perspectiveHand,
+    perspectiveEquipment,
+    view.cardMap,
+  ]);
+
+  const transformSelectedEquipIds = useMemo<readonly string[]>(() => {
+    if (!transformMode) return [];
+    const equipIds = new Set(
+      Object.values(perspectiveEquipment ?? {}).filter((id): id is string => typeof id === 'string'),
+    );
+    const selected =
+      transformMode.minCards > 1
+        ? transformMode.selectedCardIds
+        : selectedCardId
+          ? [selectedCardId]
+          : [];
+    const ids = selected.filter((id) => equipIds.has(id));
+    ids.sort();
+    return ids;
+  }, [transformMode, selectedCardId, perspectiveEquipment]);
+
   return {
     transformMode,
     setTransformMode,
@@ -220,6 +301,8 @@ export function useTransformMode(p: TransformModeParams): TransformModeInteracti
     handleTransformSelectAll,
     handleTransformInvert,
     cancelTransform,
+    transformEquipCandidateIds,
+    transformSelectedEquipIds,
   };
 }
 

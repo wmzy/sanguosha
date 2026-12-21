@@ -12,7 +12,9 @@
 //   ① 主效果(指定目标 after-hook):
 //      - 触发条件:atom.source === ownerId(徐盛使用的杀)+ cardId 对应的牌名为'杀'(转化杀的
 //        影子卡 name 也是'杀')。
-//      - 询问发动;确认后从 target 手牌+装备区选 1~X 张牌(X = target 当前体力值)。
+//      - 询问发动;确认后两步选牌:先 chooseOption 选移出张数(1~X,X = target 当前体力值),
+//        再逐张 pickTargetCard 盲选(手牌只给张数/按 handIndex 取,装备明牌给 cardId)。
+//        不向使用者下发目标手牌 cardId(避免泄漏暗牌身份)。
 //      - 通过 移出至暂存区 atom 把这些牌暂存到 target.vars['界破军/移出']。
 //   ② 增伤效果(造成伤害 before-hook):
 //      - 触发条件:atom.source === ownerId + cardId 对应的牌名为'杀'(同一张杀的伤害)。
@@ -32,8 +34,8 @@
 //
 // 跨 atom 通信:
 //   - target.vars['界破军/移出']:被破军移出的牌列表(per-target),由 移出至暂存区 写、归还暂存牌 读
-//   - localVars:选牌结果 LV_CARDS 与询问上下文 CTX_TARGET/CTX_X(主流程写、respond validate/执行读);
-//     发动 confirm 的结果经等待型 atom result 传递
+//   - 三次询问(confirm / chooseOption 张数 / pickTargetCard 逐张)的结果全部经等待型 atom
+//     返回值 result 传递;respond validate 按 pending prompt 形状(选项/剩余装备/手牌数)校验
 //
 // 命名:文件名/loader key/character skill name 均为 '界破军'(避开标破军冲突,标破军尚未实现);
 //   内部 Skill.name = '破军'(OL 官方技能名,玩家可见)。
@@ -49,10 +51,11 @@ import { applyAtom } from '../core/apply'
 import { pushFrame, popFrame } from '../core/frame';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
-import { totalCardCount, isSlashCardById, ownedCardIds, equipmentCardIds } from '../util/player-query';
+import { askConfirm, defineConfirmAction, optionOf, requireRequestType } from '../util/skillRuntime';
+import { totalCardCount, isSlashCardById, equipmentCardIds } from '../util/player-query';
 import { JIEPOJUN_REMOVED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
+import { askPickTargetCardMany } from '../flows/pick-card-panel';
 
 const SKILL_ID = '界破军';
 const DISPLAY_NAME = '破军';
@@ -66,14 +69,8 @@ const EXILE_TURN_KEY = '界破军/移出回合';
 
 /** 询问 requestTypes */
 const RT_ASK_USE = `${SKILL_ID}/askUse`; // 发动?
-const RT_ASK_CARDS = `${SKILL_ID}/askCards`; // 选目标的 1~X 张牌
-
-/** localVars 键 */
-const LV_CARDS = `${SKILL_ID}/cards`; // string[]
-
-/** 询问上下文(由主流程写、respond validate 读) */
-const CTX_TARGET = `${SKILL_ID}/ctx/target`;
-const CTX_X = `${SKILL_ID}/ctx/x`;
+const RT_ASK_COUNT = `${SKILL_ID}/askCount`; // 选移出张数(1~X)
+const RT_ASK_CARDS = `${SKILL_ID}/askCards`; // 逐张盲选(手牌 handIndex / 装备 cardId)
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -88,14 +85,14 @@ export function createSkill(id: string, ownerId: number): Skill {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  // ── respond:统一处理两种询问(发动/选牌) ──
+  // ── respond:统一处理三种询问(发动 / 选张数 / 逐张选牌) ──
   registerAction(
     state,
     skill.id,
     ownerId,
     'respond',
     (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [RT_ASK_USE, RT_ASK_CARDS], {
+      const check = requireRequestType(st, ownerId, [RT_ASK_USE, RT_ASK_COUNT, RT_ASK_CARDS], {
         mismatchError: '当前不是界破军回应',
       });
       if (check.error) return check.error;
@@ -105,34 +102,36 @@ export function onInit(skill: Skill, state: GameState) {
         // choice=true/false
         return null;
       }
-      // RT_ASK_CARDS: {cardIds: string[]},长度 1~X,均在目标手牌或装备区
-      const cardIds = params.cardIds;
-      if (!Array.isArray(cardIds)) return '需要选择牌';
-      const promptTarget = st.localVars[CTX_TARGET] as number | undefined;
-      const promptX = st.localVars[CTX_X] as number | undefined;
-      if (typeof promptTarget !== 'number') return '询问上下文异常';
-      const targetPlayer = st.players[promptTarget];
-      if (!targetPlayer) return '目标不存在';
-      const equipSet = new Set(equipmentCardIds(targetPlayer));
-      for (const id of cardIds) {
-        if (typeof id !== 'string') return 'cardIds 必须为字符串数组';
-        if (!targetPlayer.hand.includes(id) && !equipSet.has(id)) return '牌不在目标区域';
+      const slot = st.pendingSlots.get(ownerId);
+      const prompt = (slot?.atom as { prompt?: { type?: string; options?: Array<{ value: string }>; equipment?: Array<{ cardId: string }>; handCount?: number } } | undefined)?.prompt;
+
+      if (rt === RT_ASK_COUNT) {
+        if (prompt?.type !== 'chooseOption') return '询问上下文异常';
+        const option = params.option;
+        if (typeof option !== 'string') return '需要选择移出张数';
+        if (!(prompt.options ?? []).some((o) => o.value === option)) return '移出张数超出范围';
+        return null;
       }
-      // 长度 1~X(至少 1 张,至多 X 张)
-      if (cardIds.length < 1) return '至少选择 1 张牌';
-      if (typeof promptX === 'number' && cardIds.length > promptX) {
-        return `至多选择 ${promptX} 张牌`;
+      // RT_ASK_CARDS:单张选择——装备 {zone:'equipment',cardId} / 手牌盲选 {zone:'hand',handIndex}
+      if (prompt?.type !== 'pickTargetCard') return '询问上下文异常';
+      if (params.zone === 'equipment') {
+        if (typeof params.cardId !== 'string') return '需要选择一张装备牌';
+        if (!(prompt.equipment ?? []).some((e) => e.cardId === params.cardId)) {
+          return '牌不在目标装备区';
+        }
+        return null;
       }
-      // 不能重复
-      if (new Set(cardIds).size !== cardIds.length) return '不能重复选牌';
-      return null;
+      if (params.zone === 'hand') {
+        const handIndex = params.handIndex;
+        if (typeof handIndex !== 'number' || !Number.isInteger(handIndex) || handIndex < 0) {
+          return '手牌位置不合法';
+        }
+        if (handIndex >= (prompt.handCount ?? 0)) return '手牌位置超出范围';
+        return null;
+      }
+      return '需要选择手牌或装备牌';
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === RT_ASK_CARDS) {
-        st.localVars[LV_CARDS] = params.cardIds;
-      }
-    },
+    async () => {},
   );
 
   // ── 主效果:指定目标 after-hook ──
@@ -164,37 +163,40 @@ export function onInit(skill: Skill, state: GameState) {
       });
       if (useConfirmed !== true) return;
 
-      // ── 2. 询问选 1~X 张牌 ──
+      // ── 2. 先选移出张数(1~maxPick),再逐张盲选(不泄漏目标手牌 cardId) ──
       // 重新读取(防御 pending 期间状态变化)
       const targetNow = ctx.state.players[target];
       if (!targetNow?.alive) return;
       const Xnow = Math.min(X, getHealthValue(targetNow));
       if (Xnow <= 0) return;
-      const available = ownedCardIds(targetNow);
-      if (available.length === 0) return;
+      const maxPick = Math.min(Xnow, totalCardCount(targetNow));
+      if (maxPick <= 0) return;
 
-      delete ctx.state.localVars[LV_CARDS];
-      ctx.state.localVars[CTX_TARGET] = target;
-      ctx.state.localVars[CTX_X] = Xnow;
-      await applyAtom(ctx.state, {
+      const countResponse = await applyAtom(ctx.state, {
         type: '请求回应',
-        requestType: RT_ASK_CARDS,
+        requestType: RT_ASK_COUNT,
         target: ownerId,
         prompt: {
-          type: 'distribute',
-          mode: 'select',
-          title: `破军:选择 ${targetNow.name} 的 1~${Xnow} 张牌移出游戏(可从手牌或装备区)`,
-          // 静态列出目标当前所有牌(供前端展示;真实面杀手牌为暗牌,前端可渲染牌背)
-          cardIds: available,
-          minTotal: 1,
-          maxTotal: Xnow,
+          type: 'chooseOption',
+          title: `破军:选择移出 ${targetNow.name} 的牌数(1~${maxPick})`,
+          options: Array.from({ length: maxPick }, (_, i) => ({
+            value: String(i + 1),
+            label: `移出 ${i + 1} 张牌`,
+          })),
         },
         timeout: TIMEOUT_SEC.respondDefault,
       });
+      const count = Number(optionOf(countResponse?.result ?? undefined));
+      if (!Number.isInteger(count) || count < 1 || count > maxPick) return; // 超时/无效 → 不发动
 
-      const pickedRaw = ctx.state.localVars[LV_CARDS];
-      const picked = Array.isArray(pickedRaw) ? (pickedRaw as string[]) : [];
-      if (picked.length === 0) return; // 未选牌(不应发生,validate 已挡)
+      const targetForPick = ctx.state.players[target];
+      if (!targetForPick?.alive) return;
+      const picked = await askPickTargetCardMany(ctx.state, ownerId, target, targetForPick, {
+        requestType: RT_ASK_CARDS,
+        title: `破军:选择 ${targetForPick.name} 的牌移出游戏`,
+        count,
+      });
+      if (!picked || picked.length === 0) return;
 
       // ── 3. 通过 移出至暂存区 atom 把牌暂存到 target.vars ──
       await applyAtom(ctx.state, {

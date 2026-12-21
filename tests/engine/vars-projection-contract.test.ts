@@ -193,73 +193,7 @@ const ENGINE_ONLY_KEYS: ReadonlyArray<{ key: string; reason: string }> = [
 /** 真实客户端盲区登记表：引擎判据读取但未投影到 GameView，客户端无法同步禁用/提示
  *  (客户端枚举器会产出引擎必拒或无效的动作)。它们允许测试通过，但必须显式上报；每条同样
  *  带理由且不得过期。修复(投影到 view 或移动判据)属于后续工作。 */
-const KNOWN_GAPS: ReadonlyArray<{ key: string; reason: string }> = [
-  {
-    key: '往烈/禁出牌',
-    reason:
-      '往烈发动「不可响应」后本阶段禁出牌；isCardBanned 在 validateUseCard / 借刀杀人 validate 拒绝后续出牌，但 view 只投影了首张无距离键，未投影禁出牌状态 → 客户端仍显示可用牌、提交被拒。',
-  },
-  {
-    key: '决堰/废除:*',
-    reason:
-      '决堰废除装备栏的永久标记未投影；onMount chooseOption 恒列出武器/防具/坐骑/宝物 4 个选项，validate canAbolishGroup 拒绝「该装备栏已全部废除」→ 客户端/无头枚举仍会提交已全废的栏位。',
-  },
-  {
-    key: '仁德/givenTargets',
-    reason:
-      '界仁德本回合已给过牌的目标列表未投影；distribute prompt 不携带「仅一名目标 + 每名角色每回合限一次」约束，extraValidate 拒绝重复目标或多目标 → 客户端可在 distribute 面板选出必拒组合。',
-  },
-  {
-    key: '拒战/禁对',
-    reason:
-      '拒战禁制对列表未投影；引擎在 成为目标 before-hook cancel 被禁目标的结算，客户端/无头枚举仍可选被禁目标并出牌（牌结算被跳过），目标过滤与引擎判定不一致。',
-  },
-  {
-    key: '乱武/used',
-    reason:
-      '限定技已使用标记存于 player.vars 未投影（view.turnUsage 每回合清空，无法承载整局一次标记）；乱武 onMount 的 activeWhen 恒为 defaultPlayActive，已用后按钮仍在，validate 拒绝「乱武已使用过」。',
-  },
-  {
-    key: '奇谋/used',
-    reason:
-      '限定技已使用标记存于 player.vars 未投影；奇谋 onMount 的 activeWhen 恒为 defaultPlayActive，已用后按钮仍在，validate 拒绝「奇谋已使用过(限定技)」。',
-  },
-  {
-    key: '界焚城/used',
-    reason:
-      '限定技已使用标记存于 player.vars 未投影；界焚城 onMount 的 activeWhen 恒为 defaultPlayActive，已用后按钮仍在，validate 拒绝「焚城已使用过(限定技)」。',
-  },
-  {
-    key: '界献州/used',
-    reason:
-      '限定技已使用标记存于 player.vars 未投影；界献州 onMount 只检查装备区非空，注释明确「已使用由后端 validate 兜底」→ 已用后按钮仍在，validate 拒绝。',
-  },
-  {
-    key: '界解烦/used',
-    reason:
-      '限定技已使用标记存于 player.vars 未投影；界解烦 onMount 的 activeWhen 恒为 defaultPlayActive，注释明确「已使用由后端 validate 兜底拦截」→ 已用后按钮仍在，validate 拒绝。',
-  },
-  {
-    key: '雄乱/used',
-    reason:
-      '限定技已使用标记存于 player.vars 未投影；雄乱 onMount 的 activeWhen 恒为 defaultPlayActive，已用后按钮仍在，validate 拒绝「雄乱已使用过(限定技)」。',
-  },
-  {
-    key: '醇醪/醇',
-    reason:
-      '界醇醪「醇」牌数量(player.vars)未投影；求桃 respond 按钮由 declareAlternativeResponse / makeConfirmMount(respondFor 桃/求桃) 随 pending 显示，validate 检查醇数 ≥ X 拒绝「醇数不足」→ 醇不够时按钮仍可提交被拒。',
-  },
-  {
-    key: '醇醪/usedThisRound',
-    reason:
-      '界醇醪本轮以此法用酒次数未投影，X=usedThisRound+1 同时参与 respond validate 与 execute；客户端看不到 X 与是否有足够醇，无法判断本次救援能否发动。',
-  },
-  {
-    key: '醇醪/lastRound',
-    reason:
-      '界醇醪轮次重置标记未投影，与 usedThisRound 共同决定 X；客户端看不到 X 与是否有足够醇，无法判断本次救援能否发动。',
-  },
-];
+const KNOWN_GAPS: ReadonlyArray<{ key: string; reason: string }> = [];
 
 // ─── 通用 AST 工具 ─────────────────────────────────────────
 

@@ -345,6 +345,26 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   手牌可点、技能按钮与变体激活（`activeSkillKeys`，内容可比）、目标可选、能否提交、回应候选一律从索引派生；
   组件与工具不要再直接用 `isActiveAction`/`activeWhen` 判激活（会漂移出「按钮亮了但引擎必拒」）。
   新增 prompt 类型或动作形态时扩展枚举器（同时修复 AI），不要在 hook 或组件里补第二份策略。
+- **影响动作合法性的技能状态用标签，不用 vars**：整局/多回合的状态（限定技已用、决堰废除栏位、禁出牌、
+  本轮已用牌名）以 `player.tags` 为唯一权威存储——`validate` 读 `state.players[i].tags`，onMount 的
+  `activeWhen` / `targetFilter` 读 `view.players[i].tags`，执行时经 `加标签` / `去标签` atom 写入（这两个
+  atom 上没有 hook，`void applyAtom(...)` 在第一个 await 之前同步生效并发布视图事件）；回合内的状态走
+  「回合用量」通道。直接写 `player.vars` 的键不得作为 validate 判据
+  （`tests/engine/vars-projection-contract.test.ts`）。「结束阶段 / 弃牌阶段你可以…」的可选技能没有主动
+  动作窗口，用 `registerPhaseStartHook(…, '回合结束')` + `askConfirm`（克己 / 据守先例）。
+- **枚举器消费的声明能力**（浏览器 / 无头 / AI / bot 共用，引擎 validate 是权威）：选项级
+  `ChooseOptionPrompt.options[i].activeWhen`（保留原始下标）、转化原料区域 `CardFilter.zones`、
+  `DistributePrompt.maxTargets`、声明编码进 actionType（`use:红` / `transform:黑`）、转化动作的
+  `requireProducedUsable`；`viewEffectiveDistance` / `viewCanAttack` / `viewCanSlash` 带牌才严格（枚举器
+  必须传牌）；观察者不枚举他人单播 pending 的回应；求桃分支评估救援技的 `activeWhen`。详见
+  `docs/architecture/引擎架构.md` §4.9。
+- **cardId 编码牌面，视图 / 事件带出 id 即泄漏牌面**：扣牌、拼点扣置、暂存区的牌经 `core/face-down.ts`
+  的暗置登记簿过滤（`isCardVisibleTo` / `visibleCardMap` / `cardMapSync` / `buildView` 同源），入弃牌堆
+  统一清记录；需要「不知道牌面的选择」用 `flows/pick-card-panel.ts` 的 `askPickTargetCard(Many)`（只下发
+  `handCount` 与 `handIndex`），不要用 distribute 下发目标手牌 cardIds。
+- **生产 bot 与测试 harness 共用循环保护**：`src/ai/loopGuard.ts`（同一局面指纹连续重复时排除无进展
+  动作，如无人应答的激将）；只作用于 bot 座次，人类座次不受影响。`ai-mcp` 的技能目录随技能签名变化
+  清空重注册（同浏览器 `useSkillActions`）。
 - **跨模块业务 vars 键声明在 `rules/vars-keys.ts`**：被 ≥2 个模块读写的键（技能 ↔ 引擎原子/流程/视图，或
   标 ↔ 界）必须用 `vars-keys.ts` 的常量，禁止在别处再写同值字面量（`turnUsage-projection-meta.test.ts`
   守住常量值唯一）；只在本技能内部使用的键仍按「技能名/属性」就近写。引擎判据读取的 vars 键必须对视图
@@ -421,6 +441,13 @@ pnpm test:watch        # 监听模式
 叠加路径过滤必须写成 `--changed=HEAD <路径…>`（等号给 `--changed` 赋值）；`--changed <路径>`（空格分隔）会把
 路径当成变更集本身而忽略过滤。用 fs/AST 扫源码的静态契约测试不 import 被守护文件，必须加一行
 `void import.meta.glob('../../src/engine/**/*.ts');` 把源码登记进模块图，否则只改源码时 `--changed` 不会选中它。
+
+`tests/integration/enumeration-contract.test.ts` 是常驻的多种子枚举契约（默认 40 局，约 20 秒）：随机 5–8 名
+武将打完整局，每个稳定点把全部候选座位的枚举动作过一遍引擎 validate，断言零漂移、零引擎 error、零停滞。
+出现新的「技能 / 卡牌 / prompt 形态」漂移时按失败消息里的 `skillId:actionType:reason` 与样例 params 定位；
+`ENUM_CONTRACT_GAMES=<n>` 调局数，`ENUM_CONTRACT_ONLY=<i,j>` 定向复现，`ENUM_CONTRACT_SKIP=1` 仅限修复进行中
+的定向调试。测试夹具直接驱动引擎开局时，启动第一回合的三个 atom 必须包在 `runDetached(state, …)` 里
+（与 dispatch 的 execute 同款记账），否则主公首个自动阶段的技能询问会挂到 30 秒真实超时并被绕过。
 
 ## 文件结构
 

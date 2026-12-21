@@ -163,13 +163,13 @@ export function defineTurnScopedViewKey(skill: string, attr: string): TurnScoped
 
 /** 拼点赢后本回合对其用牌无距离限制(值=目标座次)。写:界陷阵(WIN_VAR 别名);读:viewDistance。 */
 export const XIANZHEN_WIN_TARGET_VIEW_KEY = defineTurnScopedViewKey('陷阵', 'winTarget').viewKey;
-/** 本回合弃置牌花色数组(同花色牌无距离/次数限制,前端宽松放行)。写:成略(SUITS_VAR 别名);读:viewDistance。 */
+/** 本回合弃置牌花色数组(同花色牌无距离/次数限制;viewDistance / viewCanSlash 带牌按花色严格判定)。写:成略(SUITS_VAR 别名);读:viewDistance、action-active。 */
 export const CHENGLUE_SUITS_VIEW_KEY = defineTurnScopedViewKey('成略', 'suits').viewKey;
 /** 选项②激活:杀无距离限制。写:界将驰(CHOICE2_VAR 别名);读:viewDistance。 */
 export const JIANGCHI_CHOICE2_VIEW_KEY = defineTurnScopedViewKey('将驰', 'choice2').viewKey;
 /** 弃牌后本回合攻击范围无限。写:界弓骑(ACTIVE_VAR 别名);读:viewDistance。 */
 export const GONGQI_ACTIVE_VIEW_KEY = defineTurnScopedViewKey('界弓骑', 'active').viewKey;
-/** 额外出牌阶段获得的杀无距离限制。写:界当先(NORANGE_ACTIVE_KEY 别名);读:viewDistance。 */
+/** 额外出牌阶段获得的杀无距离限制(值 = 该张杀的 cardId)。写:界当先(NORANGE_ACTIVE_KEY 别名);读:viewDistance。 */
 export const DANGXIAN_NO_RANGE_VIEW_KEY = defineTurnScopedViewKey('当先', 'noRangeActive').viewKey;
 /** 拼点赢后本回合攻击范围无限(值=发起者座次)。写:天义;读:viewDistance。 */
 export const TIANYI_WIN_VIEW_KEY = defineTurnScopedViewKey('天义', 'win').viewKey;
@@ -341,7 +341,19 @@ export const BUQU_ALIVE_KEY = '不屈/存活';
 export const BUQU_CREATED_KEY = '不屈/创牌';
 export const YIJUE_PLAY_BLOCKED_KEY = '义绝/禁出牌';
 export const WANGLIE_PLAY_BLOCKED_KEY = '往烈/禁出牌';
+/** 「禁出牌」标签全集:引擎 `isCardBanned`(skills/cards/validate.ts)与前端选牌动作的 `activeWhen`
+ *  (skills/cards/use-card.ts 的 onMount)共用同一判据——命中任一即不可使用牌。新增禁出牌来源只改这里。 */
+export const PLAY_BLOCK_TAGS: readonly string[] = [YIJUE_PLAY_BLOCKED_KEY, WANGLIE_PLAY_BLOCKED_KEY];
+/** 拒战:本回合禁制对的投影。每个 from 座次的 view.turnUsage[KEY] = 禁其对之使用牌的 to 列表
+ *  (权威存 turn.vars,随「回合结束」清空);客户端目标候选(targetCandidates)据此剔除被禁目标。 */
+export const JUZHAN_FORBIDDEN_KEY = '拒战/禁对';
+/** 转化放置的延时锦囊在目标身上的标签前缀(判定区判重:原生牌按 pendingTricks 牌名,转化牌按标签,
+ *  判据与 pendingTricks 取交集,过期标签无害)。写:国色/界国色、断粮/界断粮;
+ *  读:对应技能的 validate / targetFilter,以及原生牌 cards/_delayedSkipEffect 的 targetFilter。 */
+export const GUOSE_LEBUSI_TRICK_TAG_PREFIX = '国色/乐不思蜀:';
+export const DUANLIANG_TRICK_TAG_PREFIX = '断粮/兵粮寸断:';
 export const SHAN_SUIT_LIMIT_KEY = '闪/色限制';
+/** 乱武/界乱武 限定技已用标记。现作标签名使用(player.tags,经「加标签」atom 写入并投影到视图),不写 vars。 */
 export const LUANWU_USED_KEY = '乱武/used';
 export const JIELUANWU_SLASHED_KEY = '界乱武/出杀';
 export const RENDE_BASIC_USED_KEY = '仁德/basicUsed';

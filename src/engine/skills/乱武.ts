@@ -3,7 +3,7 @@
 //
 // 实现:
 //   - use action(主动,限定技):出牌阶段、自己回合、无阻塞 pending、存活、未使用过。
-//     立即标记 player.vars['乱武/used']=true(限定技,整局一次,防重入)。
+//     立即打标签 '乱武/used'(「加标签」atom,限定技,整局一次,防重入;标签经 view.players[].tags 投影,已用即隐藏按钮)。
 //   - 从贾诩下家起,按座次依次遍历每个其他存活角色 P:
 //       1. 计算 P 到所有其他存活角色(含贾诩)的有效距离,取最小者 → "最近角色"集合。
 //       2. 请求回应(询问 requestType 由调用方注入,标 '乱武/出杀' / 界 '界乱武/出杀'):
@@ -21,7 +21,7 @@
 //     后端 respond validate 权威校验)。
 //   - 强制出的杀不计入 turn.vars['杀/quota'](技能效果,非主动出杀,不调 incSlashUsed)。
 //   - "无法如此做"按 pass/超时 = 失去 1 体力(描述语义:无杀或不出即失血)。
-//   - 限定技标记用 player.vars(整局永久),非 turn.vars。
+//   - 限定技标记用 player.tags 标签(整局永久;经「加标签」atom 进视图,activeWhen 据此隐藏已用按钮),不写 vars。
 //
 // 本文件同时导出乱武族共享核心(nearestOthers/validateLuanwuUse/runLuanwuMainLoop/
 // validateLuanwuSlashRespond/defineLuanwuSlashRespondAction):
@@ -47,7 +47,8 @@ import {
 import { LUANWU_USED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-const USED_KEY = LUANWU_USED_KEY;
+/** 限定技已用标签(标/界共享;值沿用 vars-keys 注册常量,validate 与 activeWhen 同读)。 */
+const USED_TAG = LUANWU_USED_KEY;
 const REQUEST_TYPE = '乱武/出杀';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -77,11 +78,11 @@ export function nearestOthers(state: GameState, p: number): number[] {
   return result;
 }
 
-/** use action 前置校验(标/界逐字相同;限定技标记共享 player.vars['乱武/used'])。 */
+/** use action 前置校验(标/界逐字相同;限定技已用标记共享标签 '乱武/used')。 */
 export function validateLuanwuUse(st: GameState, ownerId: number): string | null {
   const playError = engineCanPlayNowReason(st, ownerId);
   if (playError) return playError;
-  if (st.players[ownerId]?.vars[USED_KEY]) return '乱武已使用过(限定技)';
+  if (st.players[ownerId]?.tags.includes(USED_TAG)) return '乱武已使用过(限定技)';
   // 至少需要 1 名其他存活角色才有意义
   const others = st.players.filter((p) => p.alive && p.index !== ownerId);
   if (others.length === 0) return '场上没有其他角色';
@@ -188,8 +189,8 @@ export function onInit(skill: Skill, state: GameState) {
       validateLuanwuUse(st, ownerId),
     async (st: GameState, _params: Record<string, Json>) => {
       const from = ownerId;
-      // 限定技标记:第一个 await 前设置,防 dispatch 重入
-      st.players[from].vars[USED_KEY] = true;
+      // 限定技标记:第一个 await 前打标签(「加标签」无 hook,同步生效并发布视图事件),防 dispatch 重入
+      void applyAtom(st, { type: '加标签', player: from, tag: USED_TAG });
       await pushFrame(state, '乱武', from, {});
       try {
         await runLuanwuMainLoop(st, from, REQUEST_TYPE);
@@ -212,7 +213,8 @@ export function onMount(skill: Skill, api: FrontendAPI) {
   defineConfirmAction(api, 'use', {
     label: '乱武',
     title: '乱武(限定技):令所有其他角色依次对距离最近者出杀,无法如此做者失去1点体力',
-    activeWhen: (ctx) => defaultPlayActive(ctx),
+    activeWhen: (ctx) =>
+      defaultPlayActive(ctx) && !ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(USED_TAG),
   });
   // respond:被乱武问询的角色选杀+最近目标。前端按 pending prompt 渲染。
   defineLuanwuSlashRespondAction(api);

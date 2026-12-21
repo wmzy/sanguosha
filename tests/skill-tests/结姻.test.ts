@@ -14,6 +14,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { isJieyinTarget } from '../../src/engine/skills/结姻';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Card, GameState, TurnPhase } from '../../src/engine/types';
 
 function buildState(opts: {
@@ -215,5 +219,82 @@ describe('结姻', () => {
     expect(harness.state.players[0].health).toBe(3);
     // P1 仍正常回血
     expect(harness.state.players[1].health).toBe(4);
+  });
+
+  // ─── 10. 契约盲区回归:手牌不足两张不枚举 action ──────────
+
+  it('契约盲区回归:手牌不足两张 → activeWhen 关、不枚举结姻、审计为空', async () => {
+    const state = buildState({ p0Hand: ['h1'] });
+    state.players[0].skills.push('回合管理');
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const def = skillActions.find((a) => a.skillId === '结姻' && a.actionType === 'use');
+    expect(def).toBeDefined();
+
+    const view = buildView(harness.state, 0);
+    expect(def?.activeWhen?.({ view, perspectiveIdx: 0 })).toBe(false);
+    const actions = enumerateBotActions(view, 0, skillActions);
+    expect(actions.some((a) => a.message.skillId === '结姻')).toBe(false);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+  });
+
+  // ─── 11. 契约盲区回归:targetFilter 同源过滤非法目标 + 枚举可直接提交 ──
+
+  it('契约盲区回归:目标经同源谓词过滤(仅已受伤男性),枚举动作被引擎接受且审计为空', async () => {
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: '孙尚香',
+          character: '孙尚香',
+          health: 2,
+          maxHealth: 3,
+          hand: ['h1', 'h2'],
+          skills: ['结姻', '回合管理'],
+        }),
+        // P1 曹操:已受伤男性 → 合法
+        makePlayer({ index: 1, name: 'P1', character: '曹操', health: 3, maxHealth: 4 }),
+        // P2 甄姬:已受伤女性 → 非法
+        makePlayer({ index: 2, name: 'P2', character: '甄姬', health: 2, maxHealth: 3 }),
+        // P3 刘备:满血男性 → 非法
+        makePlayer({ index: 3, name: 'P3', character: '刘备', health: 4, maxHealth: 4 }),
+      ],
+      cardMap: {
+        h1: makeCard('h1', '闪', '♦', '2'),
+        h2: makeCard('h2', '杀', '♠', '3'),
+      },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const def = skillActions.find((a) => a.skillId === '结姻' && a.actionType === 'use');
+    expect(def).toBeDefined();
+
+    const view = buildView(harness.state, 0);
+    // 同源纯谓词与 view 投影一致
+    expect(view.players.map((p) => isJieyinTarget(p))).toEqual([false, true, false, false]);
+    expect(def?.activeWhen?.({ view, perspectiveIdx: 0 })).toBe(true);
+
+    const actions = enumerateBotActions(view, 0, skillActions);
+    const jieyin = actions.filter((a) => a.message.skillId === '结姻');
+    expect(jieyin).toHaveLength(1);
+    // 只枚举出 P1(曹操)作为合法目标
+    expect(jieyin[0].validTargets).toEqual([1]);
+    expect(jieyin[0].message.params).toEqual({
+      allocation: [{ target: 1, cardIds: ['h1', 'h2'] }],
+    });
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    // 枚举出的动作可直接提交并被引擎接受(端到端)
+    const P0 = harness.player('孙尚香');
+    await P0.triggerAction(jieyin[0].message.skillId, jieyin[0].message.actionType, jieyin[0].message.params);
+    expect(harness.state.players[0].health).toBe(3);
+    expect(harness.state.players[1].health).toBe(4);
+    expect(harness.state.players[0].hand).toEqual([]);
   });
 });

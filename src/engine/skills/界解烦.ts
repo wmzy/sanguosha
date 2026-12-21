@@ -11,9 +11,9 @@
 //
 // 实现要点:
 //   - 限定技 registerAction 'use':参数 { target }(任一存活角色,可为自己)。
-//   - 整局一次:player.vars['界解烦/used'](永久,不被 回合结束 atom 清空)。
+//   - 整局一次:player.tags 标签 '界解烦/used'(永久,不被 回合结束 atom 清空;经「加标签」atom 投影到 view.players[].tags)。
 //   - 第一轮重置:发动时若 state.turn.round === 1,设 turn.vars['界解烦/resetOnEnd']=ownerId;
-//     回合结束 after-hook 见此标记则清空 USED_KEY(限定技"视为未发动过")。
+//     回合结束 before-hook 见此标记则用「去标签」atom 清空已用标签(限定技"视为未发动过",下一回合按钮重新出现)。
 //   - "所有攻击范围内包含其的角色":遍历存活其他角色 P,检查 inAttackRange(state, P, target)。
 //     依 inAttackRange 语义(P===target 返回 false),target 自身不在受影响集合内。
 //   - 每个受影响角色依次(按座次顺序)请求回应,二选一:
@@ -48,9 +48,9 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const SKILL_ID = '界解烦';
 const DISPLAY_NAME = '解烦';
 
-/** player.vars key:限定技已用(永久,不被 回合结束 atom 清空) */
-const USED_KEY = `${SKILL_ID}/used`;
-/** turn.vars key:第一轮发动标记(回合结束 hook 据此清空 USED_KEY) */
+/** 限定技已用标签(player.tags;经「加标签」/「去标签」atom 投影到 view.players[].tags) */
+const USED_TAG = `${SKILL_ID}/used`;
+/** turn.vars key:第一轮发动标记(回合结束 hook 据此用「去标签」清空已用标签) */
 const RESET_ON_END_VAR = `${SKILL_ID}/resetOnEnd`;
 
 // 询问 requestType(每个受影响角色独立):`界解烦/choose/<seatId>`
@@ -108,7 +108,7 @@ export function onInit(skill: Skill, state: GameState) {
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
-      if (st.players[ownerId]?.vars[USED_KEY] === true)
+      if (st.players[ownerId]?.tags.includes(USED_TAG))
         return '解烦已发动过(限定技)';
       const target = params.target as number | undefined;
       if (typeof target !== 'number') return '需要指定目标';
@@ -119,8 +119,8 @@ export function onInit(skill: Skill, state: GameState) {
       const from = ownerId;
       const target = params.target as number;
 
-      // 标记限定技已用(永久 player.vars)。即便后续询问异常也算用过。
-      st.players[from].vars[USED_KEY] = true;
+      // 标记限定技已用(永久标签;「加标签」无 hook,同步生效并发布视图事件)。即便后续询问异常也算用过。
+      void applyAtom(st, { type: '加标签', player: from, tag: USED_TAG });
       // 第一轮发动:设 turn-scoped 重置标记。
       // state 存座次(from),view 投影 true——两侧值不同,不可用 setTurnVarUsage,走纯投影。
       if (st.turn.round === 1) {
@@ -218,7 +218,7 @@ export function onInit(skill: Skill, state: GameState) {
     );
   }
 
-  // ── 回合结束 before-hook:第一轮发动的解烦,清空 USED_KEY(视为未发动) ──
+  // ── 回合结束 before-hook:第一轮发动的解烦,用「去标签」清空已用标签(视为未发动) ──
   //   注:用 before-hook 而非 after-hook,因 回合结束 atom 的 apply 会清空 turn.vars。
   //   before-hook 在 apply 之前执行,turn.vars[RESET_ON_END_VAR] 仍可读。
   registerBeforeHook(
@@ -228,8 +228,8 @@ export function onInit(skill: Skill, state: GameState) {
     '回合结束',
     async (ctx): Promise<void> => {
       if (ctx.state.turn.vars[RESET_ON_END_VAR] !== ownerId) return;
-      // 清空限定技已用标记(视为未发动过)
-      delete ctx.state.players[ownerId].vars[USED_KEY];
+      // 清空限定技已用标签(视为未发动过;「去标签」无 hook,同步生效并发布视图事件)
+      await applyAtom(ctx.state, { type: '去标签', player: ownerId, tag: USED_TAG });
       // turn.vars 由 回合结束 atom apply 阶段清空(RESET_ON_END_VAR 随之消失)
     }, { ownerIs: 'player' },
   );
@@ -248,10 +248,10 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
         filter: (_view, _t) => true, // 任意存活角色(后端 validate 校验)
       },
     },
-    activeWhen: (ctx) => defaultPlayActive(ctx),
-    // 限定技"已使用"由后端 validate(player.vars[USED_KEY])兜底拦截;
-    // view.turnUsage 每回合被「回合结束」atom 整体清空,无法承载整局一次的持久标记,
-    // 故不在此读取(与 乱武/界乱武/界焚城/界献州 等限定技一致)。
+    // 限定技已用标签经 view.players[].tags 投影(第一轮发动后回合结束的 before-hook 会用
+    // 「去标签」atom 清掉它,下一回合按钮重新出现)。
+    activeWhen: (ctx) =>
+      defaultPlayActive(ctx) && !ctx.view.players[ctx.perspectiveIdx]?.tags?.includes(USED_TAG),
   });
   defineConfirmAction(api, 'respond', {
     label: DISPLAY_NAME,

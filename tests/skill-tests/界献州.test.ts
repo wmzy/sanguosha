@@ -100,7 +100,7 @@ describe('界献州', () => {
     // owner 回 2 血(1 → 3)
     expect(harness.state.players[0].health).toBe(3);
     // 限定技已使用标记
-    expect(harness.state.players[0].vars['界献州/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界献州/used');
   });
 
   // ─── 2. happy path(造伤):目标选造伤 → 选 1 名范围内角色 → 受 1 伤 ────
@@ -166,7 +166,7 @@ describe('界献州', () => {
     expect(harness.state.players[0].health).toBe(1);
     // P2 未受伤
     expect(harness.state.players[2].health).toBe(4);
-    expect(harness.state.players[0].vars['界献州/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界献州/used');
   });
 
   // ─── 3. 造伤选 0 名(放弃) ───────────────────────────────
@@ -214,7 +214,7 @@ describe('界献州', () => {
     // 无伤害发生
     expect(harness.state.players[0].health).toBe(2);
     expect(harness.state.players[1].health).toBe(4);
-    expect(harness.state.players[0].vars['界献州/used']).toBe(true);
+    expect(harness.state.players[0].tags).toContain('界献州/used');
   });
 
   // ─── 4. 限定技已使用 → 拒绝 ─────────────────────────────
@@ -244,7 +244,7 @@ describe('界献州', () => {
     });
     await harness.setup(state);
     // 手动标记限定技已使用
-    harness.state.players[0].vars['界献州/used'] = true;
+    harness.state.players[0].tags.push('界献州/used');
     harness.rebuildViews();
 
     const P0 = harness.player('P0');

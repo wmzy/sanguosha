@@ -30,7 +30,6 @@ import { mutateCard } from '../core/card-map';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { registerAfterHook } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
-import { getCardEffect } from './cards';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
 import type { SkillModule } from '../types';
 import {
@@ -102,17 +101,8 @@ function transformUsed(state: GameState, ownerId: number): boolean {
   return !!state.players[ownerId]?.vars[TRANSFORM_USED_KEY];
 }
 
-/** 声明的牌名此刻能否被主动使用(与 使用牌 的 onMount 同源判据):
- *  timing='生效前' 的纯回应牌(闪/无懈可击)无主动 use 入口;牌自身 activeWhen 不满足
- *  (如 桃 需自己已受伤)时同样不可用 —— 这类声明点了会走到死路(主 action 不存在/被拒)。 */
-function declaredUsable(ctx: ActionContext, name: string): boolean {
-  const effect = getCardEffect(name);
-  if (!effect) return true; // 未注册 card-effect(装备等)按可用处理
-  if (effect.timing === '生效前') return false;
-  return !effect.activeWhen || effect.activeWhen(ctx);
-}
-
-/** 基础激活条件(未用次数 + 有手牌),叠加声明牌名自身的可用性 */
+/** 基础激活条件(未用次数 + 有手牌);声明牌名自身的可用性(闪无主动 use 入口 /
+ *  桃需自己已受伤 / 杀需有出杀次数与合法目标)由 requireProducedUsable 统一追加。 */
 function baseActiveWhen(ctx: ActionContext): boolean {
   if (!defaultPlayActive(ctx)) return false;
   const p = ctx.view.players[ctx.perspectiveIdx];
@@ -129,6 +119,9 @@ function transformOptionsOf(outputName: string): TransformActionOptions {
   return {
     outputName,
     actionType: `${TRANSFORM_ACTION_PREFIX}${outputName}`,
+    // 产出牌此刻不可主动使用(闪/无懈无主动 use 入口、桃未受伤、杀无次数/无目标)时
+    // validate 拒绝(与枚举器 resolveProducedAction 同源判据,纯只读,不做试执行)
+    requireProducedUsable: true,
     // validate 逐条件独立文案,故全量自定义
     validate: (st, ownerId, params): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -168,7 +161,7 @@ function transformOptionsOf(outputName: string): TransformActionOptions {
         description: '出牌阶段限一次;若上一张牌有花色,此牌视为与之同花色',
         cardFilter: { filter: () => true, min: 1, max: 1 },
       },
-      activeWhen: (ctx) => baseActiveWhen(ctx) && declaredUsable(ctx, outputName),
+      activeWhen: baseActiveWhen,
     },
   };
 }
@@ -259,8 +252,9 @@ async function checkAndPromptDraw(st: GameState, ownerId: number, card: Card): P
 
 export function onMount(_skill: Skill, api: FrontendAPI) {
   // 每个声明牌名一个 action(与后端 `transform:<牌名>` 一一对应)。
-  // 声明牌名的按钮还需该牌此刻可用:渐营允许声明【闪】(纯回应牌),但闪无主动 use 入口,
-  // 「当闪使用」在出牌阶段是死路 → 不渲染该按钮(与无头枚举的跳过判据同源)。
+  // 声明牌名的按钮还需该牌此刻可用(requireProducedUsable 包装):渐营允许声明【闪】
+  // (纯回应牌),但闪无主动 use 入口,「当闪使用」在出牌阶段是死路 → 不渲染该按钮
+  // (与后端 validate 同一判据、与无头枚举的跳过判据同源)。
   for (const outputName of ALLOWED_NAMES) {
     mountTransformAction(api, SKILL_ID, transformOptionsOf(outputName));
   }

@@ -41,6 +41,51 @@ const damageVar = (ownerId: number) => `${SKILL_ID}/伤害/${ownerId}`;
 /** turn.vars key:本回合 owner 是否弃置过牌 */
 const discardVar = (ownerId: number) => `${SKILL_ID}/弃置/${ownerId}`;
 
+// 用 type 字面量(而非 interface):需要直接写入 localVars: Record<string, Json>(隐式索引签名)。
+type PickPartition = {
+  gained: string[];
+  topOrder: string[];
+};
+
+/** 归一 pick 参数:接受两种等价形状——
+ *  ① 完整划分 { gained, topOrder }(显式形态:gained=获得牌,topOrder=顶部剩余牌,首个最先摸到);
+ *  ② 短形态 { cardIds }(浏览器 distribute 选牌面板与无头枚举器默认提交的形状):
+ *     cardIds=要获得的牌,其余观察牌保持原序置于牌堆顶(自补 topOrder)。
+ *  返回划分;非法时返回错误文案。 */
+function resolvePickPartition(
+  observed: string[],
+  expectedGain: number,
+  params: Record<string, Json>,
+): PickPartition | string {
+  const hasFullSplit = Array.isArray(params.gained) && Array.isArray(params.topOrder);
+  const hasCardIds = Array.isArray(params.cardIds);
+  if (!hasFullSplit && !hasCardIds) return '需要 gained/topOrder 划分';
+  const observedSet = new Set(observed);
+  if (hasFullSplit) {
+    const gained = params.gained as string[];
+    const topOrder = params.topOrder as string[];
+    if (gained.length !== expectedGain) return `应获得 ${expectedGain} 张牌`;
+    const combined = [...gained, ...topOrder];
+    const valid =
+      combined.length === observed.length &&
+      new Set(combined).size === combined.length &&
+      combined.every((id) => observedSet.has(id));
+    if (!valid) return '划分不合法(必须恰好覆盖观看的牌)';
+    return { gained, topOrder };
+  }
+  const gained = params.cardIds as string[];
+  if (gained.length !== expectedGain) return `应获得 ${expectedGain} 张牌`;
+  const gainedSet = new Set(gained);
+  const valid =
+    gainedSet.size === gained.length &&
+    gained.every((id) => typeof id === 'string' && observedSet.has(id));
+  if (!valid) return '划分不合法(必须恰好覆盖观看的牌)';
+  // 剩余观察牌保持原序留顶:observed 为牌堆序(末尾=顶);topOrder 约定「首个最先摸到」,
+  // 而 execute 构造新牌堆时再 reverse 一次,故对剩余牌按牌堆序取 reverse 即还原原序。
+  const topOrder = observed.filter((id) => !gainedSet.has(id)).reverse();
+  return { gained, topOrder };
+}
+
 export function createSkill(id: string, ownerId: number): Skill {
   return {
     id,
@@ -91,29 +136,20 @@ export function onInit(skill: Skill, state: GameState) {
         return null;
       }
 
-      // pick:校验 gained/topOrder 是 observed 的合法划分
+      // pick:校验 gained/topOrder(或短形态 cardIds)是 observed 的合法划分
       const observed = (st.localVars[OBSERVED_KEY] as string[] | undefined) ?? [];
       const expectedGain = (st.localVars[EXPECTED_GAIN_KEY] as number | undefined) ?? 0;
-      const gained = params.gained as string[] | undefined;
-      const topOrder = params.topOrder as string[] | undefined;
-      if (!Array.isArray(gained) || !Array.isArray(topOrder)) return '需要 gained/topOrder 划分';
-      if (gained.length !== expectedGain) return `应获得 ${expectedGain} 张牌`;
-      const observedSet = new Set(observed);
-      const combined = [...gained, ...topOrder];
-      const valid =
-        combined.length === observed.length &&
-        new Set(combined).size === combined.length &&
-        combined.every((id) => observedSet.has(id));
-      if (!valid) return '划分不合法(必须恰好覆盖观看的牌)';
+      const partition = resolvePickPartition(observed, expectedGain, params);
+      if (typeof partition === 'string') return partition;
       return null;
     },
     async (st: GameState, params: Record<string, Json>): Promise<void> => {
       const rt = currentRequestType(st, ownerId);
       if (rt === PICK_RT) {
-        st.localVars[PICK_KEY] = {
-          gained: params.gained ?? [],
-          topOrder: params.topOrder ?? [],
-        };
+        const observed = (st.localVars[OBSERVED_KEY] as string[] | undefined) ?? [];
+        const expectedGain = (st.localVars[EXPECTED_GAIN_KEY] as number | undefined) ?? 0;
+        const partition = resolvePickPartition(observed, expectedGain, params);
+        if (typeof partition !== 'string') st.localVars[PICK_KEY] = partition;
       } else if (rt === CHOOSE_TARGET_RT) {
         const tgt = firstTarget(params);
         if (typeof tgt === 'number') st.localVars[TARGET_KEY] = tgt;
@@ -203,11 +239,11 @@ export function onInit(skill: Skill, state: GameState) {
         type: 'distribute',
         title: `罪论:选择 ${gainCount} 张获得,其余 ${drawCount - gainCount} 张按顺序置于牌堆顶`,
         description:
-          'respond: { gained: 要获得的牌; topOrder: 留在牌堆顶的牌(顺序即摸牌顺序,首个最先摸到) }',
+          'respond: { cardIds: 要获得的牌 }（其余观察牌保持原序置于牌堆顶）；或 { gained, topOrder }',
         mode: 'select',
         cardIds: observed,
-        minTotal: drawCount,
-        maxTotal: drawCount,
+        minTotal: gainCount,
+        maxTotal: gainCount,
       },
       timeout: TIMEOUT_SEC.respondDefault,
     });

@@ -74,7 +74,12 @@ export function createKanpoOptions(opts: KanpoOptions): TransformActionOptions {
       prompt: {
         type: 'useCard',
         title: opts.selectTitle,
-        cardFilter: { filter: (c: Card) => c.color === '黑', min: 1, max: 1 },
+        cardFilter: {
+          filter: (c: Card) => c.color === '黑',
+          min: 1,
+          max: 1,
+          ...(opts.includeEquipment ? { zones: ['手牌', '装备'] as Array<'手牌' | '装备'> } : {}),
+        },
       },
       activeWhen: (ctx) => {
         const view = ctx.view;

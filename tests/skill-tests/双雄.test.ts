@@ -211,10 +211,13 @@ describe('双雄', () => {
     const p2HealthBefore = harness.state.players[1].health;
 
     // 转化:c1(♥红色,与判定黑色异色)当决斗。影子 id = c1#双雄
-    await P1.transformThenUse('双雄', { cardId: 'c1' }, '决斗', {
-      cardId: 'c1#双雄',
-      targets: [1],
-    });
+    await P1.transformThenUse(
+      '双雄',
+      { cardId: 'c1' },
+      '决斗',
+      { cardId: 'c1#双雄', targets: [1] },
+      'transform:红',
+    );
 
     // 影子卡已建立:名为"决斗"
     expect(harness.state.cardMap['c1#双雄']).toBeDefined();
@@ -237,7 +240,7 @@ describe('双雄', () => {
 
   // ─── B5. 负面:同色手牌 → 拒绝 ────────────────────────────
 
-  it('transform:颜色相同(判定黑色,出♠黑色牌)→ 拒绝', async () => {
+  it('transform:声明色与判定色相同(判定黑色,声明黑并出♠黑色牌)→ 拒绝', async () => {
     const c1 = makeCard('c1', '闪', '♠', '2'); // ♠ 黑色
     await harness.setup(
       makeState({
@@ -255,11 +258,40 @@ describe('双雄', () => {
 
     await P1.expectRejected({
       skillId: '双雄',
-      actionType: 'transform',
+      actionType: 'transform:黑',
       params: { cardId: 'c1' },
     });
 
     // 状态未变:原卡仍在手牌,无影子卡
+    expect(harness.state.cardMap['c1#双雄']).toBeUndefined();
+    expect(harness.state.players[0].hand).toContain('c1');
+  });
+  it('transform:<声明色>:同色声明(判定黑+声明黑)与牌色不符声明(黑牌+声明红)均被拒', async () => {
+    const c1 = makeCard('c1', '闪', '♠', '2'); // ♠ 黑色
+    await harness.setup(
+      makeState({
+        players: [
+          makePlayer({ index: 0, name: '颜良文丑', hand: ['c1'], skills: ['双雄', '决斗'] }),
+          makePlayer({ index: 1, name: 'P2', skills: ['杀'] }),
+        ],
+        cardMap: { c1 },
+        currentPlayerIndex: 0,
+        phase: '出牌',
+        vars: { '双雄/color': '黑' },
+      }),
+    );
+    const P1 = harness.player('颜良文丑');
+
+    await P1.expectRejected({
+      skillId: '双雄',
+      actionType: 'transform:黑', // 声明色 = 判定牌颜色(同色)
+      params: { cardId: 'c1' },
+    });
+    await P1.expectRejected({
+      skillId: '双雄',
+      actionType: 'transform:红', // 声明红但原料是黑牌
+      params: { cardId: 'c1' },
+    });
     expect(harness.state.cardMap['c1#双雄']).toBeUndefined();
     expect(harness.state.players[0].hand).toContain('c1');
   });
@@ -284,7 +316,7 @@ describe('双雄', () => {
 
     await P1.expectRejected({
       skillId: '双雄',
-      actionType: 'transform',
+      actionType: 'transform:黑',
       params: { cardId: 'c1' },
     });
 
@@ -312,11 +344,15 @@ describe('双雄', () => {
     await P1.loadFrontend();
 
     const actions = P1.availableActions();
-    const transform = actions.find((a) => a.skillId === '双雄' && a.actionType === 'transform');
-    expect(transform).toBeDefined();
-    expect(transform?.label).toBe('双雄');
-    expect(transform?.prompt.type).toBe('useCardAndTarget');
-    // activeWhen 已声明(已发动 + 有异色手牌时激活)
-    expect(typeof transform?.activeWhen).toBe('function');
+    const red = actions.find((a) => a.skillId === '双雄' && a.actionType === 'transform:红');
+    const black = actions.find((a) => a.skillId === '双雄' && a.actionType === 'transform:黑');
+    expect(red).toBeDefined();
+    expect(black).toBeDefined();
+    expect(red?.label).toBe('双雄·红');
+    expect(black?.label).toBe('双雄·黑');
+    expect(red?.prompt.type).toBe('useCardAndTarget');
+    // activeWhen 已声明(已发动 + 声明色≠判定色 + 手牌存在声明色时激活)
+    expect(typeof red?.activeWhen).toBe('function');
+    expect(typeof black?.activeWhen).toBe('function');
   });
 });

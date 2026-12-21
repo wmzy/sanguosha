@@ -5,7 +5,8 @@
 //
 // 验证点(对齐 docs/architecture/出牌流程重设计.md 模块 G 验收):
 //   1. 三时机依次发出:拼点扣置 → 拼点亮出 → 拼点后(尾随两张 移动牌 入弃牌堆)
-//   2. 面朝下:拼点扣置 toViewEvents 对非扣置者隐藏牌面(发起方只看到自己的牌,目标方只看到自己的)
+//   2. 面朝下:拼点扣置 toViewEvents 对非扣置者隐藏牌面与 cardId(cardId 编码牌面;发起方只带
+//      自己的 cardId/牌面,目标方只带自己的,其他人的事件两张的 cardId 都没有)
 //   3. 拼点亮出:向全员公开两张牌面
 //   4. 点数相同 → 没赢
 //   5. 发起方点数大 → 赢;结果正确返回给调用方
@@ -98,14 +99,13 @@ describe('模块 G:拼点两步化 runRankCompareFlow', () => {
     expect(targetView!.targetCardFace).toEqual({ name: '闪', suit: '♥', rank: '2' });
     expect(targetView!.initiatorCardFace).toBeUndefined();
 
-    // 其他人视图:两张牌面都看不到
+    // 其他人视图:两张牌的 cardId 与牌面都不可见(cardId 编码牌面,不能下发)
     const othersView = split.othersView;
     expect(othersView).toBeDefined();
     expect(othersView!.initiatorCardFace).toBeUndefined();
     expect(othersView!.targetCardFace).toBeUndefined();
-    // 但 cardId 仍下发(供 applyView 同步处理区/手牌数)
-    expect(othersView!.initiatorCard).toBe('c1');
-    expect(othersView!.targetCard).toBe('c2');
+    expect(othersView!.initiatorCard).toBeUndefined();
+    expect(othersView!.targetCard).toBeUndefined();
   });
 
   // ── 拼点亮出:公开牌面 ─────────────────────────────────────

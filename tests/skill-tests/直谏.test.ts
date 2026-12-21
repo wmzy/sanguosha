@@ -16,6 +16,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, playerMaker, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import { suitColor } from '../../src/engine/types';
 import type { Card, GameState } from '../../src/engine/types';
 
@@ -213,5 +216,113 @@ describe('直谏', () => {
 
     // P2 装备区仍为空(未装备)
     expect(harness.state.players[1].equipment['防具']).toBeUndefined();
+  });
+
+  // ─── 负面:多目标被拒(旧实现静默取 targets[0])───────────────
+
+  it('契约盲区回归:多目标被拒(只能指定一名目标)、栏位不匹配被拒', async () => {
+    const armor = makeEquip('rw2', '仁王盾', '防具', '♣', '2');
+    const weapon = makeEquip('w1', '诸葛连弩', '武器', '♦', 'A');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P1', hand: ['rw2', 'w1'], skills: ['直谏', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P2', skills: [] }),
+        makePlayer({ index: 2, name: 'P3', skills: [] }),
+      ],
+      cardMap: { rw2: armor, w1: weapon },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P1 = harness.player('P1');
+
+    const multi = validateClientMessage(harness.state, {
+      skillId: '直谏',
+      actionType: 'use',
+      ownerId: 0,
+      params: { cardId: 'rw2', targets: [1, 2] },
+      baseSeq: harness.state.seq,
+    });
+    expect(multi?.reason).toBe('只能指定一名目标');
+
+    const slotMismatch = validateClientMessage(harness.state, {
+      skillId: '直谏',
+      actionType: 'use:防具',
+      ownerId: 0,
+      params: { cardId: 'w1', targets: [1] },
+      baseSeq: harness.state.seq,
+    });
+    expect(slotMismatch?.reason).toBe('装备牌与动作栏位不匹配');
+
+    await P1.expectRejected({
+      skillId: '直谏',
+      actionType: 'use',
+      params: { cardId: 'rw2', targets: [1, 2] },
+    });
+  });
+
+  // ─── 契约盲区回归:按栏位替代动作枚举 + targetFilter 同源 + 审计为空 ──
+
+  it('契约盲区回归:替代动作按装备栏位过滤目标(已有装备/自己不枚举),审计为空', async () => {
+    const armorOld = makeEquip('rw1', '仁王盾', '防具', '♣', '2');
+    const armorNew = makeEquip('rw2', '白银狮子', '防具', '♣', '1');
+    const weapon = makeEquip('w1', '诸葛连弩', '武器', '♦', 'A');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P1',
+          hand: ['rw2', 'w1'],
+          skills: ['直谏', '回合管理'],
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P2',
+          skills: [],
+          equipment: { 防具: 'rw1' },
+        }),
+        makePlayer({ index: 2, name: 'P3', skills: [] }),
+      ],
+      cardMap: { rw1: armorOld, rw2: armorNew, w1: weapon },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const view = buildView(harness.state, 0);
+    const actions = enumerateBotActions(view, 0, skillActions);
+    const zhijian = actions.filter((a) => a.message.skillId === '直谏');
+    // 手牌两张装备牌 → 各匹配一个栏位替代动作
+    expect(zhijian.map((a) => a.message.actionType).sort()).toEqual(['use:武器', 'use:防具']);
+    const armorEntry = zhijian.find((a) => a.message.actionType === 'use:防具');
+    const weaponEntry = zhijian.find((a) => a.message.actionType === 'use:武器');
+    // 防具:目标 P2 已有防具 → 被 targetFilter 排除;仅 P3 可选
+    expect(armorEntry?.validTargets).toEqual([2]);
+    expect(armorEntry?.message.params).toEqual({ cardId: 'rw2', targets: [2] });
+    // 武器:目标 P2/P3 武器栏都空 → 二者皆可选
+    expect(weaponEntry?.validTargets).toEqual([1, 2]);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    // validate 仍对已有装备目标报原错误文案
+    const blocked = validateClientMessage(harness.state, {
+      skillId: '直谏',
+      actionType: 'use:防具',
+      ownerId: 0,
+      params: { cardId: 'rw2', targets: [1] },
+      baseSeq: harness.state.seq,
+    });
+    expect(blocked?.reason).toBe('目标该装备栏位已有装备,不得替换');
+
+    // 枚举出的动作可直接提交并被引擎接受(端到端)
+    const P1 = harness.player('P1');
+    await P1.triggerAction(
+      armorEntry!.message.skillId,
+      armorEntry!.message.actionType,
+      armorEntry!.message.params,
+    );
+    expect(harness.state.players[2].equipment['防具']).toBe('rw2');
+    expect(harness.state.players[1].equipment['防具']).toBe('rw1');
   });
 });

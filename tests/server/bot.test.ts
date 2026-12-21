@@ -6,7 +6,10 @@ import { createGameState } from '../../src/engine/types';
 import type { GameState } from '../../src/engine/types';
 import { makePlayer } from '../engine-harness';
 import { registerSkillsFromState } from '../../src/engine/modes/bootstrap';
+import { applyAtom } from '../../src/engine/core/apply';
 import { dispatch } from '../../src/engine/core/dispatch';
+import { runDetached } from '../../src/engine/core/run-tracker';
+import { whenIdle } from '../../src/engine/index';
 import { buildView } from '../../src/engine/view/buildView';
 import { botSkillActions, chooseBotAction, resetBotActionCache } from '../../src/server/bot';
 import { GameSession } from '../../src/server/session';
@@ -104,6 +107,111 @@ describe('botFill 补位', () => {
       );
     } finally {
       await session.destroy();
+    }
+  });
+});
+
+describe('bot 循环保护', () => {
+  /** 刘备(主公位)回合出牌阶段 + 蜀势力张飞在场:激将唯一目标无人能出杀。 */
+  async function makeJijiangLoopState(): Promise<GameState> {
+    const state = createGameState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          character: '刘备',
+          faction: '蜀',
+          identity: '主公',
+          health: 4,
+          maxHealth: 4,
+          skills: ['回合管理', '激将'],
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          character: '张飞',
+          faction: '蜀',
+          identity: '反贼',
+          health: 4,
+          maxHealth: 4,
+          skills: [],
+        }),
+      ],
+      cardMap: {},
+      phase: '准备',
+      currentPlayerIndex: 0,
+    });
+    await registerSkillsFromState(state);
+    runDetached(state, async (s) => {
+      await applyAtom(s, { type: '回合开始', player: 0 });
+      await applyAtom(s, { type: '阶段开始', player: 0, phase: '准备' });
+      await applyAtom(s, { type: '阶段结束', player: 0, phase: '准备' });
+    });
+    await whenIdle(state);
+    return state;
+  }
+
+  it('同一局面反复重选 激将:use(无人应答)→ 有限 tick 内改选结束出牌阶段', async () => {
+    resetBotActionCache();
+    const room = createRoomShell(
+      {
+        name: 'bot 循环保护测试',
+        maxPlayers: 2,
+        hostId: 'human',
+        roomType: 'quick',
+        config: normalizeRoomConfig({ timeoutSec: 30 }),
+        players: new Map([['human', new FakeSink()]]),
+        playerNames: new Map([['human', '房主']]),
+      },
+      { seats: ['human', null] },
+    );
+    trackedRoomIds.push(room.id);
+    const session = new GameSession(room, false, 42);
+    const state = await makeJijiangLoopState();
+    (session as unknown as { state: GameState }).state = state;
+    (session as unknown as { botSeats: Set<number> }).botSeats = new Set([0, 1]);
+    const tick = (): Promise<void> =>
+      (session as unknown as { runBotTick: () => Promise<void> }).runBotTick();
+    try {
+      const dispatched: string[] = [];
+      for (let i = 0; i < 20 && state.currentPlayerIndex === 0; i++) {
+        const before = state.actionLog.length;
+        await tick();
+        await whenIdle(state);
+        for (const entry of state.actionLog.slice(before)) {
+          dispatched.push(`${entry.message.skillId}:${entry.message.actionType}`);
+        }
+      }
+      // 先确认确实进入了「激将→无人出杀 skip」循环局面
+      expect(dispatched).toContain('激将:use');
+      expect(dispatched).toContain('__skip:skip');
+      // 循环保护生效:改选 回合管理:end,回合推进到下一个座次
+      expect(dispatched).toContain('回合管理:end');
+      expect(state.currentPlayerIndex).toBe(1);
+      expect(dispatched.filter((a) => a === '激将:use').length).toBeLessThanOrEqual(2);
+      expect(state.pendingSlots.size).toBe(0);
+    } finally {
+      for (const slot of state.pendingSlots.values()) slot.pause();
+      state.pendingSlots.clear();
+      state.localVars = {};
+      resetBotActionCache();
+      await session.destroy();
+    }
+  });
+
+  it('真人座次不启用循环保护(仅 bot席 走 runBotTick)', async () => {
+    // 等价校验:loopGuard 过滤只作用于传入 bannedKeys 的调用;不传时 pickBestAction 原样选择。
+    const state = await makeJijiangLoopState();
+    try {
+      const actions = await botSkillActions(state, 0);
+      const msg = chooseBotAction(buildView(state, 0), 0, actions);
+      const firstKey = msg ? `${msg.skillId}:${msg.actionType}` : null;
+      // 无 bannedKeys 时保持贪心原选(激将优先于结束)
+      expect(firstKey).toBe('激将:use');
+    } finally {
+      for (const slot of state.pendingSlots.values()) slot.pause();
+      state.pendingSlots.clear();
+      resetBotActionCache();
     }
   });
 });

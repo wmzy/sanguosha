@@ -32,6 +32,7 @@ import type {
 import { getBeforeHooks } from '../core/skill';
 import { ASK_CARD_NAME, cardResponsePreResolveForTarget } from '../core/card-response-availability';
 import { removeCard } from '../core/card-map';
+import { clearFaceDown } from '../core/face-down';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -219,7 +220,11 @@ export function resolveDiscardEntry(state: GameState, cardId: string): string | 
  *  - 普通牌原样入堆。 */
 export function pushToDiscardPile(state: GameState, cardId: string): void {
   const entry = resolveDiscardEntry(state, cardId);
-  if (entry !== null) state.zones.discardPile.push(entry);
+  if (entry === null) return;
+  // 入弃牌堆默认是面朝上的(弃牌/判定/打出):清除该牌可能残留的暗置记录
+  // (core/face-down.ts);扣牌 会在本调用之后再登记自己的暗置记录。
+  clearFaceDown(state, entry);
+  state.zones.discardPile.push(entry);
 }
 
 // ── 装备区重建样板(apply 与 applyView 共用) ──

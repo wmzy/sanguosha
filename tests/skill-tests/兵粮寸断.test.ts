@@ -12,6 +12,14 @@ import {
 } from '../engine-harness';
 import { applyAtom } from '../../src/engine/core/apply';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import {
+  botSkillActions,
+  enumerateBotActions,
+  resetBotActionCache,
+} from '../../src/server/bot';
+import { DUANLIANG_TRICK_TAG_PREFIX } from '../../src/engine/rules/vars-keys';
 import type { GameState } from '../../src/engine/types';
 
 const makeCard = cardMaker({ type: '锦囊牌' });
@@ -231,6 +239,48 @@ describe('兵粮寸断', () => {
     });
     // 被拒绝:判定区仍只有 1 张,使用者手牌未消耗
     expect(harness.state.players[1].pendingTricks.length).toBe(1);
+    expect(harness.state.players[0].hand).toContain('b1');
+  });
+
+  it('目标判定区已有【断粮】转化放置的兵粮寸断:该目标不可选(枚举不列)、validate 拒绝;没有牌的目标仍可选', async () => {
+    // 转化牌在 cardMap 里仍是原牌名(杀),视图只能靠目标身上的标签判重;只按牌名判会漏。
+    // P3 没有任何牌:兵粮寸断的引擎 canUse 不要求目标有牌,视图过滤也不得额外要求(曾误用顺手牵羊的判据)。
+    const card = makeCard('b1', '兵粮寸断', '♣');
+    const transformed = makeCard('t0', '杀', '♠');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P1', hand: ['b1'], skills: ['兵粮寸断', '回合管理'] }),
+        makePlayer({
+          index: 1,
+          name: 'P2',
+          skills: ['回合管理'],
+          pendingTricks: [{ name: '兵粮寸断', source: 2, card: transformed }],
+        }),
+        makePlayer({ index: 2, name: 'P3', skills: ['回合管理'] }),
+      ],
+      cardMap: { b1: card, t0: transformed },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    state.players[1].tags.push(`${DUANLIANG_TRICK_TAG_PREFIX}t0`);
+    await harness.setup(state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const uses = actions.filter((a) => a.message.skillId === '兵粮寸断' && a.message.actionType === 'use');
+    expect(uses.length).toBeGreaterThan(0);
+    for (const a of uses) {
+      expect(a.validTargets).not.toContain(1);
+      expect(a.validTargets).toContain(2);
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    await harness.player('P1').expectRejected({
+      skillId: '兵粮寸断',
+      actionType: 'use',
+      params: { cardId: 'b1', target: 1 },
+    });
     expect(harness.state.players[0].hand).toContain('b1');
   });
 

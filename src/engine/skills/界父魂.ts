@@ -88,7 +88,8 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
     prompt: {
       type: 'useCardAndTarget',
       title: '选择 2 张牌当杀使用',
-      cardFilter: { filter: () => true, min: 2, max: 2 },
+      // zones 与 includeEquipment 校验同源:两张牌可来自手牌+装备区(任意组合)
+      cardFilter: { filter: () => true, min: 2, max: 2, zones: ['手牌', '装备'] },
       targetFilter: {
         min: 1,
         max: 1,

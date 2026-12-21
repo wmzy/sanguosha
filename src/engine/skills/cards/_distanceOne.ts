@@ -35,14 +35,22 @@ export function distanceWithinOneOk(
   );
 }
 
-/** view 侧:「距离1内其他角色」目标过滤(distanceWithinOneOk 的同源投影)。
- *  兵粮寸断/顺手牵羊 的 prompt.targetFilter.filter 直接引用。 */
-export function distanceOneTargetFilter(view: GameView, target: number): boolean {
+/** view 侧:「距离1内其他角色」目标过滤(distanceWithinOneOk 的同源投影,不含任何「目标须有牌」
+ *  约束)。兵粮寸断 的目标不需要有牌——引擎 canUse 也不要求,视图若额外要求就是「引擎放行但
+ *  客户端发不出」。 */
+export function distanceOneSeatFilter(view: GameView, target: number): boolean {
   if (target === view.currentPlayerIndex) return false;
   const tp = view.players[target];
   if (!tp || tp.alive === false) return false;
-  // 与引擎 canUse 同源:目标须有可获取/弃置的牌(手牌/装备/判定区)。
-  if (!hasObtainableCards(tp)) return false;
   if (view.players[view.currentPlayerIndex]?.tags?.includes(QICAI_NO_DISTANCE_TAG)) return true;
   return viewEffectiveDistance(view.players, view.currentPlayerIndex, target) <= 1;
+}
+
+/** view 侧:顺手牵羊 的目标过滤 = 距离1内 + 目标须有可获取/弃置的牌(手牌/装备/判定区),
+ *  与其引擎 canUse 同源。 */
+export function distanceOneTargetFilter(view: GameView, target: number): boolean {
+  const tp = view.players[target];
+  if (!tp || tp.alive === false) return false;
+  if (!hasObtainableCards(tp)) return false;
+  return distanceOneSeatFilter(view, target);
 }

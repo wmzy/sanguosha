@@ -20,6 +20,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, GameState } from '../../src/engine/types';
+import { buildView, validateClientMessage } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
   sharedMakePlayer({
@@ -327,5 +330,35 @@ describe('界看破', () => {
     expect(cardFilter!(redHeart)).toBe(false);
     // 装备区黑牌也通过(界版:含装备区)
     expect(cardFilter!(blackEquip)).toBe(true);
+  });
+
+  // ─── 枚举回归:手牌与装备区黑色牌均进入转化原料枚举且 validate 接受 ───
+  it('枚举回归:手牌与装备区黑牌均进入界看破转化枚举,且提交均被 validate 接受', async () => {
+    const blackHand = makeCard('h1', '杀', '♠', '5');
+    const blackEquip = makeCard('e1', '绝影', '♣', '5', '装备牌', '防御马');
+    const wzsy = makeCard('wz', '无中生有', '♥', '2', '锦囊牌');
+    const state = buildState({
+      p1Hand: ['h1'],
+      p1Equipment: { 防御马: 'e1' },
+      p2Hand: ['wz'],
+      extraCards: { h1: blackHand, e1: blackEquip, wz: wzsy },
+      current: 1,
+    });
+    await harness.setup(state);
+    const P2 = harness.player('P2');
+    await P2.useCardAndTarget('无中生有', 'wz', [1]);
+    P2.expectPending('请求回应');
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions);
+    const kanpoActions = actions.filter((a) =>
+      a.message.preceding?.some((p) => p.skillId === '界看破'),
+    );
+    const materialIds = kanpoActions.map((a) => a.message.preceding![0].params.cardId);
+    expect(materialIds).toEqual(expect.arrayContaining(['h1', 'e1']));
+    for (const a of kanpoActions) {
+      expect(validateClientMessage(harness.state, a.message)).toBeNull();
+    }
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
   });
 });

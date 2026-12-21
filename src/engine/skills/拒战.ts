@@ -11,7 +11,9 @@
 //     发动 → 获得目标一张牌(选牌面板 obtain) → 设禁制(owner→target,本回合) → 翻为 阳。
 //
 // "其/你本回合不能再对…使用牌"实现(成目标 before-hook cancel,与界惴恐/空城同构):
-//   - 禁制对存 turn.vars['拒战/禁对'] = [{from,to},...],随「回合结束」atom 自动清空。
+//   - 禁制对存 turn.vars['拒战/禁对'] = [{from,to},...],随「回合结束」atom 自动清空;
+//     并按 from 座次经 projectTurnUsage 投影 view.players[from].turnUsage['拒战/禁对'] = to[],
+//     客户端目标候选(targetCandidates)据此剔除被禁目标(与引擎 cancel 判据同源)。
 //   - 成为目标 before-hook:若 (source→target) 命中禁制 → cancel(跳过该目标结算)。
 //   - 必须挂「成为目标」:runUseFlow 声明阶段对「指定目标」applyAtom 返回值不检查(cancel 无效),
 //     只有「成为目标」cancel 才会计入 skippedTargets、跳过结算。
@@ -38,9 +40,9 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
-import { JUZHAN_STATE_VIEW_KEY } from '../rules/vars-keys';
+import { JUZHAN_FORBIDDEN_KEY, JUZHAN_STATE_VIEW_KEY } from '../rules/vars-keys';
 import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { createYinYangState } from '../rules/turn-usage';
+import { createYinYangState, projectTurnUsage } from '../rules/turn-usage';
 import { currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { isSlashCardById } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -49,8 +51,8 @@ const SKILL_ID = '拒战';
 /** 转换态 key(state:player.vars 跨回合持久,无 /usedThisTurn 后缀;view:经 回合用量 atom 投影 turnUsage)。
  *  单一声明点在 vars-keys(defineTurnScopedViewKey),此处只 import,不再自带字符串。 */
 const STATE_KEY = JUZHAN_STATE_VIEW_KEY;
-/** turn.vars key:本回合禁制对(随「回合结束」atom 自动清空)。 */
-const FORBIDDEN_VAR = '拒战/禁对';
+/** 禁制对 key:权威存 turn.vars(随「回合结束」atom 自动清空),投影存 view.players[from].turnUsage。 */
+const FORBIDDEN_VAR = JUZHAN_FORBIDDEN_KEY;
 
 const YANG_CONFIRM_RT = '拒战/阳/confirm';
 const YIN_CONFIRM_RT = '拒战/阴/confirm';
@@ -69,12 +71,14 @@ function isForbidden(state: GameState, from: number, to: number): boolean {
   return !!arr?.some((p) => p.from === from && p.to === to);
 }
 
-function addForbidden(state: GameState, from: number, to: number): void {
+async function addForbidden(state: GameState, from: number, to: number): Promise<void> {
   const arr = (state.turn.vars[FORBIDDEN_VAR] as ForbiddenPair[] | undefined) ?? [];
-  if (!arr.some((p) => p.from === from && p.to === to)) {
-    arr.push({ from, to });
-    state.turn.vars[FORBIDDEN_VAR] = arr;
-  }
+  if (arr.some((p) => p.from === from && p.to === to)) return;
+  arr.push({ from, to });
+  state.turn.vars[FORBIDDEN_VAR] = arr;
+  // 按 from 座次投影该来源本回合被禁的目标列表(客户端 targetCandidates 读它剔除目标)
+  const forbiddenTo = arr.filter((p) => p.from === from).map((p) => p.to);
+  await projectTurnUsage(state, from, FORBIDDEN_VAR, forbiddenTo);
 }
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -180,7 +184,7 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     // 设禁制:source 本回合不能再对 ownerId 使用牌
-    addForbidden(ctx.state, source, ownerId);
+    await addForbidden(ctx.state, source, ownerId);
 
     // 翻转为阴
     ctx.state.players[ownerId].vars[STATE_KEY] = '阴';
@@ -230,7 +234,7 @@ export function onInit(skill: Skill, state: GameState) {
     });
 
     // 设禁制:ownerId 本回合不能再对 target 使用牌
-    addForbidden(ctx.state, ownerId, target);
+    await addForbidden(ctx.state, ownerId, target);
 
     // 翻转为阳
     ctx.state.players[ownerId].vars[STATE_KEY] = '阳';
