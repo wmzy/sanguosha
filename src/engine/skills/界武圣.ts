@@ -6,8 +6,8 @@
 // 杀技能零感知武圣——它看到的永远是 cardMap 里的一张"杀"。
 //
 // 界限突破:红色牌包括装备区(原版仅手牌)。装备区红色牌转化时先卸下到手牌再「当作」
-// (工厂 includeEquipment 维度;rollback 还原槽位与武器距离 vars)。
-// 五件套由 skillRuntime 工厂统一实现;影子卡 id 后缀 = 注册传入的 skillId('界武圣'),
+// (工厂 includeEquipment 维度;被拒时由 dispatch 快照还原槽位与武器距离 vars)。
+// 四件套由 skillRuntime 工厂统一实现;影子卡 id 后缀 = 注册传入的 skillId('界武圣'),
 // 与客户端 `${牌id}#${skillId}` 构造约定一致(见 CLAUDE.md)。
 //
 // 实现复用 武圣.ts 导出的 createWushengSkill 工厂(参照 八阵.ts 复用 八卦阵.ts 工厂),

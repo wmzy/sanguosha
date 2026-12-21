@@ -114,6 +114,13 @@ export function onInit(skill: Skill, state: GameState) {
         const stillMyPlayPhase = () =>
           ctx.state.phase === '出牌' && ctx.state.currentPlayerIndex === player;
         while (stillMyPlayPhase() && ctx.state.players[player]?.alive === true) {
+          // 同座次同阶段复用窗口的并发循环防护:额外回合技能(放权/博图/凿险等)会在旧回合
+          // end action 的 execute 里直接 startTurn 同座次的新回合并同步创建新出牌窗口,
+          // 旧循环等旧窗口 resolve 后才醒,此时新回合的同座次窗口已在 pendingSlots 中。
+          // 若继续创建出牌窗口会覆盖活跃槽(旧实现静默覆盖 → 新循环的 await 永久挂死)。
+          // 已有非 paused / 非 timeout 的同座次槽 = 新回合的循环已接管,本循环直接退出。
+          const existing = ctx.state.pendingSlots.get(player);
+          if (existing && !existing.isPaused && !existing.isTimeout) break;
           await applyAtom(ctx.state, {
             type: '出牌窗口',
             player,

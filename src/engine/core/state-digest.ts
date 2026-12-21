@@ -61,7 +61,7 @@ function jsonView<T>(value: T): T {
  *   · startedAt / clock —— 时间源与挂钟基准(执行环境);相对时间语义已体现在已纳入的
  *     字段里(日志时间戳另行比对,slot 的 startTime/deadline 在 pending 投影里)。
  *   · assertInvariants —— 调试开关;恢复路径在重放结束后固定置 true,与原局取值无关。
- *   · onStateChange / onPendingTimeout / onError —— 运行时回调(session 挂载),非状态。
+ *   · onStateChange / onPendingTimeout / onError / onFatalError —— 运行时回调(session 挂载),非状态。
  *   · atomHistory —— 不持久化(sanitizeState 清空),恢复后由 fresh state 重建。
  *   · atomStack —— 不持久化(sanitizeState 清空),快照侧无此数据;挂在栈上的 atom
  *     由 settlementStack 与 pending 投影(atom 字段)覆盖。
@@ -79,6 +79,7 @@ const EXCLUDED_STATE_KEYS = new Set([
   'onStateChange',
   'onPendingTimeout',
   'onError',
+  'onFatalError',
   'atomHistory',
   'atomStack',
   'pendingSlots',

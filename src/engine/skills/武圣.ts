@@ -4,11 +4,12 @@
 // 提交时一个 ClientMessage:preceding=[武圣.transform] + 主 action=杀.use。
 // 后端 dispatch 先执行 武圣.transform(创建影子杀),再 杀.use validate 看到"杀"通过。
 // 杀技能零感知武圣——它看到的永远是 cardMap 里的一张"杀"。
-// 五件套(shadowId/validate/execute/rollback/defineAction)由 skillRuntime 工厂统一实现。
+// 四件套(shadowId/validate/execute/defineAction)由 skillRuntime 工厂统一实现;
+// 被拒时状态由 dispatch 快照整体还原。
 //
 // 本文件同时导出 createWushengSkill 工厂:标版/界武圣的 OPTIONS 约 70% 逐字相同
 // (targetFilter/activeWhen 出杀+回应双路径),真实差异仅两点,均参数化:
-//   - includeEquipment:界版红色牌含装备区(转化时先卸下再「当作」,rollback 还原
+//   - includeEquipment:界版红色牌含装备区(转化时先卸下再「当作」,被拒时由快照还原
 //     槽位与武器距离 vars);
 //   - diamondSlashNoDistanceLimit:界版官方被动"你使用的方片【杀】无距离限制"。
 // 参照 八阵.ts 复用 八卦阵.ts 工厂的做法,界武圣.ts 声明式消费本工厂。

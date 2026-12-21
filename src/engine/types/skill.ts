@@ -115,8 +115,9 @@ export interface ClientMessage {
   pendingSeq?: number;
   /**
    * 可选:在主 action 前顺序执行的前置 action 序列(转化类)。
-   * dispatch 逐个 validate+execute;主 action validate 失败时,对已执行的 preceding
-   * 按逆序调用 rollback 恢复 state。典型:武圣转化(红牌→杀) 在 杀.use 之前。
+   * dispatch 逐个 validate+execute;主 action validate 失败或 preceding execute 抛错时,
+   * dispatch 先逆序调用 preceding 各自可选的 rollback(仅非 state 副作用),再按入口快照
+   * 整体还原 state(core/rollback.ts)。典型:武圣转化(红牌→杀) 在 杀.use 之前。
    */
   preceding?: Array<{ skillId: string; actionType: string; params: Record<string, Json> }>;
 }
@@ -157,6 +158,9 @@ export interface ActionEntry {
   validate: (state: GameState, params: Record<string, Json>) => string | null;
   /** 技能 execute:顶层函数式 API。 */
   execute: (state: GameState, params: Record<string, Json>) => Promise<void>;
+  /** 可选:仅用于快照覆盖不到的非 state 副作用清理(注册表/技能实例等,典型:解围 重新实例化
+   *  被 移除技能 卸载的装备技能)。状态(手牌/装备/cardMap/vars…含顺序)由 dispatch 入口
+   *  快照统一还原,不在这里恢复。 */
   rollback?: (state: GameState, params: Record<string, Json>) => void | Promise<void>;
 }
 

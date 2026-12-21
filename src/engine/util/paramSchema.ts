@@ -3,7 +3,7 @@
 // ActionEntry.paramsSchema 在 dispatch 里先于 entry.validate 运行:形状不对直接拒绝并给出
 // 字段级原因,validate/execute 里的字段断言(params.cardId as string 等)从此有运行时依据。
 // 只校验「形状」:牌是否在手牌、目标是否在射程等业务判据仍归 validate(错误文案也由技能掌握)。
-// 未知字段一律忽略——客户端/无头枚举会在同一动作上附带 target+targets 双形状、_origSlot 等
+// 未知字段一律忽略——客户端/无头枚举会在同一动作上附带 target+targets 双形状等
 // 内部字段,形状校验不做白名单。
 import type { ParamParseResult, ParamSchema } from '../types';
 

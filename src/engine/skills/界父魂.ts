@@ -70,9 +70,9 @@ export function createSkill(id: string, ownerId: number): Skill {
 }
 
 // ─── A. 父魂 转化 action:2 张牌(手牌或装备区)→ 杀 ─────────────
-// 五件套由 skillRuntime 转化技工厂统一实现(cardCount=2 + includeEquipment 维度):
+// 四件套由 skillRuntime 转化技工厂统一实现(cardCount=2 + includeEquipment 维度):
 // 影子 id = ${id1}#${id2}#界父魂(后缀 = 技能 id,与客户端构造约定一致),多卡转化
-// shadowOf=undefined,颜色取综合;装备区牌先「卸下」再「当作」,rollback 还原槽位与距离 vars。
+// shadowOf=undefined,颜色取综合;装备区牌先「卸下」再「当作」,被拒时由 dispatch 快照还原槽位与距离 vars。
 
 const TRANSFORM_OPTIONS: TransformActionOptions = {
   outputName: '杀',

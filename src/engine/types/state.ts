@@ -222,6 +222,11 @@ export interface GameState {
    *  fire-and-forget 的 execute promise 无人 await:其错误现在同时通过 dispatch 的 settle
    *  (Promise<Error | undefined>,供 restore 在重放时感知并中断)和此回调双通道暴露。 */
   onError?: (error: Error) => void;
+
+  /** 引擎致命错误回调:执行链异常中断、状态可能半结算/不可信时触发(运行时钩子,不序列化)。
+   *  与 onError 区分:普通/可恢复错误只走 onError;fatal 路径先走 onError 上报,再调用本回调。
+   *  session 收到后应终止对局(不做推测性回滚/重放)。 */
+  onFatalError?: (error: Error) => void;
 }
 
 /** 创建 GameState 的统一工厂。缺失字段自动补默认值 */

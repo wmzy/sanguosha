@@ -13,8 +13,8 @@
 //     outputName 不在本轮已用牌名集合 + 原牌在手牌
 //   - execute: 当作 atom 创建影子卡(shadowId=${cardId}#界矫诏,工厂 registerTransformAction
 //     统一构造;限一次标记在 beforeExecute 同步设 vars)
-//   - rollback: 主 action validate 失败时撤销转化(工厂删影子 + extraRollback 清限一次标记,
-//     手牌由 dispatch 快照还原)
+//   - 回滚: 主 action validate 失败或 preceding 抛错时由 dispatch 按入口快照整体还原状态
+//     (影子卡/手牌/限一次标记 vars),转化 action 不注册 rollback
 //   - 限一次: player.vars['界矫诏/usedThisTurn'](后缀 /usedThisTurn 由「回合结束」atom 自动清空)
 //   - 本轮已用牌名: owner 的 tags 携带 `界矫诏/已用牌名/<round>/<牌名>`(PlayerState.tags 恒投影到
 //     view.players[].tags——validate 读 state.players[].tags、activeWhen 读 view.players[].tags,
@@ -109,7 +109,7 @@ function usedJiaozhaoThisTurn(state: GameState, ownerId: number): boolean {
   return usedOncePerTurn(state, ownerId, SKILL_ID);
 }
 
-/** 每个声明牌名的 transform 五件套工厂配置(actionType=`transform:<牌名>`)。 */
+/** 每个声明牌名的 transform 四件套工厂配置(actionType=`transform:<牌名>`)。 */
 function transformOptionsFor(outputName: string): TransformActionOptions {
   return {
     outputName,
@@ -133,11 +133,8 @@ function transformOptionsFor(outputName: string): TransformActionOptions {
     beforeExecute: async (st: GameState, ownerId: number) => {
       await setPlayerVarUsage(st, ownerId, USED_KEY, true);
     },
-    // rollback 追加:撤销限一次标记(transform 失败 → 矫诏算作未用;
-    // 删影子/手牌还原由工厂 + dispatch 快照处理)
-    extraRollback: (st: GameState, ownerId: number) => {
-      delete st.players[ownerId]?.vars[USED_KEY];
-    },
+    // 被拒时限一次标记(beforeExecute 写的 vars)与影子卡/手牌由 dispatch 快照整体还原,
+    // 无需 rollback 回调。
     // 每个声明牌名一个 action(与客户端按钮一一对应):点哪个按钮 = 声明哪张牌,
     // 产出牌名由 transform 回调固定返回该牌名。仅当本轮该牌名尚未被使用过时激活
     // (与后端 validate 的「本轮已有角色使用过【X】」同源,避免按钮点了被拒)。
@@ -164,7 +161,7 @@ export function onInit(skill: Skill, state: GameState): void {
 
   // ── transform action: 把手牌转化为影子"声明的牌"(新建 Card 实体,shadowOf 指向原卡)。
   //    作为 preceding 在 <outputName>.use 之前执行。<outputName>.validate 读 cardMap[影子id] 通过。
-  //    五件套(影子 id 后缀=技能 id '界矫诏'、当作、rollback、defineAction)由工厂统一实现;
+  //    四件套(影子 id 后缀=技能 id '界矫诏'、当作、defineAction)由工厂统一实现;
   //    每个声明牌名一个 action(actionType=`transform:<牌名>`,与客户端按钮一一对应)。
   for (const outputName of ALLOWED_NAMES) {
     registerTransformAction(state, skill.id, ownerId, transformOptionsFor(outputName));

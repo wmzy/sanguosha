@@ -96,14 +96,18 @@ export function buildView(state: GameState, viewer: number, debug = false): Game
   const resolveName = (idx: number): string | undefined => state.players[idx]?.name;
   // 自动跳过(__skip)是一次点击就能产生多条的系统噪声(每张可选牌一条),
   // 不进玩家日志;人工「放弃回应」仍保留为「跳过」。
-  const log: GameView['log'] = state.actionLog
-    .filter((e: ActionLogEntry) => e.message.skillId !== '__skip')
-    .slice(-50)
-    .map((e: ActionLogEntry) => ({
-      time: e.timestamp,
-      player: e.message.ownerId,
-      text: formatLogEntry(e.message, { cardMap: state.cardMap, resolveName }),
-    }));
+  // 从后向前收集最近 50 条非 __skip 条目,避免先过滤/切片出整份中间数组。
+  const recent: ActionLogEntry[] = [];
+  for (let i = state.actionLog.length - 1; i >= 0 && recent.length < 50; i--) {
+    const entry = state.actionLog[i];
+    if (entry.message.skillId !== '__skip') recent.push(entry);
+  }
+  recent.reverse();
+  const log: GameView['log'] = recent.map((e: ActionLogEntry) => ({
+    time: e.timestamp,
+    player: e.message.ownerId,
+    text: formatLogEntry(e.message, { cardMap: state.cardMap, resolveName }),
+  }));
 
   const pending = projectVisiblePending(state, viewer);
 

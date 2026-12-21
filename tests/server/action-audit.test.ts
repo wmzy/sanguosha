@@ -2,7 +2,7 @@
 // 动作枚举审计(auditActionEnumeration + GameSession 稳定点接入):
 //   1. 纯函数:正常出牌状态零漂移且观测上只读(视图/状态/对象标识/键序不变);注入的枚举器
 //      漂移(未注册动作 / validate 拒绝 / paramsSchema 不合法 / validate 抛错 / preceding
-//      无 rollback)各归到对应 kind;真实转化技(武圣)含 preceding 的消息不误报,且校验不改动 state。
+//      未注册或 validate 拒绝)各归到对应 kind;真实转化技(武圣)含 preceding 的消息不误报,且校验不改动 state。
 //      含 preceding 的消息主 action 只查形状(preceding 自身完整校验)。
 //   2. 会话:稳定点的审计自动触发,漂移只记一条 error 日志(同 skillId:actionType:reason
 //      每局限流);SGS_ACTION_AUDIT=0 时完全不调度审计。
@@ -22,7 +22,7 @@ import { buildView } from '../../src/engine/view/buildView';
 import { pObject, pString } from '../../src/engine/util/paramSchema';
 import { enumerateBotActions, botSkillActions, resetBotActionCache } from '../../src/server/bot';
 import { auditActionEnumeration } from '../../src/server/action-audit';
-import { GameSession } from '../../src/server/session';
+import { GameSession, ACTION_AUDIT_SAMPLE_EVERY } from '../../src/server/session';
 import { deletePersistedRoom } from '../../src/server/persistence';
 
 const trackedRoomIds: string[] = [];
@@ -156,7 +156,7 @@ describe('auditActionEnumeration(纯函数)', () => {
     expect(bySkill.get('注入抛错')).toMatchObject({ kind: 'rejected', reason: 'invalid' });
   });
 
-  it('preceding 未注册或无 rollback → precedingRejected', async () => {
+  it('preceding 未注册或 validate 拒绝 → precedingRejected;已注册无 rollback 仍放行', async () => {
     resetBotActionCache();
     const state = await makePlayState();
     const skillActions = await botSkillActions(state, 0);
@@ -185,11 +185,16 @@ describe('auditActionEnumeration(纯函数)', () => {
       reason: 'precedingRejected',
     });
 
-    // 注册了但没有 rollback:仍不允许作为 preceding
+    // 注册后不再要求 rollback(状态快照是回滚唯一权威);preceding 按 validate 判定
     registerAction(state, '注入转化', 0, 'transform', () => null, async () => {});
-    const noRollback = auditActionEnumeration(state, 0, [...skillActions, transformDef]);
-    expect(noRollback).toHaveLength(1);
-    expect(noRollback[0]).toMatchObject({ kind: 'precedingRejected', reason: 'precedingRejected' });
+    expect(auditActionEnumeration(state, 0, [...skillActions, transformDef])).toEqual([]);
+
+    // preceding 自身的 validate 仍生效:拒绝 = precedingRejected
+    unregisterActionEntry(state, '注入转化', 0, 'transform');
+    registerAction(state, '注入转化', 0, 'transform', () => '注入:preceding 拒绝', async () => {});
+    const rejected = auditActionEnumeration(state, 0, [...skillActions, transformDef]);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toMatchObject({ kind: 'precedingRejected', reason: 'precedingRejected' });
   });
 
   it('真实转化技(武圣):含 preceding 的消息不误报,且不改动 state', async () => {
@@ -303,6 +308,16 @@ function spyLogger(session: GameSession): LoggerSpy {
   return logger;
 }
 
+function makeNormalRoom(players: Record<string, FakeSink>): Room {
+  const room = makeRoom(players);
+  room.isDebug = false;
+  room.maxPlayers = 2;
+  room.seats = Object.keys(players);
+  room.playerNames = new Map(Object.keys(players).map((id) => [id, id]));
+  room.config = { ...room.config, gameMode: '1v1' };
+  return room;
+}
+
 function getState(session: GameSession): GameState {
   return (session as unknown as { state: GameState }).state;
 }
@@ -331,6 +346,46 @@ async function startSession(): Promise<{
   for (let i = 0; i < 300 && state.pendingSlots.size === 0; i++) await sleep(10);
   await settleAudit(session);
   return { session, state, logger };
+}
+
+/** 普通房(非 debug):验证默认采样与 SGS_ACTION_AUDIT 环境变量语义。 */
+async function startNormalSession(): Promise<{
+  session: GameSession;
+  state: GameState;
+  logger: LoggerSpy;
+}> {
+  const session = new GameSession(
+    makeNormalRoom({ h0: new FakeSink(), h1: new FakeSink() }),
+    false,
+    42,
+  );
+  trackedSessions.push(session);
+  const logger = spyLogger(session);
+  expect(await session.startGame()).toBe(true);
+  const state = getState(session);
+  for (let i = 0; i < 300 && state.pendingSlots.size === 0; i++) await sleep(10);
+  await settleAudit(session);
+  return { session, state, logger };
+}
+
+async function tickActionAudit(session: GameSession): Promise<void> {
+  (session as unknown as { scheduleActionAudit: () => void }).scheduleActionAudit();
+  for (let i = 0; i < 100 && auditIdleSlot(session) !== null; i++) await Promise.resolve();
+}
+
+async function withActionAuditEnv<T>(
+  value: string | undefined,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prev = process.env.SGS_ACTION_AUDIT;
+  if (value === undefined) delete process.env.SGS_ACTION_AUDIT;
+  else process.env.SGS_ACTION_AUDIT = value;
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) delete process.env.SGS_ACTION_AUDIT;
+    else process.env.SGS_ACTION_AUDIT = prev;
+  }
 }
 
 async function lordPickFirstCandidate(session: GameSession, state: GameState): Promise<void> {
@@ -393,5 +448,93 @@ describe('session:动作枚举审计', () => {
       else process.env.SGS_ACTION_AUDIT = prev;
     }
     expect(state.players.every((p) => p.character !== '' || p.index !== 0)).toBe(true);
+  }, 15000);
+
+  it('普通房默认采样:每 ACTION_AUDIT_SAMPLE_EVERY 个稳定点审计一次,resetActionAudit 重置计数', async () => {
+    await withActionAuditEnv(undefined, async () => {
+      const { session } = await startNormalSession();
+      const audit = vi.fn(async () => {});
+      const internal = session as unknown as {
+        auditStablePoint: (state: GameState) => Promise<void>;
+        resetActionAudit: () => void;
+      };
+      internal.auditStablePoint = audit;
+      internal.resetActionAudit();
+
+      for (let i = 0; i < ACTION_AUDIT_SAMPLE_EVERY - 1; i++) await tickActionAudit(session);
+      expect(audit).not.toHaveBeenCalled();
+
+      await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(1);
+
+      for (let i = 0; i < ACTION_AUDIT_SAMPLE_EVERY - 1; i++) await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(1);
+      await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(2);
+
+      // 非整轮中途重置:计数与游标一并归零(再数满一轮才触发)
+      for (let i = 0; i < 5; i++) await tickActionAudit(session);
+      internal.resetActionAudit();
+      for (let i = 0; i < ACTION_AUDIT_SAMPLE_EVERY - 1; i++) await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(2);
+      await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(3);
+    });
+  }, 15000);
+
+  it('SGS_ACTION_AUDIT=1 普通房每个稳定点全量审计;在途审计单槽合并', async () => {
+    await withActionAuditEnv('1', async () => {
+      const { session } = await startNormalSession();
+      let release!: () => void;
+      const pending = new Promise<void>((r) => {
+        release = r;
+      });
+      const audit = vi.fn(() => pending);
+      const internal = session as unknown as {
+        auditStablePoint: (state: GameState) => Promise<void>;
+        resetActionAudit: () => void;
+      };
+      internal.auditStablePoint = audit;
+      internal.resetActionAudit();
+
+      const schedule = (): void =>
+        (session as unknown as { scheduleActionAudit: () => void }).scheduleActionAudit();
+      schedule();
+      expect(audit).toHaveBeenCalledTimes(1);
+      // 在途审计未结束:后续稳定点只合并到同一槽,不另起
+      schedule();
+      schedule();
+      expect(audit).toHaveBeenCalledTimes(1);
+      release();
+      for (let i = 0; i < 100 && auditIdleSlot(session) !== null; i++) await Promise.resolve();
+      expect(auditIdleSlot(session)).toBeNull();
+
+      // 槽释放后每个稳定点都审计
+      await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(2);
+      await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(3);
+    });
+  }, 15000);
+
+  it('debug 房默认每个稳定点全量审计;SGS_ACTION_AUDIT=0 优先完全关闭', async () => {
+    await withActionAuditEnv(undefined, async () => {
+      const { session } = await startSession();
+      const audit = vi.fn(async () => {});
+      const internal = session as unknown as {
+        auditStablePoint: (state: GameState) => Promise<void>;
+        resetActionAudit: () => void;
+      };
+      internal.auditStablePoint = audit;
+      internal.resetActionAudit();
+      for (let i = 0; i < 3; i++) await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(3);
+
+      process.env.SGS_ACTION_AUDIT = '0';
+      internal.resetActionAudit();
+      for (let i = 0; i < 3; i++) await tickActionAudit(session);
+      expect(audit).toHaveBeenCalledTimes(3);
+      expect(auditIdleSlot(session)).toBeNull();
+    });
   }, 15000);
 });

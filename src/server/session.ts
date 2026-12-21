@@ -126,6 +126,15 @@ const BOT_TICK_DELAY_MS = 120;
  *  重连走 event 差量补发而非全量 initialView 快照(节省带宽/重建开销)。 */
 export const DIFF_RECONNECT_THRESHOLD = 200;
 
+/** 动作枚举审计的默认采样间隔:普通房(SGS_ACTION_AUDIT 未设置)每 N 个稳定点审计一次。 */
+export const ACTION_AUDIT_SAMPLE_EVERY = 10;
+
+/** 影子审计视图的深拷贝:JSON 往返最贴近 wire 形态,隔离影子与权威 state 共享的
+ *  Card 引用(仅服务端审计影子路径,不是客户端路径)。 */
+function cloneShadowData<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 /** atomHistory 内存活跃窗口大小:seq 低于 state.seq - 窗口 的条目会被裁剪落盘
  *  (eventJournal)。必须 ≥ DIFF_RECONNECT_THRESHOLD——否则可服务差量重连的客户端
  *  (缺口在阈值内)会因所需条目已被裁而被迫回退全量快照,差量通道形同虚设。 */
@@ -188,9 +197,10 @@ export class GameSession {
   private auditOnIdle: Promise<void> | null = null;
   /** 生产档审计的 viewer 轮转游标:每个稳定点只审一个已发基线的 viewer,均摊开销。 */
   private auditCursor = 0;
-  /** 动作枚举审计开关:默认开启,SGS_ACTION_AUDIT=0 关闭(与 viewCheckEnabled 同构)。
+  /** 动作枚举审计采样:SGS_ACTION_AUDIT=0 完全关闭、=1 强制每个稳定点全量;未设置时
+   *  debug 房全量审计、普通房每 ACTION_AUDIT_SAMPLE_EVERY 个稳定点采样一次(与 viewCheckEnabled 同构)。
    *  稳定点把无头枚举出的动作过一遍引擎 validate,漂移只记 error 日志。 */
-  private readonly actionAuditEnabled: boolean;
+  private actionAuditSampleCounter = 0;
   /** 动作审计的单槽合并等待(在途审计存在时后续稳定点不再另起)。 */
   private actionAuditOnIdle: Promise<void> | null = null;
   /** 动作审计的座次轮转游标(每个稳定点只审一个待决策座次)。 */
@@ -226,7 +236,6 @@ export class GameSession {
     this.debug = debug;
     this.sessionSeed = sessionSeed ?? randomSessionSeed();
     this.viewCheckEnabled = debug || process.env.SGS_VIEW_CHECK === '1';
-    this.actionAuditEnabled = process.env.SGS_ACTION_AUDIT !== '0';
   }
 
   /** 局标识:每局唯一(startGame/restoreState 各自设置的 gameStartedAt)。
@@ -638,6 +647,24 @@ export class GameSession {
     broadcastMessage(this.room, { type: 'gameOver', winner: winner !== undefined ? String(winner) : '无人' });
   }
 
+  /** 引擎致命错误统一收口:执行链异常中断后状态可能半结算/不可信,不做推测性回滚/重放。
+   *  幂等;已销毁/已终局直接忽略。记录错误日志 → 停 bot/挂机定时器 → pause 全部存活
+   *  pendingSlots(取消超时定时器,避免后续再触发)→ 走既有 handleGameOver 优雅终止并
+   *  广播 gameOver。handleGameOver 置 gameOverHandled 后,后续 handleAction 被拒。 */
+  private handleFatalEngineError(error: Error): void {
+    if (this.destroyed || this.gameOverHandled) return;
+    this.logger.error('引擎致命错误:执行链异常中断,状态可能半结算不可信,对局已终止', {
+      error: error.stack ?? String(error),
+    });
+    this.clearBotTimer();
+    this.clearAfkWatcher();
+    const state = this.state;
+    if (state) {
+      for (const slot of state.pendingSlots.values()) slot.pause();
+    }
+    this.handleGameOver(undefined, '中断');
+  }
+
   /** 延迟捕获录像基线:仅在「所有玩家 character 已就绪」且「尚未捕获」时执行。
    *  由 onStateChange 每次调用。bootstrap resolve 仅表示选将 slot 已创建(玩家未 respond,
    *  character 全空),此刻捕获会得到空武将名的无效 baseline——必须等到选将完成后的
@@ -716,8 +743,11 @@ export class GameSession {
     this.botSeats.clear();
     this.resetViewShadows();
     this.resetActionAudit();
-    // 断开旧 state 回调并丢弃,防止残留 execute resume 后触发已重置 session 的广播
-    if (this.state) this.state.onStateChange = undefined;
+    // 断开旧 state 回调并丢弃,防止残留 execute resume 后触发已重置 session 的广播/致命终止
+    if (this.state) {
+      this.state.onStateChange = undefined;
+      this.state.onFatalError = undefined;
+    }
     this.state = null;
     this.actionLog = [];
     this.baselineSent.clear();
@@ -780,6 +810,10 @@ export class GameSession {
     });
     state.onError = (error: Error) => {
       this.logger.error('引擎 execute 抛错', { error: error.stack ?? String(error) });
+    };
+    state.onFatalError = (error: Error) => {
+      if (this.state !== state) return;
+      this.handleFatalEngineError(error);
     };
     state.onPendingTimeout = (target: number) => this.handlePendingTimeout(target);
     this.startAfkWatcher();
@@ -879,6 +913,13 @@ export class GameSession {
     }
   }
 
+  private clearAfkWatcher(): void {
+    if (this.afkTimer !== null) {
+      clearInterval(this.afkTimer);
+      this.afkTimer = null;
+    }
+  }
+
   /** 安排一次 bot 推进。每次 flush 都会调用;定时器存在时合并,避免
    *  每批都排队一次。延迟让多个连续 atom(伤害链/判定)在同一拍内先跑完。 */
   private scheduleBotTick(): void {
@@ -962,19 +1003,32 @@ export class GameSession {
   private resetActionAudit(): void {
     this.actionAuditOnIdle = null;
     this.actionAuditCursor = 0;
+    this.actionAuditSampleCounter = 0;
     this.loggedActionDrifts.clear();
   }
 
-  /** 调度一次动作枚举审计(每次 flush 调用,见 actionAuditEnabled)。与视图审计同一门控:
+  /** 调度一次动作枚举审计(每次 flush 调用,见 shouldAuditActionAtStablePoint)。与视图审计同一门控:
    *  只在稳定点(无 active run)审计,非稳定点等 whenIdle 后补审;单槽合并,已有在途审计时不再另起。
    *  纯只读旁路:只记 error 日志,不改 state、不干预流程;终局/销毁/换局后放弃。 */
   private scheduleActionAudit(): void {
     const state = this.state;
-    if (!this.actionAuditEnabled || !state || this.destroyed || this.gameOverHandled) return;
+    if (!state || this.destroyed || this.gameOverHandled) return;
+    if (!this.shouldAuditActionAtStablePoint()) return;
     if (this.actionAuditOnIdle) return;
     this.actionAuditOnIdle = this.auditStablePoint(state).finally(() => {
       this.actionAuditOnIdle = null;
     });
+  }
+
+  /** 当前稳定点是否执行动作审计:SGS_ACTION_AUDIT=0 完全关闭、=1 强制每个稳定点全量;
+   *  未设置时 debug 房全量审计,普通房按固定间隔采样(每 ACTION_AUDIT_SAMPLE_EVERY 个稳定点一次)。
+   *  环境变量在调用时读取;采样计数由 resetActionAudit 归零。 */
+  private shouldAuditActionAtStablePoint(): boolean {
+    const mode = process.env.SGS_ACTION_AUDIT;
+    if (mode === '0') return false;
+    if (mode === '1' || this.debug) return true;
+    this.actionAuditSampleCounter = (this.actionAuditSampleCounter + 1) % ACTION_AUDIT_SAMPLE_EVERY;
+    return this.actionAuditSampleCounter === 0;
   }
 
   /** 等 state 稳定后审一个待决策座次:枚举(buildView → enumerateBotActions)→ validate,漂移交给
@@ -1045,7 +1099,9 @@ export class GameSession {
    *  以及整理手牌这类不经事件流直接给客户端发新基线的路径——客户端视图已是该基线,
    *  影子必须跟上,否则下次审计把旧手牌顺序当成漂移)。 */
   private resetShadow(viewer: number, state: GameState): GameView {
-    const shadow = buildView(state, viewer);
+    // 深拷贝隔离:buildView 的 cardMap Card 对象仍与 state.cardMap 共享引用,影子若直接
+    // 持共享对象,原地改牌未发 cardMapSync 时影子与权威视图会被一起改,审计发现不了漂移。
+    const shadow = cloneShadowData(buildView(state, viewer));
     // buildView 的 cardMap 已是按视角过滤的新对象(不再别名 state.cardMap);补建该 viewer
     // 的 cardMapSync 已发布基线(已有则不动),使后续增量相对这份新基线发布。
     ensureCardMapSyncBaseline(state, viewer);
@@ -1066,7 +1122,9 @@ export class GameSession {
       return { shadow: this.resetShadow(viewer, state), checked: false };
     }
     for (const env of eventsForViewer(state, viewer, prevSeq)) {
-      if (env.view) shadow = viewReducer(shadow, env.view, env.timestamp);
+      // 事件的 upsert/cards 可能引用 state.cardMap 中的 Card;先深拷贝再进 reducer,
+      // 确保影子视图及其 Card 永不与 state 共享引用(env.pending 已是快照,无需再拷)。
+      if (env.view) shadow = viewReducer(shadow, cloneShadowData(env.view), env.timestamp);
       if (env.pending !== undefined) {
         shadow = {
           ...shadow,
@@ -1188,7 +1246,7 @@ export class GameSession {
     if (diffs.length === 0) return;
     this.logger.error('视图漂移:已向该视角的连接重发基线', { viewer, seq: state.seq, diffs });
     for (const connId of connIds) this.sendBaseline(connId, viewer, state);
-    this.shadowViews.set(viewer, fresh);
+    this.shadowViews.set(viewer, cloneShadowData(fresh));
     this.shadowSeq.set(viewer, state.seq);
   }
 
@@ -1541,13 +1599,13 @@ export class GameSession {
     this.destroyed = true;
     this.clearGraceTimer();
     this.clearBotTimer();
-    if (this.afkTimer !== null) {
-      clearInterval(this.afkTimer);
-      this.afkTimer = null;
-    }
+    this.clearAfkWatcher();
     this.consecutiveTimeouts.clear();
-    // 先断开 state 变更回调:防止挂起的 execute resume 后触发已销毁 session 的广播
-    if (this.state) this.state.onStateChange = undefined;
+    // 先断开 state 变更/致命回调:防止挂起的 execute resume 后触发已销毁 session 的广播/终止
+    if (this.state) {
+      this.state.onStateChange = undefined;
+      this.state.onFatalError = undefined;
+    }
     this.state = null;
     await deletePersistedRoom(this.room.id);
   }

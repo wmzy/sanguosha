@@ -72,12 +72,15 @@ export function beginRun(state: GameState): () => void {
 /** 登记一个「脱离父链」的 fire-and-forget 执行(startTurn 的出牌窗口循环等)。
  *  这类链不受任何 execute 的 settle 覆盖,必须自己持有一个 run,
  *  否则它挂到 slot 上时会释放别人的 credit,导致 active 计数漂移、settle 提前。
- *  错误经 state.onError 上报。 */
+ *  错误先经 state.onError 上报,再经 state.onFatalError 标记为致命错误——脱离父链的
+ *  回合循环死亡会让对局卡死,状态可能半结算不可信,由 session 收口终止。 */
 export function runDetached(state: GameState, task: (state: GameState) => Promise<void>): void {
   const endRun = beginRun(state);
   void task(state)
     .catch((error: unknown) => {
-      state.onError?.(error instanceof Error ? error : new Error(String(error)));
+      const e = error instanceof Error ? error : new Error(String(error));
+      state.onError?.(e);
+      state.onFatalError?.(e);
     })
     .finally(endRun);
 }

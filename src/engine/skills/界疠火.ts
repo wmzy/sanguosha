@@ -13,7 +13,7 @@
 //      (即非火杀,含普通/雷杀),创建影子卡 `${cardId}#界疠火`(后缀 = 技能 id,与客户端
 //      构造约定一致),name='杀',damageType='火焰',继承花色/点数/颜色,shadowOf 指向原卡。
 //      标记 `localVars['疠火/converted:${shadowId}']` = true 供后续 hook 识别
-//      (工厂 afterExecute 维度;rollback 经 extraRollback 清理)。
+//      (工厂 afterExecute 维度;被拒时由 dispatch 快照还原 localVars)。
 //   ② 造成伤害 after-hook:
 //      若 atom.source===owner + atom.cardId 是疠火转化影子 + amount>0 →
 //      标记 `localVars['疠火/damaged:${shadowId}']` = true。
@@ -78,11 +78,7 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
   afterExecute: (state, _ownerId, shadowId) => {
     state.localVars[convertedKey(shadowId)] = true;
   },
-  // rollback 配对清理 localVars 标记(影子/手牌还原由工厂与 dispatch 快照负责)
-  extraRollback: (state, _ownerId, _cardIds, shadowId) => {
-    delete state.localVars[convertedKey(shadowId)];
-    delete state.localVars[damagedKey(shadowId)];
-  },
+  // 被拒时 localVars 标记与影子卡/手牌由 dispatch 快照整体还原,无需 rollback 回调。
   mount: {
     label: DISPLAY_NAME,
     style: 'danger',

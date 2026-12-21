@@ -148,10 +148,8 @@ function transformOptionsOf(outputName: string): TransformActionOptions {
         });
       }
     },
-    extraRollback: (st, ownerId) => {
-      // 撤销限一次标记(transform 失败 → 渐营算作未用)
-      delete st.players[ownerId].vars[TRANSFORM_USED_KEY];
-    },
+    // 被拒时限一次标记(beforeExecute 写的 vars)与影子卡由 dispatch 快照整体还原,
+    // 无需 rollback 回调。
     mount: {
       label: `${DISPLAY_NAME}·${outputName}`,
       style: 'primary',

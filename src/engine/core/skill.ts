@@ -54,6 +54,8 @@ interface SkillRegistry {
   lockedSkills: Map<string, boolean>;
   /** 替代回应能力声明表(技能就近注册)。 */
   altResponseDecls: AltResponseDecl[];
+  /** before/after hook 注册表修订号:任何增删都递增,供排序缓存失效判定。 */
+  hookRevision: number;
 }
 
 /** state → 注册表的外挂映射。WeakMap 随 state 自动 GC,无需手动清理。 */
@@ -70,6 +72,7 @@ function getRegistry(state: GameState): SkillRegistry {
       judgeModifiers: new Map(),
       lockedSkills: new Map(),
       altResponseDecls: [],
+      hookRevision: 0,
     };
     registries.set(state, r);
   }
@@ -95,17 +98,19 @@ export function findPendingSlot(state: GameState, ownerId: number): PendingSlot 
   const direct = state.pendingSlots.get(ownerId);
   if (direct?.isBlocking) return direct;
   // 2. 广播型 slot(target<TARGET_SYSTEM,如无懈可击):所有玩家共用一个 slot。
-  const broadcast = [...state.pendingSlots.values()].find((s) => {
+  for (const s of state.pendingSlots.values()) {
     const t = (s.atom as { target?: unknown }).target;
-    return typeof t === 'number' && t < TARGET_SYSTEM;
-  });
-  if (broadcast) return broadcast;
+    if (typeof t === 'number' && t < TARGET_SYSTEM) return s;
+  }
   // 3. 唯一活跃 slot 兜底:仅当只剩一个且属于请求者(不误匹配其他玩家的出牌窗口等)。
   if (state.pendingSlots.size === 1) {
-    const slot = [...state.pendingSlots.values()][0];
-    const target =
-      (slot.atom as { target?: number }).target ?? (slot.atom as { player?: number }).player;
-    return typeof target === 'number' && target === ownerId ? slot : undefined;
+    const only = state.pendingSlots.values().next();
+    if (!only.done) {
+      const slot = only.value;
+      const target =
+        (slot.atom as { target?: number }).target ?? (slot.atom as { player?: number }).player;
+      return typeof target === 'number' && target === ownerId ? slot : undefined;
+    }
   }
   return undefined;
 }
@@ -202,24 +207,36 @@ export function unregisterActionsForInstance(
   }
   // 同实例的 before/after hook 也必须清理,否则 instantiateSkill 重注册时
   // 老 hook 仍挂在注册表里,与新 hook 同时触发 → 重复结算。
+  let hooksChanged = false;
   for (const list of [reg.beforeHooks, reg.afterHooks]) {
     for (const [atomType, arr] of list) {
       const filtered = arr.filter((e) => !(e.skillId === skillId && e.ownerId === ownerId));
+      if (filtered.length === arr.length) continue;
+      hooksChanged = true;
       if (filtered.length === 0) list.delete(atomType);
-      else if (filtered.length !== arr.length) list.set(atomType, filtered);
+      else list.set(atomType, filtered);
     }
   }
+  if (hooksChanged) reg.hookRevision += 1;
   // 同实例的改判钩子也需清理(按 ownerId 键)
   const jm = reg.judgeModifiers.get(ownerId);
   if (jm?.skillId === skillId) reg.judgeModifiers.delete(ownerId);
 }
 
+/** 无命中时返回的共享空数组。调用方只读,不得 push/splice。 */
+const EMPTY_HOOKS: AtomHookEntry[] = [];
+
 export function getBeforeHooks(state: GameState, atomType: string): AtomHookEntry[] {
-  return getRegistry(state).beforeHooks.get(atomType) ?? [];
+  return getRegistry(state).beforeHooks.get(atomType) ?? EMPTY_HOOKS;
 }
 
 export function getAfterHooks(state: GameState, atomType: string): AtomHookEntry[] {
-  return getRegistry(state).afterHooks.get(atomType) ?? [];
+  return getRegistry(state).afterHooks.get(atomType) ?? EMPTY_HOOKS;
+}
+
+/** 当前 state 的 before/after hook 注册表修订号(任何增删都会递增)。排序缓存据此失效。 */
+export function getHookRevision(state: GameState): number {
+  return getRegistry(state).hookRevision;
 }
 
 /** 取判定改判钩子表(key=ownerId 座次)。由 判定 atom 的 afterApply 阶段遍历调用。 */
@@ -356,11 +373,15 @@ function registerHook(
   const list = map.get(atomType) ?? [];
   list.push(entry);
   map.set(atomType, list);
+  reg.hookRevision += 1;
   const unload = () => {
     const arr = map.get(atomType);
     if (!arr) return;
     const idx = arr.indexOf(entry);
-    if (idx >= 0) arr.splice(idx, 1);
+    if (idx < 0) return;
+    arr.splice(idx, 1);
+    if (arr.length === 0) map.delete(atomType);
+    reg.hookRevision += 1;
   };
   trackRegistration(state, unload);
   return unload;

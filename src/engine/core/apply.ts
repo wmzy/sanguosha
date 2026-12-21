@@ -7,12 +7,19 @@ import type {
   AtomAfterContext,
   AtomBeforeContext,
   AtomDefinition,
+  AtomHookEntry,
   GameState,
   PendingResult,
   PendingSlot,
 } from '../types';
 import { applyAtom as applyAtomImpl, getAtomDef, resolveViewEvents } from './atom';
-import { getAfterHooks, getBeforeHooks, getJudgeModifierMap, hookGuardPasses } from './skill';
+import {
+  getAfterHooks,
+  getBeforeHooks,
+  getHookRevision,
+  getJudgeModifierMap,
+  hookGuardPasses,
+} from './skill';
 import { isHookSuppressed } from './skill-suppression';
 import { assertCardInvariants } from '../util/invariants';
 import { resolveTimeoutMs } from './timeout';
@@ -53,13 +60,70 @@ function sortHooksCounterclockwise<T extends { ownerId: number }>(hooks: T[], st
   });
 }
 
+interface HookOrderCache {
+  hookRevision: number;
+  currentPlayerIndex: number;
+  playerCount: number;
+  before: Map<string, AtomHookEntry[]>;
+  after: Map<string, AtomHookEntry[]>;
+}
+
+/** 每个 state 一份排序缓存。键 = (hookRevision, currentPlayerIndex, players.length),按
+ *  atomType 分开存 before/after 的「排序后、未过滤 hook 数组」;guard 过滤每次按当前
+ *  atom 重新求值,不缓存过滤结果。注册表增删会递增 hookRevision 使缓存整体失效。 */
+const hookOrderCaches = new WeakMap<GameState, HookOrderCache>();
+
+function isFreshHookOrderCache(
+  cache: HookOrderCache | undefined,
+  hookRevision: number,
+  currentPlayerIndex: number,
+  playerCount: number,
+): cache is HookOrderCache {
+  if (!cache) return false;
+  return (
+    cache.hookRevision === hookRevision &&
+    cache.currentPlayerIndex === currentPlayerIndex &&
+    cache.playerCount === playerCount
+  );
+}
+
+function getSortedHooks(
+  state: GameState,
+  phase: 'before' | 'after',
+  atomType: string,
+): AtomHookEntry[] {
+  const hookRevision = getHookRevision(state);
+  const currentPlayerIndex = state.currentPlayerIndex;
+  const playerCount = state.players.length;
+  let cache = hookOrderCaches.get(state);
+  if (!isFreshHookOrderCache(cache, hookRevision, currentPlayerIndex, playerCount)) {
+    cache = {
+      hookRevision,
+      currentPlayerIndex,
+      playerCount,
+      before: new Map(),
+      after: new Map(),
+    };
+    hookOrderCaches.set(state, cache);
+  }
+  const table = phase === 'before' ? cache.before : cache.after;
+  let sorted = table.get(atomType);
+  if (!sorted) {
+    const raw = phase === 'before'
+      ? getBeforeHooks(state, atomType)
+      : getAfterHooks(state, atomType);
+    sorted = sortHooksCounterclockwise(raw, state);
+    table.set(atomType, sorted);
+  }
+  return sorted;
+}
+
 /** 运行 after hooks:按多角色结算顺序(逆时针,系统级排最后)遍历。 */
 async function runAfterHooks(state: GameState, atom: Atom): Promise<void> {
-  // 注册级守卫在排序前过滤:被跳过的 hook 等价于 handler 首行提前 return(不占一次异步调用),
-  // 存活的 hook 维持原相对顺序
-  const sortedHooks = sortHooksCounterclockwise(
-    getAfterHooks(state, atom.type).filter((h) => hookGuardPasses(h.guard, state, h.ownerId, atom)),
-    state,
+  // 排序结果来自缓存(全量未过滤);guard 每次按当前 atom 过滤得到新数组:
+  // 被跳过的 hook 等价于 handler 首行提前 return(不占一次异步调用),存活 hook 维持相对顺序。
+  const sortedHooks = getSortedHooks(state, 'after', atom.type).filter((h) =>
+    hookGuardPasses(h.guard, state, h.ownerId, atom),
   );
   for (const h of sortedHooks) {
     // 界铁骑:目标本回合非锁定技失效 → 跳过非锁定技 hook
@@ -160,6 +224,11 @@ async function awaitPendingResolution(
     for (const slotAtom of slotAtoms) setPendingResult(slotAtom, null);
     notifyStateChange(state);
   } else {
+    // 并行多 target 时先整体检查覆盖冲突:任一 target 冲突都在创建任何 slot 之前抛错,
+    // 避免先创建的前几个 slot 留下定时器 / 半创建状态。
+    for (let i = 0; i < slotAtoms.length; i++) {
+      assertPendingSlotWritable(state, targets[i], slotAtoms[i]);
+    }
     const slotPromises: Promise<PendingSlot>[] = [];
     // 并行 slot 共用一个挂起组:全部创建后当前执行链转入 suspended,
     // 最后一个 slot resolve 时同步恢复 active(见 run-tracker.ts)。
@@ -224,6 +293,33 @@ export function applyAtom<A extends Atom>(
   return applyAtomAsync(state, atom) as Promise<AppliedAtom<A> | null>;
 }
 
+/** 同步提交段:validate → resolveViewEvents → apply → seq++/atomHistory.push。
+ *  两条管线(tryApplySync / applyAtomAsync)共用,保持完全一致的错误文案、时间戳与入队顺序。
+ *  必须保持纯同步(不得改 async/无内部 await):tryApplySync 的零挂起时序契约依赖它。 */
+function commitAtomSync(state: GameState, atom: Atom, def: AtomDefinition): void {
+  const error = def.validate(state, atom);
+  if (error !== null) {
+    throw new Error(`applyAtom validate 失败: ${atom.type} → ${error}`);
+  }
+
+  // toViewEvents 必须在 apply 之前调用——此时 state 尚未变更
+  const viewEvents = resolveViewEvents(state, atom);
+
+  applyAtomImpl(state, atom);
+
+  // seq 在每次 push atomHistory 前递增:一次 dispatch 内可能有多个 applyAtom
+  // (如 respond → 分配武将 → 并行选将),它们必须有各自唯一的 seq,
+  // 否则 broadcastNewState 的水位过滤会跳过同 seq 的后续事件(选将 bug 根因)。
+  state.seq += 1;
+  state.atomHistory.push({
+    kind: 'atom',
+    seq: state.seq,
+    timestamp: state.clock.now() - state.startedAt,
+    atom,
+    viewEvents,
+  });
+}
+
 /**
  * 无 hook、非等待型 atom 的同步快速路径:整条管线在一次调用内同步跑完,不产生任何微任务让出。
  *
@@ -252,25 +348,7 @@ function tryApplySync<A extends Atom>(
 
   state.atomStack.push(atom);
   try {
-    const error = def.validate(state, atom);
-    if (error !== null) {
-      throw new Error(`applyAtom validate 失败: ${atom.type} → ${error}`);
-    }
-
-    // toViewEvents 必须在 apply 之前调用——此时 state 尚未变更
-    const viewEvents = resolveViewEvents(state, atom);
-
-    applyAtomImpl(state, atom);
-
-    // seq 在每次 push atomHistory 前递增(理由见 applyAtomAsync)
-    state.seq += 1;
-    state.atomHistory.push({
-      kind: 'atom',
-      seq: state.seq,
-      timestamp: state.clock.now() - state.startedAt,
-      atom,
-      viewEvents,
-    });
+    commitAtomSync(state, atom, def);
 
     // 非等待型 atom:push 后立即广播
     notifyStateChange(state);
@@ -309,7 +387,7 @@ async function applyAtomAsync<A extends Atom>(state: GameState, atom: A): Promis
     // slot 创建)不让出微任务(tests/engine/sync-timing-contract.test.ts 守住)。
     let current: Atom = atom;
     let cancelled = false;
-    const hooks = sortHooksCounterclockwise(getBeforeHooks(state, atom.type), state);
+    const hooks = getSortedHooks(state, 'before', atom.type);
     for (const h of hooks) {
       // 界铁骑:目标本回合非锁定技失效 → 跳过非锁定技 hook
       if (isHookSuppressed(state, h.ownerId, h.skillId)) continue;
@@ -344,28 +422,7 @@ async function applyAtomAsync<A extends Atom>(state: GameState, atom: A): Promis
     }
 
     const def = getAtomDef(current.type);
-    const error = def.validate(state, current);
-    if (error !== null) {
-      closeStack();
-      throw new Error(`applyAtom validate 失败: ${current.type} → ${error}`);
-    }
-
-    // toViewEvents 必须在 apply 之前调用——此时 state 尚未变更
-    const viewEvents = resolveViewEvents(state, current);
-
-    applyAtomImpl(state, current);
-
-    // seq 在每次 push atomHistory 前递增:一次 dispatch 内可能有多个 applyAtom
-    // (如 respond → 分配武将 → 并行选将),它们必须有各自唯一的 seq,
-    // 否则 broadcastNewState 的水位过滤会跳过同 seq 的后续事件(选将 bug 根因)。
-    state.seq += 1;
-    state.atomHistory.push({
-      kind: 'atom',
-      seq: state.seq,
-      timestamp: state.clock.now() - state.startedAt,
-      atom: current,
-      viewEvents,
-    });
+    commitAtomSync(state, current, def);
 
     if (def.pending) {
       await awaitPendingResolution(state, current, def);
@@ -403,6 +460,20 @@ async function applyAtomAsync<A extends Atom>(state: GameState, atom: A): Promis
   }
 }
 
+/** 写入 pendingSlots 前的覆盖不变量:同一 target 已有活跃等待槽时拒绝覆盖(旧槽非本 slot,
+ *  且既未 pause 也未 timeout)。允许覆盖的两类合法场景:
+ *   - paused:dispatch 启动 respond execute 前先 pause 旧槽,execute 内可能为同座次创建新询问;
+ *   - isTimeout:超时 onTimeout 编排期间旧槽仍在 map 中,finally 才删除。
+ *  冲突抛错发生在任何副作用(slot 入 map / 定时器 / run-tracker)之前,不留半创建槽。 */
+function assertPendingSlotWritable(state: GameState, target: number, atom: Atom): void {
+  const existing = state.pendingSlots.get(target);
+  if (!existing) return;
+  if (existing.isPaused || existing.isTimeout) return;
+  throw new Error(
+    `pendingSlots 覆盖冲突:target=${target} 旧 atom.type=${existing.atom.type} 新 atom.type=${atom.type}`,
+  );
+}
+
 /** 为单个 target 创建 PendingSlot 并 await 到它 resolve;resolve 值为该 slot(调用方
  *  awaitPendingResolution 读 slot.result 写回等待型 atom)。
  *  silentDelayMs:卡牌回应 silent 模式下的固定短延时(不走 timeoutSec 缩放)。
@@ -415,6 +486,8 @@ function createAndAwaitSlot(
   group: SlotGroup,
   silentDelayMs?: number,
 ): Promise<PendingSlot> {
+  // 在任何副作用(slot 构造 / 定时器 / pendingSlots 写入 / run-tracker)之前检查。
+  assertPendingSlotWritable(state, target, atom);
   return new Promise<PendingSlot>((resolve) => {
     const pending = def.pending!;
     const atomTimeout = (atom as Record<string, unknown>).timeout;
@@ -501,10 +574,17 @@ function createAndAwaitSlot(
         // 业务逻辑(弃牌超时/选将超时/出牌超时等)由各自 atom 定义声明,引擎核心只管调度。
         await pending.onTimeout(state, atom);
         notifyStateChange(state);
+      } catch (raw) {
+        // 超时编排抛错:fireTimeoutNow 由定时器/ fireTimeout 驱动,若继续向外抛会变成
+        // unhandled rejection。归一为 Error 后按可恢复性上报:先 onError(记录),
+        // 再 onFatalError(执行链已无法恢复的致命错误)。
+        const error = raw instanceof Error ? raw : new Error(String(raw));
+        state.onError?.(error);
+        state.onFatalError?.(error);
       } finally {
         // 错误恢复边界(非防御性编程):onTimeout 内部编排若抛错,引擎状态已不可信,
         // 但仍必须清理 pendingSlots + resolve 父 execute 的 Promise,否则 execute
-        // 永远 await → 游戏死锁。异常本身会通过 dispatch 的 .catch→onError 上报。
+        // 永远 await → 游戏死锁。异常已在上方 catch 归一后经 onError/onFatalError 上报。
         removePendingSlot(state, slot, target);
         safeResolve();
         endRun();

@@ -27,10 +27,8 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { removeCard } from '../core/card-map';
 import { instantiateSkill } from './lifecycle';
 import { hasSkillModule } from './registry';
-import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import { fieldCardIds, moveFieldCard } from '../flows/field-card';
 import { askPickTargetCard } from '../flows/pick-card-panel';
@@ -96,7 +94,6 @@ export function onInit(skill: Skill, state: GameState) {
     const equipSlotEntry = Object.entries(self.equipment).find(([, id]) => id === cardId);
     if (equipSlotEntry) {
       const slot = equipSlotEntry[0] as EquipSlot;
-      params['_origSlot'] = slot;
       // 移除装备自带技能(与 装备通用 一致,卸下 atom 不自动移除技能)
       const card = state.cardMap[cardId];
       if (card?.name && hasSkillModule(card.name)) {
@@ -113,39 +110,17 @@ export function onInit(skill: Skill, state: GameState) {
       outputName: '无懈可击',
     });
   },
-  // rollback:主 action validate 失败时,撤销转化(删影子,牌还原,重新挂载装备技能)
+  // rollback 只做快照覆盖不到的非 state 副作用:execute 的 移除技能 卸载了装备自带技能
+  // (注册表在 state 之外,快照还原不到),此处重新 instantiateSkill 挂回该装备技能。
+  // 状态恢复(影子卡/手牌/装备槽位/距离 vars/player.skills)全部交给 dispatch 的
+  // restoreState 快照(core/rollback.ts),本回调不改 state 字段。
   async (state: GameState, params: Record<string, Json>): Promise<void> => {
     const cardId = params.cardId as string;
-    const sId = shadowIdOf(cardId);
+    const card = state.cardMap[cardId];
     const self = state.players[ownerId];
-    const origSlot = params['_origSlot'] as EquipSlot | undefined;
-    // 删除影子卡
-    removeCard(state, sId);
-    const idx = self.hand.indexOf(sId);
-    if (idx >= 0) {
-      if (origSlot) {
-        // 原是装备牌:从手牌移除影子,还原装备槽位
-        self.hand.splice(idx, 1);
-        self.equipment[origSlot] = cardId;
-        // 卸下武器时清除了 vars[DISTANCE_ATTACK_RANGE_KEY](该 var 仅由 装备 atom 在装备时设值,不会重算),
-        // 回滚必须还原,否则武器已归位但攻击范围退化为徒手(1)。镜像 奇袭 的回滚逻辑。
-        if (origSlot === '武器') {
-          const card = state.cardMap[cardId];
-          self.vars[DISTANCE_ATTACK_RANGE_KEY] = card?.range ?? 1;
-        }
-        // 重新挂载装备技能(transform execute 用 applyAtom(移除技能) 卸载了实例)。
-        // rollback 现在是 async,可以 await instantiateSkill。同时还原 player.skills。
-        const card = state.cardMap[cardId];
-        if (card?.name && hasSkillModule(card.name)) {
-          if (!self.skills.includes(card.name)) {
-            self.skills.push(card.name);
-          }
-          await instantiateSkill(state, card.name, ownerId);
-        }
-      } else {
-        // 原是手牌:影子替换回原卡
-        self.hand[idx] = cardId;
-      }
+    // 仅当 execute 确实卸载过该装备技能(移除技能 让 skills 不再含 card.name)才重挂。
+    if (card?.name && hasSkillModule(card.name) && !self?.skills.includes(card.name)) {
+      await instantiateSkill(state, card.name, ownerId);
     }
   },);
 

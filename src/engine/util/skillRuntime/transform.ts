@@ -1,8 +1,8 @@
-// src/engine/util/skillRuntime/transform.ts — 转化技五件套工厂 + 影子卡 id 构造/还原。
+// src/engine/util/skillRuntime/transform.ts — 转化技四件套工厂 + 影子卡 id 构造/还原。
 // (自 util/skillRuntime.ts 按内聚拆出;导出经桶文件 skillRuntime.ts re-export,调用方零改动。)
 //
-// 转化技(武圣族/丈八蛇矛/乱击族/双雄族…)的 preceding transform action 五件套:
-// shadowIdOf 构造 / validate / execute / rollback / onMount defineAction。
+// 转化技(武圣族/丈八蛇矛/乱击族/双雄族…)的 preceding transform action 四件套:
+// shadowIdOf 构造 / validate / execute / onMount defineAction。
 // 此前 16 个文件逐字手写,四处平行实现漂移出真实 bug(界武圣影子后缀写成技能名、
 // 界火计 rollback 漏还原武器距离 vars)。差异维度全部参数化:
 //   牌来源(仅手牌 / 含装备区)、卡片谓词、产出牌名、多卡张数、时机维度。
@@ -13,10 +13,10 @@
 //   ② 转化方向/目标语义由产出牌自己的 use action 决定——工厂只产出 outputName 影子,
 //      不声明任何目标语义。
 //
-// rollback 契约:dispatch 在跑 preceding 前快照全部玩家可见状态(hand/marks/vars/
-// equipment/cardMap/localVars/turn),任一 reject 路径按快照整体还原(core/rollback.ts,
-// 「被拒动作不得改变可见数组」)——故此处不手写 hand/marks 还原,只保留配对副作用:
-// 删影子卡、装备槽位/距离 vars 还原(_origSlot/_unequipped 记录)、extraRollback。
+// 回滚契约:dispatch 在跑 preceding 前快照全部可变状态(hand/marks/vars/equipment/cardMap/
+// localVars/turn/结算帧…),任一 reject 路径按快照整体还原(core/rollback.ts,「被拒动作不得
+// 改变可见数组」)——状态还原唯一权威是快照,转化技 action 不注册 rollback(删影子卡、
+// 装备槽位/距离 vars 还原、beforeExecute/afterExecute 写的 vars/localVars 全部由快照覆盖)。
 import type {
   ActionActiveWhen,
   ActionPrompt,
@@ -29,13 +29,11 @@ import type {
 } from '../../types';
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
-import { removeCard } from '../../core/card-map';
 import { getCardEffect } from '../../flows/card-effect-registry';
 import { defaultPlayActive, viewTrickBlocked } from '../../rules/action-active';
 import { isTrickBlocked } from '../../rules/trick-quota';
 import { NORMAL_TRICK_NAMES } from '../../core/deck';
 import { resolveTargetSelection } from '../../rules/target-selection';
-import { DISTANCE_ATTACK_RANGE_KEY } from '../../rules/vars-keys';
 import { buildView } from '../../view/buildView';
 import { pArray, pObject, pString } from '../paramSchema';
 import { engineCanPlayNow, isAskedKillSlot } from './misc';
@@ -63,7 +61,7 @@ function askedKillPendingFor(state: GameState, ownerId: number): boolean {
   );
 }
 
-// ────────────────────────── 转化技统一注册(五件套工厂) ──────────────────────────
+// ────────────────────────── 转化技统一注册(四件套工厂) ──────────────────────────
 
 /** 转化技时机维度:
  *  - 'play'              自己回合出牌阶段(默认;火计/奇袭/乱击族/双雄族/朱雀羽扇/界疠火…)
@@ -94,8 +92,8 @@ export interface TransformActionOptions {
   outputDamageType?: '普通' | '火焰' | '雷电';
   /** 消耗牌张数(默认 1;丈八蛇矛/乱击族/界父魂主转化 = 2)。 */
   cardCount?: number;
-  /** 牌来源含装备区:装备牌先「卸下」到手牌再「当作」,rollback 还原槽位与距离 vars
-   *  (界武圣/界火计/奇袭/界父魂)。默认仅手牌。 */
+  /** 牌来源含装备区:装备牌先「卸下」到手牌再「当作」(界武圣/界火计/奇袭/界父魂)。
+   *  被拒时装备槽位与距离 vars 由 dispatch 快照整体还原。默认仅手牌。 */
   includeEquipment?: boolean;
   /** 时机维度,默认 'play'。 */
   context?: TransformContext;
@@ -146,13 +144,6 @@ export interface TransformActionOptions {
     params: Record<string, Json>,
     shadowId: string,
   ) => Promise<void>;
-  /** rollback 追加配对还原(localVars/vars 清理;hand/marks 由 dispatch 快照兜底)。 */
-  extraRollback?: (
-    state: GameState,
-    ownerId: number,
-    cardIds: string[],
-    shadowId: string,
-  ) => void;
   /** 要求产出牌「此刻能被主动使用」(可被 getCardEffect 查到且非 timing='生效前'、
    *  effect.activeWhen 成立(桃需自己已受伤 / 杀需仍有出杀次数)、需要目标时当前 view
    *  至少有合法最小目标组合)——与无头/浏览器枚举器 resolveProducedAction 同源判据,
@@ -178,21 +169,6 @@ function readTransformCardIds(
   }
   const ids = params['cardIds'];
   return Array.isArray(ids) ? (ids as string[]) : undefined;
-}
-
-/** 装备槽还原 + 武器距离 vars 重建(卸下 atom 清除了 vars[DISTANCE_ATTACK_RANGE_KEY],
- *  该 var 仅由 装备 atom 设值不会重算;镜像 装备 atom 的设值逻辑)。 */
-function refitEquipment(
-  state: GameState,
-  self: { equipment: Partial<Record<EquipSlot, string>>; vars: Record<string, Json> },
-  slot: EquipSlot,
-  cardId: string,
-): void {
-  self.equipment[slot] = cardId;
-  if (slot === '武器') {
-    const card = state.cardMap[cardId];
-    self.vars[DISTANCE_ATTACK_RANGE_KEY] = card?.range ?? 1;
-  }
 }
 
 // ────────────────────────── 产出牌可用性门(validate ↔ activeWhen 同源) ──────────────────────────
@@ -259,10 +235,10 @@ export function producedCardUseError(
  * - validate:时机(context 维度)+ 存活 + 持牌(可选含装备区)+ 牌存在 + cardPredicate,
  *   统一拒绝文案 invalidError;多卡形状错误用 needCardsError/'cardIds 必须为字符串'/'不能选择同一张牌';
  *   全部通过后追加 extraValidate(多向转化技的方向校验)。
- * - execute:(includeEquipment 时先「卸下」并记 _origSlot/_unequipped)→ beforeExecute →
+ * - execute:(includeEquipment 时先「卸下」)→ beforeExecute →
  *   「当作」(outputName/outputDamageType)→ afterExecute。
- * - rollback:删影子卡 + 装备槽位/距离 vars 还原 + extraRollback;不还原 hand/marks
- *   (dispatch 快照整体还原,见 core/rollback.ts)。
+ * - 不注册 rollback:被拒时状态(影子卡/手牌/装备槽位/距离 vars/cardMap/localVars…)
+ *   由 dispatch 快照整体还原(core/rollback.ts),见文件头「回滚契约」。
  */
 export function registerTransformAction(
   state: GameState,
@@ -342,27 +318,23 @@ export function registerTransformAction(
     if (!cardIds) return;
     const self = st.players[ownerId];
     // 装备区牌:先「卸下」到手牌(产生 ViewEvent,清除装备 vars)再「当作」(当作要求牌在手牌)。
-    // 单卡记 _origSlot / 多卡记 _unequipped,供 rollback 还原槽位。
+    // 被拒时槽位与距离 vars 由 dispatch 快照整体还原,无需记录 _origSlot/_unequipped。
     if (opts.includeEquipment && self) {
       if (count === 1) {
         const entry = Object.entries(self.equipment).find(([, id]) => id === cardIds[0]);
         if (entry) {
           const slot = entry[0] as EquipSlot;
-          params['_origSlot'] = slot;
           await applyAtom(st, { type: '卸下', player: ownerId, slot });
         }
       } else {
-        const equipsToUnequip = cardIds
+        const equipSlots = cardIds
           .map((cid) => {
             const entry = Object.entries(self.equipment).find(([, id]) => id === cid);
-            return entry ? { slot: entry[0] as EquipSlot, cardId: cid } : null;
+            return entry ? (entry[0] as EquipSlot) : null;
           })
-          .filter((x): x is { slot: EquipSlot; cardId: string } => x !== null);
-        if (equipsToUnequip.length > 0) {
-          params['_unequipped'] = equipsToUnequip;
-          for (const { slot } of equipsToUnequip) {
-            await applyAtom(st, { type: '卸下', player: ownerId, slot });
-          }
+          .filter((slot): slot is EquipSlot => slot !== null);
+        for (const slot of equipSlots) {
+          await applyAtom(st, { type: '卸下', player: ownerId, slot });
         }
       }
     }
@@ -385,33 +357,6 @@ export function registerTransformAction(
     await opts.afterExecute?.(st, ownerId, shadowId, cardIds);
   };
 
-  const rollbackAction = (st: GameState, params: Record<string, Json>): void => {
-    // hand/marks 由 dispatch 快照整体还原(core/rollback.ts),此处只撤销配对副作用。
-    const cardIds = opts.execute
-      ? readTransformCardIds(params, 1, opts.paramKey)
-      : readTransformCardIds(params, count, opts.paramKey);
-    if (!cardIds || cardIds.length === 0 || cardIds.some((id) => typeof id !== 'string')) {
-      opts.extraRollback?.(st, ownerId, [], '');
-      return;
-    }
-    const shadowId = shadowIdOf(cardIds);
-    removeCard(st, shadowId);
-    const self = st.players[ownerId];
-    if (self) {
-      // 单卡装备来源:还原装备槽位(含武器距离 vars)
-      const origSlot = params['_origSlot'] as EquipSlot | undefined;
-      if (origSlot) refitEquipment(st, self, origSlot, cardIds[0]);
-      // 多卡装备来源:逐张还原;槽位已被其他流程占用时交由快照兜底
-      const unequipped = params['_unequipped'] as
-        | Array<{ slot: EquipSlot; cardId: string }>
-        | undefined;
-      for (const { slot, cardId } of unequipped ?? []) {
-        if (self.equipment[slot] === undefined) refitEquipment(st, self, slot, cardId);
-      }
-    }
-    opts.extraRollback?.(st, ownerId, cardIds, shadowId);
-  };
-
   return registerAction(
     state,
     skillId,
@@ -419,7 +364,8 @@ export function registerTransformAction(
     opts.actionType ?? 'transform',
     validateAction,
     executeAction,
-    rollbackAction,
+    // rollback 位留空:状态由 dispatch 快照整体还原,转化技无需非 state 清理。
+    undefined,
     // 形状:单卡 { [paramKey ?? cardId]: 牌 id } / 多卡 { cardIds: 牌 id[] }。
     // 张数与去重仍由 defaultValidate 判定(技能可自定义 needCardsError 文案)。
     count === 1

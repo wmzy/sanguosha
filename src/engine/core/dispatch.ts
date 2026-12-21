@@ -22,7 +22,7 @@ import {
 
 /**
  * 执行一条 client message。同步跑 preceding/validate;通过则启动 fire-and-forget execute 并返回 true,
- * 拒绝则 rollback 并返回 false。execute 内部 await pending slot 可能阻塞,但 dispatch 本身不等 execute 完成。
+ * 拒绝则回滚(快照还原状态 + 可选非 state rollback)并返回 false。execute 内部 await pending slot 可能阻塞,但 dispatch 本身不等 execute 完成。
  * session 根据返回值决定 ACK/NAK;state 变更通过 applyAtom 末尾的 onStateChange 回调驱动广播。
  *
  * 回应路径(有 pendingSlot):slot.pause() 取消其超时定时器,让 respond execute 独占推进;
@@ -93,9 +93,14 @@ type SkipSlotResolution =
  *  当前玩家的出牌窗口 slot(target=0),导致 skip 误匹配非广播型 pending。
  *  (extractPendingTarget:内置等待型 atom 必有 target 或 player 字段,player≥0。) */
 function resolveSkipSlot(state: GameState, ownerId: number): SkipSlotResolution {
-  const broadcastSlot = [...state.pendingSlots.values()].find(
-    (s) => extractPendingTarget(s.atom) < 0,
-  );
+  // 直接按 Map 迭代顺序找首个广播型 slot(不构造临时数组);语义与原 [...values()].find 一致。
+  let broadcastSlot: PendingSlot | undefined;
+  for (const s of state.pendingSlots.values()) {
+    if (extractPendingTarget(s.atom) < 0) {
+      broadcastSlot = s;
+      break;
+    }
+  }
   const slot = broadcastSlot ?? findPendingSlot(state, ownerId);
   if (!slot || slot.isTimeout || slot.isPaused || slot.isClaimed) {
     return { kind: 'unsupported' };
@@ -135,18 +140,19 @@ export function validateActionParams(
   return typeof error === 'string' ? error : 'invalid';
 }
 
-/** preceding 项的准入(dispatch 与 validateClientMessage 共用):查表 → 必须自带 rollback → 合法性。
+/** preceding 项的准入(dispatch 与 validateClientMessage 共用):查表 → 合法性。
  *  返回 entry 供 dispatch 执行;任一不通过返回 undefined(dispatch 折叠为 precedingRejected)。
- *  preceding 必须自带 rollback:主 action 校验失败/抛错时能逆向撤销已生效的部分效果——没有
- *  rollback 的动作(如 制衡)一律不允许作为 preceding,否则会出现「牌已弃置进弃牌堆、主 action
- *  被拒、牌仍在手牌」的重复归属。 */
+ *  不要求 action 自带 rollback:被拒路径的状态还原唯一权威是 dispatch 入口拍下的全量快照
+ *  (core/rollback.ts 的 snapshotState/restoreState,还原手牌/装备/cardMap/vars 等全部可变状态,
+ *  含有序数组顺序)。rollback 是可选的**非 state** 副作用清理(注册表/技能实例等快照覆盖不到的
+ *  外部副作用,典型:解围 重新实例化被 移除技能 卸载的装备技能),缺省即无需清理。 */
 function admitPreceding(
   state: GameState,
   ownerId: number,
   item: NonNullable<ClientMessage['preceding']>[number],
 ): ActionEntry | undefined {
   const entry = findActionEntry(state, item.skillId, ownerId, item.actionType);
-  if (!entry?.rollback) return undefined;
+  if (!entry) return undefined;
   return validateActionParams(state, entry, item.params) === null ? entry : undefined;
 }
 
@@ -162,7 +168,7 @@ export interface ActionRejection {
 /** 已归一消息的校验主体(见 validateClientMessage)。
  *  含 preceding 的消息,主 action 只校验 params 形状:dispatch 里它的业务 validate 读的是 preceding
  *  执行后的状态(如转化产生的影子牌已进手牌),在尚未执行的状态上求值必然误报;preceding 自身
- *  逐项完整校验(注册 / rollback / 形状 / 业务)。 */
+ *  逐项完整校验(注册 / 形状 / 业务)。 */
 function validateNormalizedMessage(
   state: GameState,
   message: ClientMessage,
@@ -248,12 +254,13 @@ export async function dispatch(
   const accept = (): DispatchResult => ({ accepted: true, settle });
   const rollbacks: Array<{ entry: ActionEntry; params: Record<string, Json> }> = [];
   const hasPreceding = !!message.preceding?.length;
-  // ── 有序数组快照:preceding(转化技的 当作/去标记 等)直接 mutate players[i].hand / marks,
-  //    而各技能 rollback 回调的恢复方式不一致(多张牌 push 回末尾、单张写回影子卡位置),
-  //    两者都会把原牌/原标记挪到数组末尾。手牌与标记顺序是客户端可见状态
-  //    (UI 排列 + pickTargetCard 盲选的 handIndex 按位置取值),被拒动作不得改动它 ——
-  //    否则在线客户端(增量视图看不到被回滚的 preceding 事件)与权威 buildView 顺序不一致,
-  //    玩家按位置选到的牌与点击的不是同一张。回滚后按快照整体还原(内容 + 顺序)。
+  // ── 状态快照是回滚的唯一权威:preceding(转化技的 当作/去标记/卸下 等)会 mutate 任意
+  //    可变状态(手牌/标记/装备/cardMap/vars/localVars/turn/结算帧…),且手牌与标记顺序是
+  //    客户端可见状态(UI 排列 + pickTargetCard 盲选的 handIndex 按位置取值),被拒动作不得
+  //    改动它 —— 否则在线客户端(增量视图看不到被回滚的 preceding 事件)与权威 buildView
+  //    顺序不一致,玩家按位置选到的牌与点击的不是同一张。被拒路径按快照整体还原(内容 +
+  //    顺序),不依赖任何 action 自带的状态回滚;action 的 rollback 只用于快照覆盖不到的
+  //    非 state 副作用(注册表/技能实例)。
   // 玩家逐字段快照 + 顶层字段快照 + pending 基线,统一封装在 core/rollback.ts。
   // 玩家不整对象替换:在线 execute 可能持有 player/zone 引用,替换引用会让
   // 正在恢复的父流程读写到孤儿对象。
@@ -262,8 +269,9 @@ export async function dispatch(
   const snapshot = snapshotState(state, hasPreceding);
   // ── view 缓冲:preceding 的 ViewEvent 缓冲,主 validate 失败时截断 atomHistory,不广播 ──
   if (hasPreceding) state.viewBuffering = true;
-  // 回滚 preceding(逆序调用 rollback)+ 截断缓冲的 atomHistory + 恢复 viewBuffering
-  // + 还原有序数组快照(hand/marks:技能回调各自恢复顺序不可靠)
+  // 回滚 preceding:逆序调用可选 rollback(只做非 state 副作用清理;其内部对 state 的改动
+  // 随即被快照覆盖)→ finally 按快照整体还原状态(含有序数组顺序)、截断缓冲的 atomHistory
+  // 并恢复 viewBuffering
   const rollbackPreceding = async (): Promise<void> => {
     try {
       for (let i = rollbacks.length - 1; i >= 0; i--) {
@@ -300,6 +308,7 @@ export async function dispatch(
       } catch (error) {
         // preceding 技能实现抛错:必须上报(此前裸 catch 完全吞掉,线上只能看到
         // 「动作被拒」而无根因)。reject() 只携带回滚回调自身的错误,故在此直接上报。
+        // 已由下方 rejectRolledBack 按快照还原、可恢复 → 只走 onError,不走 onFatalError。
         state.onError?.(error instanceof Error ? error : new Error(String(error)));
         snapshot.pending.trackNew();
         return rejectRolledBack('precedingRejected');
@@ -417,7 +426,8 @@ export async function dispatch(
   //  抛错路径兜底;链首 .catch 落地后 .then 一档已无独有语义。)
   // 注意:不 return execute 的 promise——execute 内 await pending slot 可能阻塞到玩家回应,
   // 如果 dispatch 返回该 promise,session/harness 的 await 会死锁。
-  // dispatch 返回 { accepted, settle }。execute 抛错由链首 .catch 捕获:同步 onError 上报,
+  // dispatch 返回 { accepted, settle }。execute 抛错由链首 .catch 捕获:同步 onError +
+  // onFatalError 上报(动作已被接受、无回滚路径,执行链已无法恢复),
   // 并记到 executeError;不 rethrow(避免无人 await 的 unhandled rejection)。
   // settle = 稳定点(core/run-tracker.ts):所有 active run(本 execute、被它 resolve 而
   //   恢复的父 execute 链、超时编排)都已完成或重新挂到 PendingSlot 上。
@@ -432,6 +442,7 @@ export async function dispatch(
     .catch((err: unknown) => {
       const e = err instanceof Error ? err : new Error(String(err));
       state.onError?.(e);
+      state.onFatalError?.(e);
       executeError = e;
     })
     .finally(cleanupSlot)

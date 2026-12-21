@@ -7,7 +7,7 @@
 // 被回滚的 preceding 事件)与权威 buildView 顺序不一致,玩家按位置选到的牌与点击的
 // 不是同一张。故 dispatch 在跑 preceding 之前对全部可变字段做快照,任一 reject 路径
 // 按快照整体还原(内容 + 顺序)。
-import type { Card, GameState, PendingSlot, PlayerState } from '../types';
+import type { Card, GameState, PendingSlot, PlayerState, SettlementFrame } from '../types';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
 import { replaceCardMap } from './card-map';
 
@@ -71,6 +71,36 @@ function copyByKind(value: unknown, copy: CopyKind): unknown {
     case 'scalar':
       return value;
   }
+}
+
+/** Card 字段均为原始值:浅展开即隔离,避免 structuredClone 整表开销。 */
+function cloneCard(card: Card): Card {
+  return { ...card };
+}
+
+/** cardMap 逐 Card 克隆(键序无关;快照与还原各建一份独立表与牌对象)。 */
+function cloneCardMap(cardMap: Record<string, Card>): Record<string, Card> {
+  const copy: Record<string, Card> = {};
+  for (const id of Object.keys(cardMap)) {
+    copy[id] = cloneCard(cardMap[id]);
+  }
+  return copy;
+}
+
+/** 结算帧逐字段克隆:params 深拷、cards 数组复制,不 structuredClone 整帧
+ *  (帧上可能附有不可克隆的运行期字段,如历史 `_executor` 回调)。 */
+function cloneSettlementFrame(frame: SettlementFrame): SettlementFrame {
+  return {
+    skillId: frame.skillId,
+    from: frame.from,
+    params: structuredClone(frame.params),
+    cards: [...frame.cards],
+    cancelled: frame.cancelled,
+  };
+}
+
+function cloneSettlementStack(stack: readonly SettlementFrame[]): SettlementFrame[] {
+  return stack.map(cloneSettlementFrame);
 }
 
 /** 单个玩家的逐字段快照(judgeZone 可选,单独条件拷贝)。 */
@@ -192,11 +222,11 @@ export function snapshotState(state: GameState, enabled: boolean): DispatchSnaps
     pending: createPendingTracker(state),
     viewBuffering: state.viewBuffering === true,
     players: state.players.map(snapshotPlayer),
-    cardMap: { ...state.cardMap },
+    cardMap: cloneCardMap(state.cardMap),
     localVars: structuredClone(state.localVars),
     turn: structuredClone(state.turn),
     atomStack: [...state.atomStack],
-    settlementStack: [...state.settlementStack],
+    settlementStack: cloneSettlementStack(state.settlementStack),
     zones: {
       deck: [...state.zones.deck],
       discardPile: [...state.zones.discardPile],
@@ -219,7 +249,8 @@ export function restoreState(state: GameState, snap: DispatchSnapshot): void {
   if (!snap.enabled) return;
   // 牌面先还原(经写入口就地还原,保持 state.cardMap 引用不变;置全量脏,下一次发布按基线
   // 全表 diff:已发布且被撤销的条目发 removed,未发布的撤销不产生幽灵条目)。
-  replaceCardMap(state, snap.cardMap);
+  // 每次还原都从快照重新克隆牌对象:活状态原地修改(如 mutateCard)不得污染快照。
+  replaceCardMap(state, cloneCardMap(snap.cardMap));
   for (let i = 0; i < snap.players.length; i++) {
     const p = state.players[i];
     if (!p) continue;
@@ -235,14 +266,14 @@ export function restoreState(state: GameState, snap: DispatchSnapshot): void {
   state.zones.deck = [...snap.zones.deck];
   state.zones.discardPile = [...snap.zones.discardPile];
   state.zones.processing = [...snap.zones.processing];
-  state.localVars = snap.localVars;
+  state.localVars = structuredClone(snap.localVars);
   state.turn = structuredClone(snap.turn);
   state.currentPlayerIndex = snap.currentPlayerIndex;
   state.phase = snap.phase;
   state.rngSeed = snap.rngSeed;
   state.marks = structuredClone(snap.marks);
-  state.atomStack = snap.atomStack;
-  state.settlementStack = snap.settlementStack;
+  state.atomStack = [...snap.atomStack];
+  state.settlementStack = cloneSettlementStack(snap.settlementStack);
   for (const [key, slot] of state.pendingSlots) {
     if (!snap.pending.created.has(slot)) continue;
     state.pendingSlots.delete(key);
