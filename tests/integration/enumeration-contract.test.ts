@@ -224,11 +224,6 @@ function candidatesOf(state: GameState): ActCandidate[] {
   const blocking = entries.filter(([, slot]) => slot.isBlocking);
   for (const [key, slot] of blocking.length > 0 ? blocking : entries) {
     if (key < 0) continue;
-    // 死亡座次不派发动作:引擎死亡流程目前不会清理死亡座次的 pending(典型=出牌阶段中
-    // 死亡的 出牌窗口,key 仍为该座次),而 view.pending 对死亡视角投影为 null(visibleSlot
-    // 要求存活),会在死座次上枚举出必拒(「你已死亡」)或语义错误(如 回合管理:end)的动作。
-    // 残留的非阻塞槽由主循环按超时推进;审计候选集 auditSeatsOf 本就不含死亡座次。
-    if (state.players[key]?.alive !== true) continue;
     const view = buildView(state, key);
     const actions = enumerateAvailableActions(view, key, getActionsForPlayer(key));
     appendRespondActions(view, getActionsForPlayer(key), actions, key);
@@ -1036,18 +1031,19 @@ async function runContractGame(game: number, seed: number): Promise<GameResult> 
         continue;
       }
 
-      // 死亡座次残留的非阻塞 pending(引擎死亡流程未清槽:典型=出牌阶段中死亡的 出牌窗口):
-      // 候选座次已排除死亡座次(不向死座次派发);残留槽按超时推进(等价延时到点),让引擎
-      // 走自己的收尾路径(出牌窗口超时→阶段结束→下一玩家),不算动作、不算客户端缺口。
-      // 引擎侧修复方案见 local://waveA2-BlockingPendingView.md。
-      const deadWindowSlots = [...state.pendingSlots.entries()].filter(
-        ([key, slot]) =>
-          key >= 0 && slot.isBlocking === false && state.players[key]?.alive !== true,
+      // 死亡座次不得残留 pending 槽:死亡流程(runDeathFlow)在 alive=false 之后清理死亡座次
+      // 的槽位。残留槽会让 view.pending 对死亡视角投影为 null(visibleSlot 要求存活)却仍占着
+      // pendingSlots(阻塞槽会卡死等待方;非阻塞槽靠超时推进很慢)——按引擎不变量记异常。
+      const deadSeatSlots = [...state.pendingSlots.entries()].filter(
+        ([key]) => key >= 0 && state.players[key] && state.players[key].alive !== true,
       );
-      if (deadWindowSlots.length > 0) {
-        for (const [, slot] of deadWindowSlots) await slot._fireTimeoutNow?.();
-        await whenIdle(state);
-        continue;
+      if (deadSeatSlots.length > 0) {
+        result.anomalies.push(
+          `step ${step}: 死亡座次残留 pending 槽 ${deadSeatSlots
+            .map(([key, slot]) => `${key}:${slot.atom.type}`)
+            .join(',')}(死亡流程应清理)`,
+        );
+        break;
       }
 
       // 客户端目录跟随 player.skills 变化(觉醒 / 化身):与浏览器 useSkillActions 同构。

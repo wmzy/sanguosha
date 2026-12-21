@@ -269,4 +269,43 @@ describe('模块 B:死亡编排函数 runDeathFlow', () => {
     const log = processDef.toViewLog!({ type: '系统处理牌', player: 0 }, 0, () => 'P0');
     expect(log).toEqual({ player: 0, text: '阵亡' });
   });
+
+  // ── 死亡座次 pending 槽清理 ────────────────────────────────
+  it('死亡座次不得残留 pending 槽:暂停中的槽只摘除不提前 resolve,仍在等待的槽走超时路径', async () => {
+    const { applyAtom } = await import('../../src/engine/core/apply');
+
+    // ① 进行中的操作(dispatch 已暂停/认领槽:典型=死者自己动作执行期间阵亡的出牌窗口):
+    //    只从 pendingSlots 摘除,不提前 resolve——等待方由 dispatch cleanupSlot 在 execute
+    //    结束时唤醒(否则会在死亡流程中途重入回合推进)。
+    let pausedResolved = false;
+    const pausedPending = applyAtom(state, { type: '出牌窗口', player: 0, timeout: 30 }).then(
+      () => {
+        pausedResolved = true;
+      },
+    );
+    const pausedSlot = state.pendingSlots.get(0);
+    expect(pausedSlot?.atom.type).toBe('出牌窗口');
+    pausedSlot!.pause();
+
+    await runDeathFlow(state, 0);
+    expect(state.pendingSlots.size).toBe(0);
+    expect(pausedResolved).toBe(false);
+    pausedSlot!.resolve();
+    await pausedPending;
+    expect(pausedResolved).toBe(true);
+
+    // ② 未被认领的等待槽(如直接对死者开出的询问):立即触发超时路径,让等待方按「无人回应」继续
+    const state2 = makeState();
+    let activeResolved = false;
+    const activePending = applyAtom(state2, { type: '出牌窗口', player: 0, timeout: 30 }).then(
+      () => {
+        activeResolved = true;
+      },
+    );
+    expect(state2.pendingSlots.has(0)).toBe(true);
+    await runDeathFlow(state2, 0);
+    expect(state2.pendingSlots.size).toBe(0);
+    await activePending;
+    expect(activeResolved).toBe(true);
+  });
 });

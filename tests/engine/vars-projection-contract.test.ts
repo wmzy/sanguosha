@@ -89,6 +89,16 @@ const MAX_BIND_DEPTH = 5;
  *  条目会让下方测试失败。key 为 glob(`*` 通配,如 `*\/usedThisTurn` 匹配任意技能的限一次键)。 */
 const ENGINE_ONLY_KEYS: ReadonlyArray<{ key: string; reason: string }> = [
   {
+    key: '罪论/伤害/*',
+    reason:
+      '罪论本回合造成过伤害标记：只被罪论「阶段开始(回合结束)」主流程与 pick respond validate 的 computeZuilunX 读取以算应得张数；客户端从 prompt（distribute 的 cardIds/minTotal/maxTotal）直接得知可选牌与张数，不依赖该键，不影响任何 action 的合法性/激活。',
+  },
+  {
+    key: '罪论/弃置/*',
+    reason:
+      '罪论本回合未弃置过牌标记：同 罪论/伤害/*，只用于 computeZuilunX 算应得张数，不参与任何 action 的 validate/activeWhen。',
+  },
+  {
     key: '手牌上限/bonus:*',
     reason:
       '弃牌阶段手牌上限加成：仅被 handLimit() 算出超出张数，超出数随「请求回应 __弃牌」prompt 的 title 与 cardFilter min/max 下发；不参与出牌动作的 validate / activeWhen。',

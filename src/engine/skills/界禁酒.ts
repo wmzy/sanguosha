@@ -173,9 +173,8 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   //   此处 modify 请求回应 atom 的 prompt.cardFilter.filter 去掉酒,与 wrapped validate
   //   共用 isWineForbidden 同源判据。用 modify 而非 cancel:被问者仍可用桃/急救等救援;
   //   若手牌只有酒,getCardResponseMode 按过滤后 filter 判无匹配 → silent(不弹可操作询问)。
-  //   以系统 hook(ownerId=-1)注册:hasAlternativeResponse 把「ownerId===target 的
-  //   请求回应 before-hook」一律视为替代回应能力 → 挂在 ownerId 下会让 owner 自己被问求桃时
-  //   恒走 normal(手牌为空也不 skip,阻塞求桃循环)。本 hook 只改候选 filter,不提供回应牌。
+  //   以系统 hook(ownerId=-1)注册:本 hook 只改候选 filter、不提供回应牌,且需最后执行;
+  //   挂在 ownerId 下会被当成该座次的技能钩子提前运行。
   registerBeforeHook(
     state,
     skill.id,

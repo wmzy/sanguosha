@@ -112,12 +112,14 @@ describe('铁骑', () => {
   // ─── 非马超出杀 → 铁骑不触发 ─────────────────────────────
   it('他人出杀 → 铁骑(P1)不触发', async () => {
     const kill = makeCard('k1', '杀', '♠', '7');
+    const dodge = makeCard('d1', '闪', '♥', '2');
     const state: GameState = makeState({
       players: [
-        makePlayer({ index: 0, name: 'P1', skills: ['铁骑'] }),
+        // 马超手里有闪:「正常询问闪」才会建槽(空手牌时回应可用性预检直接 skip)
+        makePlayer({ index: 0, name: 'P1', hand: ['d1'], skills: ['铁骑'] }),
         makePlayer({ index: 1, name: 'P2', hand: ['k1'], skills: ['杀'] }),
       ],
-      cardMap: { k1: kill },
+      cardMap: { k1: kill, d1: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
     });

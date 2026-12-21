@@ -79,13 +79,15 @@ export function registerJijiangUseAction(
       // 通用合法条件:自己回合 + 出牌阶段 + 无 pending + 存活 → engineCanPlayNow(见下方 ok)
       // 激将是主公技:仅主公位可用(以主公位 ownerId===0 为依据)
       const isLord = ownerId === 0;
-      // 目标合法:不是自己 + 存活 + 蜀势力
+      // 目标合法:不是自己 + 存活 + 蜀势力 + 有手牌(无手牌者不可能代出杀,预检会直接跳过
+      // 请求回应——与 mount.targetFilter 的 handCount 同源,避免枚举出必被空转的选目标动作)
       const targetIdx = params.target as number | undefined;
       const targetExists = typeof targetIdx === 'number' && !!state.players[targetIdx];
       const target = targetExists ? state.players[targetIdx] : null;
       const targetNotSelf = targetIdx !== ownerId;
       const targetAlive = target?.alive === true;
       const targetShu = target?.faction === '蜀';
+      const targetHasCards = (target?.hand.length ?? 0) > 0;
       // killTarget 校验:可选,若提供则需存活且≠target
       const killTargetIdx = params.killTarget as number | undefined;
       const killTargetValid =
@@ -98,6 +100,7 @@ export function registerJijiangUseAction(
         targetNotSelf &&
         targetAlive &&
         targetShu &&
+        targetHasCards &&
         killTargetValid;
       return ok ? null : opts.useError;
     },
@@ -356,9 +359,12 @@ export function mountJijiangActions(
       min: 1,
       max: 1,
       // 其他蜀势力角色(与后端 validate 同源):缺 filter 时无头枚举退化为全体存活角色
-      // (含自己与非蜀)→ 提交恒拒「现在不能使用激将」。
+      // (含自己与非蜀)→ 提交恒拒「现在不能使用激将」。有手牌同源:无手牌者不可能代出杀。
       filter: (view: GameView, t: number) =>
-        t !== skill.ownerId && view.players[t]?.alive === true && view.players[t]?.faction === '蜀',
+        t !== skill.ownerId &&
+        view.players[t]?.alive === true &&
+        view.players[t]?.faction === '蜀' &&
+        (view.players[t]?.handCount ?? 0) > 0,
     },
     // 门槛与后端 validate 同源(isActiveAction 是 replace 语义,activeWhen 必须整体
     // 重述默认出牌门槛,不能只判主公位):

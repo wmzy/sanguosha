@@ -18,7 +18,7 @@
 // 保证后端 slot 决策与前端投影口径一致。
 
 import type { ActionPrompt, Atom, Card, GameState } from '../types';
-import { getBeforeHooks, hasDeclaredAlternativeResponse } from './skill';
+import { hasDeclaredAlternativeResponse } from './skill';
 
 /** silent 模式的短延时毫秒数。固定值,不走房间 timeoutSec 缩放。 */
 export const SHORT_DELAY_MS = 1500;
@@ -48,22 +48,19 @@ export const ASK_CARD_NAME: Readonly<Record<string, string>> = {
 };
 
 /** target 是否拥有「不依赖字面响应牌」的替代回应能力。有则必须走正常询问(skip/silent 会错误剥夺技能)。
- *  - before-hook 型(八卦阵/八阵):检查 target 自己注册在 atomType 上的 before-hook(自动检测)。
- *    攻击方拥有的 hook(界潜袭/义绝)ownerId≠target,正确排除(且它们 cancel 在 preResolve 之前处理)。
- *  - 声明型(龙胆/急救/蛊惑/...):查技能 onInit 中通过 declareAlternativeResponse 注册的声明表。
- *    涵盖转化/转交/action 型技能,无需维护硬编码技能名单——新增技能在其 onInit 中声明即可。 */
+ *  只认技能 onInit 中通过 declareAlternativeResponse 注册的声明表(龙胆/急救/蛊惑/护驾/激将/武圣/
+ *  丈八蛇矛 等转化/转交/action 型技能)——
+ *  ⚠ 不再扫描「ownerId===target 的响应 atom before-hook」:取消/改写候选 filter 的钩子
+ *  (完杀/界完杀 跳求桃、界禁酒 过滤酒、界潜袭/义绝/雄乱 改 filter、铁骑/界父魂 等攻击方钩子)
+ *  并不提供替代回应牌,却会让目标恰好是钩子 owner 时恒走 normal(空手牌也不 skip,阻塞求桃循环)。
+ *  八卦阵/八阵 的「判定视为出闪」在 before-hook 内先 askConfirm 再 cancel 询问闪 atom:
+ *  before-hook 先于 preResolve 运行,无需登记声明表。 */
 export function hasAlternativeResponse(
   state: GameState,
   atomType: string,
   target: number,
   requestType?: string,
 ): boolean {
-  // before-hook 型替代:target 自己注册在该 atom 上的 before-hook(如八卦阵/八阵判定闪)
-  const hooks = getBeforeHooks(state, atomType);
-  for (const h of hooks) {
-    if (h.ownerId === target) return true;
-  }
-  // 声明型替代:技能 onInit 中通过 declareAlternativeResponse 就近注册
   return hasDeclaredAlternativeResponse(state, atomType, target, requestType);
 }
 

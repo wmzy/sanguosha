@@ -529,6 +529,35 @@ describe('play 类评分', () => {
     expect(score).toBe(80);
   });
 
+  it('求援类主动技(激将):目标无手牌=5;手牌 1~3 张低于结束回合(50);4 张以上高于 50', () => {
+    const askAction = (target: number): AvailableAction => ({
+      description: `发动【激将】 → P${target}`,
+      message: {
+        skillId: '激将',
+        actionType: 'use',
+        ownerId: 0,
+        params: { target, targets: [target] },
+        baseSeq: 0,
+      },
+      validTargets: [target],
+      category: 'play',
+    });
+    const view = makeView({
+      players: [
+        makePlayer({ index: 0, name: 'P0', handCount: 0 }),
+        makePlayer({ index: 1, name: 'P1', handCount: 0 }),
+        makePlayer({ index: 2, name: 'P2', handCount: 2 }),
+        makePlayer({ index: 3, name: 'P3', handCount: 5 }),
+      ],
+    });
+    expect(scoreAction(view, askAction(1)).score).toBe(5);
+    expect(scoreAction(view, askAction(2)).score).toBeLessThan(50);
+    const rich = scoreAction(view, askAction(3));
+    expect(rich.score).toBeGreaterThan(50);
+    expect(rich.reason).toContain('P3');
+    expect(rich.reason).toContain('代出杀');
+  });
+
   it('顺手牵羊目标有牌=75', () => {
     const view = makeView({
       players: [

@@ -490,6 +490,33 @@ const PLAY_SCORERS: Record<string, PlayScorer> = {
     })),
 };
 
+/** 求援类主动技(令选中的其他角色代出牌,共用「选蜀角色代出杀」流程):激将 / 界激将。 */
+const SOCIAL_ASK_SKILLS: ReadonlySet<string> = new Set(['激将', '界激将']);
+
+/** 求援类主动技评分:目标手牌越多越可能握有可代出的杀;无手牌必然无法回应(引擎已拒绝该目标,
+ *  这里兜底给极低分,防止 agent 自带的目标绕开枚举)。返回 null = 不是求援类动作。 */
+function scoreSocialAsk(view: AiViewSnapshot, action: AvailableAction): ScoredAction | null {
+  const { skillId, actionType, params } = action.message;
+  if (actionType !== 'use' || !SOCIAL_ASK_SKILLS.has(skillId)) return null;
+  const p = params as { target?: number; targets?: number[] };
+  const target =
+    typeof p.target === 'number'
+      ? p.target
+      : typeof p.targets?.[0] === 'number'
+        ? p.targets[0]
+        : action.validTargets[0];
+  const targetPlayer = typeof target === 'number' ? view.players[target] : undefined;
+  if (!targetPlayer) return { score: 5, reason: `【${skillId}】无有效目标` };
+  if (targetPlayer.handCount <= 0) {
+    return { score: 5, reason: `【${skillId}】目标 ${targetPlayer.name} 无手牌,无法代出杀` };
+  }
+  // 手牌 1~3 张分低于结束回合(50)——大概率无杀,优先结束回合;4 张以上才值得一试
+  return {
+    score: 40 + Math.min(targetPlayer.handCount, 5) * 3,
+    reason: `【${skillId}】请 ${targetPlayer.name} 代出杀(手牌 ${targetPlayer.handCount} 张)`,
+  };
+}
+
 function scorePlay(view: AiViewSnapshot, action: AvailableAction): ScoredAction {
   const { id, name } = actionCard(action);
   const card = findCardInHand(view, id);
@@ -628,7 +655,7 @@ export function scoreAction(view: AiViewSnapshot, action: AvailableAction): Scor
       result = scoreSkip(view, action);
       break;
     case 'play':
-      result = scorePlay(view, action);
+      result = scoreSocialAsk(view, action) ?? scorePlay(view, action);
       break;
     case 'discard':
       result = scoreDiscard(view, action);

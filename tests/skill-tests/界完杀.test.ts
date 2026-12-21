@@ -87,11 +87,8 @@ describe('界完杀', () => {
     await P2.pass(); // 不闪 → 濒死
     await harness.waitForStable();
 
-    // 求桃顺序(模块 C:逆时针从当前回合贾诩起):贾诩 → P3(完杀跳过)→ P2(濒死)
-    await JX.pass(); // 贾诩无桃 pass
-    await harness.waitForStable();
-
-    // 完杀:P3 求桃被 cancel → 当前 pending 是 P2(濒死者,idx 1)
+    // 求桃顺序(模块 C:逆时针从当前回合贾诩起):贾诩(已出杀,无手牌 → 预检 skip,不建槽)
+    // → P3(完杀 cancel 跳过)→ P2(濒死者,持闪无桃 → silent 槽,当前唯一 pending 是它)
     const slot = [...harness.state.pendingSlots.values()][0];
     expect((slot.atom as { target: number }).target).toBe(1);
 
@@ -261,17 +258,16 @@ describe('界完杀', () => {
     // 陷入濒死:界完杀 before-hook 先给 P3 加压制 tag,界仁心 after-hook 随后被过滤。
     expect(harness.state.players[2].tags).toContain('完杀/非锁定技失效');
 
-    // 界仁心被压制 → 无 '界仁心/confirm' 询问;直接进入求桃循环(先问贾诩)。
+    // 界仁心被压制 → 无 '界仁心/confirm' 询问;直接进入求桃循环:
+    // 贾诩(已出杀,无手牌 → 预检 skip)→ P3(完杀 cancel)→ P2(濒死者,silent 槽)
     const atoms = [...harness.state.pendingSlots.values()].map(
       (s) => s.atom as { requestType?: string; target?: number },
     );
     expect(atoms.some((a) => a.requestType === '界仁心/confirm')).toBe(false);
     expect(atoms[0]?.requestType).toBe('桃/求桃');
-    expect(atoms[0]?.target).toBe(0); // 求桃从当前回合(贾诩)起
+    expect(atoms[0]?.target).toBe(1); // 当前 pending 是濒死者 P2 的求桃询问
 
-    // 求桃:贾诩无桃 pass → P3(完杀 cancel 跳过)→ P2(濒死者)无桃 pass → P2 死亡
-    await JX.pass();
-    await harness.waitForStable();
+    // P2 无桃 pass → 死亡(贾诩无手牌 skip、P3 被完杀 cancel 均不建槽)
     await P2.pass();
     await harness.waitForStable();
 
@@ -371,12 +367,8 @@ describe('界完杀', () => {
     await P2.pass();
     await harness.waitForStable();
 
-    // 求桃顺序(模块 C:逆时针从贾诩起):贾诩 → P3(完杀跳过)→ P2(濒死者)
-    // 贾诩先被问 → 无桃 pass
-    await JX.pass();
-    await harness.waitForStable();
-
-    // 完杀跳过 P3 → 问 P2(濒死者,可自救)→ 对自己出桃(濒死者不受完杀限制)
+    // 求桃顺序(模块 C:逆时针从贾诩起):贾诩(已出杀,无手牌 → 预检 skip)→ P3(完杀跳过)
+    // → P2(濒死者,可自救,持桃 → 正常询问槽)
     await P2.respond('桃', { cardId: 'p7' });
     await harness.waitForStable();
 

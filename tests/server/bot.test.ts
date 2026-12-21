@@ -112,7 +112,9 @@ describe('botFill 补位', () => {
 });
 
 describe('bot 循环保护', () => {
-  /** 刘备(主公位)回合出牌阶段 + 蜀势力张飞在场:激将唯一目标无人能出杀。 */
+  /** 刘备(主公位)回合出牌阶段 + 蜀势力张飞在场:激将唯一目标有手牌但无【杀】(无人能出杀)。
+   *  目标手牌 4 张 → 启发式先觉得值得一试(手牌越多越可能有杀,分 > 结束回合 50);
+   *  反复无人应答后由循环保护改选结束出牌阶段。 */
   async function makeJijiangLoopState(): Promise<GameState> {
     const state = createGameState({
       players: [
@@ -134,10 +136,16 @@ describe('bot 循环保护', () => {
           identity: '反贼',
           health: 4,
           maxHealth: 4,
+          hand: ['c1', 'c2', 'c3', 'c4'],
           skills: [],
         }),
       ],
-      cardMap: {},
+      cardMap: Object.fromEntries(
+        ['c1', 'c2', 'c3', 'c4'].map((id) => [
+          id,
+          { id, name: '闪', suit: '♥', color: '红', rank: '2', type: '基本牌' } as const,
+        ]),
+      ),
       phase: '准备',
       currentPlayerIndex: 0,
     });

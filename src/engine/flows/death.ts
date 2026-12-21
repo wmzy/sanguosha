@@ -21,6 +21,7 @@
 // runDyingFlow 读取该值并作为参数传入,runDeathFlow 不再读写 localVars。
 import type { Card, GameState } from '../types';
 import { applyAtom } from '../core/apply';
+import { removePendingSlot } from '../core/notify';
 import { loadRuleset } from '../rules/registry';
 import { BUQU_ALIVE_KEY, DEATH_KILLER_KEY, QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 import { pollSeats } from '../util/skillRuntime';
@@ -49,6 +50,10 @@ export async function runDeathFlow(
   // 时机3:系统处理牌(弃手牌+装备、alive=false)
   await applyAtom(state, { type: '系统处理牌', player });
 
+  // 时机3 之后立即清掉死亡座次的 pending 槽:alive=false 已定,死者不能再回应任何询问
+  // (旧实现不清槽,契约测试/自对弈候选集只能跳过死亡座次绕开;残留阻塞槽会卡死等待方)。
+  await clearDeadSeatPendingSlots(state, player);
+
   // 奖惩由当前模式规则包提供(身份局:反贼死→凶手摸3;忠臣被主公杀→主公弃所有牌)
   const ruleset = await loadRuleset(state.config?.mode ?? '身份局');
   await ruleset.onDeath?.(state, player, killer);
@@ -57,10 +62,27 @@ export async function runDeathFlow(
   await applyAtom(state, { type: '死亡后', player, killer });
 }
 
+/** 清除死亡座次的 pending 槽(死亡流程内、alive=false 之后调用)。
+ *   - 进行中的操作(slot 已被 dispatch 暂停/认领:死者自己动作的 execute 尚未结束,典型=出牌
+ *     阶段的出牌窗口槽):只从 pendingSlots 摘除、不 resolve——该次 dispatch 的 cleanupSlot
+ *     在 execute 结束时 resolve 等待方(出牌窗口循环醒来按存活判据收尾);提前 resolve 会在
+ *     死亡流程中途重入回合推进。
+ *   - 仍在等待回应的槽(未被认领):立即触发其超时路径,让等待方按「无人回应」继续。 */
+async function clearDeadSeatPendingSlots(state: GameState, player: number): Promise<void> {
+  for (const [key, slot] of [...state.pendingSlots.entries()]) {
+    if (key !== player) continue;
+    if (slot.isPaused || slot.isClaimed) {
+      removePendingSlot(state, slot, key);
+    } else {
+      await slot._fireTimeoutNow?.();
+    }
+  }
+}
+
 /** 求桃救援牌判定(字面牌):桃任何人可用;酒仅自救(dyingIdx===playerIdx)。
  *
  *  仅判定手牌中的字面 桃/酒。转化型救援技能(急救/蛊惑/界龙胆 等)不在此判定——
- *  它们注册独立的 respond/rescue action,由 hasAlternativeResponse 的 RESCUE_ALTERNATIVE_SKILLS
+ *  它们在 onInit 经 declareAlternativeResponse 声明替代回应能力,由 hasAlternativeResponse
  *  在 preResolve 阶段门控(确保持转化牌的玩家也能看到求桃窗口,不被误判 silent/skip)。
  *
  *  engine 侧 cardFilter;前端通过 respondFor='桃/求桃' 的 respond action 重建同等语义。 */

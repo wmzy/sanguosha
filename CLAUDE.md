@@ -358,19 +358,31 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   `requireProducedUsable`；`viewEffectiveDistance` / `viewCanAttack` / `viewCanSlash` 带牌才严格（枚举器
   必须传牌；没有特定牌的判据用 `{ strict: true }`）；`TargetFilter.filter` 的第 3 参 `card` 是选中牌牌面，按牌面的
   距离豁免靠它生效；他人座位的阻塞询问经 `view.hasOtherBlockingPending` 投影，`defaultPlayActive` 与结束回合判据
-  （`isFreePlayWindow`）同源，且与 `engineCanPlayNowReason` / `回合管理:end` 的 validate 一样要求视角玩家存活；观察者不枚举他人单播 pending 的回应；求桃分支评估救援技的 `activeWhen`。详见
+  （`isFreePlayWindow`）同源，且与 `engineCanPlayNowReason` / `回合管理:end` 的 validate 一样要求视角玩家存活；观察者不枚举他人单播 pending 的回应；求桃分支评估救援技的 `activeWhen`；求援类主动技（激将 / 界激将）的目标要求有手牌（validate 与 `targetFilter` 同源，启发式 `scoreSocialAsk` 把手牌越多评得越高、无手牌=5）。详见
   `docs/architecture/引擎架构.md` §4.9。
 - **当前回合角色在自己回合内阵亡 → 回合立即结束**：`回合管理` 的出牌窗口循环以「当前回合角色存活」为条件，阵亡即
-  `阶段结束(出牌)` 正常收尾到下家（不给死者重建窗口：死亡座次的 pending 不投影，引擎对其动作一律拒绝）。测试夹具与
-  bot 不对死亡座次派发动作。
+  `阶段结束(出牌)` 正常收尾到下家（不给死者重建窗口）。死亡流程 `runDeathFlow` 在 `系统处理牌`（alive=false）之后
+  清掉死亡座次的 pending 槽（暂停/认领中的槽只从 `pendingSlots` 摘除、由 dispatch cleanupSlot 结束时 resolve，
+  其余走超时路径）——稳定点上死亡座次不得有 pending 槽（枚举契约 / 自对弈按引擎不变量断言，不再跳过死亡座次）；
+  bot 座次以存活守卫跳过死者。
 - **「非锁定技失效」只压制武将技**：`core/skill-suppression.ts` 的 `isHookSuppressed` 对出牌机制类技能
   （`rules/system-skills.ts` 的 `DEFAULT_SKILLS`：回合管理 / 使用牌 / 打出牌 / 装备通用 / 铁索连环）与锁定技永不
   压制——否则被压制的回合角色连阶段推进钩子都被跳过，回合无法结束。新增机制类技能登记进 `DEFAULT_SKILLS`，不要在
   provider 里手写白名单；`targetFilter` 需要势力判据时直接读 `view.players[].faction`（亮将后公开，别只写在 validate）。
 - **回合制阻断统一投影成前缀键**：`'杀/blocked/<来源>'`（`slashBlockedKey`）与 `'锦囊/blocked/<来源>'`
-  （`trickBlockedKey`）；消费端是 `viewCanSlash` / `viewTrickBlocked` 与 `skills/cards/use-card.ts` 的 `activeWhen`
-  （普通锦囊按 `core/deck.ts` 的 `NORMAL_TRICK_NAMES` 判）。引擎侧新注册 `registerSlashBlocker` / `registerTrickBlocker`
-  的技能必须同步投影，否则枚举出必拒（「本回合不能使用锦囊牌」）。
+  （`trickBlockedKey`）；消费端是 `viewCanSlash` / `viewTrickBlocked`、`skills/cards/use-card.ts` 的 `activeWhen`
+  与转化工厂（`util/skillRuntime/transform.ts`：产出普通锦囊的转化 action validate / mount `activeWhen` /
+  `producedCardUseErrorInView` 同文拒绝「本回合不能使用锦囊牌」；普通锦囊按 `core/deck.ts` 的 `NORMAL_TRICK_NAMES` 判）。
+  引擎侧新注册 `registerSlashBlocker` / `registerTrickBlocker` 的技能必须同步投影，否则枚举出必拒。
+- **替代回应能力只认 `declareAlternativeResponse` 声明**：`core/card-response-availability.ts` 的
+  `hasAlternativeResponse` 不再扫描「ownerId===target 的响应 atom before-hook」——完杀 / 界完杀 / 界禁酒 / 界潜袭 /
+  义绝 / 铁骑 等只 cancel 或改候选 filter 的钩子不提供替代回应牌，却会让目标恰好是钩子 owner 时恒走 normal
+  （空手牌也不 skip，阻塞求桃循环）。八卦阵 / 八阵 的「判定视为出闪」在 before-hook 内 askConfirm 后 cancel
+  询问闪（before-hook 先于 preResolve 运行），无需声明；凡提供替代回应路径（转化 / 转交 / action 型）的技能必须在
+  其 onInit 调用 `declareAlternativeResponse`。
+- **技能请求上下文从 state 推导，不写 localVars 中继**：respond validate 与主流程用同一组纯函数从 state 求值
+  （罪论 的观察牌 `observedCards` / 应得张数 `computeZuilunX`：询问期间阻塞型 pending 挂起，牌堆与条件不变），
+  跨 atom 的共享「已选 / 已回应」localVars 键只保留真正的场景探针（如 `求桃/已救`）。
 - **cardId 编码牌面，视图 / 事件带出 id 即泄漏牌面**：扣牌、拼点扣置、暂存区的牌经 `core/face-down.ts`
   的暗置登记簿过滤（`isCardVisibleTo` / `visibleCardMap` / `cardMapSync` / `buildView` 同源），入弃牌堆
   统一清记录；需要「不知道牌面的选择」用 `flows/pick-card-panel.ts` 的 `askPickTargetCard(Many)`（只下发

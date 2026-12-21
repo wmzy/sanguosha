@@ -16,6 +16,10 @@ import {
 } from '../../src/client/skillActionRegistry';
 import { buildView, dispatch } from '../../src/engine/index';
 import { registerSkillsFromState } from '../../src/engine/index';
+import { applyAtom } from '../../src/engine/core/apply';
+import { findActionEntry } from '../../src/engine/core/skill';
+import { trickBlockedKey } from '../../src/engine/rules/vars-keys';
+import { producedCardUseErrorInView } from '../../src/engine/util/skillRuntime/transform';
 import { createGameState, suitColor } from '../../src/engine/types';
 import type { AvailableAction } from '../../src/client/headless/types';
 import type { Card, GameState, PlayerState } from '../../src/engine/types';
@@ -620,5 +624,78 @@ describe('龙胆双向与界武圣回应:客户端枚举 → 引擎 dispatch', (
 
     const res = await dispatch(state, { ...tf!.message, ownerId: 0, baseSeq: state.seq });
     expect(res.accepted, '客户端枚举的界武圣红牌当杀必须被引擎接受').toBe(true);
+  });
+
+  // 回归:转化产出普通锦囊受「本回合不能使用锦囊牌」(界巧说没赢)阻断——
+  // 枚举器(resolveProducedAction)、引擎 preceding validate、mount activeWhen、产出牌门同源。
+  it('界火计/火计/奇袭/乱击:产出普通锦囊被「本回合不能使用锦囊牌」阻断(validate 与 mount 同源)', async () => {
+    const r1 = mkCard('r1', '杀', '♥', '5');
+    const b1 = mkCard('b1', '杀', '♠', '6');
+    const b2 = mkCard('b2', '闪', '♠', '7');
+    const z1 = mkCard('z1', '闪', '♦', '2');
+    const skills = ['界巧说', '界火计', '火计', '奇袭', '乱击', '杀', '回合管理'];
+    const { state, actions: before } = await enumerateTransforms({
+      players: [
+        mkPlayer(0, 'P0', ['r1', 'b1', 'b2'], skills),
+        mkPlayer(1, 'P1', ['z1'], []),
+      ],
+      cardMap: { r1, b1, b2, z1 },
+      seat: 0,
+    });
+    const transformSkillsOf = (list: AvailableAction[]) =>
+      list
+        .map((a) => a.message.preceding?.[0]?.skillId)
+        .filter((s): s is string => typeof s === 'string');
+    const trickTransforms = ['界火计', '火计', '奇袭', '乱击'];
+    for (const skillId of trickTransforms) {
+      expect(transformSkillsOf(before), `阻断前应枚举出 ${skillId} 转化`).toContain(skillId);
+    }
+
+    // 界巧说没赢:state 真相(turn.vars) + view 投影(回合用量 atom)
+    state.turn.vars['巧说/lost'] = 0;
+    await applyAtom(state, {
+      type: '回合用量',
+      player: 0,
+      key: trickBlockedKey('界巧说'),
+      value: true,
+    });
+    const view = buildView(state, 0);
+
+    // 1) 枚举器:产出牌 use action 的 activeWhen 已被阻断 → resolveProducedAction 返回 null → 不列出
+    const after = enumerateAvailableActions(view, 0, getActionsForPlayer(0));
+    for (const skillId of trickTransforms) {
+      expect(transformSkillsOf(after), `阻断后不应枚举出 ${skillId} 转化`).not.toContain(skillId);
+    }
+
+    // 2) 引擎 preceding validate 同文拒绝(默认 validate 与自定义 validate 之后统一追加)
+    const transformParams: Record<string, Record<string, unknown>> = {
+      界火计: { cardId: 'r1' },
+      火计: { cardId: 'r1' },
+      奇袭: { cardId: 'b1' },
+      乱击: { cardIds: ['b1', 'b2'] },
+    };
+    for (const [skillId, params] of Object.entries(transformParams)) {
+      const entry = findActionEntry(state, skillId, 0, 'transform');
+      expect(entry, `${skillId} transform entry`).toBeDefined();
+      const err = entry!.validate(state, params as Record<string, never>);
+      expect(err, `${skillId} transform validate`).toBe('本回合不能使用锦囊牌');
+    }
+
+    // 3) mount activeWhen 同源置灰
+    const defs = getActionsForPlayer(0);
+    for (const skillId of trickTransforms) {
+      const decl = defs.find(
+        (d) => d.skillId === skillId && d.actionType === 'transform' && !!d.transform,
+      );
+      expect(decl?.activeWhen, `${skillId} mount activeWhen`).toBeDefined();
+      expect(
+        decl!.activeWhen!({ view, perspectiveIdx: 0 }),
+        `${skillId} mount activeWhen 应置灰`,
+      ).toBe(false);
+    }
+
+    // 4) 产出牌门(requireProducedUsable 同源):产出普通锦囊此刻不可用
+    expect(producedCardUseErrorInView(view, 0, '火攻', 'r1')).toBe('本回合不能使用锦囊牌');
+    expect(producedCardUseErrorInView(view, 0, '万箭齐发', 'b1')).toBe('本回合不能使用锦囊牌');
   });
 });

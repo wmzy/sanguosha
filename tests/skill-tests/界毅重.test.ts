@@ -108,12 +108,14 @@ describe('界毅重', () => {
 
   it('①负面:P1(2血<我)用黑杀打 P0(4血,界毅重)→ 正常询问闪', async () => {
     const blackKill = makeCard('k3', '杀', '♠', '5');
+    const dodge = makeCard('m3', '闪', '♦', '3');
     const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
           name: 'P0',
-          hand: [],
+          // 手里有闪:「正常询问闪」才会建槽(空手牌时回应可用性预检直接 skip)
+          hand: ['m3'],
           skills: ['界毅重', '闪'],
           health: 4,
           maxHealth: 4,
@@ -127,7 +129,7 @@ describe('界毅重', () => {
           maxHealth: 4,
         }),
       ],
-      cardMap: { k3: blackKill },
+      cardMap: { k3: blackKill, m3: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
     });
@@ -145,12 +147,14 @@ describe('界毅重', () => {
 
   it('①负面:P1(5血)用红杀打 P0(4血,界毅重)→ 正常询问闪', async () => {
     const redKill = makeCard('k4', '杀', '♥', '8');
+    const dodge = makeCard('m4', '闪', '♦', '4');
     const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
           name: 'P0',
-          hand: [],
+          // 手里有闪:「正常询问闪」才会建槽(空手牌时回应可用性预检直接 skip)
+          hand: ['m4'],
           skills: ['界毅重', '闪'],
           health: 4,
           maxHealth: 4,
@@ -164,7 +168,7 @@ describe('界毅重', () => {
           maxHealth: 5,
         }),
       ],
-      cardMap: { k4: redKill },
+      cardMap: { k4: redKill, m4: dodge },
       currentPlayerIndex: 1,
       phase: '出牌',
     });

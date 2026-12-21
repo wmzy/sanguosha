@@ -344,12 +344,15 @@ describe('界贞烈', () => {
 
   it('⑦:1体力发动贞烈 → 失体(1→0)进濒死;无人救则死亡,选项不再询问,无效仍生效', async () => {
     const kill = makeCard('k7', '杀', '♠', '8');
+    const peach = makeCard('p7', '桃', '♥', '3');
     const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
           name: 'P0',
-          hand: [],
+          // 手里有桃:求桃询问才会真实建槽(空手牌时回应可用性预检直接 skip);
+          // 下面 pass 不出桃 → 无人救 → 死亡
+          hand: ['p7'],
           skills: ['界贞烈', '界秘计'],
           health: 1, // 失1体即0→濒死
           maxHealth: 3,
@@ -363,7 +366,7 @@ describe('界贞烈', () => {
           maxHealth: 4,
         }),
       ],
-      cardMap: { k7: kill },
+      cardMap: { k7: kill, p7: peach },
       currentPlayerIndex: 1,
       phase: '出牌',
     });

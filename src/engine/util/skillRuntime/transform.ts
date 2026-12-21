@@ -31,7 +31,9 @@ import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
 import { removeCard } from '../../core/card-map';
 import { getCardEffect } from '../../flows/card-effect-registry';
-import { defaultPlayActive } from '../../rules/action-active';
+import { defaultPlayActive, viewTrickBlocked } from '../../rules/action-active';
+import { isTrickBlocked } from '../../rules/trick-quota';
+import { NORMAL_TRICK_NAMES } from '../../core/deck';
 import { resolveTargetSelection } from '../../rules/target-selection';
 import { DISTANCE_ATTACK_RANGE_KEY } from '../../rules/vars-keys';
 import { buildView } from '../../view/buildView';
@@ -216,6 +218,11 @@ export function producedCardUseErrorInView(
   if (effect.activeWhen && !effect.activeWhen({ view, perspectiveIdx: ownerId })) {
     return `当前不能使用【${cardName}】`;
   }
+  // 普通锦囊产出牌受「本回合不能使用锦囊牌」阻断(界巧说没赢):与 use-card 的 activeWhen /
+  // 引擎 validateUseCard 的 isTrickBlocked 同源,否则 requireProducedUsable 会认为产出锦囊此刻可用。
+  if (NORMAL_TRICK_NAMES.has(cardName) && viewTrickBlocked(view, ownerId)) {
+    return '本回合不能使用锦囊牌';
+  }
   const prompt = effect.prompt;
   const targetFilter =
     prompt.type === 'useCardAndTarget' || prompt.type === 'selectTarget'
@@ -308,6 +315,11 @@ export function registerTransformAction(
   const validateAction = (st: GameState, params: Record<string, Json>): string | null => {
     const base = opts.validate ? opts.validate(st, ownerId, params) : defaultValidate(st, params);
     if (base !== null) return base;
+    // 产出普通锦囊受「本回合不能使用锦囊牌」阻断:与 mountTransformAction 的 viewTrickBlocked
+    // 判据同源(输出的 use action validateUseCard 也会拒,这里提前在 preceding 阶段同文拒绝)。
+    if (NORMAL_TRICK_NAMES.has(opts.outputName) && isTrickBlocked(st, ownerId)) {
+      return '本回合不能使用锦囊牌';
+    }
     if (!opts.requireProducedUsable) return null;
     // 业务错误优先;产出牌门与枚举器 resolveProducedAction 同源(纯只读 view 判据)
     const sourceCardId = readTransformCardIds(params, opts.execute ? 1 : count, opts.paramKey)?.[0];
@@ -436,6 +448,11 @@ export function mountTransformAction(
     activeWhen = (ctx) =>
       base(ctx) &&
       producedCardUseErrorInView(ctx.view, ctx.perspectiveIdx, opts.outputName) === null;
+  } else if (NORMAL_TRICK_NAMES.has(opts.outputName)) {
+    // 产出普通锦囊:受「本回合不能使用锦囊牌」阻断(与引擎 validateAction 的 isTrickBlocked 同源;
+    // requireProducedUsable 分支已由 producedCardUseErrorInView 覆盖)
+    const base = m.activeWhen ?? defaultPlayActive;
+    activeWhen = (ctx) => base(ctx) && !viewTrickBlocked(ctx.view, ctx.perspectiveIdx);
   }
   api.defineAction(opts.actionType ?? 'transform', {
     label: m.label,

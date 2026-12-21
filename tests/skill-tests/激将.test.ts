@@ -385,6 +385,27 @@ describe('激将', () => {
     });
   });
 
+  it('负面:蜀势力目标无手牌 → 拒绝(无牌可代出杀,与 mount.targetFilter handCount 同源)', async () => {
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
+        makePlayer({ index: 1, name: 'P1', skills: ['杀'], faction: '蜀' }), // 无手牌
+        makePlayer({ index: 2, name: 'P2', skills: [] }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+
+    await P0.expectRejected({
+      skillId: '激将',
+      actionType: 'use',
+      params: { target: 1, killTarget: 2 },
+    });
+  });
+
   // ─── 负面:非自己回合 use → 拒绝 ──────────────────────────────
 
   it('负面:非自己回合使用激将 use → 拒绝', async () => {
@@ -507,5 +528,38 @@ describe('激将', () => {
     await harness.player('P2').respond('激将', first.message.params);
     await harness.waitForStable();
     expect(harness.state.players[1].health).toBe(3);
+  });
+
+  it('枚举契约(回归):无手牌的蜀势力角色不作为激将 use 目标(与 validate 同源)', async () => {
+    // 回归背景:无手牌目标被选中后请求回应直接 skip(preResolve),局面无任何变化 →
+    // 贪心反复选激将(契约测试 policyLoops 实测 36 次循环回避)。validate 与 targetFilter
+    // 同在 handCount/hand.length > 0 处收窄,枚举器不再列出指向无手牌盟友的动作。
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', skills: ['激将', '回合管理'], faction: '蜀' }),
+        makePlayer({ index: 1, name: 'P1', skills: [], faction: '蜀' }), // 无手牌
+        makePlayer({ index: 2, name: 'P2', hand: ['k1'], skills: [], faction: '蜀' }),
+        makePlayer({ index: 3, name: 'P3', skills: [], faction: '魏' }),
+      ],
+      cardMap: { k1: makeCard('k1', '杀', '♠', '7') },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const actions = enumerateBotActions(buildView(harness.state, 0), 0, skillActions).filter(
+      (a) => a.message.skillId === '激将' && a.message.actionType === 'use',
+    );
+    const targets = actions.map(
+      (a) => (a.message.params as { target?: number; targets?: number[] }).target,
+    );
+    expect(targets).toContain(2);
+    expect(targets).not.toContain(1);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    // 列出的目标原样提交被引擎接受(P2 被请求代出杀)
+    await harness.player('P0').triggerAction('激将', 'use', { target: 2 });
+    expect(harness.state.pendingSlots.has(2)).toBe(true);
   });
 });

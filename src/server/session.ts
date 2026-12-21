@@ -905,6 +905,8 @@ export class GameSession {
       }
       for (const seat of this.botSeats) {
         if (!state.players[seat]) continue;
+        // 死亡座次不行动(与引擎 validate 的「你已死亡」同源;死亡流程已清掉死者的 pending 槽)。
+        if (state.players[seat].alive !== true) continue;
         const view = buildView(state, seat);
         const pending = view.pending;
         const ownPending = pending != null && (pending.target === seat || pending.target < 0);

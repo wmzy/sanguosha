@@ -901,6 +901,19 @@ describe('求桃响应可用性预检(真实 DEFAULT_SKILLS)', () => {
     const pre = cardResponsePreResolveForTarget(state, '请求回应', 0, filter, '桃/求桃');
     expect(pre).toEqual({ delayMs: 1500 }); // silent,非 normal
   });
+
+  it('cancel/modify 型 before-hook(完杀/界禁酒类)不算替代回应:空手牌仍 skip、无匹配牌仍 silent', () => {
+    // 回归:hasAlternativeResponse 曾把「ownerId===target 的响应 atom before-hook」一律视为
+    // 替代回应能力——完杀/界禁酒/界潜袭/铁骑 等取消或改写候选 filter 的钩子让目标恰好是钩子
+    // owner 时恒走 normal(空手牌也不 skip,阻塞求桃循环)。
+    registerBeforeHook(state, '完杀', 0, '请求回应', async () => ({ kind: 'cancel' }));
+    const filter = canRescueWith(state, 0, 1); // P0 救 P1
+    expect(cardResponsePreResolveForTarget(state, '请求回应', 0, filter, '桃/求桃')).toBe('skip');
+    giveCard(state, 0, '杀', 'kill', '♠', '基本牌');
+    expect(cardResponsePreResolveForTarget(state, '请求回应', 0, filter, '桃/求桃')).toEqual({
+      delayMs: 1500,
+    });
+  });
 });
 
 // ─────────────────────────────────────────────────────────────

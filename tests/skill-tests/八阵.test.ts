@@ -123,10 +123,11 @@ describe('八阵', () => {
     expect(harness.state.zones.discardPile).toContain('j1');
   });
 
-  // ─── 4. 装备防具后八阵失效 ───────────────────────────────────────
-  it('装备防具后八阵失效:不出现 八阵/confirm 询问,正常询问闪', async () => {
+  // ─── 4. 装备防具后八阵失效 ──────────────────────────────────
+  it('装备防具后八阵失效:不出现 八阵/confirm 询问,P1 无手牌直接结算扣血', async () => {
     // 给 P1 防具栏位占位(八阵 noArmor() 返回 false → before-hook 不触发)。
-    // 无防御技 → 正常询问闪 → 不出闪 → 扣血。关键:不出现 八阵/confirm。
+    // P1 手牌为空(无闪):回应可用性预检直接 skip 询问闪(不建槽)→ 杀正常结算扣血。
+    // 关键:不出现 八阵/confirm,也不会因 八阵 before-hook 的 ownerId 被误判为替代回应而强开询问槽。
     const armor = makeEquip('rw', '仁王盾', '♣', '防具', 'A');
     const state = buildState({
       p1Equipment: { 防具: 'rw' },
@@ -139,14 +140,10 @@ describe('八阵', () => {
     expect(harness.state.players[0].equipment['防具']).toBe('rw');
 
     await P2.useCardAndTarget('杀', 's1', [0]);
-    // 八阵失效(有防具),不应出现 八阵/confirm 询问,直接进入询问闪
-    P1.expectPending('询问闪');
-    for (const slot of harness.state.pendingSlots.values()) {
-      const rt = (slot.atom as { requestType?: string }).requestType;
-      expect(rt).not.toBe('八阵/confirm');
-    }
-    await P1.pass();
+    await harness.waitForStable();
+    expect(harness.state.pendingSlots.size).toBe(0);
     expect(harness.state.players[0].health).toBe(3);
+    void P1;
   });
 
   // ─── 5. 玩家选不发动八阵 → 正常询问闪 ────────────────────────────

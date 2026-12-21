@@ -33,7 +33,8 @@ import { trackRegistration } from './registration-scope';
 /** 替代回应能力声明:技能在 onInit 中通过 declareAlternativeResponse 注册,
  *  声明其拥有者能在指定 atom 类型(可选 requestType)下用非字面牌回应。
  *  hasAlternativeResponse 查此表(替代旧的硬编码技能名单)。
- *  与 before-hook 型替代(八卦阵/八阵)互补:hook 型自动检测,声明型用于 action/转化型技能。 */
+ *  所有提供替代回应路径的技能(转化/转交/action 型)都必须在此声明;只改候选 filter 或 cancel
+ *  询问的 before-hook(完杀/界禁酒/界潜袭 等)不声明——hasAlternativeResponse 不再扫描 hook。 */
 export interface AltResponseDecl {
   ownerId: number;
   atomType: string;

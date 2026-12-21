@@ -176,6 +176,15 @@ describe('罪论', () => {
 
     // 挑选:获得 d2,d1 置顶(最先摸),d3 次之
     P0.expectPending('请求回应');
+    // 挑选询问的请求上下文(观察牌/应得张数)由 state 推导,不经 localVars 中继
+    expect(harness.state.localVars['罪论/observed']).toBeUndefined();
+    expect(harness.state.localVars['罪论/expectedGain']).toBeUndefined();
+    // 错误划分(应得 1 张却交 2 张)仍被 respond validate 拒绝(validate 从 state 推导应得张数)
+    await P0.expectRejected({
+      skillId: '罪论',
+      actionType: 'respond',
+      params: { gained: ['d2', 'd1'], topOrder: ['d3'] },
+    });
     await P0.respond('罪论', { gained: ['d2'], topOrder: ['d1', 'd3'] });
 
     // 获得 d2 入手

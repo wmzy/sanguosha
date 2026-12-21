@@ -31,9 +31,6 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const PICK_RT = `${SKILL_ID}/pick`;
 const CHOOSE_TARGET_RT = `${SKILL_ID}/chooseTarget`;
 
-const EXPECTED_GAIN_KEY = `${SKILL_ID}/expectedGain`; // number
-const OBSERVED_KEY = `${SKILL_ID}/observed`; // string[]
-
 /** turn.vars key:本回合 owner 是否造成过伤害 */
 const damageVar = (ownerId: number) => `${SKILL_ID}/伤害/${ownerId}`;
 /** turn.vars key:本回合 owner 是否弃置过牌 */
@@ -43,6 +40,27 @@ type PickPartition = {
   gained: string[];
   topOrder: string[];
 };
+
+/** X = 三项满足数(本回合造成过伤害 / 未弃置过牌 / 手牌数全场最少)。阶段开始主流程与
+ *  pick 的 respond validate 共用同一纯函数(询问期间阻塞型 pending 挂起,牌堆与三项条件不变,
+ *  无需把观察牌/应得张数经 localVars 中继)。 */
+function computeZuilunX(state: GameState, ownerId: number): number {
+  const self = state.players[ownerId];
+  if (!self) return 0;
+  const causedDamage = !!state.turn.vars[damageVar(ownerId)];
+  const notDiscarded = !state.turn.vars[discardVar(ownerId)];
+  const alivePlayers = state.players.filter((p) => p.alive);
+  const minHand = alivePlayers.reduce((m, p) => Math.min(m, p.hand.length), Infinity);
+  const fewestHand = alivePlayers.length > 0 && self.hand.length === minHand; // 含并列
+  return (causedDamage ? 1 : 0) + (notDiscarded ? 1 : 0) + (fewestHand ? 1 : 0);
+}
+
+/** 可观看/可分派的牌堆顶(按牌堆序:末位=顶;至多 3 张)。 */
+function observedCards(state: GameState): string[] {
+  const deck = state.zones.deck;
+  if (deck.length === 0) return [];
+  return deck.slice(-Math.min(3, deck.length));
+}
 
 /** 归一 pick 参数:接受两种等价形状——
  *  ① 完整划分 { gained, topOrder }(显式形态:gained=获得牌,topOrder=顶部剩余牌,首个最先摸到);
@@ -133,9 +151,11 @@ export function onInit(skill: Skill, state: GameState) {
         return null;
       }
 
-      // pick:校验 gained/topOrder(或短形态 cardIds)是 observed 的合法划分
-      const observed = (st.localVars[OBSERVED_KEY] as string[] | undefined) ?? [];
-      const expectedGain = (st.localVars[EXPECTED_GAIN_KEY] as number | undefined) ?? 0;
+      // pick:校验 gained/topOrder(或短形态 cardIds)是 observed 的合法划分。
+      // 观察牌与应得张数由 state 直接推导(与主流程同一组纯函数;询问期间牌堆/条件不变)。
+      const observed = observedCards(st);
+      if (observed.length === 0) return '牌堆为空,无可观看的牌';
+      const expectedGain = Math.min(computeZuilunX(st, ownerId), observed.length);
       const partition = resolvePickPartition(observed, expectedGain, params);
       if (typeof partition === 'string') return partition;
       return null;
@@ -153,16 +173,12 @@ export function onInit(skill: Skill, state: GameState) {
     const self = st.players[ownerId];
     if (!self?.alive) return;
 
-    // 计算 X
-    const causedDamage = !!st.turn.vars[damageVar(ownerId)];
-    const notDiscarded = !st.turn.vars[discardVar(ownerId)];
-    const alivePlayers = st.players.filter((p) => p.alive);
-    const minHand = alivePlayers.reduce((m, p) => Math.min(m, p.hand.length), Infinity);
-    const fewestHand = alivePlayers.length > 0 && self.hand.length === minHand; // 含并列
-    const x = (causedDamage ? 1 : 0) + (notDiscarded ? 1 : 0) + (fewestHand ? 1 : 0);
+    // 计算 X(与 pick 的 respond validate 共用纯函数 computeZuilunX)
+    const x = computeZuilunX(st, ownerId);
 
     // ── X=0:强制失去体力 ──
     if (x === 0) {
+      const alivePlayers = st.players.filter((p) => p.alive);
       const others = alivePlayers.filter((p) => p.index !== ownerId);
       let target: number | undefined;
       if (others.length > 0) {
@@ -193,10 +209,9 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     // ── X≥1:牌堆为空则无可观之牌,直接返回 ──
-    const deck = st.zones.deck;
-    if (deck.length === 0) return;
-    const drawCount = Math.min(3, deck.length);
-    const observed = deck.slice(-drawCount);
+    const observed = observedCards(st);
+    if (observed.length === 0) return;
+    const drawCount = observed.length;
     const gainCount = Math.min(x, drawCount);
 
     // 1. 询问是否发动
@@ -212,9 +227,7 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     // 2. 询问挑选(获得X张 + 剩余任意顺序置顶)
-    // OBSERVED_KEY/EXPECTED_GAIN_KEY 是 respond validate 的请求上下文(校验时读)
-    st.localVars[OBSERVED_KEY] = observed;
-    st.localVars[EXPECTED_GAIN_KEY] = gainCount;
+    // 请求上下文(观察牌/应得张数)不写 localVars:respond validate 用同一组纯函数从 state 推导。
     const pickResponse = await applyAtom(st, {
       type: '请求回应',
       requestType: PICK_RT,
@@ -236,8 +249,6 @@ export function onInit(skill: Skill, state: GameState) {
     const pickResult = pickResponse?.result;
     const parsed =
       pickResult != null ? resolvePickPartition(observed, gainCount, pickResult) : null;
-    delete st.localVars[OBSERVED_KEY];
-    delete st.localVars[EXPECTED_GAIN_KEY];
     // 超时/非法:默认获得 observed 前 gainCount 张,剩余保持原序置顶
     const pick: PickPartition =
       parsed != null && typeof parsed !== 'string'

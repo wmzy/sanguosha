@@ -272,9 +272,6 @@ function candidatesOf(state: GameState): ActCandidate[] {
   const blocking = entries.filter(([, slot]) => slot.isBlocking);
   for (const [key, slot] of blocking.length > 0 ? blocking : entries) {
     if (key < 0) continue;
-    // 死亡座次不派发动作(与 enumeration-contract 的 candidatesOf 同口径):死亡座次的 pending
-    // 不投影给任何客户端,引擎对其动作一律拒绝;残留的非阻塞槽由超时推进。
-    if (state.players[key]?.alive !== true) continue;
     const view = buildView(state, key);
     const actions = enumerateAvailableActions(view, key, getActionsForPlayer(key));
     appendRespondActions(view, getActionsForPlayer(key), actions, key);
@@ -330,6 +327,15 @@ describe('种子自对弈回归', () => {
         gameOver = true;
         break;
       }
+
+      // 死亡座次不得残留 pending 槽:死亡流程(runDeathFlow)在 alive=false 之后清理死者的槽位。
+      const deadSeatSlots = [...state.pendingSlots.entries()].filter(
+        ([key]) => key >= 0 && state.players[key] && state.players[key].alive !== true,
+      );
+      expect(
+        deadSeatSlots.map(([key, slot]) => `${key}:${slot.atom.type}`),
+        `step ${step}: 死亡座次残留 pending 槽`,
+      ).toEqual([]);
 
       // silent 型卡牌回应(有手牌但无匹配牌):引擎本就不询问 target,slot 靠短延时自然超时。
       // 测试里直接触发该 slot 的超时(等价延时到点),不算动作、不算客户端缺口。
