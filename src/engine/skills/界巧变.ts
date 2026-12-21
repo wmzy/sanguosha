@@ -13,8 +13,8 @@
 //
 // 实现:
 //   - 可跳阶段守卫、确认/弃牌询问、跳阶段收尾骨架、摸牌偷牌与出牌移动附加效果、
-//     respond 处理均复用标版(巧变.ts 导出);requestType/localVars key/标题前缀
-//     以技能名"界巧变"派生,与标版逐字同构。
+//     respond 认可的 requestType 集合均复用标版(巧变.ts 导出);requestType/标题前缀
+//     以技能名"界巧变"派生,与标版逐字同构(选择发动方式的 mode 询问为界版独有)。
 //   - "变"标记存储:每枚 = 一个 mark,id 形如 `界巧变/变:N`(N=seq,参考 屯田 的"田")。
 //     count = marks.filter(m => m.id.startsWith('界巧变/变:')).length。
 //     加/减经 加标记/去标记 atom(view 自动同步)。
@@ -36,13 +36,12 @@ import type {
   Skill,
   SkillModule,
 } from '../types';
-import { applyAtom } from '../core/apply'
+import { applyAtom } from '../core/apply';
 import { registerAction, registerBeforeHook, registerAfterHook } from '../core/skill';
-import { currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { askResponse, confirmResultOf, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import {
   askConfirmToSkipPhase,
   askDiscardCardForSkip,
-  handleQiaobianRespond,
   qiaobianRequestTypes,
   runSkipPhaseBonus,
   skipPhaseInFrame,
@@ -54,9 +53,6 @@ const SKILL_NAME = '界巧变';
 
 // ── requestType 常量(用于 请求回应 atom 的 requestType 字段) ──
 const MODE_RT = `${SKILL_NAME}/mode`; // 选择发动方式:弃牌 or 移除变
-
-// ── 跨 atom 通信(localVars,执行内瞬时) ──
-const MODE_KEY = `${SKILL_NAME}/mode`; // '变' | 'discard'
 
 // ── 持久状态(player.vars / marks) ──
 /** 历史结束阶段手牌数:number[],跨回合持久(无 /usedThisTurn 等清理后缀) */
@@ -126,15 +122,7 @@ export function onInit(skill: Skill, state: GameState) {
         { mismatchError: `当前不是${SKILL_NAME}询问` },
       ).error;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === MODE_RT) {
-        // params.choice === true → 移除 1 枚"变";否则弃一张手牌
-        st.localVars[MODE_KEY] = params.choice === true ? '变' : 'discard';
-        return;
-      }
-      handleQiaobianRespond(st, ownerId, SKILL_NAME, params);
-    },
+    async () => {},
   );
 
   // ── 游戏开始初始化(化身先例):'回合开始' after-hook,首次触发加 2 枚"变" ──
@@ -174,11 +162,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 选择发动方式:两者都有时询问,只有一种时直接采用
       let mode: '变' | 'discard';
       if (canDiscard && canUseBian) {
-        delete ctx.state.localVars[MODE_KEY];
-        await applyAtom(ctx.state, {
-          type: '请求回应',
-          requestType: MODE_RT,
-          target: ownerId,
+        const modeResult = await askResponse(ctx.state, MODE_RT, ownerId, {
           prompt: {
             type: 'confirm',
             title: `${SKILL_NAME}:以何种方式跳过${phase}阶段?`,
@@ -189,9 +173,8 @@ export function onInit(skill: Skill, state: GameState) {
           defaultChoice: false,
           timeout: TIMEOUT_SEC.triggerConfirm,
         });
-        const chosen = ctx.state.localVars[MODE_KEY] as '变' | 'discard' | undefined;
-        mode = chosen === '变' ? '变' : 'discard';
-        delete ctx.state.localVars[MODE_KEY];
+        // 确认(choice=true)→ 移除 1 枚"变";取消 / 超时缺省 → 弃一张手牌
+        mode = confirmResultOf(modeResult) === true ? '变' : 'discard';
       } else if (canUseBian) {
         mode = '变'; // 无手牌只能用变
       } else {

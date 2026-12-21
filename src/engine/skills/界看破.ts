@@ -24,8 +24,8 @@
 //
 // 不可被响应机制:respond override 调 runUseFlow({skipCancelQuery:true}),runSettlementPhase
 //   对无懈自身跳过 cancel(反无懈)询问 → 无懈必然生效(不被反无懈)。
-//   询问抵消 close-reopen 循环:respond 设 已回应=true,无懈 resolve 设下层帧 cancelled=true →
-//   循环检测到已抵消即退出(无新窗口)。
+//   询问抵消 close-reopen 循环:respond execute 成功后广播槽 result 带无懈 cardId,无懈 resolve
+//   设下层帧 cancelled=true → 循环检测到已抵消即退出(无新窗口)。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
@@ -35,7 +35,6 @@ import {
 } from '../util/skillRuntime';
 import { nullifyRespondValidate } from './cards/无懈可击';
 import { createKanpoOptions } from './看破';
-import { DIXIAO_RESPONDED_KEY } from '../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -75,8 +74,6 @@ export function onInit(skill: Skill, state: GameState) {
       nullifyRespondValidate(state, ownerId, params),
     async (state: GameState, params: Record<string, Json>) => {
       const cardId = params.cardId as string;
-      // 标记本次询问已 respond（询问抵消 循环据此决定是否退出）
-      state.localVars[DIXIAO_RESPONDED_KEY] = true;
       // 官方:"你的【无懈可击】不能被响应"——涵盖本座次所有来源的无懈
       // (界看破转化或实际无懈牌),故一律 skipCancelQuery=true,不开反无懈窗口。
       await runUseFlow(state, ownerId, cardId, [ownerId], '无懈可击', { skipCancelQuery: true });

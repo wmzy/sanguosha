@@ -1,8 +1,9 @@
 // skills/cards/_pickPanel.ts — pickTargetCard 选牌面板的 respond/resolve 共享实现。
 //
 // 顺手牵羊(obtain)与过河拆桥(discard)是同构卡:弹选牌面板让使用者从目标区域
-// (手牌/装备/判定区)选一张牌。respond 的 zone 形状校验与 PICK_RESULT_KEY 写入
-// 完全一致;resolve 侧的获得/弃置分支已由 flows/pick-card-panel 的
+// (手牌/装备/判定区)选一张牌。respond 的 zone 形状校验完全一致(选牌结果由等待方
+// 从 applyAtom(请求回应) 的返回值 result 读取,见 flows/pick-card-panel);
+// resolve 侧的获得/弃置分支已由 flows/pick-card-panel 的
 // runPickTargetCardPanel 按 mode 参数化——本模块把两者收敛为单点,两卡仅注入
 // requestType / mode / title 差异。挑衅 的选牌分支复用其中的装备候选判据。
 //
@@ -15,7 +16,6 @@
 //   兜底(返回 undefined → 面板落空,不发生牌转移)。
 import type { CardEffect, GameState, Json, ResolveCtx } from '../../types';
 import { runPickTargetCardPanel } from '../../flows/pick-card-panel';
-import { PICK_RESULT_KEY } from '../../rules/vars-keys';
 import { requireRequestType } from '../../util/skillRuntime';
 
 /** 装备区选牌的共享判据:cardId 是否在面板下发(可能已被 before-hook 过滤)的
@@ -52,21 +52,6 @@ export function validatePickZoneParams(
   return `zone required (${zones.join('|')})`;
 }
 
-/** 选牌结果写入 localVars(形状固定:zone + cardId/handIndex 可空)。默认写
- *  PICK_RESULT_KEY(选牌面板.ts 读取);鞬出 等以 requestType 字面量为键的
- *  调用点经 key 参数注入。 */
-export function writePickResult(
-  state: GameState,
-  params: Record<string, Json>,
-  key: string = PICK_RESULT_KEY,
-): void {
-  state.localVars[key] = {
-    zone: params.zone,
-    cardId: params.cardId ?? null,
-    handIndex: params.handIndex ?? null,
-  };
-}
-
 /** createPickPanelRespond 可选项。 */
 export interface PickPanelRespondOptions {
   /** 选牌面板的 requestType(requireRequestType 匹配 + 错误文案)。 */
@@ -76,8 +61,8 @@ export interface PickPanelRespondOptions {
 }
 
 /** pickTargetCard 选牌面板的 respond 三件套:requestType 校验 + zone 形状校验
- *  (手牌 handIndex / 装备·判定区 cardId)+ execute 写 PICK_RESULT_KEY
- *  (由 runPickTargetCardPanel 读取)。顺手牵羊/过河拆桥 消费。 */
+ *  (手牌 handIndex / 装备·判定区 cardId);execute 留空——dispatch 在 execute 成功后把
+ *  params 写进等待槽 result,由 askPickTargetCard 读取。顺手牵羊/过河拆桥 消费。 */
 export function createPickPanelRespond(
   opts: PickPanelRespondOptions,
 ): NonNullable<CardEffect['respond']> {
@@ -100,9 +85,7 @@ export function createPickPanelRespond(
       }
       return null;
     },
-    execute: async (state: GameState, _ownerId: number, params: Record<string, Json>) => {
-      writePickResult(state, params);
-    },
+    execute: async () => {},
   };
 }
 

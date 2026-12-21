@@ -19,6 +19,11 @@ export function totalSteps(delta: SeatDelta | undefined): number {
 function reconstructInitialView(baseline: ReplayBaseline, delta: SeatDelta): GameView {
   const view: GameView = { ...(baseline as GameView) };
   view.viewer = delta.viewer;
+  // 视角相关的「存在他人座位的阻塞询问」:座次私有 delta 覆盖 baseline(公共值取自最小座次);
+  // 旧录像没有该字段,保持 undefined(视为无)。
+  if (delta.hasOtherBlockingPending !== undefined) {
+    view.hasOtherBlockingPending = delta.hasOtherBlockingPending;
+  }
   // cardMap:baseline 是各座次公共交集,seat 私有的牌(自己手牌等)在 delta.cardMap;
   // 合并成新对象(不别名录像数据)。旧录像 delta 无 cardMap,其 baseline.cardMap 是全量表。
   view.cardMap = delta.cardMap

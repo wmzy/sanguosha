@@ -25,7 +25,6 @@ import { registerAction, registerJudgeModifier } from '../core/skill';
 import { replaceJudgeCard } from '../flows/judge';
 import { requireRequestType } from '../util/skillRuntime';
 import { equipSlotOf } from '../util/player-query';
-import { GUICAI_REPLACED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 鬼才族(任意牌改判)差异参数 */
@@ -35,8 +34,6 @@ export interface GuicaiOptions {
   description: string;
   /** respond 询问的 requestType(技能名/xxx 命名空间,标/界键隔离) */
   replaceRequestType: string;
-  /** 记录所选替换牌的 localVars 键(标/界共用原前缀;缺省 '鬼才/replaceCard') */
-  replaceCardKey?: string;
   /** 询问/报错文案的技能名前缀(标 '鬼才' / 界 '界鬼才') */
   promptName: string;
   /** 替换牌范围文案(标题用):标 '手牌' / 界 '手牌或装备牌' */
@@ -47,7 +44,6 @@ export interface GuicaiOptions {
 
 /** 鬼才族共享实现:标版鬼才与界鬼才仅替换牌范围(手牌 vs 手牌或装备区)不同,机制完全一致。 */
 export function createGuicaiSkill(opts: GuicaiOptions) {
-  const replaceCardKey = opts.replaceCardKey ?? GUICAI_REPLACED_KEY;
   const askTitle = `${opts.promptName}:是否打出一张${opts.cardNoun}代替判定牌?`;
   const pickTitle = `${opts.promptName}:选择一张${opts.cardNoun}代替判定牌`;
 
@@ -100,15 +96,7 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
           }
           return null;
         },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const use =
-            params.choice === true || params.confirmed === true || typeof params.cardId === 'string';
-          if (!use) {
-            st.localVars[replaceCardKey] = null;
-            return;
-          }
-          st.localVars[replaceCardKey] = params.cardId ?? null;
-        },
+        async () => {},
       );
 
       // ─── 判定改判钩子:翻开判定牌后询问是否替换 ────────────
@@ -125,14 +113,13 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
         if (cards.length === 0) return;
 
         // 询问是否替换
-        delete ctx.state.localVars[replaceCardKey];
         // 界版显式 candidates(手牌+装备区,仿界天香):投影层 resolveCardFilterCandidates
         // 仅遍历 player.hand 生成候选,浏览器/HGC 把 candidates 当权威 → 装备牌永远选不到
         // (prompt 标题却写「手牌或装备牌」,界版核心差异在客户端不可达)。
         const equipIds = opts.includeEquipment
           ? Object.values(me.equipment).filter((id): id is string => typeof id === 'string')
           : [];
-        await applyAtom(ctx.state, {
+        const replaceResponse = await applyAtom(ctx.state, {
           type: '请求回应',
           requestType: opts.replaceRequestType,
           target: ownerId,
@@ -150,8 +137,16 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
           timeout: TIMEOUT_SEC.skillDecision,
         });
 
-        const replaceCardId = ctx.state.localVars[replaceCardKey] as string | null | undefined;
-        delete ctx.state.localVars[replaceCardKey];
+        // 与 respond validate 同一发动判据:choice/confirmed 为真或给出 cardId;
+        // 超时/取消/{choice:false}/{} → 不替换
+        const replaceResult = replaceResponse?.result;
+        const wantsReplace =
+          replaceResult?.choice === true ||
+          replaceResult?.confirmed === true ||
+          typeof replaceResult?.cardId === 'string';
+        const rawReplaceCardId = replaceResult?.cardId;
+        const replaceCardId =
+          wantsReplace && typeof rawReplaceCardId === 'string' ? rawReplaceCardId : undefined;
         if (!replaceCardId) return; // 不替换
 
         // 二次校验:替换牌仍须在合法区域(标:手牌;界:手牌或装备区)

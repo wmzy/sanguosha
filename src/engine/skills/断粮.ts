@@ -22,7 +22,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import { registerAction } from '../core/skill';
 import { engineCanPlayNow } from '../util/skillRuntime';
 import { effectiveDistance } from '../rules/distance';
-import { viewEffectiveDistance } from '../rules/viewDistance';
+import { viewEffectiveDistance, type ViewCardContext } from '../rules/viewDistance';
 import { DUANLIANG_TRICK_TAG_PREFIX as DUANLIANG_TRICK_TAG_PREFIX_KEY } from '../rules/vars-keys';
 
 const TRICK_NAME = '兵粮寸断';
@@ -108,9 +108,11 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
         }
 
         // 距离规则:版本各自放松判据,否则须 ≤1
+        // 距离按原料牌牌面判定(与 _distanceOne / 引擎 effectiveDistance(cardId) 同源):
+        // 成略等同花色距离豁免按实际使用的原料牌花色严格放行/拒绝
         const inRange =
           opts.rangeRelaxed(state, ownerId, target) ||
-          effectiveDistance(state, ownerId, target) <= 1;
+          effectiveDistance(state, ownerId, target, params.cardId) <= 1;
 
         // 时机(自己回合+出牌阶段+无阻塞,存活已由上方早退校验)由 engineCanPlayNow 统一判定
         const ok = engineCanPlayNow(state, ownerId) && inRange;
@@ -155,7 +157,7 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
           min: 1,
           max: 1,
           // 距离放松:版本各自判据(与引擎 rangeRelaxed 同源投影),否则 ≤1
-          filter: (view: GameView, t: number) => {
+          filter: (view: GameView, t: number, card?: ViewCardContext) => {
             const me = view.currentPlayerIndex;
             if (t === me) return false;
             const tp = view.players[t];
@@ -174,7 +176,7 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
               return false;
             }
             if (opts.rangeRelaxedView(view, me, t)) return true; // 无距离限制
-            return viewEffectiveDistance(view.players, me, t) <= 1;
+            return viewEffectiveDistance(view.players, me, t, card) <= 1;
           },
         },
       },

@@ -23,8 +23,8 @@ import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
 import { registerAction } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { askConfirm, currentRequestType, registerJudgeCardHook, registerOnDamagedAsTarget, requireRequestType } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { askConfirm, registerJudgeCardHook, registerOnDamagedAsTarget, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '界刚烈/confirm';
@@ -58,11 +58,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 选牌:校验 zone + cardId/handIndex(同过河拆桥/反馈)
       return validatePickZoneParams(params, ['equipment', 'hand', 'judge']);
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      if (currentRequestType(st, ownerId) !== PICK_REQUEST) return;
-      // PICK_REQUEST: 由 选牌面板.ts 的 runPickTargetCardPanel 读取
-      writePickResult(st, params);
-    },
+    async () => {},
   );
 
   // ── 判定牌生效后 after hook:捕获判定牌颜色(仍在结算帧牌区顶,尚未入弃牌堆)──

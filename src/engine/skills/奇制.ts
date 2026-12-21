@@ -29,8 +29,8 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
 import { QIZHI_COUNT_KEY as COUNT_VAR, getQizhiCount } from '../rules/vars-keys';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { askChooseTarget, currentRequestType, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { askChooseTarget, askConfirm, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
 import { hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -38,8 +38,6 @@ const SKILL_ID = '奇制';
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const TARGET_RT = `${SKILL_ID}/选目标`;
 const PICK_CARD_RT = `${SKILL_ID}/选牌`;
-
-const CONFIRM_KEY = `${SKILL_ID}/confirmed`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -87,24 +85,10 @@ export function onInit(skill: Skill, state: GameState) {
         return null;
       }
 
-      // PICK_CARD_RT:选牌面板结果(与过河拆桥/反馈共用 '选牌/结果' 契约)
+      // PICK_CARD_RT:选牌面板(与过河拆桥/反馈共用 validatePickZoneParams;结果经 atom result 传递)
       return validatePickZoneParams(params, ['equipment', 'hand']);
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRM_KEY] = params.choice === true || params.confirmed === true;
-        return;
-      }
-      if (rt === TARGET_RT) {
-        return;
-      }
-      if (rt === PICK_CARD_RT) {
-        // 选牌面板结果(与过河拆桥/反馈共用 '选牌/结果' 契约)
-        writePickResult(st, params);
-        return;
-      }
-    },
+    async () => {},
   );
 
   // ── 主效果:指定目标后 after-hook ──
@@ -120,26 +104,15 @@ export function onInit(skill: Skill, state: GameState) {
     // 须有可弃目标(其他存活且有牌的角色)
     if (!hasValidTargets(ctx.state, ownerId)) return;
 
-    // 1. confirm 询问是否发动奇制
-    delete ctx.state.localVars[CONFIRM_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: CONFIRM_RT,
-      target: ownerId,
-      prompt: {
-        type: 'confirm',
-        title: '是否发动奇制?(弃置另一名角色一张牌,然后令其摸一张牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-      },
+    // 1. confirm 询问是否发动奇制(超时/跳过/取消 → 不发动)
+    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      title: '是否发动奇制?(弃置另一名角色一张牌,然后令其摸一张牌)',
+      confirmLabel: '发动',
+      cancelLabel: '不发动',
       defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
-    if (!ctx.state.localVars[CONFIRM_KEY]) {
-      delete ctx.state.localVars[CONFIRM_KEY];
-      return;
-    }
-    delete ctx.state.localVars[CONFIRM_KEY];
+    if (!confirmed) return;
 
     // 2. 二次校验:自身存活 + 仍有可弃目标
     if (!ctx.state.players[ownerId]?.alive) return;

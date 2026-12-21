@@ -41,7 +41,7 @@ import {
 } from '../core/skill';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
-import { defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
+import { askResponse, cardIdsOf, defineConfirmAction, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
 import {
   registerSlashExemptor,
 } from '../rules/slash-quota';
@@ -52,7 +52,6 @@ import {
 import type { SkillModule } from '../types';
 import { CHENGLUE_STATE_VIEW_KEY, CHENGLUE_SUITS_VIEW_KEY } from '../rules/vars-keys';
 import { setTurnVarUsage, createYinYangState } from '../rules/turn-usage';
-import { requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '成略';
@@ -64,8 +63,6 @@ const SUITS_VAR = CHENGLUE_SUITS_VIEW_KEY;
 
 /** 弃牌选择 requestType(T1:requestType 前缀 = skillId)。 */
 const DISCARD_RT = '成略/discard';
-/** localVars key:弃牌选择结果(string[])。 */
-const DISCARD_KEY = '成略/discard结果';
 /** localVars key:本次成略需弃置的张数(供 respond validate 读取)。 */
 const DISCARD_COUNT_KEY = '成略/弃牌数';
 
@@ -140,12 +137,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (new Set(ids).size !== ids.length) return 'cardIds 含重复牌';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const ids = params.cardIds as string[] | undefined;
-      if (Array.isArray(ids) && ids.length > 0) {
-        st.localVars[DISCARD_KEY] = ids;
-      }
-    },
+    async () => {},
   );
 
   // ── use:发动成略(出牌阶段限一次) ──
@@ -183,14 +175,10 @@ export function onInit(skill: Skill, state: GameState) {
       // 摸牌(寸目会自动改为从牌堆底摸)
       await applyAtom(st, { type: '摸牌', player: from, count: drawCount });
 
-      // 请求弃牌选择(从含新摸牌的完整手牌中选)
-      delete st.localVars[DISCARD_KEY];
+      // 请求弃牌选择(从含新摸牌的完整手牌中选;结果读等待型 atom 的 result)
       st.localVars[DISCARD_COUNT_KEY] = discardCount;
       const self = st.players[from];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: DISCARD_RT,
-        target: from,
+      const discardResult = await askResponse(st, DISCARD_RT, from, {
         prompt: {
           type: 'useCard',
           title: `成略(${stt}):选择 ${discardCount} 张手牌弃置(本阶段同花色牌无距离和次数限制)`,
@@ -203,10 +191,9 @@ export function onInit(skill: Skill, state: GameState) {
       });
       delete st.localVars[DISCARD_COUNT_KEY];
 
-      let discardIds = st.localVars[DISCARD_KEY] as string[] | undefined;
-      delete st.localVars[DISCARD_KEY];
+      let discardIds = cardIdsOf(discardResult);
       // 超时/非法 fallback:弃手牌前 discardCount 张,保证技能完整结算
-      if (!Array.isArray(discardIds) || discardIds.length !== discardCount) {
+      if (discardIds.length !== discardCount) {
         discardIds = (self?.hand ?? []).slice(0, discardCount);
       }
       // 再次校验弃牌仍在手牌中(防御)

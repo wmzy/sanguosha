@@ -20,7 +20,8 @@ import { registerAction, registerBeforeHook, registerAfterHook } from '../../cor
 import { optional, pObject, pSeats, pString } from '../../util/paramSchema';
 import { validateCardUse, computeAutoTargets } from '../../skills/cards/validate';
 import { getCardEffect, getAllCardEffects } from '../../skills/cards';
-import { defaultPlayActive } from '../../rules/action-active';
+import { defaultPlayActive, viewTrickBlocked } from '../../rules/action-active';
+import { NORMAL_TRICK_NAMES } from '../../core/deck';
 import { PLAY_BLOCK_TAGS } from '../../rules/vars-keys';
 import { chargeOnSettle, resumeDelayedSettlement, runUseFlow } from '../../flows/use-card';
 
@@ -203,6 +204,9 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
     // '生效前' 牌为纯回应牌（闪/无懈可击）：在效果生效前作为回应打出，无主动 use 入口。
     if (effect.timing === '生效前') continue;
     const baseActive = effect.activeWhen;
+    // 普通锦囊牌受「本回合不能使用锦囊牌」阻断(界巧说没赢):与引擎 validateUseCard →
+    // isTrickBlocked 同源,读 view.turnUsage 的 '锦囊/blocked/<来源>' 投影(viewTrickBlocked)。
+    const normalTrick = NORMAL_TRICK_NAMES.has(cardName);
     api.defineAction(
       'use',
       {
@@ -214,6 +218,7 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
         activeWhen: (ctx) =>
           defaultPlayActive(ctx) &&
           !isViewPlayBanned(ctx.view, ctx.perspectiveIdx) &&
+          !(normalTrick && viewTrickBlocked(ctx.view, ctx.perspectiveIdx)) &&
           (baseActive ? baseActive(ctx) : true),
       },
       cardName,

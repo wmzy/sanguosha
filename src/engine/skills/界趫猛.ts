@@ -31,16 +31,14 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { appendHandOrderEntry } from '../flows/pick-card-panel';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { currentRequestType, askConfirm, requireRequestType } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { askConfirm, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否发动趫猛的 requestType */
 const CONFIRM_REQUEST = '界趫猛/confirm';
 /** 选牌面板 requestType */
 const PICK_REQUEST = '界趫猛/pick';
-/** localVars key:选牌结果(respond 写,hook 读) */
-const PICK_RESULT_KEY = '趫猛/pickResult';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -128,12 +126,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_REQUEST) {
-        writePickResult(st, params, PICK_RESULT_KEY);
-      }
-    },
+    async () => {},
   );
 
   // ── 造成伤害 after hook:趫猛主逻辑 ──
@@ -173,7 +166,6 @@ export function onInit(skill: Skill, state: GameState) {
     //    防具/宝物(其他角色不能弃置界黄月英装备区的防具/宝物);坐骑(进攻马/防御马)
     //    非防具/宝物不被过滤,选中后改为"获得"。
     const defaultZone = defaultPickZone(pickOpts);
-    delete ctx.state.localVars[PICK_RESULT_KEY];
     // 手牌盲选需快照手牌顺序(actionLog 重放确定性,同 runPickTargetCardPanel/界补益)
     if (pickOpts.handCount > 0) {
       appendHandOrderEntry(ctx.state, target);
@@ -196,13 +188,18 @@ export function onInit(skill: Skill, state: GameState) {
       defaultChoice: defaultZone as unknown as Json,
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     };
-    await applyAtom(ctx.state, pickAtom);
+    const pickResponse = await applyAtom(ctx.state, pickAtom);
 
-    // 3. 读取选择并执行弃置/获得
-    const result = ctx.state.localVars[PICK_RESULT_KEY] as
-      | { zone: string; cardId: string | null; handIndex: number | null }
-      | undefined;
-    delete ctx.state.localVars[PICK_RESULT_KEY];
+    // 3. 读取选择并执行弃置/获得(请求回应 result 的 zone/cardId/handIndex;超时 → fallback)
+    const rawResult = pickResponse?.result;
+    const result =
+      rawResult == null
+        ? undefined
+        : {
+            zone: typeof rawResult.zone === 'string' ? rawResult.zone : undefined,
+            cardId: typeof rawResult.cardId === 'string' ? rawResult.cardId : null,
+            handIndex: typeof rawResult.handIndex === 'number' ? rawResult.handIndex : null,
+          };
 
     // 界奇才 before-hook 可能已就地过滤 prompt.equipment(防具/宝物);
     // 若默认选择指向被过滤的装备,重算为过滤后列表首项(或判定/手牌),

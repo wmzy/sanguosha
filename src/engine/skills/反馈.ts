@@ -16,10 +16,9 @@
 import type { Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { validatePickZoneParams } from './cards/_pickPanel';
 import {
   askConfirm,
-  currentRequestType,
   makeConfirmMount,
   registerOnDamagedAsTarget,
   requireRequestType,
@@ -37,9 +36,9 @@ export function createSkill(id: string, ownerId: number): Skill {
 
 export function onInit(skill: Skill, state: import('../types').GameState) {
   const ownerId = skill.ownerId;
-  // respond:被询问时回应。按 requestType 分两步:
-  //   '反馈/confirm' → 结果经等待型 atom result 传递
-  //   '反馈/选牌'    → 设 localVars[PICK_RESULT_KEY](由 选牌面板.ts 读取)
+  // respond:被询问时回应。按 requestType 分两步(结果均经等待型 atom 的 result 传递):
+  //   '反馈/confirm' → 接受 choice/confirmed 布尔
+  //   '反馈/选牌'    → 校验 zone + cardId/handIndex(同过河拆桥/顺手牵羊)
   registerAction(
     state,
     skill.id,
@@ -58,12 +57,7 @@ export function onInit(skill: Skill, state: import('../types').GameState) {
       // confirm:接受 choice/confirmed 布尔
       return null;
     },
-    async (state, params) => {
-      const requestType = currentRequestType(state, ownerId);
-      if (requestType === '反馈/选牌') {
-        writePickResult(state, params);
-      }
-    },
+    async () => {},
   );
 
   // 前导守卫(target===ownerId / amount>0 / 来源存在且非自己)经 registerOnDamagedAsTarget 统一封装

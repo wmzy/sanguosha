@@ -22,7 +22,6 @@ import { registerAction } from '../../core/skill';
 import { optional, pObject, pString } from '../../util/paramSchema';
 import { getAllCardEffects } from '../../skills/cards';
 import { runUseFlow } from '../../flows/use-card';
-import { DIXIAO_RESPONDED_KEY } from '../../rules/vars-keys';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -111,7 +110,7 @@ export function onInit(skill: Skill, state: GameState) {
   for (const [cardName, effect] of getAllCardEffects()) {
     if (!effect.respond) continue;
     if (effect.target.kind === 'effect') {
-      // effect kind（闪/无懈）：走 runUseFlow + 询问抵消标记 RESPONDED_KEY
+      // effect kind（闪/无懈）：走 runUseFlow（是否回应由等待槽 result 体现）
       registerAction(
         state,
         cardName,
@@ -120,11 +119,9 @@ export function onInit(skill: Skill, state: GameState) {
         (s: GameState, p: Record<string, Json>) => effect.respond!.validate(s, ownerId, p),
         async (s: GameState, p: Record<string, Json>) => {
           const cardId = p.cardId as string;
-          // 无 cardId = 玩家选择不回应（pass），不触发 runUseFlow；
-          // pending slot 由 dispatch resolve，询问抵消 循环检测 RESPONDED_KEY=false → 退出
+          // 无 cardId = 玩家选择不回应（pass），不触发 runUseFlow（询问抵消 循环据
+          // result 是否带 cardId 判定有无回应 → 退出）
           if (!cardId) return;
-          // 标记本次询问已 respond（询问抵消 循环据此决定是否开新窗口）
-          s.localVars[DIXIAO_RESPONDED_KEY] = true;
           await runUseFlow(s, ownerId, cardId, [ownerId], cardName);
         },
         undefined,

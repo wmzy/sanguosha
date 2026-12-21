@@ -35,15 +35,19 @@ import {
   DISTANCE_ATTACK_MOD_KEY as ATTACK_KEY,
   getDistanceAttackMod,
 } from '../rules/vars-keys';
-import { requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
+import {
+  askResponse,
+  numberOptionOf,
+  requireRequestType,
+  engineCanPlayNowReason,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 限定技已用标签(player.tags,整局一次;经「加标签」atom 投影到 view.players[].tags) */
 const USED_TAG = '奇谋/used';
 /** 选X问询 requestType(前缀=skillId) */
 const X_REQUEST = '奇谋/选X';
-/** localVars key:选X结果(number,respond 写,execute 读) */
-const X_KEY = '奇谋/x';
 /** turn.vars key:本回合出杀上限加成(回合结束自动清空) */
 const EXTRA_KEY = '奇谋/extra';
 /** player.vars key:本回合距离加成 X(回合结束 after-hook 还原;无自动清理后缀) */
@@ -81,12 +85,9 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       const me = st.players[ownerId];
       const hp = me.health;
 
-      // 1) 选 X(1..当前体力,chooseOption 动态 options)。超时/无效 → 返回,不消耗限定技。
-      delete st.localVars[X_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: X_REQUEST,
-        target: ownerId,
+      // 1) 选 X(1..当前体力,chooseOption 动态 options;结果读等待型 atom 的 result)。
+      //    超时/无效 → 返回,不消耗限定技。
+      const xResult = await askResponse(st, X_REQUEST, ownerId, {
         prompt: {
           type: 'chooseOption',
           title: `奇谋:失去几点体力?(1-${hp})`,
@@ -100,9 +101,8 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
         defaultChoice: '1',
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      const x = st.localVars[X_KEY];
-      delete st.localVars[X_KEY];
-      if (typeof x !== 'number' || x < 1 || x > hp) return; // 超时/无效 → 不消耗
+      const x = numberOptionOf(xResult);
+      if (x === undefined || x < 1 || x > hp) return; // 超时/无效 → 不消耗
 
       // 2) 限定技标记:确认 X 后打标签(整局一次;「加标签」无 hook,同步生效并发布视图事件)
       void applyAtom(st, { type: '加标签', player: ownerId, tag: USED_TAG });
@@ -153,9 +153,7 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
       if (!Number.isInteger(n) || n < 1 || n > hp) return `请选择 1-${hp} 之间的整数`;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      st.localVars[X_KEY] = Number(params.option);
-    },
+    async () => {},
   );
 
   // ── 额外出杀提供者:返回本回合奇谋加成(回合结束随 turn.vars 清零)──

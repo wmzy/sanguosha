@@ -9,7 +9,7 @@
 //   1. respond validate:无 pending → 拒绝
 //   2. respond validate:SELECT pending 下选牌点数和>13 → 拒绝
 //   3. respond validate:SELECT pending 下选非候选牌 → 拒绝
-//   4. respond:SELECT pending 下合法选择 → cardIds 写入 localVars
+//   4. respond:SELECT pending 下合法选择 → 写入等待型 atom 的 result(等待方按返回值读取)
 //   5. 端到端:P0 杀 P1(1伤害) → P1 confirm → 选1张 → 入手牌,剩余留牌堆
 //   6. 端到端:confirm=false → 不亮牌不取牌
 //   7. 端到端:点数和恰好=13 → 设 bonus=1(下次发动亮5张)
@@ -23,13 +23,13 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
+import type { Card, GameState, PendingSlot } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) => sharedMakePlayer(o);
 
-/** 直接向 state 注入一个 fake 请求回应 pending(单元测试 validate/execute 用)。 */
-function injectPending(state: GameState, idx: number, requestType: string, prompt: unknown): void {
-  state.pendingSlots.set(idx, {
+/** 直接向 state 注入一个 fake 请求回应 pending(单元测试 validate 用)。 */
+function injectPending(state: GameState, idx: number, requestType: string, prompt: unknown): PendingSlot {
+  const slot: PendingSlot = {
     atom: {
       type: '请求回应',
       requestType,
@@ -46,7 +46,9 @@ function injectPending(state: GameState, idx: number, requestType: string, promp
     isPaused: false,
     pause() {},
     _fireTimeoutNow: undefined,
-  });
+  };
+  state.pendingSlots.set(idx, slot);
+  return slot;
 }
 
 describe('界称象', () => {
@@ -141,7 +143,7 @@ describe('界称象', () => {
 
   // ─── respond execute ─────────────────────────
 
-  it('respond:SELECT 下合法选择写入 localVars', async () => {
+  it('respond:SELECT 下合法选择写入等待型 atom result', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', skills: ['界称象'] }),
@@ -157,7 +159,7 @@ describe('界称象', () => {
     await harness.setup(state);
     const P1 = harness.player('P1');
 
-    injectPending(state, 0, '界称象/select', {
+    const slot = injectPending(state, 0, '界称象/select', {
       type: 'distribute',
       mode: 'select',
       cardIds: ['a', 'b'],
@@ -170,7 +172,7 @@ describe('界称象', () => {
       params: { cardIds: ['a'] },
     });
     await harness.waitForStable();
-    expect(state.localVars['称象/selection']).toEqual(['a']);
+    expect(slot.result).toEqual({ cardIds: ['a'] });
   });
 
   // ─── 端到端 ─────────────────────────────────

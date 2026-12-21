@@ -42,7 +42,7 @@ import { registerAction } from '../core/skill';
 import { hasSkillModule } from './registry';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
-import { askMandatoryCardChoice, currentRequestType, requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
+import { askMandatoryCardChoice, askResponse, requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -51,7 +51,6 @@ const SKILL_NAME = '界甘露';
 const DISPLAY_NAME = '甘露';
 const TARGET_RT = '界甘露/target'; // 选两名目标
 const DISCARD_RT = '界甘露/discard'; // 弃 X 张手牌
-const TARGET_KEY = '界甘露/targets';
 
 /** 玩家装备区牌数(所有 slot 之和)。 */
 function equipmentCount(state: GameState, idx: number): number {
@@ -153,11 +152,7 @@ export function onInit(skill: Skill, state: GameState) {
       await pushFrame(st, SKILL_NAME, ownerId, {});
 
       // 1) 询问吴国太选两名角色(可含自己,只要两人都有装备牌的 slot 即可)
-      delete st.localVars[TARGET_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: TARGET_RT,
-        target: ownerId,
+      const targetResult = await askResponse(st, TARGET_RT, ownerId, {
         prompt: {
           type: 'choosePlayer',
           title: '甘露:选择两名角色交换装备区里的牌',
@@ -168,13 +163,12 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const targets = st.localVars[TARGET_KEY] as number[] | undefined;
-      delete st.localVars[TARGET_KEY];
-      if (!Array.isArray(targets) || targets.length !== 2) {
+      const rawTargets = targetResult?.targets;
+      if (!Array.isArray(rawTargets) || rawTargets.length !== 2) {
         await popFrame(st);
         return; // 未选或超时
       }
-      const [A, B] = targets;
+      const [A, B] = rawTargets as number[];
       if (!st.players[A]?.alive || !st.players[B]?.alive || A === B) {
         await popFrame(st);
         return;
@@ -261,12 +255,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === TARGET_RT) {
-        st.localVars[TARGET_KEY] = params.targets;
-      }
-    },
+    // execute 无效果:所选两名角色由 dispatch 写入等待型 atom 的 result,use 流程直接读
+    async () => {},
   );
 
 }

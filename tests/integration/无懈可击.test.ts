@@ -225,7 +225,9 @@ describe('无懈可击链路', () => {
 
     // 验证:锦囊被抵消 → P1 手牌不变(无懈可击本身已出,其他牌未丢)
     // P1 失去的应只有 无懈可击 这张牌
-    expect(state.localVars['抵消/已回应']).toBeUndefined();
+    // 无懈链完整退出:无残留 pending,打出的无懈可击本身进弃牌堆
+    expect(state.pendingSlots.size).toBe(0);
+    expect(state.zones.discardPile).toContain(nullifId);
     // P1 手牌减少 1(无懈可击)
     expect(state.players[1].hand.length).toBe(p1HandBefore.length - 1);
     // P1 第一张手牌还在(没被弃)
@@ -323,9 +325,10 @@ describe('无懈可击链路', () => {
       loops += 1;
     }
 
-    // 双无懈 = 抵消反转 → 锦囊恢复生效
-    // (localVars 被 trick 的 finally 块清理为 undefined)
-    expect(state.localVars['抵消/已回应']).toBeUndefined();
+    // 双无懈 = 抵消反转 → 锦囊恢复生效;无懈链完整退出,两张无懈都已打出进弃牌堆
+    expect(state.pendingSlots.size).toBe(0);
+    expect(state.zones.discardPile).toContain(nullif1Id);
+    expect(state.zones.discardPile).toContain(nullif0Id);
     // P1 失去第一张手牌(锦囊生效)
     expect(state.players[1].hand).not.toContain(p1FirstCard);
     expect(state.zones.discardPile).toContain(p1FirstCard);
@@ -611,9 +614,10 @@ describe('无懈可击 dispatch 链路', () => {
     // fireTimeout 结束反无懈窗口(无人反无懈) → 无懈生效 → 过河拆桥被抵消
     await fireTimeoutAndWait(state);
 
-    // 锦囊被抵消 → P1 基础牌未丢
+    // 锦囊被抵消 → P1 基础牌未丢;反无懈窗口超时后无懈链退出,无懈牌进弃牌堆
     expect(state.players[1].hand).toContain(p1FirstCard);
-    expect(state.localVars['抵消/已回应']).toBeUndefined();
+    expect(state.pendingSlots.size).toBe(0);
+    expect(state.zones.discardPile).toContain(nullifId);
     // 锦囊进弃牌堆
     expect(state.zones.discardPile).toContain(gqId);
   });
@@ -683,17 +687,26 @@ describe('无懈可击 dispatch 链路', () => {
     });
     expect(state.pendingSlots.size).toBeGreaterThanOrEqual(1); // 反反无懈窗口
 
-    // 超时结束窗口
+    // 反反无懈窗口超时 → 反无懈生效 → P1 的无懈被抵消(锦囊帧 cancelled=false)
+    // → close-reopen:重新开启无懈窗口询问是否有人再抵消锦囊
     await fireTimeoutAndWait(state);
+    const reopenedAtom = firstPendingAtom(state) as { requestType?: string };
+    expect(reopenedAtom.requestType).toBe('无懈可击');
+
+    // 重开的无懈窗口无人回应(超时)→ 锦囊恢复生效 → 盲选窗口打开
+    await fireTimeoutAndWait(state);
+    const pickAtom = firstPendingAtom(state) as { prompt?: { type?: string } };
+    expect(pickAtom.prompt?.type).toBe('pickTargetCard');
 
     // 盲选窗口也超时(defaultChoice=0 兜底)
     await fireTimeoutAndWait(state);
 
-    // 锦囊恢复生效 → P1 失去基础牌
+    // 锦囊恢复生效 → P1 失去基础牌;两张无懈都已打出并进弃牌堆
     expect(state.players[1].hand).not.toContain(p1FirstCard);
     expect(state.zones.discardPile).toContain(p1FirstCard);
     expect(state.zones.discardPile).toContain(gqId);
-    expect(state.localVars['抵消/已回应']).toBeUndefined(); // trick finally 清理
+    expect(state.zones.discardPile).toContain(nullif1Id);
+    expect(state.zones.discardPile).toContain(nullif0Id);
   });
 
   // 用例 4:无人出无懈 → fireTimeout → 锦囊正常生效
@@ -722,10 +735,17 @@ describe('无懈可击 dispatch 链路', () => {
 
     await fireTimeoutAndWait(state);
 
+    // 无人回应(超时)→ 抵消循环退出,不再开新无懈窗口:剩余 pending 是过河拆桥的选牌面板
+    const atomAfterTimeout = firstPendingAtom(state) as {
+      requestType?: string;
+      prompt?: { type?: string };
+    };
+    expect(atomAfterTimeout.requestType).not.toBe('无懈可击');
+    expect(atomAfterTimeout.prompt?.type).toBe('pickTargetCard');
+
     // 盲选窗口也超时(defaultChoice=0 兜底)
     await fireTimeoutAndWait(state);
 
-    expect(state.localVars['抵消/已回应']).toBeUndefined();
     expect(state.players[1].hand).not.toContain(p1FirstCard);
     expect(state.zones.discardPile).toContain(p1FirstCard);
     expect(state.zones.discardPile).toContain(gqId);
@@ -838,13 +858,15 @@ describe('skip 机制:广播型 pending 放弃回应', () => {
     });
     expect(accepted1).toBe(true);
 
-    // 等待父 execute resume(无瓣循环退出 → 过河拆桥继续结算 → 盲选窗口超时)
+    // 等待父 execute resume(无瓣循环退出 → 过河拆桥继续结算 → 盲选窗口)
     await waitForStable(state);
+    // 全员 skip → 广播槽 result 为 null → 抵消循环退出,剩余 pending 是过河拆桥的选牌面板
+    const pickAtom = firstPendingAtom(state) as { prompt?: { type?: string } };
+    expect(pickAtom.prompt?.type).toBe('pickTargetCard');
     // 盲选窗口也超时
     await fireTimeoutAndWait(state);
 
     // 锦囊正常结算:P1 失去 d1,过河拆桥入弃牌堆
-    expect(state.localVars['抵消/已回应']).toBeUndefined();
     expect(state.players[1].hand).not.toContain('d1');
     expect(state.zones.discardPile).toContain('d1');
     expect(state.zones.discardPile).toContain(gqId);

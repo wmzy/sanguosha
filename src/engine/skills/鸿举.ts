@@ -27,7 +27,6 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 
 const AWAKENED_KEY = '鸿举/awakened';
 const REPLACE_RT = '鸿举/换荣';
-const REPLACE_KEY = '鸿举/换荣结果';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -68,9 +67,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      st.localVars[REPLACE_KEY] = params.cardIds ?? [];
-    },
+    async () => {},
   );
 
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx: AtomAfterContext) => {
@@ -91,8 +88,7 @@ export function onInit(skill: Skill, state: GameState) {
     // 1. 用任意张手牌替换等量的荣(可选 0..min(hand, rc))
     const maxReplace = Math.min(self.hand.length, rc);
     if (maxReplace > 0) {
-      delete ctx.state.localVars[REPLACE_KEY];
-      await applyAtom(ctx.state, {
+      const replaceResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: REPLACE_RT,
         target: ownerId,
@@ -107,7 +103,9 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: [],
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
-      const selected = (ctx.state.localVars[REPLACE_KEY] as string[] | undefined) ?? [];
+      // 与 validate 同读 cardIds(超时/不选 → [] = 不换)
+      const rawSelected = replaceResponse?.result?.cardIds;
+      const selected = Array.isArray(rawSelected) ? (rawSelected as string[]) : [];
       const k = Math.min(selected.length, rc);
 
       // 移去 k 张旧荣标记(取前 k 个;荣等价,具体移哪张无所谓)

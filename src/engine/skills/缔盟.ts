@@ -210,7 +210,11 @@ export function createDimengSkill(opts: DimengOptions) {
       title: '缔盟:选择两名其他角色交换手牌',
       confirmLabel: '发动',
       cancelLabel: '取消',
-      activeWhen: (ctx) => activeUnlessUsedThisTurn(opts.skillKey)(ctx),
+      activeWhen: (ctx) =>
+        activeUnlessUsedThisTurn(opts.skillKey)(ctx) &&
+        // 与 validate 同源:engineCanPlayNowReason 的存活门槛 + 至少两名其他存活角色。
+        ctx.view.players[ctx.perspectiveIdx]?.alive === true &&
+        ctx.view.players.filter((p) => p.alive && p.index !== ctx.perspectiveIdx).length >= 2,
     });
 
     defineConfirmAction(api, 'respond', {

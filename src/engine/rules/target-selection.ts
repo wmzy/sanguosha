@@ -11,7 +11,8 @@ export interface TargetSelection {
   slots?: Array<{ label: string; after: number[]; candidates: number[] }>;
 }
 
-type TargetCard = Pick<Card, 'name'> & Partial<Pick<Card, 'id' | 'damageType'>> & {
+type TargetCard = Pick<Card, 'name'> &
+  Partial<Pick<Card, 'id' | 'damageType' | 'suit' | 'color' | 'rank'>> & {
   /** 这张牌是否就是「正在使用的牌」。技能代价牌(离间 弃一张牌、强袭 弃武器)为 false:
    *  只有真在用的【杀】才按杀的动态目标上限解释。缺省 = 按牌名判断。 */
   countsAsSlash?: boolean;
@@ -58,7 +59,7 @@ export function targetCandidates(
     if (slot) return !slot.filter || slot.filter(view, target, { selected: [...selected] });
     if (target === ownerId && !filter.allowSelf) return false;
     if (candidates) return candidates.includes(target);
-    return !filter.filter || filter.filter(view, target);
+    return !filter.filter || filter.filter(view, target, card);
   }).map((player) => player.index);
 }
 

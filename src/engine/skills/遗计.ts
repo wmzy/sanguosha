@@ -17,11 +17,9 @@ import { peekTopN } from '../core/deck';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { requireRequestType } from '../util/skillRuntime';
-import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISTRIBUTE_RT = '遗计/distribute';
-const ALLOC_KEY = IJI_ALLOCATION_KEY;
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
 
@@ -66,9 +64,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      st.localVars[ALLOC_KEY] = params.allocation ?? null;
-    },
+    async () => {},
   );
 
   // 遗计在濒死被救后才发动:挂在「伤害结算结束后」(时机8),濒死检查在时机7完成。
@@ -88,9 +84,9 @@ export function onInit(skill: Skill, state: GameState) {
       // peek 牌堆顶 2 张([顶, 次顶],与 摸牌 atom 同向)
       const top2: string[] = peekTopN(ctx.state, 2);
 
-      // 询问分配(cardIds 让郭嘉看见牌面,但牌不入郭嘉手牌)
-      delete ctx.state.localVars[ALLOC_KEY];
-      await applyAtom(ctx.state, {
+      // 询问分配(cardIds 让郭嘉看见牌面,但牌不入郭嘉手牌);
+      // 超时/放弃(空 allocation)→ 牌留在牌堆顶
+      const allocResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: DISTRIBUTE_RT,
         target: ownerId,
@@ -104,7 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const distribution = ctx.state.localVars[ALLOC_KEY] as Allocation | null;
+      const distribution = allocResponse?.result?.allocation as Allocation | undefined;
       if (Array.isArray(distribution)) {
         // 建立 cardId → target 映射
         const cardToTarget = new Map<string, number>();
@@ -125,7 +121,6 @@ export function onInit(skill: Skill, state: GameState) {
           }
         }
       }
-      delete ctx.state.localVars[ALLOC_KEY];
     }
   });
 

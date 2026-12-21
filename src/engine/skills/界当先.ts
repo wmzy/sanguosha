@@ -44,7 +44,7 @@ import { registerAttackRangeExemptor } from '../rules/distance';
 import { DANGXIAN_EXTRA_PHASE_VIEW_KEY, DANGXIAN_NO_RANGE_VIEW_KEY } from '../rules/vars-keys';
 import { setTurnVarUsage, projectTurnUsage } from '../rules/turn-usage';
 import { pickRandom } from '../util/rng';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, confirmResultOf, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '当先';
@@ -63,9 +63,6 @@ const NORANGE_ACTIVE_KEY = DANGXIAN_NO_RANGE_VIEW_KEY;
  *  后端用 turn.vars[ACTIVE_KEY] 判断;前端无法读 turn.vars,须经 回合用量 atom 同步投影,
  *  否则 'end' 按钮会在所有正常出牌阶段误显示(activeWhen 仅凭 phase 无法区分额外/正常阶段)。 */
 const EXTRA_PHASE_TU = DANGXIAN_EXTRA_PHASE_VIEW_KEY;
-
-/** localVars:玩家选择的杀来源('deck' | 'discard')。 */
-const SOURCE_KEY = '当先/sourceChoice';
 
 /** requestType:确认是否获得杀。 */
 const CONFIRM_RT = '界当先/confirm';
@@ -97,14 +94,8 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是当先询问',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === SOURCE_RT) {
-        // confirm=true → 牌堆(deck);confirm=false → 弃牌堆(discard)
-        const fromDeck = params.choice === true || params.confirmed === true;
-        st.localVars[SOURCE_KEY] = fromDeck ? 'deck' : 'discard';
-      }
-    },
+    // execute 无效果:杀来源由 dispatch 写入等待型 atom 的 result,回合开始 hook 直接读
+    async () => {},
   );
 
   // ── end:玩家主动结束额外出牌阶段 ──
@@ -166,11 +157,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     if (confirmed) {
       // 4) 询问:从哪个区域?(确认=牌堆,取消=弃牌堆)
-      delete ctx.state.localVars[SOURCE_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: SOURCE_RT,
-        target: ownerId,
+      const sourceResult = await askResponse(ctx.state, SOURCE_RT, ownerId, {
         prompt: {
           type: 'confirm',
           title: '当先:从哪个区域获得杀?',
@@ -180,10 +167,10 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
-
-      const source = ctx.state.localVars[SOURCE_KEY] as string | undefined;
-      const fromZone = source === 'discard' ? '弃牌堆' : '牌堆';
-      const zones = source === 'discard'
+      // 取消(choice=false)→ 弃牌堆;确认(choice=true)与超时缺省(result=null)→ 牌堆
+      const fromDiscard = confirmResultOf(sourceResult) === false;
+      const fromZone = fromDiscard ? '弃牌堆' : '牌堆';
+      const zones = fromDiscard
         ? ctx.state.zones.discardPile
         : ctx.state.zones.deck;
       const slashIds = zones.filter((cid) => ctx.state.cardMap[cid]?.name === '杀');

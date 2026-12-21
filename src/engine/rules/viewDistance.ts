@@ -366,8 +366,9 @@ export function viewEffectiveDistance(
   fromIdx: number,
   toIdx: number,
   card?: ViewCardContext,
+  opts?: { strict?: boolean },
 ): number {
-  return viewEffectiveDistanceCore(players, fromIdx, toIdx, card, card !== undefined);
+  return viewEffectiveDistanceCore(players, fromIdx, toIdx, card, opts?.strict ?? card !== undefined);
 }
 
 /** GameView 上 from 是否能对 to 出杀(基于 from 的攻击范围,徒手默认 1)。
@@ -378,9 +379,10 @@ export function viewCanAttack(
   fromIdx: number,
   toIdx: number,
   card?: ViewCardContext,
+  opts?: { strict?: boolean },
 ): boolean {
   if (fromIdx === toIdx) return false;
-  const strict = card !== undefined;
+  const strict = opts?.strict ?? card !== undefined;
   // 与引擎 inAttackRange 同构:攻击范围豁免直接放行;
   // 否则 effectiveDistance ≤ 攻击范围(比较共享 distance-core)。
   if (viewAttackRangeExempted(players, fromIdx, toIdx, card, strict)) return true;

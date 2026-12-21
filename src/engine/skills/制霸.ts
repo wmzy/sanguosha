@@ -304,8 +304,8 @@ export function onInit(skill: Skill, state: GameState) {
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {
-  // 孙策的回应 action(拒绝/选拼点牌/获得确认)。盟友的主动拼点 action 由后端
-  // validate 处理(GameView 不暴露 faction,activeWhen 仅做能力范围内的 UI 过滤)。
+  // 孙策的回应 action(拒绝/选拼点牌/获得确认)。盟友的主动拼点 use action 只实例化在吴势力
+  // 盟友座次(势力判据在注册范围与 validate 两处),此处不声明。
   defineConfirmAction(api, 'respond', {
     label: '制霸',
     title: '制霸',

@@ -106,16 +106,24 @@ export function onInit(skill: Skill, state: GameState) {
     // 循环在以下任一条件满足时退出:
     //   1) phase 不再是 '出牌'(本回合推进到弃牌)
     //   2) currentPlayerIndex 不再是本玩家(本回合结束,轮到下家)
+    //   3) 当前回合角色已阵亡(在自己的出牌阶段死亡,如 强袭 失去体力致死无人救)
     // 条件 2 防止旧 IIFE 在下家出牌阶段因 phase 相同而持续为旧玩家创建出牌窗口。
     if (next === '出牌') {
       // 独立 run:该循环脱离当前 execute 链,由 run-tracker 记账(suspend/resume 平衡)。
       runDetached(ctx.state, async () => {
-        while (ctx.state.phase === '出牌' && ctx.state.currentPlayerIndex === player) {
+        const stillMyPlayPhase = () =>
+          ctx.state.phase === '出牌' && ctx.state.currentPlayerIndex === player;
+        while (stillMyPlayPhase() && ctx.state.players[player]?.alive === true) {
           await applyAtom(ctx.state, {
             type: '出牌窗口',
             player,
             timeout: TIMEOUT_SEC.playWindow,
           });
+        }
+        // 当前回合角色在自己的出牌阶段阵亡:回合立即结束。不能再给死者重建出牌窗口——死亡座次的
+        // pending 不投影给任何客户端,只能等到超时;引擎对死者的动作也一律拒绝。
+        if (stillMyPlayPhase() && ctx.state.players[player]?.alive !== true) {
+          await applyAtom(ctx.state, { type: '阶段结束', player, phase: '出牌' });
         }
       });
       return;
@@ -176,7 +184,9 @@ export function onInit(skill: Skill, state: GameState) {
       const myTurn = state.currentPlayerIndex === ownerId;
       const inActPhase = state.phase === '出牌' || state.phase === '弃牌';
       const free = !hasBlockingPending(state);
-      if (myTurn && inActPhase && free) return null;
+      // 存活:当前回合角色在自己回合内阵亡后回合立即结束(出牌窗口循环的存活条件),
+      // 但在回合收尾链推进之前,死者的出牌窗口可能仍被客户端拿到——与其它主动动作同口径拒绝。
+      if (myTurn && inActPhase && free && state.players[ownerId]?.alive === true) return null;
       return '现在不能结束回合';
     },
     async (state: GameState, _params: Record<string, Json>) => {

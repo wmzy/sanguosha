@@ -16,6 +16,7 @@ import {
   SLASH_TARGET_PREFIX,
   CHENGLUE_SUITS_VIEW_KEY,
   GONGQI_ACTIVE_VIEW_KEY,
+  TRICK_BLOCKED_PREFIX,
 } from './vars-keys';
 
 type ViewPlayer = ActionContext['view']['players'][number];
@@ -48,14 +49,24 @@ function viewSlashExempted(tu: TurnUsage, card: ViewCardContext | undefined): bo
 }
 
 /** 默认出牌激活条件:当前视角回合 + 出牌阶段 + 无阻塞型 pending。
- *  非阻塞型 pending(出牌窗口)不阻止出牌/用技。这是绝大多数主动出牌/用技场景的
+ *  非阻塞型 pending(出牌窗口)不阻止出牌/用技;但他人/广播的阻塞型 pending 会
+ *  (自己的非阻塞出牌窗口会遮住它,view.hasOtherBlockingPending 由 buildView/增量同步,
+ *  与引擎 hasBlockingPending 同源)。这是绝大多数主动出牌/用技场景的
  *  激活条件;主动技若需额外约束(限一次/转化条件),在 activeWhen 中
  *  `defaultPlayActive(ctx) && <额外条件>` 叠加。 */
 export function defaultPlayActive(ctx: ActionContext): boolean {
   const { view, perspectiveIdx } = ctx;
   const pending = view.pending;
-  const blocked = pending != null && pending.isBlocking !== false;
-  return view.currentPlayerIndex === perspectiveIdx && view.phase === '出牌' && !blocked;
+  const blocked =
+    (pending != null && pending.isBlocking !== false) || view.hasOtherBlockingPending === true;
+  // 存活与引擎 engineCanPlayNowReason 同源:当前回合角色在自己回合内阵亡后回合立即结束,但在收尾链
+  // 推进之前,死者的出牌窗口对视图仍是「自己回合 + 出牌阶段 + 无阻塞」。
+  return (
+    view.players[perspectiveIdx]?.alive === true &&
+    view.currentPlayerIndex === perspectiveIdx &&
+    view.phase === '出牌' &&
+    !blocked
+  );
 }
 
 /** 主公技门槛:技能拥有者是否处于主公位。
@@ -151,4 +162,15 @@ export function viewCanSlash(
   // 出杀豁免(per-card 花色豁免器):传牌严格判牌面,无卡按存在性宽松放行
   if (viewSlashExempted(tu, card)) return true;
   return viewSlashUsed(view, player) < viewSlashMax(view, player);
+}
+
+/** 前端视角下某玩家本回合是否不能使用普通锦囊牌(与引擎 isTrickBlocked 同源:
+ *  view.turnUsage 中 '锦囊/blocked/<来源>' 任一真值)。 */
+export function viewTrickBlocked(view: ActionContext['view'], player: number): boolean {
+  const tu = view.players[player]?.turnUsage;
+  if (!tu) return false;
+  for (const [k, v] of Object.entries(tu)) {
+    if (k.startsWith(TRICK_BLOCKED_PREFIX) && v) return true;
+  }
+  return false;
 }

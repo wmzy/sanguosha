@@ -26,7 +26,7 @@
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, firstCardIdOf, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -34,8 +34,6 @@ const _SKILL_ID = '界忘隙';
 const DISPLAY_NAME = '忘隙';
 const CONFIRM_RT = '界忘隙/confirm';
 const PICK_RT = '界忘隙/pick';
-
-const PICK_KEY = '忘隙/pickChoice';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -74,13 +72,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_RT) {
-        const ids = (params.cardIds as string[] | undefined) ?? [];
-        st.localVars[PICK_KEY] = ids[0] ?? null;
-      }
-    },
+    // execute 无效果:所选牌由 dispatch 写入等待型 atom 的 result,忘隙主逻辑直接读
+    async () => {},
   );
 
   // ── 忘隙主逻辑:摸 2 张 + 选 1 张交给 other(每点伤害一次)──
@@ -116,11 +109,7 @@ export function onInit(skill: Skill, state: GameState) {
       return;
     }
 
-    delete state.localVars[PICK_KEY];
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: PICK_RT,
-      target: ownerId,
+    const pickResult = await askResponse(state, PICK_RT, ownerId, {
       prompt: {
         type: 'distribute',
         mode: 'select',
@@ -132,11 +121,8 @@ export function onInit(skill: Skill, state: GameState) {
       defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
-
-    const chosen = state.localVars[PICK_KEY] as string | null;
-    delete state.localVars[PICK_KEY];
     // 超时未选择:默认交出第一张(官方"交给该角色其中一张牌"为强制,不应因超时而保留双牌)
-    const giveCard = typeof chosen === 'string' ? chosen : drawn[0];
+    const giveCard = firstCardIdOf(pickResult) ?? drawn[0];
     if (state.players[other]?.alive && state.players[ownerId]?.alive) {
       await applyAtom(state, { type: '给予', cardId: giveCard, from: ownerId, to: other });
     }

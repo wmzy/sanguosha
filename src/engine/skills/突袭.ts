@@ -12,15 +12,15 @@
 //   (自动摸2张)不再执行。
 //
 // 本文件同时导出突袭族共享助手(registerTuxiRespond/tuxiAskSelectTargets/tuxiStealCards):
-// 标版/界版的 respond action(trigger confirm + select 写 localVars)逐字相同,
-// 选目标询问与偷牌循环同构,仅 localVars/requestType 键前缀不同('突袭' vs '界突袭',
+// 标版/界版的 respond action(trigger confirm + select 结果经等待型 atom result 传递)逐字相同,
+// 选目标询问与偷牌循环同构,仅 requestType 键前缀不同('突袭' vs '界突袭',
 // 同对局两版本共存时键空间隔离)——键前缀作参数。界突袭.ts 消费这些助手。
 import type { GameView, GameState, HookResult, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
 import { pickRandom } from '../util/rng';
 import {
-  currentRequestType,
+  targetsOf,
   askConfirm,
   requireRequestType,
   registerPhaseStartHook,
@@ -32,8 +32,9 @@ const PREFIX = '突袭';
 const TRIGGER_RT = `${PREFIX}/trigger`;
 
 /**
- * 注册突袭族 respond action:处理 trigger(confirm)与 select(choosePlayer)两类询问,
- * 把回应写入 localVars(键由 prefix 派生)。标版/界版逐字相同,仅键前缀不同。
+ * 注册突袭族 respond action:处理 trigger(confirm)与 select(choosePlayer)两类询问
+ * (回应结果经等待型 atom result 传递,由 tuxiAskSelectTargets 读取)。
+ * 标版/界版逐字相同,仅 requestType 键前缀不同。
  */
 export function registerTuxiRespond(
   state: GameState,
@@ -43,7 +44,6 @@ export function registerTuxiRespond(
 ): void {
   const TRIGGER_RT = `${prefix}/trigger`;
   const SELECT_RT = `${prefix}/select`;
-  const TARGETS_KEY = `${prefix}/targets`;
   registerAction(
     state,
     skillId,
@@ -53,13 +53,7 @@ export function registerTuxiRespond(
       requireRequestType(s, ownerId, [TRIGGER_RT, SELECT_RT], {
         mismatchError: '当前不是突袭回应',
       }).error,
-    async (s, params) => {
-      const rt = currentRequestType(s, ownerId);
-      if (rt === SELECT_RT) {
-        // dispatch 入口已统一补齐 targets/target 两种形状(core/index.ts normalizeTargetShape),直接读 targets
-        s.localVars[TARGETS_KEY] = (params.targets) ?? [];
-      }
-    },
+    async () => {},
   );
 }
 
@@ -73,9 +67,7 @@ export async function tuxiAskSelectTargets(
   opts: { prefix: string; title: string; max: number },
 ): Promise<number[]> {
   const SELECT_RT = `${opts.prefix}/select`;
-  const TARGETS_KEY = `${opts.prefix}/targets`;
-  delete state.localVars[TARGETS_KEY];
-  await applyAtom(state, {
+  const selectResponse = await applyAtom(state, {
     type: '请求回应',
     requestType: SELECT_RT,
     target: ownerId,
@@ -91,15 +83,12 @@ export async function tuxiAskSelectTargets(
     },
     timeout: TIMEOUT_SEC.skillDecision,
   });
-  const rawTargets = state.localVars[TARGETS_KEY] as number[] | undefined;
-  return Array.isArray(rawTargets)
-    ? rawTargets.filter(
-        (t) =>
-          t !== ownerId &&
-          state.players[t]?.alive === true &&
-          state.players[t].hand.length > 0,
-      )
-    : [];
+  return targetsOf(selectResponse?.result).filter(
+    (t) =>
+      t !== ownerId &&
+      state.players[t]?.alive === true &&
+      state.players[t].hand.length > 0,
+  );
 }
 
 /** 各获得 targets 每人一张随机手牌(不展示;死亡/无手牌者跳过)。 */

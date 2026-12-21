@@ -25,6 +25,11 @@
 import type { GameState } from '../types';
 import { createProviderRegistry } from '../rules/provider-registry';
 import { isSkillLocked } from './skill';
+import { DEFAULT_SKILLS } from '../rules/system-skills';
+
+/** 出牌机制类通用技能(回合管理 / 使用牌 / 打出牌 / 装备通用 / 铁索连环):不是武将技,
+ *  「非锁定技失效」对它们永不生效——否则被压制的回合角色连阶段推进钩子都被跳过,回合无法结束。 */
+const UNSUPPRESSABLE_SKILLS: ReadonlySet<string> = new Set(DEFAULT_SKILLS);
 
 /**
  * 非锁定技失效判定器:返回 true 表示该 owner 的此技能 hook 应被跳过。
@@ -59,6 +64,7 @@ export function registerSuppressionProvider(
  */
 export function isHookSuppressed(state: GameState, ownerId: number, skillId: string): boolean {
   if (ownerId < 0) return false; // TARGET_SYSTEM / TARGET_BROADCAST
+  if (UNSUPPRESSABLE_SKILLS.has(skillId)) return false;
   // 锁定技/防具/武器(isLocked=true)永不压制——从实例化时写入的元数据查。
   if (isSkillLocked(state, skillId)) return false;
   return suppressionRegistry.someAll(state, (fn) => fn(state, ownerId, skillId));

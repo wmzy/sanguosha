@@ -14,7 +14,7 @@
 //   2. respond validate:GIVE_RT pending 下 allocation 超 2 张牌 → 拒绝
 //   3. respond validate:GIVE_RT pending 下 allocation 超 2 名目标 → 拒绝
 //   4. respond validate:GIVE_RT pending 下 allocation 含自己 → 拒绝
-//   5. respond:GIVE_RT pending 下 allocation 写入 localVars['遗计/allocation']
+//   5. respond:GIVE_RT pending 下合法 allocation 被接受
 //   6. 端到端:P0 杀 P1 → P1 confirm → 摸2张 + 交2张给2人 → P1 手牌空,P2/P3 各得1
 //   7. 端到端:P0 杀 P1 → P1 confirm → 摸2张 + 只交1张给1人 → P1 留1张,P2 得1张
 //   8. 端到端:P0 杀 P1 → P1 confirm=false → 摸2张,不交牌
@@ -175,7 +175,7 @@ describe('界遗计', () => {
 
   // ─── respond execute ─────────────────────────
 
-  it('respond:GIVE_RT 合法 allocation 写入 localVars', async () => {
+  it('respond:GIVE_RT 合法 allocation 被接受', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['a', 'b'], skills: ['界遗计'] }),
@@ -206,16 +206,8 @@ describe('界遗计', () => {
       },
     });
     await harness.waitForStable();
-    const stored = state.localVars['遗计/allocation'] as
-      | Array<{
-          target: number;
-          cardIds: string[];
-        }>
-      | undefined;
-    expect(stored).toBeDefined();
-    expect(stored).toHaveLength(2);
-    expect(stored![0]).toEqual({ target: 1, cardIds: ['a'] });
-    expect(stored![1]).toEqual({ target: 2, cardIds: ['b'] });
+    // 回应结果不再经 localVars 中继(等待型 atom result 直接承载 allocation)
+    expect(state.localVars['遗计/allocation']).toBeUndefined();
   });
 
   // ─── 端到端 ─────────────────────────────────

@@ -19,25 +19,28 @@
 //   - X 通过 localVars['溃诛/X'] 在 hook 内传递给 respond validate。
 //   - 伤害走 runDamageFlow(完整伤害流程,触发加伤/减伤/反馈等下游)。
 //   - 每个自己的弃牌阶段只有一个,自然满足"每阶段一次"。
-import type { FrontendAPI, GameState, GameView, Json, Skill } from '../types';
+import type { FrontendAPI, GameState, GameView, Json, PendingResult, Skill } from '../types';
 import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { getHealthValue } from '../types';
-import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { askResponse, currentRequestType, optionOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const OPTION_RT = '溃诛/选择'; // chooseOption:摸牌/伤害/不发动
 const DRAW_RT = '溃诛/摸牌选目标'; // choosePlayer:1..X 名角色
 const DAMAGE_RT = '溃诛/伤害选目标'; // choosePlayer:体力值之和=X
 
-const OPTION_KEY = '溃诛/选项';
-const DRAW_KEY = '溃诛/摸牌目标';
-const DAMAGE_KEY = '溃诛/伤害目标';
 const X_KEY = '溃诛/X'; // 本阶段弃牌数(hook↔validate 传递)
 const COUNT_KEY = '溃诛/弃牌数'; // 弃置 afterHook 累计
+
+/** respond 选中的座次列表(等待型 atom result.targets);未回应 / 非数组 → []。 */
+function chosenTargetsOf(result: PendingResult | undefined): number[] {
+  const raw = result?.targets;
+  return Array.isArray(raw) ? (raw as number[]) : [];
+}
 
 const OPT_DRAW = '摸牌';
 const OPT_DAMAGE = '伤害';
@@ -79,25 +82,21 @@ export function onInit(skill: Skill, state: GameState) {
     st.localVars[X_KEY] = X;
     await pushFrame(st, '溃诛', ownerId, { X });
 
-    // ── 第一步:选择一项 ──
-    delete st.localVars[OPTION_KEY];
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: OPTION_RT,
-      target: ownerId,
-      prompt: {
-        type: 'chooseOption',
-        title: `溃诛:你本阶段弃置了 ${X} 张牌,选择一项`,
-        options: [
-          { value: OPT_DRAW, label: `令至多 ${X} 名角色各摸一张牌` },
-          { value: OPT_DAMAGE, label: `对体力值之和为 ${X} 的角色各造成 1 点伤害` },
-          { value: OPT_SKIP, label: '不发动' },
-        ],
-      },
-      timeout: TIMEOUT_SEC.respondDefault,
-    });
-    const option = st.localVars[OPTION_KEY] as string | undefined;
-    delete st.localVars[OPTION_KEY];
+    // ── 第一步:选择一项(未回应 → 不发动) ──
+    const option = optionOf(
+      await askResponse(st, OPTION_RT, ownerId, {
+        prompt: {
+          type: 'chooseOption',
+          title: `溃诛:你本阶段弃置了 ${X} 张牌,选择一项`,
+          options: [
+            { value: OPT_DRAW, label: `令至多 ${X} 名角色各摸一张牌` },
+            { value: OPT_DAMAGE, label: `对体力值之和为 ${X} 的角色各造成 1 点伤害` },
+            { value: OPT_SKIP, label: '不发动' },
+          ],
+        },
+        timeout: TIMEOUT_SEC.respondDefault,
+      }),
+    );
 
     if (option !== OPT_DRAW && option !== OPT_DAMAGE) {
       delete st.localVars[X_KEY];
@@ -107,23 +106,19 @@ export function onInit(skill: Skill, state: GameState) {
 
     if (option === OPT_DRAW) {
       // ── 摸牌:选 1..X 名角色 ──
-      delete st.localVars[DRAW_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: DRAW_RT,
-        target: ownerId,
-        prompt: {
-          type: 'choosePlayer',
-          title: `溃诛:选择 1 至 ${X} 名角色各摸一张牌`,
-          min: 1,
-          max: X,
-          filter: (view: GameView, t: number) =>
-            t !== ownerId && view.players[t]?.alive === true,
-        },
-        timeout: TIMEOUT_SEC.respondDefault,
-      });
-      const targets = (st.localVars[DRAW_KEY] as number[] | undefined) ?? [];
-      delete st.localVars[DRAW_KEY];
+      const targets = chosenTargetsOf(
+        await askResponse(st, DRAW_RT, ownerId, {
+          prompt: {
+            type: 'choosePlayer',
+            title: `溃诛:选择 1 至 ${X} 名角色各摸一张牌`,
+            min: 1,
+            max: X,
+            filter: (view: GameView, t: number) =>
+              t !== ownerId && view.players[t]?.alive === true,
+          },
+          timeout: TIMEOUT_SEC.respondDefault,
+        }),
+      );
       for (const t of targets) {
         if (st.players[t]?.alive) {
           await applyAtom(st, { type: '摸牌', player: t, count: 1 });
@@ -131,23 +126,19 @@ export function onInit(skill: Skill, state: GameState) {
       }
     } else {
       // ── 伤害:选体力值之和为 X 的角色 ──
-      delete st.localVars[DAMAGE_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: DAMAGE_RT,
-        target: ownerId,
-        prompt: {
-          type: 'choosePlayer',
-          title: `溃诛:选择体力值之和为 ${X} 的角色(各造成 1 点伤害)`,
-          min: 1,
-          max: X,
-          filter: (view: GameView, t: number) =>
-            t !== ownerId && view.players[t]?.alive === true,
-        },
-        timeout: TIMEOUT_SEC.respondDefault,
-      });
-      const targets = (st.localVars[DAMAGE_KEY] as number[] | undefined) ?? [];
-      delete st.localVars[DAMAGE_KEY];
+      const targets = chosenTargetsOf(
+        await askResponse(st, DAMAGE_RT, ownerId, {
+          prompt: {
+            type: 'choosePlayer',
+            title: `溃诛:选择体力值之和为 ${X} 的角色(各造成 1 点伤害)`,
+            min: 1,
+            max: X,
+            filter: (view: GameView, t: number) =>
+              t !== ownerId && view.players[t]?.alive === true,
+          },
+          timeout: TIMEOUT_SEC.respondDefault,
+        }),
+      );
       for (const t of targets) {
         if (st.players[t]?.alive) {
           await runDamageFlow(st, ownerId, t, 1);
@@ -211,16 +202,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === OPTION_RT) {
-        st.localVars[OPTION_KEY] = params.option;
-      } else if (rt === DRAW_RT) {
-        st.localVars[DRAW_KEY] = params.targets;
-      } else if (rt === DAMAGE_RT) {
-        st.localVars[DAMAGE_KEY] = params.targets;
-      }
-    },
+    // execute 无效果:选项 / 目标座次由 dispatch 写入等待型 atom 的 result,hook 直接读
+    async () => {},
   );
 
 }

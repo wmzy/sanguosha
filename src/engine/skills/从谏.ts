@@ -14,7 +14,7 @@
 //   张绣自身也是目标之一,允许交给自己(描述未排除;交给自身=换牌+摸牌)。
 //
 // 跨 atom 通信:
-//   localVars['从谏/给牌'] = { cardId, target } | null(respond 写,after-hook 读)
+//   请求回应(从谏/给牌)的 result = { cardId, target } | 空(放弃/超时/跳过 → null)
 //   localVars['从谏/可选目标'] = number[](本牌目标列表,respond validate 读)
 import type {
   FrontendAPI,
@@ -25,15 +25,13 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType } from '../util/skillRuntime';
+import { firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '从谏';
 
 /** requestType:给牌选择询问(前缀=skillId,见 T1) */
 const GIVE_RT = '从谏/给牌';
-/** localVars key:respond 写入的给牌选择 {cardId, target} | null */
-const CHOICE_LV = '从谏/给牌';
 /** localVars key:本牌目标列表(respond validate 校验目标合法性) */
 const TARGETS_LV = '从谏/可选目标';
 
@@ -75,21 +73,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!Array.isArray(validTargets) || !validTargets.includes(target)) return '目标不在本牌目标中';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const cardId = params.cardId as string | undefined;
-      if (!cardId) {
-        st.localVars[CHOICE_LV] = null;
-        return;
-      }
-      const target =
-        (params.target as number | undefined) ??
-        (Array.isArray(params.targets) ? (params.targets as number[])[0] : undefined);
-      if (typeof target !== 'number') {
-        st.localVars[CHOICE_LV] = null;
-        return;
-      }
-      st.localVars[CHOICE_LV] = { cardId, target };
-    },
+    async () => {},
   );
 
   // ── 成为目标 after-hook:张绣成为多目标锦囊的目标时触发 ──
@@ -119,9 +103,8 @@ export function onInit(skill: Skill, state: GameState) {
       const validTargets = resolved.filter((t) => st.players[t]?.alive);
       st.localVars[TARGETS_LV] = validTargets;
 
-      // 发出给牌询问(可选:pass/超时 = 不发动)
-      delete st.localVars[CHOICE_LV];
-      await applyAtom(st, {
+      // 发出给牌询问(可选:pass/超时 = 不发动;结果读等待型 atom 的 result)
+      const giveResult = await applyAtom(st, {
         type: '请求回应',
         requestType: GIVE_RT,
         target: ownerId,
@@ -138,21 +121,21 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const choice = st.localVars[CHOICE_LV] as { cardId: string; target: number } | null | undefined;
-      delete st.localVars[CHOICE_LV];
+      const cardId = firstCardIdOf(giveResult?.result);
+      const target = firstTargetOf(giveResult?.result);
       delete st.localVars[TARGETS_LV];
-      if (!choice) return; // 放弃发动
+      if (cardId === undefined || target === undefined) return; // 放弃发动
 
       // 给予牌(张绣手牌 → 目标手牌)
       await applyAtom(st, {
         type: '给予',
-        cardId: choice.cardId,
+        cardId,
         from: ownerId,
-        to: choice.target,
+        to: target,
       });
 
       // 摸牌:装备牌 → 2;其他 → 1
-      const givenCard = st.cardMap[choice.cardId];
+      const givenCard = st.cardMap[cardId];
       const drawCount = givenCard?.type === '装备牌' ? 2 : 1;
       await applyAtom(st, { type: '摸牌', player: ownerId, count: drawCount });
     },

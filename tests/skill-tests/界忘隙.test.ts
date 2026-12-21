@@ -12,7 +12,7 @@
 // 验证:
 //   1. respond validate:无 pending → 拒绝
 //   2. respond validate:PICK 下未选/选 2 张/选候选范围外 → 拒绝
-//   3. respond:PICK 合法选择 → 写入 localVars['忘隙/pickChoice'](选牌面板中继)
+//   3. respond:PICK 合法选择 → 写入等待型 atom 的 result(等待方按返回值读取)
 //   4. 端到端(情形 B):P0 杀 P1 → P1 confirm → 摸2张 → 选1张给P0
 //   5. 端到端(情形 A):P0(忘隙) 杀 P1 → P0 confirm → 摸2张 → 选1张给P1
 //   6. 端到端:confirm=false → 不摸牌
@@ -21,11 +21,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SkillTestHarness, makeCard, makePlayer, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
+import type { Card, GameState, PendingSlot } from '../../src/engine/types';
 
 /** 直接向 state 注入一个 fake 请求回应 pending(单元测试 validate 用)。 */
-function injectPending(state: GameState, idx: number, requestType: string, prompt: unknown): void {
-  state.pendingSlots.set(idx, {
+function injectPending(state: GameState, idx: number, requestType: string, prompt: unknown): PendingSlot {
+  const slot: PendingSlot = {
     atom: {
       type: '请求回应',
       requestType,
@@ -42,7 +42,9 @@ function injectPending(state: GameState, idx: number, requestType: string, promp
     isPaused: false,
     pause() {},
     _fireTimeoutNow: undefined,
-  });
+  };
+  state.pendingSlots.set(idx, slot);
+  return slot;
 }
 
 describe('界忘隙', () => {
@@ -166,7 +168,7 @@ describe('界忘隙', () => {
 
   // ─── respond execute ─────────────────────────
 
-  it('respond:PICK 合法选择写入 localVars', async () => {
+  it('respond:PICK 合法选择写入等待型 atom result', async () => {
     const state: GameState = makeState({
       players: [
         makePlayer({ index: 0, name: 'P1', hand: ['a', 'b'], skills: ['界忘隙'] }),
@@ -179,7 +181,7 @@ describe('界忘隙', () => {
     await harness.setup(state);
     const P1 = harness.player('P1');
 
-    injectPending(state, 0, '界忘隙/pick', {
+    const slot = injectPending(state, 0, '界忘隙/pick', {
       type: 'distribute',
       mode: 'select',
       cardIds: ['a', 'b'],
@@ -193,7 +195,7 @@ describe('界忘隙', () => {
       params: { cardIds: ['a'] },
     });
     await harness.waitForStable();
-    expect(state.localVars['忘隙/pickChoice']).toBe('a');
+    expect(slot.result).toEqual({ cardIds: ['a'] });
   });
 
   // ─── 端到端 ─────────────────────────────────

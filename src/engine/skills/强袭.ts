@@ -199,6 +199,9 @@ export function createQiangxiSkill(opts: QiangxiOptions) {
         ],
       },
       activeWhen: (ctx) => {
+        // 与后端 engineCanPlayNowReason 同源:首个条件即「你已死亡」。
+        // defaultPlayActive 不查存活(由按钮渲染层兜底),死座次(残留出牌窗口)会枚举出必拒的强袭。
+        if (!ctx.view.players[ctx.perspectiveIdx]?.alive) return false;
         if (!defaultPlayActive(ctx)) return false;
         const used = ctx.view.players[ctx.perspectiveIdx]?.turnUsage?.[COUNT_KEY];
         return (typeof used === 'number' ? used : 0) < MAX_USES;

@@ -44,8 +44,7 @@ import type {
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
-import { PICK_RESULT_KEY } from '../rules/vars-keys';
-import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -160,35 +159,7 @@ export function onInit(skill: Skill, state: GameState) {
         { mismatchError: '当前不是旋风询问', wrongTypeError: '当前不是请求回应' },
       ).error;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        return;
-      }
-      if (rt === CONTINUE_RT) {
-        return;
-      }
-      if (rt === PICK_TARGET_RT) {
-        return;
-      }
-      if (rt === PICK_CARD_RT) {
-        // 选牌面板结果(与过河拆桥/反馈共用契约)
-        const zone = params.zone;
-        if (zone === 'equipment') {
-          if (typeof params.cardId !== 'string') return; // validate 应已拦截,容错
-        } else if (zone === 'hand') {
-          if (typeof params.handIndex !== 'number') return;
-        } else {
-          return;
-        }
-        st.localVars[PICK_RESULT_KEY] = {
-          zone: params.zone,
-          cardId: params.cardId ?? null,
-          handIndex: params.handIndex ?? null,
-        };
-        return;
-      }
-    },
+    async () => {},
   );
 
   // ── 路径 1:卸下(自己替换装备) ── 必失 1 件装备

@@ -28,7 +28,7 @@ import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, defineConfirmAction, engineCanPlayNowReason, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { askResponse, confirmResultOf, defineConfirmAction, engineCanPlayNowReason, firstCardIdOf, firstTarget, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { ownsCard, ownedCardIds } from '../util/player-query';
 import { hasLebusiInJudge, isGuoseCard, LEBUSI_TRICK_TAG_PREFIX } from './国色';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
@@ -36,15 +36,11 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TRICK_NAME = '乐不思蜀';
 
-// requestType / localVars keys
+// requestType
 const OPTION_RT = '界国色/option';
 const USE_RT = '界国色/use'; // 选项①:方片牌+目标
 const REMOVE_CARD_RT = '界国色/removeCard'; // 选项②:选方片牌弃置
 const REMOVE_TARGET_RT = '界国色/removeTarget'; // 选项②:选场上乐所在玩家
-const OPTION_KEY = '界国色/option'; // 'use' | 'remove'
-const CARD_KEY = '界国色/cardId';
-const TARGET_KEY = '界国色/target';
-const TRICK_TARGET_KEY = '界国色/trickTarget';
 
 /** state 侧判定区是否有乐不思蜀(原生或转化放置都算;validate 与候选计算共用) */
 function _hasLeOnPlayer(p: GameState['players'][number]): boolean {
@@ -93,12 +89,8 @@ export function onInit(skill: Skill, state: GameState) {
       await markOncePerTurn(st, ownerId, '界国色');
       await pushFrame(st, '界国色', ownerId, {});
 
-      // ── 1. 询问选项(confirm):确认=①使用,取消=②移除 ──
-      delete st.localVars[OPTION_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: OPTION_RT,
-        target: ownerId,
+      // ── 1. 询问选项(confirm):确认=①使用,取消/超时=②移除 ──
+      const optionResult = await askResponse(st, OPTION_RT, ownerId, {
         prompt: {
           type: 'confirm',
           title: '界国色:选择一项(然后摸一张牌)',
@@ -108,8 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const option = st.localVars[OPTION_KEY] as 'use' | 'remove' | null;
-      delete st.localVars[OPTION_KEY];
+      const option: 'use' | 'remove' = confirmResultOf(optionResult) === true ? 'use' : 'remove';
 
       if (option === 'use') {
         await executeOptionUse(st, ownerId);
@@ -185,21 +176,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      const confirmed = params.choice === true || params.confirmed === true;
-      if (rt === OPTION_RT) {
-        st.localVars[OPTION_KEY] = confirmed ? 'use' : 'remove';
-      } else if (rt === USE_RT) {
-        st.localVars[CARD_KEY] = params.cardId ?? null;
-        // 用 ?? (nullish) 判断:target===0 是合法座次,truthy 写法会错误地丢失座次 0
-        st.localVars[TARGET_KEY] = firstTarget(params) ?? null;
-      } else if (rt === REMOVE_CARD_RT) {
-        st.localVars[CARD_KEY] = params.cardId ?? null;
-      } else if (rt === REMOVE_TARGET_RT) {
-        st.localVars[TRICK_TARGET_KEY] = params.target ?? null;
-      }
-    },
+    // execute 无效果:选项 / 方片牌 / 目标座次由 dispatch 写入等待型 atom 的 result,等待方直接读
+    async () => {},
   );
 
 }
@@ -209,8 +187,6 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
   const self = st.players[ownerId];
   if (!self?.alive) return;
 
-  delete st.localVars[CARD_KEY];
-  delete st.localVars[TARGET_KEY];
   // 乐不思蜀无距离限制:排除自己、死亡角色与判定区已有乐不思蜀者。
   // candidates 是可序列化投影(浏览器经 SSE JSON 拿不到 filter 函数),
   // filter 供引擎进程内枚举;两者共用 _hasLeOnPlayer 判据。
@@ -218,10 +194,7 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
     .map((p, i) => ({ p, i }))
     .filter(({ p, i }) => i !== ownerId && p.alive && !_hasLeOnPlayer(p))
     .map(({ i }) => i);
-  await applyAtom(st, {
-    type: '请求回应',
-    requestType: USE_RT,
-    target: ownerId,
+  const useResult = await askResponse(st, USE_RT, ownerId, {
     prompt: {
       type: 'useCardAndTarget',
       title: '界国色:选一张方片牌当乐不思蜀,选一名其他角色(无距离限制)',
@@ -251,10 +224,8 @@ async function executeOptionUse(st: GameState, ownerId: number): Promise<void> {
     timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
 
-  const cardId = st.localVars[CARD_KEY] as string | undefined;
-  const target = st.localVars[TARGET_KEY] as number | undefined;
-  delete st.localVars[CARD_KEY];
-  delete st.localVars[TARGET_KEY];
+  const cardId = firstCardIdOf(useResult);
+  const target = firstTargetOf(useResult);
   if (typeof cardId !== 'string' || typeof target !== 'number') return;
   if (!st.players[target]?.alive) return;
 
@@ -281,24 +252,19 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
   if (!self?.alive) return;
 
   // 选方片牌弃置
-  delete st.localVars[CARD_KEY];
-  await applyAtom(st, {
-    type: '请求回应',
-    requestType: REMOVE_CARD_RT,
-    target: ownerId,
-    prompt: {
-      type: 'useCard',
-      title: '界国色:选一张方片牌弃置',
-      cardFilter: { filter: (c) => c.suit === '♦', min: 1, max: 1 },
-    },
-    timeout: TIMEOUT_SEC.selectCardOrTarget,
-  });
-  const cardId = st.localVars[CARD_KEY] as string | undefined;
-  delete st.localVars[CARD_KEY];
+  const cardId = firstCardIdOf(
+    await askResponse(st, REMOVE_CARD_RT, ownerId, {
+      prompt: {
+        type: 'useCard',
+        title: '界国色:选一张方片牌弃置',
+        cardFilter: { filter: (c) => c.suit === '♦', min: 1, max: 1 },
+      },
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
+    }),
+  );
   if (typeof cardId !== 'string') return;
 
   // 选场上乐所在玩家
-  delete st.localVars[TRICK_TARGET_KEY];
   // 预计算候选座次(权威):view.pendingTricks 仅存 cardId,
   // 经国色/界国色转化的乐不思蜀原卡 name !== '乐不思蜀',filter 按 cardMap.name 查会漏选。
   // 故从 state 直接查 PendingTrick.name,显式传 candidates(投影层不再跑 filter)。
@@ -306,21 +272,18 @@ async function executeOptionRemove(st: GameState, ownerId: number): Promise<void
     .map((p, i) => ({ p, i }))
     .filter(({ p, i }) => i !== ownerId && p.alive && _hasLeOnPlayer(p))
     .map(({ i }) => i);
-  await applyAtom(st, {
-    type: '请求回应',
-    requestType: REMOVE_TARGET_RT,
-    target: ownerId,
-    prompt: {
-      type: 'choosePlayer',
-      title: '界国色:选择要弃置其乐不思蜀的角色',
-      min: 1,
-      max: 1,
-      candidates: trickCandidates,
-    },
-    timeout: TIMEOUT_SEC.selectCardOrTarget,
-  });
-  const trickTarget = st.localVars[TRICK_TARGET_KEY] as number | undefined;
-  delete st.localVars[TRICK_TARGET_KEY];
+  const trickTarget = firstTargetOf(
+    await askResponse(st, REMOVE_TARGET_RT, ownerId, {
+      prompt: {
+        type: 'choosePlayer',
+        title: '界国色:选择要弃置其乐不思蜀的角色',
+        min: 1,
+        max: 1,
+        candidates: trickCandidates,
+      },
+      timeout: TIMEOUT_SEC.selectCardOrTarget,
+    }),
+  );
   if (typeof trickTarget !== 'number') return;
   const tp = st.players[trickTarget];
   if (!tp?.alive) return;

@@ -30,7 +30,6 @@ import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
 import {
-  currentRequestType,
   askConfirm,
   requireRequestType,
   registerOnOwnSlashDodged,
@@ -77,12 +76,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (state, params) => {
-      const requestType = currentRequestType(state, ownerId);
-      if (requestType === '青龙偃月刀/useKill') {
-        state.localVars['青龙偃月刀/killCardId'] = params.cardId;
-      }
-    },
+    async () => {},
   );
 
   registerOnOwnSlashDodged(
@@ -109,8 +103,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!confirmed) return;
 
       // 第二步:让 owner 选一张杀牌
-      delete ctx.state.localVars['青龙偃月刀/killCardId'];
-      await applyAtom(ctx.state, {
+      const killResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: '青龙偃月刀/useKill',
         target: ownerId,
@@ -122,8 +115,9 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const killCardId = ctx.state.localVars['青龙偃月刀/killCardId'] as string | undefined;
-      delete ctx.state.localVars['青龙偃月刀/killCardId'];
+      // 与 validate 同读 cardId
+      const rawKillCardId = killResponse?.result?.cardId;
+      const killCardId = typeof rawKillCardId === 'string' ? rawKillCardId : undefined;
       if (!killCardId) return; // 超时未选 → 放弃追杀
 
       // 追杀:走 runUseFlow（与普通杀一致，chargeOnSettle 保证出杀次数累加）。

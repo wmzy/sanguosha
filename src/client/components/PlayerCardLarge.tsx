@@ -121,6 +121,7 @@ export function PlayerCardLargeImpl({
       isMyTurn: isPerspectiveTurn,
       phase: view.phase,
       pending: view.pending,
+      hasOtherBlockingPending: view.hasOtherBlockingPending,
     });
   // 身份小方章(左缘竖带顶部):主公金/忠臣蓝/反贼红/内奸紫
   // (身份→样式映射的共享逻辑见 utils/characterVisuals;大卡非四身份走 base 无追加样式)
@@ -371,8 +372,10 @@ function playerCardLargePropsEqual(
     playerVisibleEqual(prevP, nextP) &&
     // 技能可用性依赖 phase + turn vars
     prev.view.phase === next.view.phase &&
-    // 以及阻塞型 pending 的有无(自由出牌窗口开合,驱动按钮↔标签/置灰切换)
-    hasBlockingPending(prev.view.pending) === hasBlockingPending(next.view.pending);
+    // 以及阻塞型 pending 的有无(自由出牌窗口开合,驱动按钮↔标签/置灰切换;
+    // 含他人/广播阻塞 pending 视图投影 hasOtherBlockingPending)
+    hasBlockingPending(prev.view.pending, prev.view.hasOtherBlockingPending) ===
+      hasBlockingPending(next.view.pending, next.view.hasOtherBlockingPending);
   if (!fieldsEqual) return false;
   // 以下两项比较「派生状态」:比逐字段贵,故放在所有廉价比较之后短路。
   // - usedThisTurn:禁用按钮 title 的唯一输入(turnUsage 不在 playerVisibleEqual 内)

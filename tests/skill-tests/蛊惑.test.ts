@@ -380,6 +380,64 @@ describe('蛊惑', () => {
     expect(harness.state.zones.discardPile).toContain('s1');
   });
 
+  it('声明杀:目标须在自己的攻击范围内(4 人局距离 2 的目标被拒,且不枚举)', async () => {
+    // 引擎经 杀.ts 的 canUseSlash 拒绝范围外目标;视图过滤不带牌时原走宽松模式(按牌面豁免「激活即
+    // 放行」),现与引擎同口径严格——两边都不把距离 2 的座位列为可选。
+    const j1 = mkCard('j1', '闪', '♥', '7');
+    const state: GameState = makeState({
+      players: [
+        mkPlayer({
+          index: 0,
+          name: '于吉',
+          character: '于吉',
+          skills: ['蛊惑', '闪'],
+          hand: ['j1'],
+          health: 3,
+          maxHealth: 3,
+        }),
+        mkPlayer({ index: 1, name: 'P1', character: '反', hand: [], skills: [] }),
+        mkPlayer({ index: 2, name: 'P2', character: '反', hand: [], skills: [] }),
+        mkPlayer({ index: 3, name: 'P3', character: '反', hand: [], skills: [] }),
+      ],
+      cardMap: { j1 },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+      deck: [],
+      discardPile: [],
+      processing: [],
+    });
+    await harness.setup(state);
+
+    const rejected = validateClientMessage(harness.state, {
+      skillId: '蛊惑',
+      actionType: 'use:杀',
+      ownerId: 0,
+      params: { cardId: 'j1', target: 2 },
+      baseSeq: harness.state.seq,
+    });
+    expect(rejected?.reason).toBe('目标不合法');
+    expect(
+      validateClientMessage(harness.state, {
+        skillId: '蛊惑',
+        actionType: 'use:杀',
+        ownerId: 0,
+        params: { cardId: 'j1', target: 1 },
+        baseSeq: harness.state.seq,
+      }),
+    ).toBeNull();
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const declared = enumerateBotActions(buildView(harness.state, 0), 0, skillActions).filter(
+      (a) => a.message.skillId === '蛊惑' && a.message.actionType === 'use:杀',
+    );
+    expect(declared.length).toBeGreaterThan(0);
+    for (const a of declared) {
+      expect(a.validTargets).not.toContain(2);
+      expect(a.validTargets).toContain(1);
+    }
+  });
+
   // ─── fix①:响应路径(dodge/rescue)──
 
   it('use 拒绝声明闪(闪仅经 dodge 响应路径打出)', async () => {

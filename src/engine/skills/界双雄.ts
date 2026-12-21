@@ -58,7 +58,7 @@ import { setTurnVarUsage } from '../rules/turn-usage';
 import { JIESHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
-import { askConfirm, currentRequestType, defineConfirmAction, effectiveCardId, mountTransformAction, registerTransformAction, requireRequestType, type TransformActionOptions } from '../util/skillRuntime';
+import { askConfirm, askResponse, defineConfirmAction, effectiveCardId, firstCardIdOf, mountTransformAction, registerTransformAction, requireRequestType, type TransformActionOptions } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界双雄';
@@ -68,8 +68,6 @@ const DECLARED_COLORS: readonly DeclaredColor[] = ['红', '黑'];
 
 /** localVars key:正常开始的摸牌阶段所属玩家(被跳过时不设,镜像 界将驰/截辎) */
 const NORMAL_KEY = '界双雄/normalDrawPhase';
-/** localVars key:玩家选择弃置的手牌 cardId */
-const DISCARD_KEY = '界双雄/discardCard';
 /** turn.vars key:弃置牌的颜色(红/黑),供后端 transform validate + 前端 activeWhen 读 */
 const COLOR_KEY = JIESHUANGXIONG_COLOR_VIEW_KEY;
 /** turn.vars key:本回合对界颜良文丑造成伤害的牌 cardId 数组 */
@@ -158,14 +156,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_RT) {
-        if (typeof params.cardId === 'string') {
-          st.localVars[DISCARD_KEY] = params.cardId;
-        }
-      }
-    },
+    // execute 无效果:所选弃牌由 dispatch 写入等待型 atom 的 result,阶段结束 hook 直接读
+    async () => {},
   );
 
   // ── 阶段开始(摸牌) after-hook:标记正常开始的摸牌阶段 ──
@@ -210,20 +202,16 @@ export function onInit(skill: Skill, state: GameState) {
     if (!activated) return;
 
     // 询问选一张手牌弃置
-    delete ctx.state.localVars[DISCARD_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: PICK_RT,
-      target: ownerId,
-      prompt: {
-        type: 'useCard',
-        title: '双雄:选择一张手牌弃置(本回合与之颜色不同的牌当决斗)',
-        cardFilter: { filter: () => true, min: 1, max: 1 },
-      },
-      timeout: TIMEOUT_SEC.skillDecision,
-    });
-    const cardId = ctx.state.localVars[DISCARD_KEY] as string | undefined;
-    delete ctx.state.localVars[DISCARD_KEY];
+    const cardId = firstCardIdOf(
+      await askResponse(ctx.state, PICK_RT, ownerId, {
+        prompt: {
+          type: 'useCard',
+          title: '双雄:选择一张手牌弃置(本回合与之颜色不同的牌当决斗)',
+          cardFilter: { filter: () => true, min: 1, max: 1 },
+        },
+        timeout: TIMEOUT_SEC.skillDecision,
+      }),
+    );
     if (!cardId || !self.hand.includes(cardId)) return; // 超时/无效 → 不发动
 
     const card = ctx.state.cardMap[cardId];

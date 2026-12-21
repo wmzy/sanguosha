@@ -41,7 +41,6 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const END_BONUS_KEY = '界魂姿/endBonus';
 // 结束阶段二选一回应
 const CHOOSE_RT = '界魂姿/choose';
-const CHOICE_KEY = '界魂姿/choice';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -95,9 +94,8 @@ async function endPhaseBonus(state: GameState, ownerId: number): Promise<void> {
   // 消费标记(一次性,防重复触发)
   delete state.players[ownerId].vars[END_BONUS_KEY];
 
-  // 二选一(强制):confirm=true → 摸两张牌;false → 回复1点体力
-  delete state.localVars[CHOICE_KEY];
-  await applyAtom(state, {
+  // 二选一(强制):confirm=true → 摸两张牌;false → 回复1点体力(超时 null → 回复体力)
+  const choiceResponse = await applyAtom(state, {
     type: '请求回应',
     requestType: CHOOSE_RT,
     target: ownerId,
@@ -110,7 +108,7 @@ async function endPhaseBonus(state: GameState, ownerId: number): Promise<void> {
     defaultChoice: false,
     timeout: TIMEOUT_SEC.respondDefault,
   });
-  const choice = state.localVars[CHOICE_KEY] as string | undefined;
+  const choice = choiceResponse?.result?.choice === true ? 'draw' : 'heal';
 
   if (choice === 'draw') {
     await applyAtom(state, { type: '摸牌', player: ownerId, count: 2 });
@@ -139,10 +137,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是魂姿选择',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      // choice=true → 摸两张牌;choice=false → 回复1点体力
-      st.localVars[CHOICE_KEY] = params.choice === true ? 'draw' : 'heal';
-    },
+    async () => {},
   );
 
   // ── 准备阶段 after-hook:界魂姿觉醒主逻辑(界孙策在准备阶段触发,而非回合开始)──

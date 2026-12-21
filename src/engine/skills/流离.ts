@@ -8,7 +8,7 @@ import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
-import { askConfirm, currentRequestType, makeConfirmMount, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, firstCardIdOf, firstTargetOf, makeConfirmMount, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -60,15 +60,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (state, params) => {
-      const requestType = currentRequestType(state, ownerId);
-      if (requestType === '流离/pickDiscard') {
-        // 兼容 {cardIds:[id]} 与浏览器两步式 {cardId} 两种形状
-        state.localVars['流离/discard'] = normalizeCardIds(params)[0];
-      } else {
-        state.localVars['流离/target'] = params.target;
-      }
-    },
+    // execute 无效果:转移目标 / 弃置牌由 dispatch 写入等待型 atom 的 result,hook 直接读
+    async () => {},
   );
 
   registerAfterHook(state, skill.id, ownerId, '成为目标', async (ctx) => {
@@ -93,11 +86,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (!confirmed) return;
 
     // 询问选择新目标(在杀来源的攻击范围内)
-    delete ctx.state.localVars['流离/target'];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: '流离/chooseTarget',
-      target: ownerId,
+    const chooseResult = await askResponse(ctx.state, '流离/chooseTarget', ownerId, {
       prompt: {
         type: 'choosePlayer',
         title: '流离:选择转移目标',
@@ -113,16 +102,12 @@ export function onInit(skill: Skill, state: GameState) {
       },
       timeout: TIMEOUT_SEC.skillDecision,
     });
-    const newTarget = ctx.state.localVars['流离/target'] as number | undefined;
+    const newTarget = firstTargetOf(chooseResult);
     if (typeof newTarget !== 'number' || newTarget === ownerId) return;
 
     // 询问弃置哪张手牌(官方:玩家自选弃牌;不能固定弃第一张——会强行丢掉桃/无懈等关键牌)。
     // 对齐 界放权 代价支付范式:超时/不合法 → 未支付代价,不发动(不弃牌不转移)。
-    delete ctx.state.localVars['流离/discard'];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: '流离/pickDiscard',
-      target: ownerId,
+    const pickResult = await askResponse(ctx.state, '流离/pickDiscard', ownerId, {
       prompt: {
         type: 'useCard',
         title: '流离:弃置 1 张手牌',
@@ -131,12 +116,9 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: TIMEOUT_SEC.skillDecision,
     });
     const payer = ctx.state.players[ownerId];
-    const picked = ctx.state.localVars['流离/discard'] as string | undefined;
-    delete ctx.state.localVars['流离/discard'];
+    const picked = firstCardIdOf(pickResult);
     if (typeof picked !== 'string' || !payer.hand.includes(picked)) {
-      // 未支付代价:不弃牌、不转移(杀仍指向原目标)。已写入的中间状态一并清理,
-      // 否则残留的 流离/target 会误导后续回合/hook。
-      delete ctx.state.localVars['流离/target'];
+      // 未支付代价:不弃牌、不转移(杀仍指向原目标)
       delete ctx.state.localVars['流离/来源'];
       return;
     }
@@ -158,7 +140,6 @@ export function onInit(skill: Skill, state: GameState) {
         });
       }
     }
-    delete ctx.state.localVars['流离/target'];
     delete ctx.state.localVars['流离/来源'];
   }, { ownerIs: 'target' });
 }

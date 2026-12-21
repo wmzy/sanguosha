@@ -52,8 +52,8 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { isDelayedTrick } from '../data/card-meta';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { mijiPendingKey } from '../rules/vars-keys';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { requireRequestType, askConfirm, confirmResultOf, defineConfirmAction } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界贞烈';
@@ -66,8 +66,6 @@ const CHOOSE_RT = '界贞烈/choose';
 /** 贞烈选牌面板 requestType(交给 runPickTargetCardPanel) */
 const PICK_RT = '界贞烈/选牌';
 
-/** localVars:选项结果('gain' | 'miji') */
-const CHOOSE_KEY = '贞烈/choice';
 /** localVars 前缀:此牌对此 owner 无效。完整 key = `${prefix}${cardId}/${ownerId}` */
 const INVALID_PREFIX = '贞烈/无效/';
 /** localVars 前缀:此牌对此 owner 已触发过贞烈(防同一张牌重复触发)。 */
@@ -149,9 +147,8 @@ async function runZhenlie(
   // 3) 失去体力后死亡 → 不再询问选项(贞烈仍生效)
   if (!state.players[ownerId]?.alive) return;
 
-  // 4) 询问选项
-  delete state.localVars[CHOOSE_KEY];
-  await applyAtom(state, {
+  // 4) 询问选项(超时/取消 → 秘计)
+  const choiceResponse = await applyAtom(state, {
     type: '请求回应',
     requestType: CHOOSE_RT,
     target: ownerId,
@@ -164,8 +161,7 @@ async function runZhenlie(
     defaultChoice: false,
     timeout: TIMEOUT_SEC.skillDecision,
   });
-  const choice = state.localVars[CHOOSE_KEY] as string | undefined;
-  delete state.localVars[CHOOSE_KEY];
+  const choice = confirmResultOf(choiceResponse?.result) === true ? 'gain' : 'miji';
 
   if (choice === 'gain') {
     // ① 获得使用者一张牌:复用 反馈 选牌面板(手牌+装备,不含判定区)
@@ -200,8 +196,8 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── respond:贞烈三个 requestType 共用一个 action ──────────
   //   CONFIRM_RT  → 结果经等待型 atom result 传递
-  //   CHOOSE_RT   → 设 CHOOSE_KEY('gain'|'miji')
-  //   PICK_RT     → 设 选牌/结果(由 runPickTargetCardPanel 读取)
+  //   CHOOSE_RT   → 结果经等待型 atom result 传递
+  //   PICK_RT     → 结果同样经等待型 atom result 传递
   registerAction(
     state,
     skill.id,
@@ -223,16 +219,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CHOOSE_RT) {
-        // confirm → 'gain';cancel → 'miji'
-        st.localVars[CHOOSE_KEY] =
-          params.choice === true || params.confirmed === true ? 'gain' : 'miji';
-      } else if (rt === PICK_RT) {
-        writePickResult(st, params);
-      }
-    },
+    async () => {},
   );
 
   // ── 成为目标 after:杀/决斗 触发点 ─────────────────────────

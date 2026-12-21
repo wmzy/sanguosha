@@ -22,7 +22,7 @@ import { applyAtom } from '../core/apply';
 import { runUseFlow } from '../flows/use-card';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界诛害';
@@ -32,8 +32,6 @@ const DISPLAY_NAME = '诛害';
 const TRIGGER_RT = '界诛害/trigger';
 /** 询问 RT:选一张杀(useCard) */
 const PICK_RT = '界诛害/pickKill';
-/** localVars key:玩家选择的杀 cardId */
-const PICK_KEY = '界诛害/killCardId';
 
 /** 在 turn.vars 上记录某座次本回合是否造成过伤害(key 后缀不含 /usedThisTurn,但 turn.vars 整体在
  *  「回合结束」atom apply 时清空,故仍按回合隔离)。 */
@@ -101,13 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_RT) {
-        const cardId = params.cardId as string;
-        st.localVars[PICK_KEY] = cardId;
-      }
-    },
+    async () => {},
   );
 
   // ── 造成伤害 after-hook:在 turn.vars 记录本回合造成过伤害的玩家 ──
@@ -156,9 +148,8 @@ export function onInit(skill: Skill, state: GameState) {
       // 再次检查目标存活(可能在 confirm 期间状态变化)
       if (!ctx.state.players[player]?.alive) return;
 
-      // 询问 2:选一张杀
-      delete ctx.state.localVars[PICK_KEY];
-      await applyAtom(ctx.state, {
+      // 询问 2:选一张杀(超时未选 → 放弃)
+      const pickResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: PICK_RT,
         target: ownerId,
@@ -169,8 +160,9 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const killCardId = ctx.state.localVars[PICK_KEY] as string | undefined;
-      delete ctx.state.localVars[PICK_KEY];
+      // 与 validate 同读 cardId
+      const rawKillCardId = pickResponse?.result?.cardId;
+      const killCardId = typeof rawKillCardId === 'string' ? rawKillCardId : undefined;
       if (typeof killCardId !== 'string') return;
       // 最终校验:杀仍在手牌、目标仍存活
       if (!ctx.state.players[ownerId]?.hand.includes(killCardId)) return;

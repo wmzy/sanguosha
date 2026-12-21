@@ -35,7 +35,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import type { SkillModule } from '../types';
 import {
   askConfirm,
-  currentRequestType,
+  askResponse,
   defineConfirmAction,
   engineCanPlayNowReason,
   registerRespondForAllSeats,
@@ -53,13 +53,7 @@ const USED_TAG = `${SKILL_ID}/used`;
 const OPTION_RT = `${SKILL_ID}/option`;
 /** 询问 RT:造伤路径下,目标选择至多 X 名攻击范围内角色 */
 const TARGETS_RT = `${SKILL_ID}/targets`;
-/** localVars:option 询问结果(true=回血,false=造伤) */
-
-/** localVars:造伤目标列表(number[]) */
-const TARGETS_KEY = `${SKILL_ID}/damageTargets`;
-/** localVars:目标座次 */
-const TARGET_KEY = `${SKILL_ID}/target`;
-/** localVars:X(交出牌数) */
+/** localVars:X(交出牌数,供 TARGETS_RT validate 上限校验) */
 const COUNT_KEY = `${SKILL_ID}/X`;
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -134,7 +128,6 @@ export function onInit(skill: Skill, state: GameState): void {
 
       // ── 2. 询问 target 选择回血/造伤 ──
       st.localVars[COUNT_KEY] = X;
-      st.localVars[TARGET_KEY] = target;
 
       const heal = await askConfirm(st, OPTION_RT, target, {
         title: `献州:${st.players[from]?.name ?? `P${from}`} 将 ${X} 张装备交给你。选择一项`,
@@ -152,11 +145,7 @@ export function onInit(skill: Skill, state: GameState): void {
         }
       } else {
         // ── 选项 2:target 选至多 X 名攻击范围内角色,各造 1 伤 ──
-        delete st.localVars[TARGETS_KEY];
-        await applyAtom(st, {
-          type: '请求回应',
-          requestType: TARGETS_RT,
-          target,
+        const targetsResult = await askResponse(st, TARGETS_RT, target, {
           prompt: {
             type: 'selectTarget',
             title: `献州:选择至多 ${X} 名你攻击范围内的角色(对其各造成 1 点伤害)`,
@@ -168,15 +157,14 @@ export function onInit(skill: Skill, state: GameState): void {
                 if (t === target) return false;
                 const tp = view.players.find((pl) => pl.index === t);
                 if (!tp || tp.alive === false) return false;
-                return viewCanAttack(view.players, target, t);
+                return viewCanAttack(view.players, target, t, undefined, { strict: true });
               },
             },
           },
           defaultChoice: [],
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        const targetsRaw = st.localVars[TARGETS_KEY];
-        delete st.localVars[TARGETS_KEY];
+        const targetsRaw = targetsResult?.targets;
         const dmgTargets = Array.isArray(targetsRaw) ? (targetsRaw as number[]) : [];
         for (const t of dmgTargets) {
           if (!st.players[t]?.alive) continue;
@@ -187,7 +175,6 @@ export function onInit(skill: Skill, state: GameState): void {
       }
 
       delete st.localVars[COUNT_KEY];
-      delete st.localVars[TARGET_KEY];
       } finally {
         await popFrame(st);
       }
@@ -227,12 +214,8 @@ export function onInit(skill: Skill, state: GameState): void {
       }
       return null;
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, seatId);
-      if (rt === TARGETS_RT) {
-        st.localVars[TARGETS_KEY] = params.targets;
-      }
-    },
+    // execute 无效果:造伤目标由 dispatch 写入等待型 atom 的 result,use 流程直接读
+    async () => {},
   );
 }
 

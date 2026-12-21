@@ -13,7 +13,7 @@
 //     3b. 目标不出杀:选牌面板(runPickTargetCardPanel discard 模式,过河拆桥同款)
 //         让姜维选弃哪张牌(装备明选 cardId / 手牌盲选 handIndex)→ 弃置该牌
 //   钩子:无(纯主动技)
-//   契约:写 localVars['选牌/结果'](选牌面板)与['挑衅/弃牌目标']、['挑衅/出杀选择'];
+//   契约:选牌与出杀选择均读请求回应(result);['挑衅/弃牌目标'] 是 validate 侧信道;
 //        读 player.vars['挑衅/usedThisTurn']
 //   距离:inAttackRange(state, 目标, 姜维)—— 目标的杀能攻击到姜维
 //
@@ -29,14 +29,12 @@ import type {
   Skill,
   SkillModule,
 } from '../types';
-import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { runUseFlow } from '../flows/use-card';
 import { registerAction, hasBlockingPending } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { PICK_RESULT_KEY } from '../rules/vars-keys';
-import { currentRequestType, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
-import { panelEquipmentAllowed, validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { askResponse, firstCardIdOf, firstTargetOf, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
+import { panelEquipmentAllowed, validatePickZoneParams } from './cards/_pickPanel';
 import { inAttackRange } from '../rules/distance';
 import { viewCanAttack } from '../rules/viewDistance';
 import {
@@ -48,7 +46,6 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 
 // localVars 键 / requestType 常量(对齐 乱武/借刀杀人 风格)
 const REQUEST_TYPE = '挑衅/出杀'; // 出杀询问的 requestType
-const CHOICE_VAR = '挑衅/出杀选择'; // 出杀选择写入的 localVars key
 const PICK_REQUEST_TYPE = '挑衅/选牌'; // 选牌询问的 requestType
 const DISCARD_TARGET_VAR = '挑衅/弃牌目标';
 
@@ -59,8 +56,6 @@ export interface TiaoxinOptions {
   description: string;
   /** 出杀询问 requestType('挑衅/出杀'/'界挑衅/出杀') */
   slashRt: string;
-  /** 出杀选择 localVars key */
-  slashChoiceKey: string;
   /** 选牌询问 requestType */
   pickRt: string;
   /** 弃牌目标 localVars key(respond validate 定位被挑衅者) */
@@ -96,7 +91,6 @@ async function pickAndDiscard(
 
   // respond 校验经 discardTargetKey 定位被挑衅者(见下方 respond 的 选牌 分支)
   state.localVars[discardTargetKey] = victim;
-  delete state.localVars[PICK_RESULT_KEY];
   try {
     await runPickTargetCardPanel(state, picker, victim, vp, {
       mode: 'discard',
@@ -161,10 +155,7 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
           try {
             // 1) 请求目标对姜维使用一张杀(经 出杀 respond:选杀 + 指定目标=姜维)。
             //    respond 注册到全座次,被问询方(target 座次)走 出杀 分支。
-            await applyAtom(state, {
-              type: '请求回应',
-              requestType: opts.slashRt,
-              target,
+            const slashResult = await askResponse(state, opts.slashRt, target, {
               prompt: {
                 type: 'useCardAndTarget',
                 title: opts.slashPromptTitle(state.players[from].name),
@@ -173,19 +164,16 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
               },
               timeout: TIMEOUT_SEC.cardResponse,
             });
-
-            const choice = state.localVars[opts.slashChoiceKey] as
-              | { cardId: string; target: number }
-              | undefined;
-            delete state.localVars[opts.slashChoiceKey];
+            const slashCardId = firstCardIdOf(slashResult);
+            const slashTarget = firstTargetOf(slashResult);
 
             // 界版特殊:出杀 + 造成伤害才免于被弃。用 hp 快照判定(参考 界明策.virtualKill)。
             const hpBefore = state.players[from]?.health ?? 0;
             let slashed = false;
-            if (choice?.cardId) {
+            if (slashCardId !== undefined && slashTarget !== undefined) {
               // 走完整杀结算(runUseFlow→杀.resolveSlash),目标固定=姜维;
               // damageType 由 cardMap 自动传导(火杀/雷杀不丢)。
-              await runUseFlow(state, target, choice.cardId, [choice.target], '杀');
+              await runUseFlow(state, target, slashCardId, [slashTarget], '杀');
               slashed = true;
             }
 
@@ -265,22 +253,7 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
 
           return '当前不是挑衅询问';
         },
-        async (st: GameState, seat: number, params: Record<string, Json>) => {
-          const requestType = currentRequestType(st, seat);
-          if (requestType === opts.slashRt) {
-            // 与 validate 同构:前端 targets 数组优先,兼容单数 target
-            const rawTarget = Array.isArray(params.targets)
-              ? (params.targets as unknown[])[0]
-              : params.target;
-            st.localVars[opts.slashChoiceKey] = {
-              cardId: params.cardId as string,
-              target: rawTarget as number,
-            };
-          } else if (requestType === opts.pickRt) {
-            // pickTargetCard respond → 选牌/结果(由 runPickTargetCardPanel 读取)
-            writePickResult(st, params);
-          }
-        },
+        async () => {},
       );
     },
 
@@ -303,7 +276,9 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
               if (t === me) return false;
               const tp = view.players[t];
               if (!tp || tp.alive === false) return false;
-              return viewCanAttack(view.players, t, me);
+              // 无牌上下文(技能级)与引擎 validate 的 inAttackRange(state, target, ownerId)
+              // 同判据:不传 cardId 时豁免器不放行,必须 strict(否则豁免角色被枚举但提交必拒)。
+              return viewCanAttack(view.players, t, me, undefined, { strict: true });
             },
           },
         },
@@ -330,7 +305,6 @@ const OPTIONS: TiaoxinOptions = {
   skillId: '挑衅',
   description: '出牌阶段限一次:指定一名能用杀攻击到你的角色,其须对你出杀,否则你弃其一张牌',
   slashRt: REQUEST_TYPE,
-  slashChoiceKey: CHOICE_VAR,
   pickRt: PICK_REQUEST_TYPE,
   discardTargetKey: DISCARD_TARGET_VAR,
   slashPromptTitle: (targetName) =>

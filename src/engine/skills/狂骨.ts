@@ -23,7 +23,7 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { effectiveDistance } from '../rules/distance';
-import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, confirmResultOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 狂骨族(被动可选技)差异参数 */
@@ -31,7 +31,7 @@ export interface KuangguOptions {
   /** Skill.name(标 '狂骨' / 界 '界狂骨') */
   name: string;
   description: string;
-  /** 技能 id('狂骨'/'界狂骨'):requestType 与 localVars 键前缀 */
+  /** 技能 id('狂骨'/'界狂骨'):requestType 前缀 */
   skillId: string;
   /** 询问文案前缀('狂骨'/'界狂骨':是否发动 X?/ X:回复1点体力…) */
   displayName: string;
@@ -46,8 +46,6 @@ export function createKuangguSkill(opts: KuangguOptions) {
   const CONFIRM_REQUEST = `${opts.skillId}/confirm`;
   /** 二选一(回复体力 / 摸牌)的 requestType */
   const CHOOSE_REQUEST = `${opts.skillId}/choose`;
-  /** localVars key:二选一结果 'heal' | 'draw'(respond 写,hook 读) */
-  const CHOICE_KEY = `${opts.skillId}/choice`;
 
   return {
     createSkill(id: string, ownerId: number): Skill {
@@ -76,13 +74,8 @@ export function createKuangguSkill(opts: KuangguOptions) {
             mismatchError: '当前不是狂骨询问',
           }).error;
         },
-        async (st: GameState, params: Record<string, Json>) => {
-          const rt = currentRequestType(st, ownerId);
-          if (rt === CHOOSE_REQUEST) {
-            // choice=true(确认)→ 回复体力;choice=false(取消)/缺省 → 摸牌
-            st.localVars[CHOICE_KEY] = params.choice === true ? 'heal' : 'draw';
-          }
-        },
+        // execute 无效果:二选一结果(choice)由 dispatch 写入等待型 atom 的 result,hook 直接读
+        async () => {},
       );
 
       // ── 造成伤害 after hook:狂骨主逻辑 ──
@@ -118,11 +111,7 @@ export function createKuangguSkill(opts: KuangguOptions) {
           if (confirmed !== true) continue; // 本点不发动,继续下一点
 
           // 2. 发动 → 询问二选一(回复 1 点体力 / 摸 1 张牌)
-          delete ctx.state.localVars[CHOICE_KEY];
-          await applyAtom(ctx.state, {
-            type: '请求回应',
-            requestType: CHOOSE_REQUEST,
-            target: ownerId,
+          const chooseResult = await askResponse(ctx.state, CHOOSE_REQUEST, ownerId, {
             prompt: {
               type: 'confirm',
               title: `${opts.displayName}:回复1点体力,或摸一张牌?`,
@@ -135,11 +124,10 @@ export function createKuangguSkill(opts: KuangguOptions) {
             defaultChoice: false,
             timeout: TIMEOUT_SEC.respondDefault,
           });
-          const choice = ctx.state.localVars[CHOICE_KEY] as string | undefined;
-          if (choice === 'heal') {
+          // choice=true(确认)→ 回复体力;choice=false(取消)/超时缺省 → 摸一张牌(已承诺发动,不浪费机会)
+          if (confirmResultOf(chooseResult) === true) {
             await applyAtom(ctx.state, { type: '回复体力', target: ownerId, amount: 1 });
           } else {
-            // 'draw' 或超时缺省 → 摸一张牌(已承诺发动,不浪费机会)
             await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
           }
         }

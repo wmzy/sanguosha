@@ -29,7 +29,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
-import { askChooseTarget, currentRequestType, requireRequestType, askConfirm, normalizeCardIds } from '../util/skillRuntime';
+import { askChooseTarget, cardIdsOf, requireRequestType, askConfirm, normalizeCardIds } from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -40,8 +40,6 @@ const KONGSHENG_KEY = KONGSHENG_CARDS_KEY;
 const CONFIRM_RT = '箜声/confirm'; // 准备阶段:是否置牌
 const SELECT_RT = '箜声/select'; // 准备阶段:选牌
 const TARGET_RT = '箜声/target'; // 结束阶段:选使用装备的角色
-
-const SELECT_KEY = '箜声/selected';
 
 /** 读取 owner 的箜声牌列表 */
 function kongshengCards(state: GameState, player: number): string[] {
@@ -79,9 +77,8 @@ async function performKongshengPrepare(
     return;
   }
 
-  // 2) 选牌(任意张手牌)
-  delete state.localVars[SELECT_KEY];
-  await applyAtom(state, {
+  // 2) 选牌(任意张手牌;超时/放弃 → 不置牌)
+  const selectResponse = await applyAtom(state, {
     type: '请求回应',
     requestType: SELECT_RT,
     target: ownerId,
@@ -92,12 +89,10 @@ async function performKongshengPrepare(
     },
     timeout: TIMEOUT_SEC.respondDefault,
   });
-  const raw = state.localVars[SELECT_KEY] as string[] | undefined;
-  delete state.localVars[SELECT_KEY];
+  const raw = cardIdsOf(selectResponse?.result);
   // 校验:全部为自己手牌且无重复(异常 cardIds 会让 移出至暂存区 validate 抛错,
   // 打断准备阶段 hook;非法视为未选,镜像 明任/审时 的消费端守卫写法)
   const selected =
-    Array.isArray(raw) &&
     raw.length > 0 &&
     raw.every((id) => self.hand.includes(id)) &&
     new Set(raw).size === raw.length
@@ -214,13 +209,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是箜声询问';
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === SELECT_RT) {
-        const ids = normalizeCardIds(params);
-        if (ids.length > 0) st.localVars[SELECT_KEY] = ids;
-      }
-    },
+    async () => {},
   );
 
 }

@@ -38,12 +38,11 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { registerSlashTargetProvider } from '../rules/slash-target';
-import { requireRequestType, registerTransformAction, mountTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import { askResponse, firstCardIdOf, requireRequestType, registerTransformAction, mountTransformAction, type TransformActionOptions } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '疠火';
 const COST_RT = '界疠火/cost';
-const COST_CARD_KEY = '疠火/costCard';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -149,9 +148,8 @@ export function onInit(skill: Skill, state: GameState): () => void {
       if (!self.hand.includes(cardId)) return '牌不在手牌中';
       return null;
     },
-    async (s, params) => {
-      s.localVars[COST_CARD_KEY] = params.cardId;
-    },
+    // execute 无效果:所选代价牌由 dispatch 写入等待型 atom 的 result,移动牌 hook 直接读
+    async () => {},
   );
 
   // ─── 造成伤害 after:记录疠火转化杀是否造成伤害 ──────────────────
@@ -187,11 +185,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
     // 弃1张牌 or 失去1体力
     // 实现:询问 owner 弃1张手牌。若 owner 超时(pass=不愿弃)或手牌为空 → 失去1体力。
     if (self.hand.length > 0) {
-      delete ctx.state.localVars[COST_CARD_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: COST_RT,
-        target: ownerId,
+      const costResult = await askResponse(ctx.state, COST_RT, ownerId, {
         prompt: {
           type: 'useCard',
           title: '疠火:此杀造成伤害。弃置 1 张牌,或放弃(失去 1 体力)',
@@ -203,8 +197,7 @@ export function onInit(skill: Skill, state: GameState): () => void {
         defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
-      const costCard = ctx.state.localVars[COST_CARD_KEY] as string | undefined;
-      delete ctx.state.localVars[COST_CARD_KEY];
+      const costCard = firstCardIdOf(costResult);
       if (typeof costCard === 'string' && self.hand.includes(costCard)) {
         // 弃置选中的牌
         await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [costCard], voluntary: true });

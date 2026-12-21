@@ -440,7 +440,6 @@ describe('从谏', () => {
     }
     // 张绣手牌未因从谏变化(从谏未摸牌)
     expect(harness.state.players[1].hand.length).toBe(handBefore);
-    expect(harness.state.localVars['从谏/给牌']).toBeUndefined();
 
     // 排干后续结算(无懈/选牌)
     await drainPending(harness);

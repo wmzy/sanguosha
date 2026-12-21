@@ -11,11 +11,10 @@
 //     moveFieldCard 完成场上牌移动。
 //   - 跳过判定/弃牌:仅弃牌 + 跳过,无附加效果。
 //
-// 标/界共享:可跳阶段守卫、询问/弃牌骨架、跳阶段收尾、摸牌偷牌与出牌移动附加效果、
-//   respond 处理由本文件导出,界巧变.ts 导入复用;场上牌枚举/移动
+// 标/界共享:可跳阶段守卫、询问/弃牌骨架、跳阶段收尾、摸牌偷牌与出牌移动附加效果
+//   由本文件导出,界巧变.ts 导入复用;场上牌枚举/移动
 //   (fieldCardIds/moveFieldCard)由 flows/field-card.ts 提供(与解围共用)。
-//   requestType / localVars key / 询问标题均以技能名(巧变|界巧变)为前缀派生,
-//   两版行为逐字一致。
+//   requestType / 询问标题均以技能名(巧变|界巧变)为前缀派生,两版行为逐字一致。
 //
 // 关键点:
 //   - 每个阶段独立发动,无次数限制(只要每阶段有手牌可弃)
@@ -41,12 +40,11 @@ import { tuxiStealCards } from './突袭';
 import {
   askConfirm,
   askResponse,
-  currentRequestType,
-  firstCardId,
   firstCardIdOf,
-  firstTarget,
+  firstTargetOf,
   makeConfirmMount,
   requireRequestType,
+  targetsOf,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -154,16 +152,11 @@ async function stealHandCardOnSkipDraw(
   ownerId: number,
   skillName: string,
 ): Promise<void> {
-  const stealTargetsKey = `${skillName}/stealTargets`;
   const candidates = ctx.state.players.filter(
     (p) => p.alive && p.index !== ownerId && p.hand.length > 0,
   );
   if (candidates.length > 0) {
-    delete ctx.state.localVars[stealTargetsKey];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: `${skillName}/steal-targets`,
-      target: ownerId,
+    const targetsResult = await askResponse(ctx.state, `${skillName}/steal-targets`, ownerId, {
       prompt: {
         type: 'choosePlayer',
         title: `${skillName}:选择至多两名其他角色(各获得其一张手牌)`,
@@ -176,8 +169,7 @@ async function stealHandCardOnSkipDraw(
       },
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
-    const targets = (ctx.state.localVars[stealTargetsKey] as number[] | undefined) ?? [];
-    delete ctx.state.localVars[stealTargetsKey];
+    const targets = targetsOf(targetsResult);
     // 各获得一张随机手牌(不展示):与突袭同一偷牌实现
     await tuxiStealCards(ctx.state, ownerId, targets.slice(0, 2));
   }
@@ -189,19 +181,12 @@ async function moveFieldCardOnSkipPlay(
   ownerId: number,
   skillName: string,
 ): Promise<void> {
-  const sourcePlayerKey = `${skillName}/moveSourcePlayer`;
-  const sourceCardKey = `${skillName}/moveSourceCardId`;
-  const destPlayerKey = `${skillName}/moveDestPlayer`;
   const playersWithCards = ctx.state.players.filter(
     (p) => p.alive && fieldCardIds(ctx.state, p.index).length > 0,
   );
   if (playersWithCards.length > 0) {
-    // 步骤 1:选源玩家
-    delete ctx.state.localVars[sourcePlayerKey];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: `${skillName}/move-source-player`,
-      target: ownerId,
+    // 步骤 1:选源玩家(结果读等待型 atom 的 result)
+    const srcResult = await askResponse(ctx.state, `${skillName}/move-source-player`, ownerId, {
       prompt: {
         type: 'choosePlayer',
         title: `${skillName}:选择源玩家(从其场上选一张牌移动)`,
@@ -213,18 +198,13 @@ async function moveFieldCardOnSkipPlay(
       },
       timeout: TIMEOUT_SEC.skillDecision,
     });
-    const srcPlayer = ctx.state.localVars[sourcePlayerKey] as number | undefined;
-    delete ctx.state.localVars[sourcePlayerKey];
-    if (typeof srcPlayer !== 'number') {
+    const srcPlayer = firstTargetOf(srcResult);
+    if (srcPlayer === undefined) {
       // 无选择 → 跳过附加效果,但仍跳过出牌阶段(已弃牌/已扣资源)
     } else {
       // 步骤 2:选源牌
       const srcCards = fieldCardIds(ctx.state, srcPlayer);
-      delete ctx.state.localVars[sourceCardKey];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: `${skillName}/move-source-card`,
-        target: ownerId,
+      const cardResult = await askResponse(ctx.state, `${skillName}/move-source-card`, ownerId, {
         prompt: {
           type: 'distribute',
           mode: 'select',
@@ -235,15 +215,10 @@ async function moveFieldCardOnSkipPlay(
         },
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const srcCardId = ctx.state.localVars[sourceCardKey] as string | undefined;
-      delete ctx.state.localVars[sourceCardKey];
-      if (typeof srcCardId === 'string' && srcCards.includes(srcCardId)) {
+      const srcCardId = firstCardIdOf(cardResult);
+      if (srcCardId !== undefined && srcCards.includes(srcCardId)) {
         // 步骤 3:选目标玩家
-        delete ctx.state.localVars[destPlayerKey];
-        await applyAtom(ctx.state, {
-          type: '请求回应',
-          requestType: `${skillName}/move-dest-player`,
-          target: ownerId,
+        const destResult = await askResponse(ctx.state, `${skillName}/move-dest-player`, ownerId, {
           prompt: {
             type: 'choosePlayer',
             title: `${skillName}:选择目标玩家(将牌移到其场上)`,
@@ -254,9 +229,8 @@ async function moveFieldCardOnSkipPlay(
           },
           timeout: TIMEOUT_SEC.skillDecision,
         });
-        const destPlayer = ctx.state.localVars[destPlayerKey] as number | undefined;
-        delete ctx.state.localVars[destPlayerKey];
-        if (typeof destPlayer === 'number') {
+        const destPlayer = firstTargetOf(destResult);
+        if (destPlayer !== undefined) {
           await moveFieldCard(ctx.state, srcPlayer, srcCardId, destPlayer);
         }
       }
@@ -291,37 +265,6 @@ export function qiaobianRequestTypes(skillName: string): string[] {
   ];
 }
 
-/** 巧变系 respond 执行:把附加效果的询问回应写入 localVars(标/界共用;
- *  界版 mode 询问各自处理;confirm/discard 已走 askConfirm/askResponse 的 result 通道) */
-export function handleQiaobianRespond(
-  st: GameState,
-  ownerId: number,
-  skillName: string,
-  params: Record<string, Json>,
-): void {
-  const rt = currentRequestType(st, ownerId);
-  if (rt === `${skillName}/steal-targets`) {
-    const targets = params.targets as number[] | undefined;
-    if (Array.isArray(targets)) st.localVars[`${skillName}/stealTargets`] = targets;
-    return;
-  }
-  if (rt === `${skillName}/move-source-player`) {
-    const t = firstTarget(params);
-    if (typeof t === 'number') st.localVars[`${skillName}/moveSourcePlayer`] = t;
-    return;
-  }
-  if (rt === `${skillName}/move-source-card`) {
-    const id = firstCardId(params);
-    if (id) st.localVars[`${skillName}/moveSourceCardId`] = id;
-    return;
-  }
-  if (rt === `${skillName}/move-dest-player`) {
-    const t = firstTarget(params);
-    if (typeof t === 'number') st.localVars[`${skillName}/moveDestPlayer`] = t;
-    return;
-  }
-}
-
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
@@ -340,9 +283,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (check.error) return check.error;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      handleQiaobianRespond(st, ownerId, SKILL_NAME, params);
-    },
+    async () => {},
   );
 
   // ── 阶段开始 before hook:可跳过阶段的主逻辑 ──

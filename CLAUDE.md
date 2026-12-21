@@ -356,8 +356,21 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   `ChooseOptionPrompt.options[i].activeWhen`（保留原始下标）、转化原料区域 `CardFilter.zones`、
   `DistributePrompt.maxTargets`、声明编码进 actionType（`use:红` / `transform:黑`）、转化动作的
   `requireProducedUsable`；`viewEffectiveDistance` / `viewCanAttack` / `viewCanSlash` 带牌才严格（枚举器
-  必须传牌）；观察者不枚举他人单播 pending 的回应；求桃分支评估救援技的 `activeWhen`。详见
+  必须传牌；没有特定牌的判据用 `{ strict: true }`）；`TargetFilter.filter` 的第 3 参 `card` 是选中牌牌面，按牌面的
+  距离豁免靠它生效；他人座位的阻塞询问经 `view.hasOtherBlockingPending` 投影，`defaultPlayActive` 与结束回合判据
+  （`isFreePlayWindow`）同源，且与 `engineCanPlayNowReason` / `回合管理:end` 的 validate 一样要求视角玩家存活；观察者不枚举他人单播 pending 的回应；求桃分支评估救援技的 `activeWhen`。详见
   `docs/architecture/引擎架构.md` §4.9。
+- **当前回合角色在自己回合内阵亡 → 回合立即结束**：`回合管理` 的出牌窗口循环以「当前回合角色存活」为条件，阵亡即
+  `阶段结束(出牌)` 正常收尾到下家（不给死者重建窗口：死亡座次的 pending 不投影，引擎对其动作一律拒绝）。测试夹具与
+  bot 不对死亡座次派发动作。
+- **「非锁定技失效」只压制武将技**：`core/skill-suppression.ts` 的 `isHookSuppressed` 对出牌机制类技能
+  （`rules/system-skills.ts` 的 `DEFAULT_SKILLS`：回合管理 / 使用牌 / 打出牌 / 装备通用 / 铁索连环）与锁定技永不
+  压制——否则被压制的回合角色连阶段推进钩子都被跳过，回合无法结束。新增机制类技能登记进 `DEFAULT_SKILLS`，不要在
+  provider 里手写白名单；`targetFilter` 需要势力判据时直接读 `view.players[].faction`（亮将后公开，别只写在 validate）。
+- **回合制阻断统一投影成前缀键**：`'杀/blocked/<来源>'`（`slashBlockedKey`）与 `'锦囊/blocked/<来源>'`
+  （`trickBlockedKey`）；消费端是 `viewCanSlash` / `viewTrickBlocked` 与 `skills/cards/use-card.ts` 的 `activeWhen`
+  （普通锦囊按 `core/deck.ts` 的 `NORMAL_TRICK_NAMES` 判）。引擎侧新注册 `registerSlashBlocker` / `registerTrickBlocker`
+  的技能必须同步投影，否则枚举出必拒（「本回合不能使用锦囊牌」）。
 - **cardId 编码牌面，视图 / 事件带出 id 即泄漏牌面**：扣牌、拼点扣置、暂存区的牌经 `core/face-down.ts`
   的暗置登记簿过滤（`isCardVisibleTo` / `visibleCardMap` / `cardMapSync` / `buildView` 同源），入弃牌堆
   统一清记录；需要「不知道牌面的选择」用 `flows/pick-card-panel.ts` 的 `askPickTargetCard(Many)`（只下发
@@ -397,7 +410,10 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   是回应的 params（respond / 主动动作 execute 成功后由 dispatch 写入 `slot.result`）；超时、跳过、`preResolve` 判 skip、
   execute 抛错都是 `null`。respond 的 execute 只做效果，不再写「某某已选」之类的结果键。「从起点逆时针逐座次询问」
   的求援类循环用 `util/skillRuntime/poll.ts` 的 `pollSeats`（`ask` 返回 `'next' | 'stop' | 座次`），已迁移：求桃、护驾、
-  激将、蛊惑、界蛊惑、界焚城；不同构的循环（界解烦 / 界再起）保留各自写法、只读 `result`。仍被其它模块当「场景
+  激将、蛊惑、界蛊惑、界焚城；不同构的循环（界解烦 / 界再起）保留各自写法、只读 `result`。各技能手写的 respond
+  与两条共享流程（选牌面板 `flows/pick-card-panel.ts` 经 `pickResultOf(result)`、无懈循环 `flows/cancel.ts`）都已迁移，
+  不要再引入跨模块共享的「已选 / 已回应」localVars 键。respond 里「不回应」也会写 `result`（可能是 `{}`）——判「是否
+  回应」看关键字段（如无懈可击的 cardId），不要只判 `result != null`。仍被其它模块当「场景
   探针」读的键（如 `救援` 读 `求桃/已救`）保留，不要顺手删。
 - **pending 超时基数统一取 `util/timeouts.ts` 的 `TIMEOUT_SEC.<用途>`**：`AtomDefinition.pending.timeout` 与技能询问
   的 `timeout` 不写数字字面量，按「玩家被要求做什么」选键（`triggerConfirm` 10 / `cardResponse` 与 `skillDecision`

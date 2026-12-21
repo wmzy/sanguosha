@@ -22,7 +22,7 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, requireRequestType, askConfirm } from '../util/skillRuntime';
+import { requireRequestType, askConfirm } from '../util/skillRuntime';
 import { findNextAlive } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -32,9 +32,6 @@ const DISPLAY_NAME = '纵玄';
 const CONFIRM_RT = '界纵玄/confirm'; // 是否发动
 const PICK_RT = '界纵玄/pick'; // 选一张置于牌堆顶
 const AGAIN_RT = '界纵玄/again'; // 是否继续选
-/** localVars key */
-
-const PICK_KEY = '界纵玄/cardId';
 
 /** turn.vars key 前缀:本回合上家弃牌触发已用过一次。实际 key 附 :ownerId 以
  *  支持同局多个界虞翻互不干扰(回合结束 atom 自动清空 turn.vars)。 */
@@ -112,8 +109,7 @@ export function onInit(skill: Skill, state: GameState) {
         const available = remaining.filter((id) => st.zones.discardPile.includes(id));
         if (available.length === 0) break;
 
-        delete st.localVars[PICK_KEY];
-        await applyAtom(st, {
+        const pickResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: PICK_RT,
           target: ownerId,
@@ -133,9 +129,9 @@ export function onInit(skill: Skill, state: GameState) {
           defaultChoice: available[0],
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        const pickedId = st.localVars[PICK_KEY] as string | undefined;
-        delete st.localVars[PICK_KEY];
-        // 未选/超时/无效 → 停止(玩家结束选牌)
+        // 与 validate 同读 cardId;未选/超时/无效 → 停止(玩家结束选牌)
+        const rawPickedId = pickResponse?.result?.cardId;
+        const pickedId = typeof rawPickedId === 'string' ? rawPickedId : undefined;
         if (!pickedId || !available.includes(pickedId)) break;
 
         // 弃牌堆 → 牌堆顶(deck 末尾)
@@ -192,12 +188,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_RT) {
-        if (typeof params.cardId === 'string') st.localVars[PICK_KEY] = params.cardId;
-      }
-    },
+    async () => {},
   );
 
 }

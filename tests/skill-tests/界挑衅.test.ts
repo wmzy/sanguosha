@@ -11,9 +11,15 @@
 //   5. 本阶段限两次:第二次发动可执行,第三次被拒绝
 //   6. validate:不能选自己
 import { describe, it, expect, beforeEach } from 'vitest';
-import { SkillTestHarness, cardMaker, makeState } from '../engine-harness';
+import { SkillTestHarness, cardMaker, makeState, makePlayer as sharedMakePlayer } from '../engine-harness';
 import '../../src/engine/atoms';
-import type { Card, GameState } from '../../src/engine/types';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
+import type { Card, GameState, PlayerState } from '../../src/engine/types';
+
+const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState =>
+  sharedMakePlayer({ character: '反', ...o });
 
 const mkCard = cardMaker({ suit: '♠', type: '基本牌' });
 
@@ -231,5 +237,47 @@ describe('界挑衅', () => {
       actionType: 'use',
       params: { target: 0 },
     });
+  });
+
+  // ─── 枚举契约回归:targetFilter 必须与引擎 validate 同判据(strict) ──────────
+  //    引擎 validate 用 inAttackRange(state, target, ownerId)(不传 cardId):攻击范围豁免器
+  //    (界武圣 方片杀)在无牌上下文一律 false → 超距目标必被拒「目标无法用杀攻击到你」。
+  //    旧 targetFilter 的 viewCanAttack(view.players, t, me) 无牌宽松放行(skillHeld 界武圣
+  //    激活即 true)→ 把距离 2 的界关羽列为合法目标,提交必被拒。
+  //    修复:targetFilter 传 { strict: true } 与引擎同源。
+  it('枚举契约(回归):有攻击范围豁免技能但无牌时不列为目标(与 validate 同源)', async () => {
+    const kill = mkCard('k1', '杀', '♠', '7');
+    const state = makeState({
+      players: [
+        makePlayer({ index: 0, name: '界姜维', character: '界姜维', skills: ['界挑衅', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P1', hand: [kill.id], skills: ['杀'] }),
+        makePlayer({ index: 2, name: '界关羽', character: '界关羽', skills: ['界武圣'] }),
+        makePlayer({ index: 3, name: 'P3', skills: ['杀'] }),
+      ],
+      cardMap: { k1: kill },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('界姜维');
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const view = buildView(harness.state, 0);
+    const useActions = enumerateBotActions(view, 0, skillActions).filter(
+      (a) => a.message.skillId === '界挑衅' && a.message.actionType === 'use',
+    );
+    expect(useActions.length).toBeGreaterThan(0);
+    // 座次 2(界关羽,距离 2)有界武圣豁免但无牌上下文 → 不列入;座次 1/3(距离 1)仍合法
+    const targets = useActions.flatMap((a) => a.validTargets);
+    expect(targets).toContain(1);
+    expect(targets).toContain(3);
+    expect(targets).not.toContain(2);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    // 合法路径端到端:按枚举出的合法目标(座次 1)发动 → 目标出杀 → 姜维受伤,免于被弃
+    await P0.triggerAction('界挑衅', 'use', { target: 1 });
+    await harness.player('P1').respond('界挑衅', { cardId: 'k1', target: 0 });
+    expect(harness.state.players[0].health).toBe(3);
   });
 });

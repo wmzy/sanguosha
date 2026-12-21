@@ -32,7 +32,7 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { askConfirm, askResponse, cardIdsOf, currentRequestType, defineConfirmAction } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界献图';
@@ -43,8 +43,6 @@ const givenKey = (currentPlayer: number) => `${SKILL_ID}/given/${currentPlayer}`
 /** turn.vars key 前缀:currentPlayer 本出牌阶段造成的伤害值 */
 const dmgKey = (currentPlayer: number) => `${SKILL_ID}/damage/${currentPlayer}`;
 
-/** localVars key:owner 选定的给牌 cardIds */
-const GIVE_CARDS_KEY = `${SKILL_ID}/giveCards`;
 /** localVars key:当前要给 N 张(N 用于校验) */
 const GIVE_N_VAR = `${SKILL_ID}/giveN`;
 
@@ -95,16 +93,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是献图询问';
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (!rt) return;
-      if (rt === GIVE_CARDS_RT) {
-        const cardIds = params.cardIds as Json[] | undefined;
-        st.localVars[GIVE_CARDS_KEY] = Array.isArray(cardIds)
-          ? cardIds.filter((id): id is string => typeof id === 'string')
-          : [];
-      }
-    },
+    // execute 无效果:选定的给牌由 dispatch 写入等待型 atom 的 result,出牌阶段开始 hook 直接读
+    async () => {},
   );
 
   // ── 阶段开始(出牌) after-hook:其他角色出牌阶段开始 → 询问发动 ──
@@ -204,11 +194,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 一般情况:弹窗选 giveN 张
     st.localVars[GIVE_N_VAR] = giveN;
-    delete st.localVars[GIVE_CARDS_KEY];
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: GIVE_CARDS_RT,
-      target: ownerId,
+    const giveResult = await askResponse(st, GIVE_CARDS_RT, ownerId, {
       prompt: {
         type: 'useCard',
         title: `献图:选择 ${giveN} 张手牌给予 ${st.players[currentPlayer]?.name}`,
@@ -219,9 +205,7 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: TIMEOUT_SEC.respondDefault,
     });
     delete st.localVars[GIVE_N_VAR];
-    const rawCards = st.localVars[GIVE_CARDS_KEY] as string[] | undefined;
-    delete st.localVars[GIVE_CARDS_KEY];
-    const cards = Array.isArray(rawCards) ? rawCards : [];
+    const cards = cardIdsOf(giveResult);
 
     // 5) 逐张给予(防御性:逐张校验仍在手牌)
     let actuallyGiven = 0;

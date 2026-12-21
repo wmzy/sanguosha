@@ -33,15 +33,13 @@ import type {
 import { applyAtom } from '../core/apply';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, defineConfirmAction, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界仁心';
 const DISPLAY_NAME = '仁心';
-/** localVars 键:玩家弃置的装备牌 cardId */
-const CARD_CHOICE_KEY = '仁心/cardChoice';
 
 /** 装备牌判定 */
 function isEquipmentCard(card: { type?: string } | undefined): boolean {
@@ -96,13 +94,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === '界仁心/selectCard') {
-        const cid = params.cardId as string | undefined;
-        if (typeof cid === 'string') st.localVars[CARD_CHOICE_KEY] = cid;
-      }
-    },
+    // execute 无效果:所选装备牌由 dispatch 写入等待型 atom 的 result,hook 直接读
+    async () => {},
   );
 
   // ── 陷入濒死 after:其他角色濒死,询问是否发动仁心 ──
@@ -142,11 +135,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (choicesAfter.length === 1) {
       chosenId = choicesAfter[0];
     } else {
-      delete ctx.state.localVars[CARD_CHOICE_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: '界仁心/selectCard',
-        target: ownerId,
+      const pickResult = await askResponse(ctx.state, '界仁心/selectCard', ownerId, {
         prompt: {
           type: 'pickProcessingCard',
           title: '仁心:选择一张装备牌弃置',
@@ -163,9 +152,8 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: choicesAfter[0],
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
-      chosenId = ctx.state.localVars[CARD_CHOICE_KEY] as string | undefined;
-      delete ctx.state.localVars[CARD_CHOICE_KEY];
-      if (typeof chosenId !== 'string') chosenId = choicesAfter[0];
+      // 未回应(超时/跳过)→ 缺省弃第一张
+      chosenId = firstCardIdOf(pickResult) ?? choicesAfter[0];
       // 最后校验
       if (!listEquipmentChoices(ctx.state, ownerId).includes(chosenId)) return;
     }

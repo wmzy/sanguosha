@@ -34,6 +34,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Card, Faction, GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0] & { faction?: Faction }) => ({
@@ -690,5 +693,39 @@ describe('界激将', () => {
 
     // 界刘备不在主公位 → 不触发:无 pending
     expect(harness.state.pendingSlots.size).toBe(0);
+  });
+
+  // ─── 枚举契约回归:界激将 respond 目标候选按回应者攻击范围过滤 ───────────
+  // 与标版共用 registerJijiangUseAction:旧 targetFilter 只查「非自己」→ 枚举器预填
+  // 首个候选座次 0(回应者座次 2 徒手距离 2)被 validate 拒「目标不在攻击范围内」。
+  it('枚举契约(回归):回应目标候选按回应者攻击范围过滤,枚举出的动作必被接受', async () => {
+    const slash = makeCard('k1', '杀', '♠', '7');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', skills: ['界激将'], faction: '蜀' }),
+        makePlayer({ index: 1, name: 'P1', skills: [], faction: '吴' }),
+        makePlayer({ index: 2, name: 'P2', hand: ['k1'], skills: [], faction: '蜀' }),
+        makePlayer({ index: 3, name: 'P3', skills: [], faction: '吴' }),
+      ],
+      cardMap: { k1: slash },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+    await P0.triggerAction('界激将', 'use', { target: 2 });
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 2);
+    const view = buildView(harness.state, 2);
+    const actions = enumerateBotActions(view, 2, skillActions).filter(
+      (a) => a.message.skillId === '界激将' && a.message.actionType === 'respond',
+    );
+    expect(actions.length).toBeGreaterThan(0);
+    for (const a of actions) {
+      expect(a.message.params.targets).not.toContain(0);
+      expect(a.message.params.cardId).toBe('k1');
+    }
+    expect(auditActionEnumeration(harness.state, 2, skillActions)).toEqual([]);
   });
 });

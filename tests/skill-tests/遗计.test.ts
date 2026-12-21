@@ -318,7 +318,7 @@ describe('遗计', () => {
     });
   });
 
-  it('respond:合法 allocation 写入 localVars', async () => {
+  it('respond:合法 allocation 被接受', async () => {
     await harness.setup(buildState());
     const P2 = harness.player('P2');
     injectPending(harness.state, 1, '遗计/distribute', { type: 'distribute' });
@@ -333,14 +333,8 @@ describe('遗计', () => {
       },
     });
     await harness.waitForStable();
-    const stored = harness.state.localVars['遗计/allocation'] as
-      | Array<{
-          target: number;
-          cardIds: string[];
-        }>
-      | undefined;
-    expect(stored).toBeDefined();
-    expect(stored).toHaveLength(2);
+    // 回应结果不再经 localVars 中继(等待型 atom result 直接承载 allocation)
+    expect(harness.state.localVars['遗计/allocation']).toBeUndefined();
   });
 });
 

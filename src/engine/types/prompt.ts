@@ -55,10 +55,21 @@ export interface CardFilter {
   max: number;
 }
 
+/** 目标过滤第 3 参(可选):「正在使用的牌」牌面上下文。
+ *  结构同 rules/viewDistance.ts 的 ViewCardContext(types 层不依赖 rules,故内联)。
+ *  缺省 = 宽松 UI 提示(per-card 豁免激活即放行);传入 = 严格判据(与引擎
+ *  effectiveDistance / inAttackRange 的 cardId 判据同源)。 */
+export interface TargetFilterCardContext {
+  id?: string;
+  suit?: Card['suit'];
+  color?: Card['color'];
+  rank?: string;
+}
+
 export interface TargetFilter {
   min: number;
   max: number;
-  filter?: (view: GameView, target: number) => boolean;
+  filter?: (view: GameView, target: number, card?: TargetFilterCardContext) => boolean;
   /** 权威的可序列化候选，优先于本地 filter；只包含公开座次。 */
   candidates?: number[];
   /** 每次使用必须包含的目标（例如借刀杀人指定的被杀角色）。 */

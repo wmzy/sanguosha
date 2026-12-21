@@ -8,7 +8,7 @@
 import type { GameState, GameView, ActionLogEntry, ClientMessage, Card } from '../types';
 import { activeFaceDown } from '../core/face-down';
 import { visibleCardMap } from './card-visibility';
-import { projectVisiblePending } from './pending';
+import { projectHasOtherBlockingPending, projectVisiblePending } from './pending';
 import { projectPlayer } from './projectPlayer';
 
 /** 日志格式化上下文:把内部 cardId / 座次号翻译成玩家可读文本。
@@ -140,6 +140,7 @@ export function buildView(state: GameState, viewer: number, debug = false): Game
     // 增量侧 view/cardMapSync.ts 用同一规则发布 per-viewer 的 cardMapSync。
     cardMap: visibleCardMap(state, viewer, debug),
     pending,
+    hasOtherBlockingPending: projectHasOtherBlockingPending(state, viewer),
     deadline,
     /** deadline 对应的倒计时总时长(ms);deadline 为 null 时无意义 */
     deadlineTotalMs,

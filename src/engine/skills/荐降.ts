@@ -21,13 +21,11 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, requireRequestType, askConfirm, defineConfirmAction, firstTarget } from '../util/skillRuntime';
+import { requireRequestType, askConfirm, defineConfirmAction, firstTargetOf } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '荐降/confirm';
 const CHOOSE_RT = '荐降/choose';
-
-const TARGET_KEY = '荐降/target';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -69,13 +67,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是荐降询问',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CHOOSE_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      }
-    },
+    async () => {},
   );
 
   // 成为目标后:自己成为其他角色使用牌的目标 → 可选令最少手牌者摸一张
@@ -102,9 +94,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (candidates.length === 1) {
       target = candidates[0];
     } else {
-      // 并列最少:询问选择
-      delete ctx.state.localVars[TARGET_KEY];
-      await applyAtom(ctx.state, {
+      // 并列最少:询问选择(超时未选 → 放弃)
+      const chooseResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: CHOOSE_RT,
         target: ownerId,
@@ -118,8 +109,7 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const chosen = ctx.state.localVars[TARGET_KEY] as number | undefined;
-      delete ctx.state.localVars[TARGET_KEY];
+      const chosen = firstTargetOf(chooseResponse?.result);
       if (typeof chosen !== 'number') return;
       target = chosen;
     }

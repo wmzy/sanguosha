@@ -31,7 +31,7 @@ import { runDamageFlow } from '../flows/damage';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, defineConfirmAction, firstTarget, normalizeCardIds, registerOnDamagedAsTarget, requireRequestType, engineCanPlayNowReason } from '../util/skillRuntime';
+import { askConfirm, askResponse, cardIdsOf, defineConfirmAction, firstTarget, firstTargetOf, normalizeCardIds, registerOnDamagedAsTarget, requireRequestType, engineCanPlayNowReason } from '../util/skillRuntime';
 import { SHENSHI_STATE_VIEW_KEY } from '../rules/vars-keys';
 import { createYinYangState } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
@@ -47,10 +47,6 @@ const YIN_GIVE_RT = '审时/阴/give';
 const YIN_TRACK_KEY = '审时/阴/追踪';
 const YANG_DEATH_CONFIRM_RT = '审时/阳/致死确认';
 const YANG_DEATH_TARGET_RT = '审时/阳/致死目标';
-
-const YIN_GIVE_KEY = '审时/阴/giveCard';
-
-const YANG_DEATH_TARGET_KEY = '审时/阳/致死目标结果';
 
 type YinTrack = Array<{ source: number; cardId: string }>;
 
@@ -135,16 +131,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是审时回应';
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === YIN_GIVE_RT) {
-        const ids = normalizeCardIds(params);
-        if (ids.length > 0) st.localVars[YIN_GIVE_KEY] = ids;
-      } else if (rt === YANG_DEATH_TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[YANG_DEATH_TARGET_KEY] = t;
-      }
-    },
+    async () => {},
   );
 
   // ── 阳:主动 use ──
@@ -205,11 +192,7 @@ export function onInit(skill: Skill, state: GameState) {
           timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         if (deathConfirmed) {
-          delete st.localVars[YANG_DEATH_TARGET_KEY];
-          await applyAtom(st, {
-            type: '请求回应',
-            requestType: YANG_DEATH_TARGET_RT,
-            target: from,
+          const targetResult = await askResponse(st, YANG_DEATH_TARGET_RT, from, {
             prompt: {
               type: 'choosePlayer',
               title: '审时:选择一名角色(将手牌摸至四张)',
@@ -220,9 +203,8 @@ export function onInit(skill: Skill, state: GameState) {
             },
             timeout: TIMEOUT_SEC.selectCardOrTarget,
           });
-          const chosen = st.localVars[YANG_DEATH_TARGET_KEY] as number | undefined;
-          delete st.localVars[YANG_DEATH_TARGET_KEY];
-          if (typeof chosen === 'number' && st.players[chosen]?.alive) {
+          const chosen = firstTargetOf(targetResult);
+          if (chosen !== undefined && st.players[chosen]?.alive) {
             await drawToFour(st, chosen);
           }
         }
@@ -257,11 +239,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (!yinConfirmed) return; // 不发动 → 不翻转
 
     // 选一张手牌交给其(owner 选自己的一张手牌;"观看其手牌"为信息优势,牌由 owner 给出)
-    delete ctx.state.localVars[YIN_GIVE_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: YIN_GIVE_RT,
-      target: ownerId,
+    const giveResult = await askResponse(ctx.state, YIN_GIVE_RT, ownerId, {
       prompt: {
         type: 'useCard',
         title: `审时(阴):选择一张手牌交给 ${sourcePlayer.name}`,
@@ -269,10 +247,9 @@ export function onInit(skill: Skill, state: GameState) {
       },
       timeout: TIMEOUT_SEC.respondDefault,
     });
-    const giveCards = ctx.state.localVars[YIN_GIVE_KEY] as string[] | undefined;
-    delete ctx.state.localVars[YIN_GIVE_KEY];
+    const giveCards = cardIdsOf(giveResult);
     // 超时未给牌 → 技能未完整结算,不翻转、不追踪
-    if (!Array.isArray(giveCards) || giveCards.length === 0) return;
+    if (giveCards.length === 0) return;
     const giveCardId = giveCards[0];
     if (!self.hand.includes(giveCardId) || !ctx.state.players[source]?.alive) return;
 

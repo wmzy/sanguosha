@@ -88,8 +88,10 @@ const SEED_STRIDE = 7919;
 // 8 人局里广播型 pending(无懈可击窗口等)按契约要逐个存活座次 `__skip:skip` 推进,再叠加多步
 // respond 提示链(界巧变 / 奇制 等),实测 600 个动作只够跑 ~3 轮(8 人局跳过占比可达 75%,
 // 24 局里 2 局 600 动作未结束而最快杀完的 8 人局用了 295 动作)→ 上限按「足以收敛到分出胜负」定 1200。
-const MAX_ACTIONS = 1200;
-const MAX_STEPS = 4000;
+// 1200 仍不足以收敛部分长局(第 82 局 round=14 存活 5/7 时耗尽动作,无停滞)→ 提到 2000。
+const MAX_ACTIONS = 2000;
+// 步数上限沿用原 4000/1200 ≈ 3.3 的动作/步比例同步放大。
+const MAX_STEPS = 6600;
 const DEFAULT_GAMES = 40;
 const DEFAULT_REPORT_PATH = '/tmp/enum-contract-report.json';
 /** 每类漂移在报告 / 失败消息里保留的 params 去重样例数上限。 */
@@ -199,7 +201,7 @@ interface ActCandidate {
   slotKey: number;
 }
 
-/** 与 tests/integration/selfplay.test.ts 的 candidatesOf 逐字同构。 */
+/** 与 tests/integration/selfplay.test.ts 的 candidatesOf 同构,并额外排除死亡座次(见下)。 */
 function candidatesOf(state: GameState): ActCandidate[] {
   const out: ActCandidate[] = [];
   const entries = [...state.pendingSlots.entries()];
@@ -222,6 +224,11 @@ function candidatesOf(state: GameState): ActCandidate[] {
   const blocking = entries.filter(([, slot]) => slot.isBlocking);
   for (const [key, slot] of blocking.length > 0 ? blocking : entries) {
     if (key < 0) continue;
+    // 死亡座次不派发动作:引擎死亡流程目前不会清理死亡座次的 pending(典型=出牌阶段中
+    // 死亡的 出牌窗口,key 仍为该座次),而 view.pending 对死亡视角投影为 null(visibleSlot
+    // 要求存活),会在死座次上枚举出必拒(「你已死亡」)或语义错误(如 回合管理:end)的动作。
+    // 残留的非阻塞槽由主循环按超时推进;审计候选集 auditSeatsOf 本就不含死亡座次。
+    if (state.players[key]?.alive !== true) continue;
     const view = buildView(state, key);
     const actions = enumerateAvailableActions(view, key, getActionsForPlayer(key));
     appendRespondActions(view, getActionsForPlayer(key), actions, key);
@@ -1025,6 +1032,20 @@ async function runContractGame(game: number, seed: number): Promise<GameResult> 
       );
       if (silentSlots.length > 0) {
         for (const [, slot] of silentSlots) await slot._fireTimeoutNow?.();
+        await whenIdle(state);
+        continue;
+      }
+
+      // 死亡座次残留的非阻塞 pending(引擎死亡流程未清槽:典型=出牌阶段中死亡的 出牌窗口):
+      // 候选座次已排除死亡座次(不向死座次派发);残留槽按超时推进(等价延时到点),让引擎
+      // 走自己的收尾路径(出牌窗口超时→阶段结束→下一玩家),不算动作、不算客户端缺口。
+      // 引擎侧修复方案见 local://waveA2-BlockingPendingView.md。
+      const deadWindowSlots = [...state.pendingSlots.entries()].filter(
+        ([key, slot]) =>
+          key >= 0 && slot.isBlocking === false && state.players[key]?.alive !== true,
+      );
+      if (deadWindowSlots.length > 0) {
+        for (const [, slot] of deadWindowSlots) await slot._fireTimeoutNow?.();
         await whenIdle(state);
         continue;
       }

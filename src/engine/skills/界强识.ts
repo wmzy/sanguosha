@@ -32,7 +32,7 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askConfirm, askResponse, defineConfirmAction, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界强识';
@@ -49,10 +49,8 @@ const TARGET_RT = `${SKILL_ID}/target`; // 选目标
 const PICK_RT = `${SKILL_ID}/pick`; // 选一张展示
 const DRAW_RT = `${SKILL_ID}/draw`; // 用同类牌后是否摸牌
 
-/** localVars key */
-
+/** localVars key:hook → PICK_RT respond validate 的暂存目标(不是结果中继) */
 const TARGET_KEY = `${SKILL_ID}/targetChoice`;
-const PICK_KEY = `${SKILL_ID}/pickedCard`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -115,14 +113,8 @@ export function onInit(skill: Skill, state: GameState) {
       // confirm(CONFIRM_RT/DRAW_RT):接受任意 choice
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === TARGET_RT) {
-        st.localVars[TARGET_KEY] = params.target;
-      } else if (rt === PICK_RT) {
-        st.localVars[PICK_KEY] = params.cardId;
-      }
-    },
+    // execute 无效果:所选目标 / 展示牌由 dispatch 写入等待型 atom 的 result,阶段开始 hook 直接读
+    async () => {},
   );
 
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 询问发动 ──
@@ -156,39 +148,24 @@ export function onInit(skill: Skill, state: GameState) {
     await pushFrame(st, SKILL_ID, ownerId, {});
 
     // 2) 选目标(其他有手牌存活角色)
-    delete st.localVars[TARGET_KEY];
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: TARGET_RT,
-      target: ownerId,
-      prompt: {
-        type: 'choosePlayer',
-        title: '强识:选择一名其他角色(观看其手牌)',
-        min: 1,
-        max: 1,
-        filter: (_view: GameView, t: number) =>
-          t !== ownerId &&
-          st.players[t]?.alive === true &&
-          (st.players[t]?.hand.length ?? 0) > 0,
-      },
+    const target = await askChooseTarget(st, TARGET_RT, ownerId, {
+      title: '强识:选择一名其他角色(观看其手牌)',
+      filter: (_view: GameView, t: number) =>
+        t !== ownerId &&
+        st.players[t]?.alive === true &&
+        (st.players[t]?.hand.length ?? 0) > 0,
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
-    const target = st.localVars[TARGET_KEY] as number | undefined;
-    // 不在此处 delete TARGET_KEY:PICK_RT 的 validate 仍需读取它校验牌在目标手牌中。
-    // 会在本 hook 末尾(pick 完成后)统一清理。
     if (typeof target !== 'number' || target === ownerId) {
-      delete st.localVars[TARGET_KEY];
       await popFrame(st);
       return;
     }
     if (!st.players[target]?.alive || st.players[target].hand.length === 0) {
-      delete st.localVars[TARGET_KEY];
       await popFrame(st);
       return;
     }
 
     // 3) 观看目标手牌(pickProcessingCard 仅 owner 可见),选一张展示
-    delete st.localVars[PICK_KEY];
     const handCards = st.players[target].hand.map((id) => {
       const c = st.cardMap[id];
       return {
@@ -198,10 +175,10 @@ export function onInit(skill: Skill, state: GameState) {
         rank: c?.rank ?? '',
       };
     });
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: PICK_RT,
-      target: ownerId,
+    // PICK_RT 的 validate 需校验「牌在目标手牌中」:目标经 localVars 暂存给 validate
+    // (hook → validate 的输入传递,不是结果中继),pick 完成后清理
+    st.localVars[TARGET_KEY] = target;
+    const pickResult = await askResponse(st, PICK_RT, ownerId, {
       prompt: {
         type: 'pickProcessingCard',
         title: '强识:选择一张牌展示(本阶段使用此类别的牌可摸一张)',
@@ -210,8 +187,7 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: TIMEOUT_SEC.respondDefault,
     });
 
-    const pickedId = st.localVars[PICK_KEY] as string | undefined;
-    delete st.localVars[PICK_KEY];
+    const pickedId = firstCardIdOf(pickResult);
     delete st.localVars[TARGET_KEY]; // 清理:pick 完成,不再需要
     // 未选/超时/牌已离开 → 不展示,不记录类别
     if (typeof pickedId !== 'string' || !st.players[target].hand.includes(pickedId)) {

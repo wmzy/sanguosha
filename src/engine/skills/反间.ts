@@ -26,7 +26,6 @@ import { requireRequestType, registerRespondForAllSeats, engineCanPlayNowReason 
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SUIT_REQUEST = '反间/选花色';
-const SUIT_KEY = '反间/suit';
 const SUITS = ['♠', '♥', '♣', '♦'] as const;
 const TIMEOUT_DEFAULT_SUIT = '♠';
 
@@ -74,9 +73,8 @@ export function onInit(skill: Skill, state: GameState): void {
 
       await pushFrame(st, '反间', from, { ...params });
 
-      // ── 目标选花色 ──
-      delete st.localVars[SUIT_KEY];
-      await applyAtom(st, {
+      // ── 目标选花色(结果读等待型 atom 的 result) ──
+      const suitResult = await applyAtom(st, {
         type: '请求回应',
         requestType: SUIT_REQUEST,
         target,
@@ -87,11 +85,11 @@ export function onInit(skill: Skill, state: GameState): void {
         defaultChoice: TIMEOUT_DEFAULT_SUIT,
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      let chosenSuit = st.localVars[SUIT_KEY] as string | undefined;
-      if (!chosenSuit || !(SUITS as readonly string[]).includes(chosenSuit)) {
-        // 超时/非法 → 默认 ♠(描述未指定超时行为,此处选择不放弃猜测机会)
-        chosenSuit = TIMEOUT_DEFAULT_SUIT;
-      }
+      const chosenRaw = suitResult?.result?.suit;
+      const chosenSuit =
+        typeof chosenRaw === 'string' && (SUITS as readonly string[]).includes(chosenRaw)
+          ? chosenRaw
+          : TIMEOUT_DEFAULT_SUIT; // 超时/非法 → 默认 ♠(描述未指定超时行为,此处选择不放弃猜测机会)
 
       // ── 周瑜随机一张手牌 → 目标手牌 ──
       const self = st.players[from];
@@ -136,9 +134,7 @@ export function onInit(skill: Skill, state: GameState): void {
       }
       return null;
     },
-    async (st: GameState, _seatId: number, params: Record<string, Json>) => {
-      st.localVars[SUIT_KEY] = params.suit;
-    },
+    async () => {},
   );
 }
 

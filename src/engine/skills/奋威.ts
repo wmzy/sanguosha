@@ -26,18 +26,16 @@ import type {
   Json,
   Skill,
 } from '../types';
-import { applyAtom } from '../core/apply'
 import { setFrameCancelled, topFrame } from '../core/frame';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, defineConfirmAction, requireRequestType, targetsOf } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = '奋威/used';
 const CONFIRM_RT = '奋威/confirm';
 const CHOOSE_RT = '奋威/choose';
 
-const CHOSEN_KEY = '奋威/chosenTargets';
 const INVALID_PREFIX = '奋威/无效/';
 const PROCESSED_PREFIX = '奋威/已处理/';
 
@@ -71,12 +69,8 @@ async function runFenweiPanel(
   });
   if (!confirmed) return null; // 不发动
 
-  // 2) 多选目标面板(选任意个令其无效)
-  delete st.localVars[CHOSEN_KEY];
-  await applyAtom(st, {
-    type: '请求回应',
-    requestType: CHOOSE_RT,
-    target: ownerId,
+  // 2) 多选目标面板(选任意个令其无效;结果读等待型 atom 的 result)
+  const chooseResult = await askResponse(st, CHOOSE_RT, ownerId, {
     prompt: {
       type: 'choosePlayer',
       title: '奋威:选择要令其无效的目标(可多选)',
@@ -88,9 +82,8 @@ async function runFenweiPanel(
     timeout: TIMEOUT_SEC.respondDefault,
   });
 
-  const chosen = st.localVars[CHOSEN_KEY] as number[] | undefined;
-  delete st.localVars[CHOSEN_KEY];
-  if (!chosen || chosen.length === 0) return null;
+  const chosen = targetsOf(chooseResult);
+  if (chosen.length === 0) return null;
 
   // 标记限定技已使用
   st.players[ownerId].vars[USED_KEY] = true;
@@ -120,13 +113,7 @@ export function onInit(skill: Skill, state: GameState) {
         mismatchError: '当前不是奋威询问',
       }).error;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CHOOSE_RT) {
-        const targets = params.targets as number[] | undefined;
-        if (Array.isArray(targets)) st.localVars[CHOSEN_KEY] = targets;
-      }
-    },
+    async () => {},
   );
 
   // ── 请求回应 before-hook:拦截无懈窗口,触发奋威 ──

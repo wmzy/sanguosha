@@ -33,6 +33,9 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { Card, Faction, GameState, PlayerState } from '../../src/engine/types';
 
 function makePlayer(opts: {
@@ -460,5 +463,49 @@ describe('激将', () => {
     await P0.pass();
     await harness.waitForStable();
     expect(harness.state.players[0].health).toBe(3);
+  });
+
+  // ─── 枚举契约回归:回应目标候选须在回应者攻击范围内 ────────────────────
+  // 旧实现 targetFilter 只查「非自己」:四座次下回应者座次 2 徒手,候选按座次序
+  // 首个是座次 0(距离 2 > 攻击范围 1)→ 枚举出 激将:respond {targets:[0]} 必被
+  // validate 拒「目标不在攻击范围内」。修复:发起 请求回应 时按回应者
+  // inAttackRange(state, seat, t, cardId) 同源算好 candidatesByCard(可序列化),
+  // 枚举器预填的合法目标原样提交必被接受。
+  it('枚举契约(回归):回应目标候选按回应者攻击范围过滤,枚举出的动作必被接受', async () => {
+    const slash = makeCard('k1', '杀', '♠', '7');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', skills: ['激将'], faction: '蜀' }),
+        makePlayer({ index: 1, name: 'P1', skills: [], faction: '吴' }),
+        makePlayer({ index: 2, name: 'P2', hand: ['k1'], skills: [], faction: '蜀' }),
+        makePlayer({ index: 3, name: 'P3', skills: [], faction: '吴' }),
+      ],
+      cardMap: { k1: slash },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+    await P0.triggerAction('激将', 'use', { target: 2 });
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 2);
+    const view = buildView(harness.state, 2);
+    const actions = enumerateBotActions(view, 2, skillActions).filter(
+      (a) => a.message.skillId === '激将' && a.message.actionType === 'respond',
+    );
+    expect(actions.length).toBeGreaterThan(0);
+    // 座次 0 距回应者 2 为 2(徒手范围 1)→ 不得成为候选
+    for (const a of actions) {
+      expect(a.message.params.targets).not.toContain(0);
+      expect(a.message.params.cardId).toBe('k1');
+    }
+    expect(auditActionEnumeration(harness.state, 2, skillActions)).toEqual([]);
+
+    // 合法路径端到端:按枚举出的动作回应 → 杀命中合法目标(座次 1,距离 1)
+    const first = actions[0];
+    await harness.player('P2').respond('激将', first.message.params);
+    await harness.waitForStable();
+    expect(harness.state.players[1].health).toBe(3);
   });
 });

@@ -22,16 +22,15 @@ import { applyAtom } from '../core/apply';
 import { topFrame } from '../core/frame';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, defineConfirmAction, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { validatePickZoneParams } from './cards/_pickPanel';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '征荣/confirm';
 const PICK_TARGET_RT = '征荣/选目标';
 const PICK_CARD_RT = '征荣/选牌';
 
-const TARGET_KEY = '征荣/目标';
 /** 荣标记 id 前缀(鸿举 共用)。 */
 export const RONG_PREFIX = '征荣/荣:';
 
@@ -89,15 +88,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是征荣回应';
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_TARGET_RT) {
-        const target = params.target ?? params.choice;
-        if (typeof target === 'number') st.localVars[TARGET_KEY] = target;
-      } else if (rt === PICK_CARD_RT) {
-        writePickResult(st, params);
-      }
-    },
+    async () => {},
   );
 
   // 使用时 after-hook:source===ownerId 且为 杀/伤害锦囊 → 询问取荣
@@ -146,11 +137,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (eligible.length === 1) {
       target = eligible[0];
     } else {
-      delete ctx.state.localVars[TARGET_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: PICK_TARGET_RT,
-        target: ownerId,
+      const pickResult = await askResponse(ctx.state, PICK_TARGET_RT, ownerId, {
         prompt: {
           type: 'choosePlayer',
           title: '征荣:选择一名目标角色',
@@ -161,8 +148,11 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: eligible[0],
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const picked = ctx.state.localVars[TARGET_KEY];
-      if (typeof picked !== 'number') return;
+      // 回应形态:target/targets(choosePlayer)或 choice(旧契约),两者都认
+      const picked =
+        firstTargetOf(pickResult) ??
+        (typeof pickResult?.choice === 'number' ? pickResult.choice : undefined);
+      if (picked === undefined) return;
       // 权威校验:仅合格候选(eligible)可被选。异常客户端注入 candidates 之外的座次
       // (如手牌数小于己的目标)会绕过"手牌数不小于你"的技能约束偷牌。
       if (!eligible.includes(picked)) return;

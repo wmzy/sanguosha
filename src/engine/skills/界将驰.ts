@@ -50,7 +50,7 @@ import type { SkillModule } from '../types';
 import { getHandLimitBonus, JIANGCHI_CHOICE2_VIEW_KEY } from '../rules/vars-keys';
 import { projectSlashExtra, projectSlashBlocked } from '../rules/slash-quota';
 import { projectTurnUsage } from '../rules/turn-usage';
-import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界将驰';
@@ -58,8 +58,6 @@ const DISPLAY_NAME = '将驰';
 
 /** localVars key:最近一个正常开始的摸牌阶段所属玩家(被跳过时不设) */
 const NORMAL_KEY = '将驰/normalDrawPhase';
-/** localVars key:重铸的手牌 cardId */
-const CARD_KEY = '将驰/cardId';
 
 /** 询问 requestType */
 const ACTIVATE_RT = '界将驰/activate';
@@ -131,14 +129,8 @@ export function onInit(skill: Skill, state: GameState) {
       requireRequestType(s, ownerId, [ACTIVATE_RT, CHOOSE_RT, PICK_RT], {
         mismatchError: '当前不是将驰询问',
       }).error,
-    async (s, params) => {
-      const rt = currentRequestType(s, ownerId);
-      if (rt === PICK_RT) {
-        if (typeof params.cardId === 'string') {
-          s.localVars[CARD_KEY] = params.cardId;
-        }
-      }
-    },
+    // execute 无效果:所选重铸牌由 dispatch 写入等待型 atom 的 result,阶段结束 hook 直接读
+    async () => {},
   );
 
   // ── 阶段开始(摸牌) after-hook:标记正常开始的摸牌阶段 ──
@@ -211,20 +203,16 @@ export function onInit(skill: Skill, state: GameState) {
       // 无手牌可重铸 → 不发动(理论上不会到这里,询问②已跳过)
       return;
     }
-    delete ctx.state.localVars[CARD_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: PICK_RT,
-      target: ownerId,
-      prompt: {
-        type: 'useCard',
-        title: '将驰:选择一张手牌重铸',
-        cardFilter: { filter: () => true, min: 1, max: 1 },
-      },
-      timeout: TIMEOUT_SEC.triggerConfirm,
-    });
-    const cardId = ctx.state.localVars[CARD_KEY] as string | undefined;
-    delete ctx.state.localVars[CARD_KEY];
+    const cardId = firstCardIdOf(
+      await askResponse(ctx.state, PICK_RT, ownerId, {
+        prompt: {
+          type: 'useCard',
+          title: '将驰:选择一张手牌重铸',
+          cardFilter: { filter: () => true, min: 1, max: 1 },
+        },
+        timeout: TIMEOUT_SEC.triggerConfirm,
+      }),
+    );
     if (!cardId || !self.hand.includes(cardId)) {
       // 超时或 cardId 无效 → 不发动
       return;

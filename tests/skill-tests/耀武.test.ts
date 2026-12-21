@@ -241,8 +241,8 @@ describe('耀武', () => {
     });
   });
 
-  it('respond:合法 option 写入 localVars 并结算', async () => {
-    await harness.setup(buildState({ slashSuit: '♥' }));
+  it('respond:合法 option 被接受并结算(回复体力)', async () => {
+    await harness.setup(buildState({ slashSuit: '♥', p1Health: 2 }));
     const P1 = harness.player('P1');
     await P1.useCardAndTarget('杀', 'c1', [1]);
     P1.expectPending('请求回应');
@@ -250,7 +250,8 @@ describe('耀武', () => {
     await P1.respond('耀武', { option: 'recover' });
     await harness.waitForStable();
 
-    // 选择后 localVars 已清空(消费完毕)
-    expect(harness.state.localVars['耀武/选择结果']).toBeUndefined();
+    // 选「回复1点体力」→ 来源体力 2 → 3,不摸牌
+    expect(harness.state.players[0].health).toBe(3);
+    expect(harness.state.zones.deck).toEqual(['d1']);
   });
 });

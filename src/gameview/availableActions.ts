@@ -96,10 +96,11 @@ function computeValidTargets(
   seatIndex: number,
   targetFilter: TargetFilter | null,
   rules: PlayRules,
+  card?: Card,
 ): number[] {
   if (rules.selfTarget) return [seatIndex];
   if (!rules.needsTarget || !targetFilter) return [];
-  const selection = resolveTargetSelection(view, seatIndex, targetFilter);
+  const selection = resolveTargetSelection(view, seatIndex, targetFilter, card);
   return selection.targets ? selection.contract.candidates : [];
 }
 
@@ -227,6 +228,12 @@ function buildCardPlaySkeleton(
   const usedCardName = usedCardNameOfMessage({ skillId: action.skillId }, card);
   const cardConstraint = effectiveTargetCard(card, rawTargetFilter, usedCardName);
   const usedSlash = usedCardName === '杀' ? cardConstraint : undefined;
+  // 目标过滤的牌面上下文:普通出牌/转化用 cardConstraint(产出牌名);
+  // 替代出法(断粮/义绝,skillId≠牌名 → cardConstraint 为 undefined)用选中的原料牌:
+  // 距离等 per-card 目标过滤按原料牌面严格判定(与引擎 validate 读 params.cardId 同源),
+  // 否则 filter 第 3 参为 undefined 会退回宽松「激活即放行」。countsAsSlash:false 标记
+  // 它是代价/原料牌而非「正在使用的杀」,固定目标数技能(离间 min=max=2)上限不塌成 1。
+  const filterCard = cardConstraint ?? { ...card, countsAsSlash: false };
   // 出杀次数严格 per-card 校验:与引擎 validateCardUse.checkUsageLimit → canSlash(cardId)
   // 同判据(成略 弃牌花色 / 界弓骑 豁免花色按所选【杀】牌面判定);杀的 activeWhen 是无卡
   // 宽松门(viewCanSlash 存在性),这里对实际选中的牌收紧,已用满上限的非豁免花色杀不枚举。
@@ -236,7 +243,7 @@ function buildCardPlaySkeleton(
     ? withCardTargetFilter(seatIndex, rawTargetFilter, usedSlash)
     : null;
   // 算合法目标（allowSelf 时含自己）
-  const validTargets = computeValidTargets(view, seatIndex, targetFilter, rules);
+  const validTargets = computeValidTargets(view, seatIndex, targetFilter, rules, filterCard);
   // 需要目标但无合法目标(如距离不够),跳过此牌
   if (rules.needsTarget && !rules.selfTarget && validTargets.length === 0) return null;
   const message: EngineClientMessage = {
@@ -250,12 +257,12 @@ function buildCardPlaySkeleton(
   // 目标收尾(原尾部 flatMap 下沉,算一次):需要目标的 useCardAndTarget/selectTarget 型动作。
   let targetContext: ActionDetail | undefined;
   if (rules.needsTarget && targetFilter) {
-    const fin = finalizeTargetContract(view, seatIndex, targetFilter, cardConstraint, []);
+    const fin = finalizeTargetContract(view, seatIndex, targetFilter, filterCard, []);
     if (!fin) return null;
     message.params = { ...message.params, targets: fin.targets };
     targetProjection.targetSelection = fin.targetSelection;
     Object.assign(targetProjection, fin.projection);
-    targetContext = { targetFilter, card: cardConstraint };
+    targetContext = { targetFilter, card: filterCard };
   }
   return {
     message,
@@ -403,7 +410,13 @@ function buildTransformUseAction(
     ? withCardTargetFilter(seatIndex, rawCardTargetFilter, cardConstraint, slashContext)
     : null;
   // 算合法目标（allowSelf 时含自己，与 enumeratePlayActions 同模式）
-  const validTargets = computeValidTargets(view, seatIndex, cardTargetFilter, cardRules);
+  const validTargets = computeValidTargets(
+    view,
+    seatIndex,
+    cardTargetFilter,
+    cardRules,
+    cardConstraint,
+  );
   // 需要目标但无合法目标(如距离不够)→ 跳过该组合
   if (cardRules.needsTarget && !cardRules.selfTarget && validTargets.length === 0) return null;
   const ids = materials.map((c) => c.id);
@@ -922,6 +935,9 @@ export function enumerateAvailableActions(
       isMyTurn: view.currentPlayerIndex === seatIndex,
       phase: view.phase,
       pending: view.pending,
+      hasOtherBlockingPending: view.hasOtherBlockingPending,
+      // 与引擎 回合管理:end 的 validate 同源:已阵亡的当前回合角色不能结束回合
+      alive: view.players[seatIndex]?.alive === true,
     })
   ) {
     actions.push({

@@ -114,8 +114,8 @@ export function createHuangtianSkill(opts: HuangtianOptions) {
 
     onMount(skill: Skill, api: FrontendAPI) {
       const ownerId = skill.ownerId;
-      // 盟友的主动交牌 action。势力(群)与主公检查由后端 validate 处理
-      // (GameView 不暴露 faction,activeWhen 仅做能力范围内的 UI 过滤)。
+      // 盟友的主动交牌 action。势力(群)判据在注册范围(use action 只实例化在群势力盟友座次)与
+      // 后端 validate 两处;activeWhen 只做限一次与手牌过滤,不重复势力判断。
       api.defineAction('use', {
         label: displayName,
         style: 'primary',

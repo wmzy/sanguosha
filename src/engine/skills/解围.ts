@@ -30,11 +30,11 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { removeCard } from '../core/card-map';
 import { instantiateSkill } from './lifecycle';
 import { hasSkillModule } from './registry';
-import { DISTANCE_ATTACK_RANGE_KEY, PICK_RESULT_KEY } from '../rules/vars-keys';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { DISTANCE_ATTACK_RANGE_KEY } from '../rules/vars-keys';
+import { validatePickZoneParams } from './cards/_pickPanel';
 import { fieldCardIds, moveFieldCard } from '../flows/field-card';
 import { askPickTargetCard } from '../flows/pick-card-panel';
-import { currentRequestType, askConfirm, blockedByOtherPending, firstCardId, firstTarget, defineConfirmAction, shadowCardId, hasNullifyWindow, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, blockedByOtherPending, firstCardIdOf, firstTargetOf, defineConfirmAction, shadowCardId, hasNullifyWindow, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 // ── 效果①:装备→无懈可击 转化(影子 id/广播窗口判据走 skillRuntime 共享 helper) ──
@@ -49,9 +49,6 @@ const SOURCE_PLAYER_RT = '解围/source-player';
 const SOURCE_CARD_RT = '解围/source-card';
 const DEST_PLAYER_RT = '解围/dest-player';
 
-const DISCARD_KEY = '解围/discardCardId';
-const SOURCE_PLAYER_KEY = '解围/sourcePlayer';
-const DEST_PLAYER_KEY = '解围/destPlayer';
 /** 重入保护:效果②交互进行中时设为 true,防止嵌套触发 */
 const MOVING_FLAG = '解围/moving';
 
@@ -177,32 +174,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        return;
-      }
-      if (rt === DISCARD_RT) {
-        const id = firstCardId(params);
-        if (id) st.localVars[DISCARD_KEY] = id;
-        return;
-      }
-      if (rt === SOURCE_PLAYER_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[SOURCE_PLAYER_KEY] = t;
-        return;
-      }
-      if (rt === SOURCE_CARD_RT) {
-        // pickTargetCard respond: { zone, cardId, handIndex } → 选牌/结果(由 askPickTargetCard 读取)
-        writePickResult(st, params);
-        return;
-      }
-      if (rt === DEST_PLAYER_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[DEST_PLAYER_KEY] = t;
-        return;
-      }
-    },
+    async () => {},
   );
 
   // ═════════════════════════════════════════════════════════════
@@ -239,9 +211,8 @@ export function onInit(skill: Skill, state: GameState) {
       });
       if (!confirmed) return;
 
-      // 步骤 2:选弃置的手牌
-      delete ctx.state.localVars[DISCARD_KEY];
-      await applyAtom(ctx.state, {
+      // 步骤 2:选弃置的手牌(超时未选 → 不发动)
+      const discardResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: DISCARD_RT,
         target: ownerId,
@@ -255,21 +226,19 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
-      const discardCardId = ctx.state.localVars[DISCARD_KEY] as string | undefined;
-      delete ctx.state.localVars[DISCARD_KEY];
+      const discardCardId = firstCardIdOf(discardResponse?.result);
       if (!discardCardId || !self.hand.includes(discardCardId)) return;
 
       // 弃置
       await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [discardCardId], voluntary: true });
 
-      // 步骤 3:选源玩家(有场上牌的任意存活角色)
+      // 步骤 3:选源玩家(有场上牌的任意存活角色;超时未选 → 不发动)
       const playersWithCards = ctx.state.players.filter(
         (p) => p.alive && fieldCardIds(ctx.state, p.index).length > 0,
       );
       if (playersWithCards.length === 0) return;
 
-      delete ctx.state.localVars[SOURCE_PLAYER_KEY];
-      await applyAtom(ctx.state, {
+      const srcPlayerResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: SOURCE_PLAYER_RT,
         target: ownerId,
@@ -283,8 +252,7 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const srcPlayer = ctx.state.localVars[SOURCE_PLAYER_KEY] as number | undefined;
-      delete ctx.state.localVars[SOURCE_PLAYER_KEY];
+      const srcPlayer = firstTargetOf(srcPlayerResponse?.result);
       if (typeof srcPlayer !== 'number') return;
 
       // 步骤 4:选源牌(pickTargetCard 显示源玩家的装备/判定/手牌)。
@@ -293,7 +261,6 @@ export function onInit(skill: Skill, state: GameState) {
       const srcPlayerState = ctx.state.players[srcPlayer];
       if (!srcPlayerState?.alive || fieldCardIds(ctx.state, srcPlayer).length === 0) return;
 
-      delete ctx.state.localVars[PICK_RESULT_KEY];
       const selection = await askPickTargetCard(ctx.state, ownerId, srcPlayer, srcPlayerState, {
         requestType: SOURCE_CARD_RT,
         title: '解围:选择要移动的场上牌',
@@ -302,9 +269,8 @@ export function onInit(skill: Skill, state: GameState) {
       const srcCardId = selection?.cardId;
       if (!srcCardId) return;
 
-      // 步骤 5:选目标玩家
-      delete ctx.state.localVars[DEST_PLAYER_KEY];
-      await applyAtom(ctx.state, {
+      // 步骤 5:选目标玩家(超时未选 → 不移动)
+      const destPlayerResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: DEST_PLAYER_RT,
         target: ownerId,
@@ -318,8 +284,7 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const destPlayer = ctx.state.localVars[DEST_PLAYER_KEY] as number | undefined;
-      delete ctx.state.localVars[DEST_PLAYER_KEY];
+      const destPlayer = firstTargetOf(destPlayerResponse?.result);
       if (typeof destPlayer !== 'number') return;
 
       // 执行移动

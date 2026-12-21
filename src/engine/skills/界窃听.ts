@@ -30,7 +30,7 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { hasSkillModule } from './registry';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界窃听';
@@ -46,12 +46,8 @@ const TRIGGER_RT = `${SKILL_ID}/trigger`;
 const STEAL_OR_DRAW_RT = `${SKILL_ID}/stealOrDraw`;
 /** 询问 RT:夺装备路径下,选 target 装备区一张牌(pickTargetCard) */
 const PICK_EQUIP_RT = `${SKILL_ID}/pickEquip`;
-/** localVars:pickEquip 结果({zone,cardId}) */
-const PICK_RESULT_KEY = `${SKILL_ID}/pickResult`;
-/** localVars:暂存 turnPlayer 座次 */
+/** localVars:暂存 turnPlayer 座次(跨多步询问;respond validate 读) */
 const TURN_PLAYER_KEY = `${SKILL_ID}/turnPlayer`;
-/** localVars:暂存 choices 数(1/2) */
-const CHOICES_KEY = `${SKILL_ID}/choices`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -95,8 +91,7 @@ async function executeStealEquip(
   if (equipment.length === 0) return;
 
   // 弹选牌面板:owner 选一张 target 的装备
-  delete state.localVars[PICK_RESULT_KEY];
-  await applyAtom(state, {
+  const pickResponse = await applyAtom(state, {
     type: '请求回应',
     requestType: PICK_EQUIP_RT,
     target: ownerId,
@@ -112,11 +107,8 @@ async function executeStealEquip(
     timeout: TIMEOUT_SEC.selectCardOrTarget,
   });
 
-  const result = state.localVars[PICK_RESULT_KEY] as
-    | { zone?: string; cardId?: string }
-    | undefined;
-  delete state.localVars[PICK_RESULT_KEY];
-
+  // 与 validate 同读 zone/cardId;超时/无效 → 兜底第一件装备
+  const result = pickResponse?.result;
   const cardId =
     result?.zone === 'equipment' && typeof result.cardId === 'string'
       ? result.cardId
@@ -172,15 +164,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_EQUIP_RT) {
-        st.localVars[PICK_RESULT_KEY] = {
-          zone: params.zone,
-          cardId: params.cardId ?? null,
-        };
-      }
-    },
+    async () => {},
   );
 
   // ── 跟踪:造成伤害 after-hook(本回合 currentPlayer 是否对其他角色造过伤害)──
@@ -235,9 +219,8 @@ export function onInit(skill: Skill, state: GameState) {
     const choices = noDamage ? (noCardUse ? 2 : 1) : 0;
     if (choices === 0) return { kind: 'pass' };
 
-    // 暂存 turnPlayer / choices(跨多步询问)
+    // 暂存 turnPlayer(跨多步询问;respond validate 读)
     ctx.state.localVars[TURN_PLAYER_KEY] = turnPlayer;
-    ctx.state.localVars[CHOICES_KEY] = choices;
 
     // 询问:是否发动窃听?
     const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
@@ -251,14 +234,12 @@ export function onInit(skill: Skill, state: GameState) {
 
     if (!triggered) {
       delete ctx.state.localVars[TURN_PLAYER_KEY];
-      delete ctx.state.localVars[CHOICES_KEY];
       return { kind: 'pass' };
     }
 
     // 二次校验:turnPlayer / owner 仍存活
     if (!ctx.state.players[turnPlayer]?.alive || !ctx.state.players[ownerId]?.alive) {
       delete ctx.state.localVars[TURN_PLAYER_KEY];
-      delete ctx.state.localVars[CHOICES_KEY];
       return { kind: 'pass' };
     }
 
@@ -294,7 +275,6 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     delete ctx.state.localVars[TURN_PLAYER_KEY];
-    delete ctx.state.localVars[CHOICES_KEY];
     return { kind: 'pass' };
   });
 

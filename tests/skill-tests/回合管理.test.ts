@@ -25,6 +25,7 @@ import {
 import '../../src/engine/atoms';
 import type { Atom, Card, GameState } from '../../src/engine/types';
 import { findActionEntry } from '../../src/engine/core/skill';
+import { isHookSuppressed } from '../../src/engine/core/skill-suppression';
 import { registerSystemRespondActions } from '../../src/engine/skills/系统规则';
 
 const makePlayerBase = playerMakerStrict({ character: '主公' });
@@ -90,6 +91,35 @@ describe('回合管理', () => {
     P1.expectView((v) => {
       expect(v.phase).toBe('出牌');
     });
+  });
+
+  it('end:被「非锁定技失效」压制的回合角色仍能结束回合(出牌机制类技能不受压制)', async () => {
+    // 回归:界铁骑的压制曾对 回合管理 的阶段推进钩子同样生效——被压制的回合角色无论发多少次
+    // end 都停在出牌阶段(多种子契约测试实测:同一座次连续派发 回合管理:end 31 次回合不推进)。
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P1', hand: ['c1'], tags: ['界铁骑/非锁定技失效'] }),
+        makePlayer({ index: 1, name: 'P2', hand: [], skills: ['回合管理', '界铁骑'] }),
+      ],
+      cardMap: { c1: makeCard('c1', '杀', '♠', 'A') },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    for (let i = 0; i < 20; i++) {
+      const id = `d${i}`;
+      state.cardMap[id] = { ...makeCard(id, '杀', '♠', 'A') };
+      state.zones.deck.push(id);
+    }
+    await harness.setup(state);
+
+    // 压制范围只覆盖武将技:非锁定的武将技 hook 被压制,出牌机制类技能(回合管理)不受影响。
+    expect(isHookSuppressed(harness.state, 0, '强袭')).toBe(true);
+    expect(isHookSuppressed(harness.state, 0, '回合管理')).toBe(false);
+    expect(isHookSuppressed(harness.state, 0, '使用牌')).toBe(false);
+
+    await harness.player('P1').triggerAction('回合管理', 'end', {});
+    expect(harness.state.currentPlayerIndex).toBe(1);
+    expect(harness.state.phase).toBe('出牌');
   });
 
   it('弃牌阶段:手牌超上限 → 弃牌 pending 出现,弃完后推进下家', async () => {
@@ -430,6 +460,58 @@ describe('回合管理', () => {
     expect(harness.state.players[1].hand.length).toBe(2);
     void P1;
     void dispatch;
+  });
+
+  it('当前回合角色在自己的出牌阶段阵亡(强袭失去体力致死、无人救)→ 回合立即结束,不再给死者重建出牌窗口', async () => {
+    // 回归背景:出牌窗口循环只看 phase 与 currentPlayerIndex,不看存活——当前回合角色在自己回合内
+    // 阵亡后仍被重建「出牌窗口」,而死者的 pending 不投影给任何客户端、引擎对其动作一律拒绝,
+    // 只能等到窗口超时(多种子契约测试实测:对已死座次派发 强袭:use 被拒「你已死亡」)。
+    const state: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P1', hand: [], skills: ['强袭', '回合管理'], health: 1 }),
+        makePlayer({ index: 1, name: 'P2', hand: [], skills: ['回合管理'] }),
+        makePlayer({ index: 2, name: 'P3', hand: [], skills: ['回合管理'] }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '摸牌',
+    });
+    for (let i = 0; i < 20; i++) {
+      const id = `d${i}`;
+      state.cardMap[id] = {
+        id,
+        name: '杀',
+        suit: '♠',
+        color: '黑',
+        rank: String(i + 1),
+        type: '基本牌',
+      };
+      state.zones.deck.push(id);
+    }
+    await harness.setup(state);
+    const { applyAtom } = await import('../../src/engine/core/apply');
+    const { fireTimeoutAndWait } = await import('../engine-harness');
+
+    // 从摸牌阶段推进到出牌 → 出牌窗口循环启动
+    await applyAtom(harness.state, { type: '阶段结束', player: 0, phase: '摸牌' });
+    await harness.waitForStable();
+    expect(harness.state.phase).toBe('出牌');
+    expect(harness.state.pendingSlots.has(0)).toBe(true);
+
+    // 强袭以失去体力为代价,1 体力 → 濒死;无人有桃,求桃窗口逐个超时
+    await harness.player('P1').triggerAction('强袭', 'use', { cost: 'hp', target: 1 });
+    for (let i = 0; i < 8 && harness.state.players[0].alive; i++) {
+      await fireTimeoutAndWait(harness.state);
+    }
+    expect(harness.state.players[0].alive).toBe(false);
+
+    // 回合已结束:轮到下家(逆时针下家 = 座次 2)出牌,死者没有残留的出牌窗口
+    expect(harness.state.currentPlayerIndex).toBe(2);
+    expect(harness.state.phase).toBe('出牌');
+    expect(harness.state.pendingSlots.has(0)).toBe(false);
+    expect(harness.state.pendingSlots.has(2)).toBe(true);
+    // 强袭先支付代价(失去体力)再造成伤害:发动者濒死阵亡,伤害没有结算
+    expect(harness.state.players[1].health).toBe(4);
   });
 });
 

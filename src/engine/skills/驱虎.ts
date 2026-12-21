@@ -19,7 +19,7 @@ import { registerRankUseAction, defineRankUseAction } from '../flows/rank';
 import { activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
-import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -52,8 +52,7 @@ export function onInit(skill: Skill, state: GameState) {
         return;
       }
 
-      delete st.localVars['驱虎/victim'];
-      await applyAtom(st, {
+      const victimResponse = await applyAtom(st, {
         type: '请求回应',
         requestType: '驱虎/选目标',
         target: from,
@@ -67,8 +66,9 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const victim = st.localVars['驱虎/victim'] as number | undefined;
-      delete st.localVars['驱虎/victim'];
+      // 与 validate 同读 params.target(超时未选 → 不造成伤害)
+      const rawVictim = victimResponse?.result?.target;
+      const victim = typeof rawVictim === 'number' ? rawVictim : undefined;
       if (typeof victim === 'number' && st.players[victim]?.alive && victim !== target) {
         if (inAttackRange(st, target, victim)) {
           await runDamageFlow(st, target, victim, 1);
@@ -114,12 +114,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
         return '当前不是驱虎回应';
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const reqType = currentRequestType(st, pid);
-        if (reqType === '驱虎/选目标') {
-          st.localVars['驱虎/victim'] = params.target;
-        }
-      },
+      async () => {},
     );
   }
 

@@ -5,8 +5,8 @@ import type { HookResult, Skill, GameState, SkillModule } from '../types';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { equippedWeaponIs } from '../util/player-query';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -15,9 +15,9 @@ export function createSkill(id: string, ownerId: number): Skill {
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  // respond:被询问时回应。按 requestType 分两步:
-  //   '寒冰剑/confirm' → 结果经等待型 atom result 传递
-  //   '寒冰剑/选牌'    → 设 localVars[PICK_RESULT_KEY](由 选牌面板.ts 读取)
+  // respond:被询问时回应。按 requestType 分两步(结果均经等待型 atom 的 result 传递):
+  //   '寒冰剑/confirm' → 接受 choice/confirmed 布尔
+  //   '寒冰剑/选牌'    → 校验 zone + cardId/handIndex(同过河拆桥/顺手牵羊)
   registerAction(
     state,
     skill.id,
@@ -34,12 +34,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (state, params) => {
-      const requestType = currentRequestType(state, ownerId);
-      if (requestType === '寒冰剑/选牌') {
-        writePickResult(state, params);
-      }
-    },
+    async () => {},
   );
 
   registerBeforeHook(

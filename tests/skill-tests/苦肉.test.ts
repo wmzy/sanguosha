@@ -23,6 +23,7 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { validateClientMessage } from '../../src/engine/index';
 import { createGameState } from '../../src/engine/types';
 import type { Faction, Json } from '../../src/engine/types';
 
@@ -220,6 +221,31 @@ describe('苦肉', () => {
     expect(state.players[0].alive).toBe(false);
     // 阵亡后苦肉后续摸牌不再执行(if alive 守卫)
     expect(state.players[0].hand.length).toBe(0);
+  });
+
+  it('负面: 非自己回合 / 非出牌阶段 → 不可发动(与前端 defaultPlayActive 同源)', async () => {
+    // 回归背景:validate 此前不查回合归属 / 阶段 / 阻塞 pending,手工构造的消息可以在他人回合发动苦肉。
+    await setup(4);
+    const rejectionOf = () =>
+      validateClientMessage(harness.state, {
+        skillId: '苦肉',
+        actionType: 'use',
+        ownerId: 0,
+        params: {},
+        baseSeq: harness.state.seq,
+      });
+
+    // 基线:自己的出牌阶段合法
+    expect(rejectionOf()).toBeNull();
+    const phase = harness.state.phase;
+    harness.state.phase = '弃牌';
+    expect(rejectionOf()?.reason).toBe('只能在出牌阶段使用');
+    harness.state.phase = phase;
+    const current = harness.state.currentPlayerIndex;
+    harness.state.currentPlayerIndex = 1;
+    expect(rejectionOf()?.reason).toBe('只能在你的回合使用');
+    harness.state.currentPlayerIndex = current;
+    expect(rejectionOf()).toBeNull();
   });
 
   it('负面: 已死亡→不可发动(validate 拒绝:player is dead)', async () => {

@@ -30,7 +30,7 @@ import { applyAtom } from '../core/apply';
 import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, requireRequestType, firstTargetOf } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界绝策';
@@ -39,7 +39,6 @@ const DISPLAY_NAME = '绝策';
 const CONFIRM_RT = '界绝策/confirm';
 
 const CHOOSE_RT = '界绝策/choose';
-const CHOSEN_KEY = '界绝策/target';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -80,13 +79,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CHOOSE_RT) {
-        const targets = params.targets as number[] | undefined;
-        if (Array.isArray(targets) && targets.length === 1) st.localVars[CHOSEN_KEY] = targets[0];
-      }
-    },
+    async () => {},
   );
 
   // ── 结束阶段开始 → 询问李儒是否发动 ──
@@ -124,8 +117,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
 
       // 2) 询问选目标(合法:其他存活角色且手牌数 ≤ 自己)
-      delete st.localVars[CHOSEN_KEY];
-      await applyAtom(st, {
+      const chooseResponse = await applyAtom(st, {
         type: '请求回应',
         requestType: CHOOSE_RT,
         target: ownerId,
@@ -141,8 +133,7 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
-      const chosen = st.localVars[CHOSEN_KEY] as number | undefined;
-      delete st.localVars[CHOSEN_KEY];
+      const chosen = firstTargetOf(chooseResponse?.result);
       if (typeof chosen !== 'number') return; // 超时 → 放弃
       if (!st.players[chosen]?.alive) return;
 

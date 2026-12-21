@@ -41,12 +41,11 @@ import { registerSlashExemptor } from '../rules/slash-quota';
 import { setPlayerVarUsage, projectTurnUsage } from '../rules/turn-usage';
 import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import type { SkillModule } from '../types';
-import { PICK_RESULT_KEY, GONGQI_ACTIVE_VIEW_KEY, SLASH_EXEMPT_SUIT_KEY } from '../rules/vars-keys';
+import { GONGQI_ACTIVE_VIEW_KEY, SLASH_EXEMPT_SUIT_KEY } from '../rules/vars-keys';
 import {
   askConfirm,
   askResponse,
   firstTargetOf,
-  currentRequestType,
   engineCanPlayNowReason,
   defineConfirmAction,
   requireRequestType,
@@ -187,23 +186,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (check.error) return check.error;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      if (currentRequestType(st, ownerId) !== PICK_CARD_RT) return;
-      // 选牌面板结果(与过河拆桥/反馈共用 '选牌/结果' 契约)
-      const zone = params.zone;
-      if (zone === 'equipment') {
-        if (typeof params.cardId !== 'string') return;
-      } else if (zone === 'hand') {
-        if (typeof params.handIndex !== 'number') return;
-      } else {
-        return;
-      }
-      st.localVars[PICK_RESULT_KEY] = {
-        zone: params.zone,
-        cardId: params.cardId ?? null,
-        handIndex: params.handIndex ?? null,
-      };
-    },
+    async () => {},
   );
 }
 

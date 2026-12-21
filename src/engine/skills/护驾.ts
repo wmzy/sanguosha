@@ -281,7 +281,7 @@ export function createHujiaSkill(opts: HujiaOptions) {
           // 魏势力角色收到"是否令曹操摸牌"询问 → confirm
           if (atom.type === '请求回应' && atom.requestType === REQUEST_TYPE) return true;
         }
-        // 势力检查由后端 validate 处理(GameView 不暴露 faction)
+        // 势力检查由后端 validate 处理(势力判据在注册范围与 validate 两处,视图层不重复)
         return false;
       },
     });

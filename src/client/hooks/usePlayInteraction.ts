@@ -462,10 +462,18 @@ export function usePlayInteraction(
 
   // 普通选牌:离开自由出牌窗口(回合结束/弃牌/阻塞询问)时清空,避免「取消选择」残留。
   useEffect(() => {
-    if (isFreePlayWindow({ isMyTurn, phase: view.phase, pending })) return;
+    if (
+      isFreePlayWindow({
+        isMyTurn,
+        phase: view.phase,
+        pending,
+        hasOtherBlockingPending: view.hasOtherBlockingPending,
+      })
+    )
+      return;
     setSelectedCardId(null);
     setSelectedTarget(null);
-  }, [isMyTurn, view.phase, pending]);
+  }, [isMyTurn, view.phase, view.hasOtherBlockingPending, pending]);
 
   // 选中牌已不在手牌(被打出/被偷/视图更新移除,或误点装备区装备)时清空,
   // 避免 selectedCardId 指向已不存在的牌 → 「取消选择」按钮残留却无牌高亮。

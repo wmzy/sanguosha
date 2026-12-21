@@ -17,7 +17,7 @@
 import type { GameState, Json } from '../types';
 import { applyAtom } from '../core/apply';
 import { discardJudgeZoneCard, obtainJudgeZoneCard } from '../core/judge-zone';
-import { PICK_RESULT_KEY, getPickResult } from '../rules/vars-keys';
+import { pickResultOf } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 把目标手牌的当前顺序作为「设置手牌顺序」条目追加到 actionLog 末尾(面板打开时刻)。
@@ -165,11 +165,11 @@ export async function askPickTargetCard(
       : {}),
     timeout: TIMEOUT_SEC.selectCardOrTarget,
   };
-  await applyAtom(state, pickAtom);
+  const settled = await applyAtom(state, pickAtom);
 
-  // 读取使用者选择
-  const result = getPickResult(state.localVars);
-  delete state.localVars[PICK_RESULT_KEY];
+  // 读取使用者选择:等待型 atom 的结果在返回值 result(respond 的 params;超时 / 跳过 /
+  // execute 抛错 → null),形状不符与「未回应」同义(→ 兜底或「未选到」)。
+  const result = pickResultOf(settled?.result);
   // 无兜底(解围选源牌):超时未回应 → 视为未选
   if (result === undefined && !hasTimeoutFallback) return undefined;
 
@@ -199,6 +199,9 @@ export async function askPickTargetCard(
   }
   if (zone === 'judge') {
     const cardId = (result?.cardId ?? fallback.cardId) as string;
+    // 校验:必须是面板下发的判定区候选(includeJudge=false 的面板候选为空,同 equipment 的
+    // 候选校验),且仍在该角色判定区。
+    if (!judge.some((j) => j.cardId === cardId)) return undefined;
     const trick = targetPlayer.pendingTricks.find((t) => t.card.id === cardId);
     if (!trick) return undefined;
     return { zone: 'judge', cardId };

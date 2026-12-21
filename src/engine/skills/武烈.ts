@@ -5,7 +5,7 @@
 // 时机:阶段开始(回合结束) after-hook —— 孙坚的结束阶段开始。
 // 流程:
 //   1. 限定技未用 + 孙坚存活 + 体力≥1 + 有其他存活角色 → 询问孙坚是否发动。
-//   2. 确认发动 → 询问失去N点体力(1..当前体力,通过 hpCount 参数回复)。
+//   2. 确认发动 → 询问失去N点体力(1..当前体力,chooseOption 回应;兼容 hpCount 键)。
 //   3. 询问选 N 名其他角色(可选目标数 clamp 到存活其他角色数 targetCount)。
 //   4. 标记限定技已用(player.vars['武烈/used'],整局一次,不被 回合结束 清理)。
 //   5. 失去 N 点体力(可能进入濒死;若孙坚失血致死且无人救援,后续不发标记)。
@@ -20,7 +20,7 @@
 //   - 失去任意点体力:N ∈ [1, 当前体力];N=当前体力会令孙坚进入濒死(求桃)。
 //   - 等量其他角色各获1个「烈」:目标数 = min(N, 存活其他角色数)。
 //   - 防止伤害 before-hook 作用于任意持有「烈」的角色(不限孙坚的「烈」来源)。
-//   - N 路由通过 params.hpCount(prompt 是 confirm 样式,前端可定制数字选择器)。
+//   - N 路由通过 chooseOption 的 option(兼容直接传数字的 params.hpCount)。
 //
 // 模式参考:闭月(结束阶段 after-hook)、天香(造成伤害 before-hook cancel)。
 import type {
@@ -34,7 +34,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType, askConfirm, currentRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, numberOptionOf, requireRequestType, targetsOf } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = '武烈/used';
@@ -42,8 +42,8 @@ const CONFIRM_RT = '武烈/confirm';
 const HP_RT = '武烈/hp';
 const CHOOSE_RT = '武烈/choose';
 
+/** localVars key:CHOOSE_RT 期望目标数(等待方写 → respond validate 读的侧信道) */
 const HP_KEY = '武烈/hpCount';
-const CHOSEN_KEY = '武烈/targets';
 const LIE_MARK_ID = '武烈/烈';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -89,19 +89,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === HP_RT) {
-        // chooseOption 提交 { option: 'N' };未回应/超时由 onTimeout 兜底,不默认失血
-        const raw = typeof params.option === 'string' ? Number(params.option) : params.hpCount;
-        if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1) {
-          st.localVars[HP_KEY] = raw;
-        }
-      } else if (rt === CHOOSE_RT) {
-        const targets = params.targets as number[] | undefined;
-        if (Array.isArray(targets)) st.localVars[CHOSEN_KEY] = targets;
-      }
-    },
+    async () => {},
   );
 
   // ── 阶段开始(回合结束) after-hook:孙坚的结束阶段 ──
@@ -137,11 +125,7 @@ export function onInit(skill: Skill, state: GameState) {
       // 2) 询问失去 N 点体力(1..min(当前体力, 可选目标数));
       //    X=N:失去的每点体力须对应1名获「烈」目标,故上限 clamp 到存活其他角色数。
       const maxN = Math.min(self.health, otherAlive.length);
-      delete st.localVars[HP_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: HP_RT,
-        target: ownerId,
+      const hpResult = await askResponse(st, HP_RT, ownerId, {
         prompt: {
           type: 'chooseOption',
           title: `武烈:失去几点体力?(1-${maxN})`,
@@ -154,19 +138,17 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
-      const n = st.localVars[HP_KEY] as number | undefined;
-      delete st.localVars[HP_KEY];
-      if (typeof n !== 'number' || n < 1 || n > maxN) return; // 无效/超时 → 放弃
+      // 回应形态:chooseOption {option:'N'} 优先,兼容直接传数字 hpCount 的调用方
+      const n =
+        numberOptionOf(hpResult) ??
+        (typeof hpResult?.hpCount === 'number' ? hpResult.hpCount : undefined);
+      if (n === undefined || n < 1 || n > maxN) return; // 无效/超时 → 放弃
 
       // 3) 询问选 N 名其他角色(clamp 到存活其他角色数)
       const targetCount = Math.min(n, otherAlive.length);
-      delete st.localVars[CHOSEN_KEY];
-      // 注意:HP_KEY 同时供 CHOOSE_RT 校验读取,故在此保留(选择阶段仍需对照)
+      // 注意:HP_KEY 同时供 CHOOSE_RT 校验读取(等待方→validate 侧信道),故在此保留
       st.localVars[HP_KEY] = targetCount;
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: CHOOSE_RT,
-        target: ownerId,
+      const chooseResult = await askResponse(st, CHOOSE_RT, ownerId, {
         prompt: {
           type: 'choosePlayer',
           title: `武烈:选择 ${targetCount} 名其他角色(各获1个「烈」标记)`,
@@ -176,10 +158,9 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      const chosen = st.localVars[CHOSEN_KEY] as number[] | undefined;
-      delete st.localVars[CHOSEN_KEY];
+      const chosen = targetsOf(chooseResult);
       delete st.localVars[HP_KEY];
-      if (!Array.isArray(chosen) || chosen.length !== targetCount) return;
+      if (chosen.length !== targetCount) return;
 
       // 4) 标记限定技已使用(失去体力前先标记,即便后续致死也算用过)
       st.players[ownerId].vars[USED_KEY] = true;

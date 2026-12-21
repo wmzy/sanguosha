@@ -32,10 +32,9 @@ describe('流离:成为杀的目标时转移', () => {
   // ─────────────────────────────────────────────────────────────
   // 用例 1:P1 发动流离(confirm)→ 流离/chooseTarget pending 出现
   // ─────────────────────────────────────────────────────────────
-  // 已知设计:流离/chooseTarget 的 prompt 是 choosePlayer 类型,
-  // 当前 dispatch respond 路径未实现 choosePlayer 的 target 写入
-  // (localVars['流离/target'] 始终 undefined)。
-  // 本测试只验证 confirm 阶段成功 + chooseTarget pending 创建。
+  // 流离/chooseTarget 的 prompt 是 choosePlayer 类型;目标选择结果经等待型 atom 的
+  // result 通道交给 hook(不再走 localVars 中继)。
+  // 本测试验证 confirm 阶段成功 + chooseTarget pending 创建。
   it('用例1:P1 发动流离(confirm)→ 流离/chooseTarget pending 出现', async () => {
     const slash: Card = { id: 'k1', name: '杀', suit: '♠', color: '黑', rank: '7', type: '基本牌' };
     const discard1: Card = {
@@ -271,7 +270,9 @@ describe('流离:成为杀的目标时转移', () => {
       params: { target: 3 },
       baseSeq: state.seq,
     });
-    expect(state.localVars['流离/target']).toBeUndefined();
+    // 被拒后询问仍停在 流离/chooseTarget,未推进到下一阶段
+    const stillChoosing = [...state.pendingSlots.values()][0];
+    expect((stillChoosing.atom as { requestType?: string }).requestType).toBe('流离/chooseTarget');
 
     // 合法目标放行 → 进入 流离/pickDiscard 选牌询问
     await dispatchAndWait(state, {
@@ -284,7 +285,7 @@ describe('流离:成为杀的目标时转移', () => {
     const pickSlot = [...state.pendingSlots.values()][0];
     expect((pickSlot.atom as { requestType?: string }).requestType).toBe('流离/pickDiscard');
 
-    // 选择弃置 d1 → 弃 d1、杀帧目标转移,target 消费后清除
+    // 选择弃置 d1 → 弃 d1、杀帧目标转移到 P2(P1 不受伤,P2 受伤)
     await dispatchAndWait(state, {
       skillId: '流离',
       actionType: 'respond',
@@ -292,10 +293,10 @@ describe('流离:成为杀的目标时转移', () => {
       params: { cardIds: [discard1.id] },
       baseSeq: state.seq,
     });
-    expect(state.localVars['流离/target']).toBeUndefined(); // 消费后清除
-    expect(state.localVars['流离/discard']).toBeUndefined(); // 弃牌选择消费后清除
     expect(state.players[1].hand).not.toContain(discard1.id);
     expect(state.zones.discardPile).toContain(discard1.id);
+    expect(state.players[1].health).toBe(4);
+    expect(state.players[2].health).toBe(3);
   });
 
   // ─────────────────────────────────────────────────────────────
@@ -411,9 +412,15 @@ describe('流离:成为杀的目标时转移', () => {
     // 停在 pickDiscard;超时不回应
     await fireTimeoutAndWait(state);
 
-    // 代价未支付:手牌保留、无转移,P1 成为杀目标(P1 无闪回应则受伤)
+    // 代价未支付:手牌保留、无转移,杀仍指向 P1(进入 询问闪 而非转移给 P2)
     expect(state.players[1].hand).toContain(dodge.id);
-    expect(state.localVars['流离/target']).toBeUndefined();
+    expect(state.players[2].health).toBe(4);
+    const pendingAtom = [...state.pendingSlots.values()][0].atom as {
+      type?: string;
+      target?: number;
+    };
+    expect(pendingAtom.type).toBe('询问闪');
+    expect(pendingAtom.target).toBe(1);
   });
 
   // ─────────────────────────────────────────────────────────────
@@ -482,10 +489,11 @@ describe('流离:成为杀的目标时转移', () => {
       baseSeq: state.seq,
     });
 
-    // 代价已支付:弃 d1、杀帧目标转移到 P2
+    // 代价已支付:弃 d1、杀帧目标转移到 P2(P1 不受伤,P2 承受 1 点伤害)
     expect(state.players[1].hand).not.toContain(discard1.id);
     expect(state.zones.discardPile).toContain(discard1.id);
-    expect(state.localVars['流离/target']).toBeUndefined(); // 消费后清除
+    expect(state.players[1].health).toBe(4);
+    expect(state.players[2].health).toBe(3);
   });
 
   it('用例7:pickDiscard 收到 {}(不回应)立即视为未支付代价', async () => {
@@ -539,9 +547,15 @@ describe('流离:成为杀的目标时转移', () => {
       baseSeq: state.seq,
     });
 
-    // 未支付:手牌保留、无转移;询问已结束(无需等超时)
+    // 未支付:手牌保留、无转移;选牌询问已结束(无需等超时),杀仍指向 P1
     expect(state.players[1].hand).toContain(dodge.id);
-    expect(state.localVars['流离/target']).toBeUndefined();
+    expect(state.players[2].health).toBe(4);
+    const pendingAtom = [...state.pendingSlots.values()][0].atom as {
+      type?: string;
+      target?: number;
+    };
+    expect(pendingAtom.type).toBe('询问闪');
+    expect(pendingAtom.target).toBe(1);
     expect(
       [...state.pendingSlots.values()].some(
         (s) => (s.atom as { requestType?: string }).requestType === '流离/pickDiscard',

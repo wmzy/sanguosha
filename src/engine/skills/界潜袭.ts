@@ -50,8 +50,9 @@ import {
 import type { SkillModule } from '../types';
 import {
   askConfirm,
-  currentRequestType,
+  askResponse,
   defineConfirmAction,
+  firstCardIdOf,
   requireRequestType,
   toPromptCards,
 } from '../util/skillRuntime';
@@ -59,9 +60,6 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界潜袭';
 const DISPLAY_NAME = '潜袭';
-
-/** localVars:owner 选中的展示牌 cardId。 */
-const PICK_KEY = `${SKILL_ID}/pickedCard`;
 
 /** requestType 常量。 */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
@@ -149,12 +147,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const reqType = currentRequestType(st, ownerId);
-      if (reqType === PICK_RT) {
-        st.localVars[PICK_KEY] = params.cardId;
-      }
-    },
+    // execute 无效果:选中的展示牌由 dispatch 写入等待型 atom 的 result,阶段开始 hook 直接读
+    async () => {},
   );
 
   // ── 阶段开始(准备) after-hook:潜袭主逻辑 ──
@@ -189,11 +183,7 @@ export function onInit(skill: Skill, state: GameState) {
     }
     const cards = toPromptCards(ctx.state, self.hand);
 
-    delete ctx.state.localVars[PICK_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: PICK_RT,
-      target: ownerId,
+    const pickResult = await askResponse(ctx.state, PICK_RT, ownerId, {
       prompt: {
         type: 'pickProcessingCard',
         title: '潜袭:选择一张手牌展示(距离1的其他角色本回合不能使用/打出同色手牌,你用此牌造伤+1)',
@@ -203,12 +193,11 @@ export function onInit(skill: Skill, state: GameState) {
     });
 
     // 读取 owner 选择(超时兜底:选手牌第一张,不放弃展示机会)
-    let pickedId = ctx.state.localVars[PICK_KEY] as string | undefined;
+    let pickedId = firstCardIdOf(pickResult);
     const ownerHand = ctx.state.players[ownerId]?.hand ?? [];
     if (!pickedId || !ownerHand.includes(pickedId)) {
       pickedId = ownerHand[0];
     }
-    delete ctx.state.localVars[PICK_KEY];
 
     const pickedCard = pickedId ? ctx.state.cardMap[pickedId] : undefined;
     if (!pickedCard) {

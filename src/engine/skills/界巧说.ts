@@ -41,7 +41,7 @@ import { registerAfterHook } from '../core/skill';
 import { registerTrickBlocker } from '../rules/trick-quota';
 import { registerSlashTargetProvider } from '../rules/slash-target';
 import type { SkillModule } from '../types';
-import { slashTargetKey } from '../rules/vars-keys';
+import { slashTargetKey, trickBlockedKey } from '../rules/vars-keys';
 
 const SKILL_ID = '界巧说';
 const DISPLAY_NAME = '巧说';
@@ -52,6 +52,8 @@ const WIN_NEXT_VAR = '巧说/winNext';
 const LOST_VAR = '巧说/lost';
 /** 杀目标数 view 投影 key:赢后下一张杀可多指定一个目标(前端 viewSlashTargetMax 读 '杀/target/' 前缀叠加)。 */
 const SLASH_TARGET_TU = slashTargetKey('界巧说');
+/** 没赢效果 view 投影 key:本回合不能使用普通锦囊牌(use-card 的 activeWhen 经 viewTrickBlocked 读)。 */
+const TRICK_BLOCKED_TU = trickBlockedKey('界巧说');
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -94,11 +96,12 @@ export function onInit(skill: Skill, state: GameState) {
       st.turn.vars[WIN_NEXT_VAR] = from;
       await projectTurnUsage(st, from, SLASH_TARGET_TU, 1);
     },
-    // 没赢:本回合不能使用锦囊牌(由 trickBlocker + validateUseCard 落实)
-    // state 存座次、view 投影 true → 同上走 projectTurnUsage。
+    // 没赢:本回合不能使用普通锦囊牌(由 trickBlocker + validateUseCard 落实)
+    // state 存座次、view 投影真值 → 分开写;投影走注册表 '锦囊/blocked/' 前缀键,
+    // use-card 的 activeWhen 经 viewTrickBlocked 同源判据拦住普通锦囊牌的 use(否则枚举出必拒)。
     onLose: async (st, from) => {
       st.turn.vars[LOST_VAR] = from;
-      await projectTurnUsage(st, from, LOST_VAR, true);
+      await projectTurnUsage(st, from, TRICK_BLOCKED_TU, true);
     },
     respondMismatchError: '当前不是巧说回应',
   });

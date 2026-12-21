@@ -23,12 +23,11 @@ import { popFrame, pushFrame } from '../core/frame';
 import { inAttackRange } from '../rules/distance';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { pickRandom } from '../util/rng';
-import { firstTarget, requireRequestType } from '../util/skillRuntime';
+import { askResponse, firstTarget, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '掣政/选目标';
-const CHOOSE_KEY = '掣政/所选目标';
 const USED_KEY = '掣政/出牌数'; // turn.vars key
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -101,11 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (targets.length === 1) {
       chosen = targets[0];
     } else {
-      delete st.localVars[CHOOSE_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: CHOOSE_RT,
-        target: ownerId,
+      const pickResult = await askResponse(st, CHOOSE_RT, ownerId, {
         prompt: {
           type: 'choosePlayer',
           title: '掣政:你本阶段用牌数不足,选择一名角色弃置其一张牌',
@@ -117,9 +112,8 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      const picked = st.localVars[CHOOSE_KEY] as number | undefined;
-      delete st.localVars[CHOOSE_KEY];
-      if (typeof picked !== 'number' || !targets.includes(picked)) {
+      const picked = firstTargetOf(pickResult);
+      if (picked === undefined || !targets.includes(picked)) {
         await popFrame(st);
         return;
       }
@@ -165,10 +159,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (inAttackRange(st, t, ownerId)) return '只能选择攻击范围内不包含你的角色';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const t = firstTarget(params);
-      if (typeof t === 'number') st.localVars[CHOOSE_KEY] = t;
-    },
+    async () => {},
   );
 
 }

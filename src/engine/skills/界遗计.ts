@@ -9,16 +9,13 @@
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
-import { IJI_ALLOCATION_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-// 内部 requestType/localVars 键名保持原前缀「遗计/」,不改为「界遗计/」
+// 内部 requestType 键名保持原前缀「遗计/」,不改为「界遗计/」
 const CONFIRM_RT = '界遗计/giveConfirm'; // 界郭嘉:是否交牌
 const GIVE_RT = '界遗计/giveCard'; // 界郭嘉:选牌+选目标(至多 2 张给至多 2 人)
-
-const ALLOC_KEY = IJI_ALLOCATION_KEY;
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
 
@@ -72,13 +69,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === GIVE_RT) {
-        st.localVars[ALLOC_KEY] =
-          (params.allocation) ?? null;
-      }
-    },
+    async () => {},
   );
 
   // ── 遗计在濒死被救后才发动:挂在「伤害结算结束后」(时机8),濒死检查在时机7完成。 ──
@@ -112,9 +103,8 @@ export function onInit(skill: Skill, state: GameState) {
         continue;
       }
 
-      // 4) 选至多两张手牌 + 选至多两名其他存活角色
-      delete ctx.state.localVars[ALLOC_KEY];
-      await applyAtom(ctx.state, {
+      // 4) 选至多两张手牌 + 选至多两名其他存活角色(超时未选 → 不交牌)
+      const allocResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: GIVE_RT,
         target: ownerId,
@@ -133,8 +123,7 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const allocation = ctx.state.localVars[ALLOC_KEY] as Allocation | null;
-      delete ctx.state.localVars[ALLOC_KEY];
+      const allocation = allocResponse?.result?.allocation as Allocation | undefined;
 
       // 5) 给予牌(再次校验,防止状态变化)
       if (!Array.isArray(allocation) || allocation.length === 0) continue;

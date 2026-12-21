@@ -13,8 +13,9 @@
 //        · 不同 → 请求回应(choosePlayer)选攻击范围内包含自己的角色 →
 //          runPickTargetCardPanel 弃置该角色区域一张牌(discard 模式)
 //      两步"你可以"均为可选;不选则牌留在牌堆顶。
-//   3. respond action 处理三种 requestType(confirm/target/discard);confirm/discard 结果经等待型
-//      atom result 传递,target 分支仍按当前 pending 写 localVars(供共享选目标流程读取)。
+//   3. respond action 处理三种 requestType(confirm/target/discard);三者结果均经等待型
+//      atom result 传递(hook 用 askConfirm / askChooseTarget / runPickTargetCardPanel 读取,
+//      见 flows/pick-card-panel.ts)。
 //
 // 类别判断:cardMap 的 type 字段(基本牌/锦囊牌/装备牌)。
 // "交给一名角色"含自己(FAQ 明确)。
@@ -24,13 +25,9 @@ import { registerAction, registerAfterHook } from '../core/skill';
 import { peekTop } from '../core/deck';
 import { inAttackRange } from '../rules/distance';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { askChooseTarget, askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
-
-/** localVars keys */
-
-const TARGET_KEY = '涯角/target';
 
 /** 请求回应 requestTypes */
 const CONFIRM_RT = '涯角/confirm';
@@ -72,15 +69,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === TARGET_RT) {
-        st.localVars[TARGET_KEY] = params.target ?? null;
-      } else if (rt === DISCARD_RT) {
-        // pickTargetCard 选牌结果:由 选牌面板.ts 的 runPickTargetCardPanel 读取
-        writePickResult(st, params);
-      }
-    },
+    async () => {},
   );
 
   // ── after hook:回合外使用/打出手牌后 ──
@@ -118,22 +107,12 @@ export function onInit(skill: Skill, state: GameState) {
     const sameType = playedCard?.type === topCard?.type;
 
     if (sameType) {
-      // 类别相同:询问将牌堆顶牌交给哪名角色(含自己)
-      delete ctx.state.localVars[TARGET_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: TARGET_RT,
-        target: ownerId,
-        prompt: {
-          type: 'choosePlayer',
-          title: '涯角:将牌堆顶牌交给一名角色',
-          min: 1,
-          max: 1,
-          filter: (view, target) => view.players[target]?.alive === true,
-        },
+      // 类别相同:询问将牌堆顶牌交给哪名角色(含自己;未回应 → 不给)
+      const giveTarget = await askChooseTarget(ctx.state, TARGET_RT, ownerId, {
+        title: '涯角:将牌堆顶牌交给一名角色',
+        filter: (view, target) => view.players[target]?.alive === true,
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const giveTarget = ctx.state.localVars[TARGET_KEY] as number | null;
       if (typeof giveTarget === 'number') {
         // 用摸牌 atom 将牌堆顶牌交给目标(摸牌的 toViewEvents 含完整牌信息,
         // 移动牌 牌堆→手牌 的视图事件缺 id 会导致前后端视图不一致)。
@@ -153,16 +132,13 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof discardTarget !== 'number') return;
       const target = ctx.state.players[discardTarget];
       if (!target?.alive) return;
-      // runPickTargetCardPanel(discard) 内部读取 选牌/结果 并 applyAtom 弃置(过河拆桥同款)
+      // runPickTargetCardPanel(discard) 从请求回应的 result 读选牌并 applyAtom 弃置(过河拆桥同款)
       await runPickTargetCardPanel(ctx.state, ownerId, discardTarget, target, {
         mode: 'discard',
         requestType: DISCARD_RT,
         title: `涯角:选择要从 ${target.name} 区域弃置的一张牌`,
       });
     }
-
-    // 清理
-    delete ctx.state.localVars[TARGET_KEY];
   });
 
 }

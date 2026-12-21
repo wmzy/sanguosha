@@ -21,6 +21,7 @@
 //
 // 命名:文件名/loader key 为 '界补益';内部 Skill.name = '补益'(OL 官方技能名)。
 import type {
+  Atom,
   FrontendAPI,
   GameState,
   Json,
@@ -29,10 +30,9 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { appendHandOrderEntry } from '../flows/pick-card-panel';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { validatePickZoneParams } from './cards/_pickPanel';
 import type { SkillModule } from '../types';
-import { PICK_RESULT_KEY as PICK_KEY } from '../rules/vars-keys';
-import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -111,12 +111,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_RT) {
-        writePickResult(st, params);
-      }
-    },
+    async () => {},
   );
 
   // ── 进入濒死状态时 after:任一角色濒死,询问是否发动补益(模块 C 迁移自 陷入濒死) ──
@@ -154,12 +149,15 @@ export function onInit(skill: Skill, state: GameState) {
     if (equipmentAfter.length === 0 && handCountAfter === 0) return;
 
     // 询问选目标一张牌(装备区明选 + 手牌盲选)
-    delete ctx.state.localVars[PICK_KEY];
     // 手牌盲选需快照手牌顺序(actionLog 重放确定性,同 runPickTargetCardPanel)
     if (handCountAfter > 0) {
       appendHandOrderEntry(ctx.state, target);
     }
-    await applyAtom(ctx.state, {
+    const defaultPick: Json =
+      equipmentAfter.length > 0
+        ? { zone: 'equipment', cardId: equipmentAfter[0].cardId }
+        : { zone: 'hand', handIndex: 0 };
+    const pickAtom: Extract<Atom, { type: '请求回应' }> = {
       type: '请求回应',
       requestType: PICK_RT,
       target: ownerId,
@@ -171,31 +169,26 @@ export function onInit(skill: Skill, state: GameState) {
         judge: [],
         handCount: handCountAfter,
       },
-      defaultChoice:
-        equipmentAfter.length > 0
-          ? ({ zone: 'equipment', cardId: equipmentAfter[0].cardId })
-          : ({ zone: 'hand', handIndex: 0 }),
+      defaultChoice: defaultPick,
       timeout: TIMEOUT_SEC.selectCardOrTarget,
-    });
+    };
+    const pickResponse = await applyAtom(ctx.state, pickAtom);
 
-    let result = ctx.state.localVars[PICK_KEY] as
-      | { zone: string; cardId: string | null; handIndex: number | null }
-      | undefined;
-    delete ctx.state.localVars[PICK_KEY];
     // 超时未选(玩家确认发动后未在选牌窗口回应)→ 回退 defaultChoice(装备优先,否则手牌[0])。
     // 与 runPickTargetCardPanel/固政 一致;请求回应.onTimeout 对非弃牌型询问无操作,
     // defaultChoice 仅由技能自身在此兜底,引擎不会自动提交。
-    result ??=
+    const result = pickResponse?.result ?? (
       equipmentAfter.length > 0
         ? { zone: 'equipment', cardId: equipmentAfter[0].cardId, handIndex: null }
-        : { zone: 'hand', cardId: null, handIndex: 0 };
+        : { zone: 'hand', cardId: null, handIndex: 0 }
+    );
 
     // 解析选择 → 拿到具体 cardId
     let pickedCardId: string | undefined;
     if (result.zone === 'equipment') {
-      pickedCardId = result.cardId ?? undefined;
+      pickedCardId = typeof result.cardId === 'string' ? result.cardId : undefined;
     } else if (result.zone === 'hand') {
-      const idx = result.handIndex ?? 0;
+      const idx = typeof result.handIndex === 'number' ? result.handIndex : 0;
       pickedCardId = ctx.state.players[target]?.hand[idx];
     }
     if (!pickedCardId) return;
@@ -231,4 +224,4 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
 export default { createSkill, onInit, onMount } satisfies SkillModule;
 
 // [requestType 迁移·不迁项] validate 的 pendingSlots.get 另读 pickAtom 的 prompt
-// (选牌面板参数,非 requestType),保留手写读取;requestType 读取已走 currentRequestType。
+// (选牌面板参数,非 requestType),保留手写读取。

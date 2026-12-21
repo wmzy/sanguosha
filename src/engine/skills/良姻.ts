@@ -28,7 +28,7 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, askChooseTarget, askMandatoryCardChoice, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askChooseTarget, askMandatoryCardChoice, requireRequestType } from '../util/skillRuntime';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -40,8 +40,6 @@ const TARGET_RT = '良姻/目标'; // 选一名其他角色
 const MODE_RT = '良姻/摸弃'; // 选摸/弃
 const DISCARD_RT = '良姻/弃牌'; // 弃牌(自己/目标共用,按座次区分)
 const HEAL_RT = '良姻/回血'; // 选回血目标
-
-const MODE_KEY = '良姻/摸弃'; // '摸' | '弃'
 
 /** 本回合是否已触发良姻(turn.vars,回合结束自动清空) */
 function triggeredKey(ownerId: number): string {
@@ -98,24 +96,15 @@ async function performLiangyin(
   });
   if (typeof target !== 'number' || !state.players[target]?.alive) return;
 
-  // 3) 选摸/弃(confirm:确认=各摸一张,取消=各弃一张)
-  delete state.localVars[MODE_KEY];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType: MODE_RT,
-    target: ownerId,
-    prompt: {
-      type: 'confirm',
-      title: '良姻:各摸一张牌 还是 各弃一张牌?',
-      confirmLabel: '各摸一张',
-      cancelLabel: '各弃一张',
-    },
+  // 3) 选摸/弃(confirm:确认=各摸一张,取消=各弃一张;超时默认各摸)
+  const drawCards = await askConfirm(state, MODE_RT, ownerId, {
+    title: '良姻:各摸一张牌 还是 各弃一张牌?',
+    confirmLabel: '各摸一张',
+    cancelLabel: '各弃一张',
     defaultChoice: true,
     timeout: TIMEOUT_SEC.skillDecision,
   });
-  const mode =
-    (state.localVars[MODE_KEY] as '摸' | '弃' | undefined) ?? '摸';
-  delete state.localVars[MODE_KEY];
+  const mode: '摸' | '弃' = drawCards ? '摸' : '弃';
 
   // 4) 执行摸/弃
   if (mode === '摸') {
@@ -239,12 +228,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
         return null;
       },
-      async (st: GameState, params: Record<string, Json>) => {
-        const rt = currentRequestType(st, seatId);
-        if (rt === MODE_RT) {
-          st.localVars[MODE_KEY] = params.choice === true ? '摸' : '弃';
-        }
-      },
+      async () => {},
     );
   }
 

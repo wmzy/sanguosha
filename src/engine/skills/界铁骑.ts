@@ -22,7 +22,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerSuppressionProvider } from '../core/skill-suppression';
 import { createTieqiSkill, type TieqiOptions } from './铁骑';
-import { currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { requireRequestType } from '../util/skillRuntime';
 import { JIETIEQI_CONFIRM_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -30,7 +30,6 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 export const SUPPRESSION_TAG = '界铁骑/非锁定技失效';
 /** 判定花色按目标隔离存储(多目标杀时各目标的铁骑效果互不干扰) */
 const suitKey = (target: number) => `界铁骑/suit/${target}`;
-const DISCARD_CARD = '铁骑/discardCard';
 const DISCARD_REQUEST = '界铁骑/discard';
 
 const OPTIONS: TieqiOptions = {
@@ -74,14 +73,7 @@ const OPTIONS: TieqiOptions = {
           }
           return '当前不是铁骑回应';
         },
-        async (st: GameState, params: Record<string, unknown>) => {
-          const reqType = currentRequestType(st, pid);
-          // 确认分支经 askConfirm 的 result 通道,execute 不写状态;
-          // 弃牌分支(Hook 内直接等待)仍为手写 localVars 中继。
-          if (reqType === DISCARD_REQUEST) {
-            st.localVars[DISCARD_CARD] = params.cardId as string;
-          }
-        },
+        async () => {},
       );
     }
   },
@@ -136,8 +128,7 @@ const OPTIONS: TieqiOptions = {
         }
 
         // 请求目标弃一张同花色手牌(sKey 仍需保留供 respond validate 校验)
-        delete ctx.state.localVars[DISCARD_CARD];
-        await applyAtom(ctx.state, {
+        const discardResponse = await applyAtom(ctx.state, {
           type: '请求回应',
           requestType: DISCARD_REQUEST,
           target,
@@ -149,11 +140,13 @@ const OPTIONS: TieqiOptions = {
           timeout: TIMEOUT_SEC.cardResponse,
         });
 
-        // 弃牌询问结束后才清 Localvars(下次杀不再复用)
+        // 弃牌询问结束后才清 localVars(下次杀不再复用)
         delete ctx.state.localVars[sKey];
 
-        const discardCardId = ctx.state.localVars[DISCARD_CARD] as string | undefined;
-        delete ctx.state.localVars[DISCARD_CARD];
+        // 与 validate 同读 cardId;未弃/超时 → 强制命中
+        const rawDiscardCardId = discardResponse?.result?.cardId;
+        const discardCardId =
+          typeof rawDiscardCardId === 'string' ? rawDiscardCardId : undefined;
 
         if (discardCardId && player.hand.includes(discardCardId)) {
           // 弃了同花色牌 → 正常询问闪(目标仍可出闪抵消)

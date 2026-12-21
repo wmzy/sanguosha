@@ -29,7 +29,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askMandatoryCardChoice, currentRequestType, firstTarget } from '../util/skillRuntime';
+import { askMandatoryCardChoice, currentRequestType, firstTargetOf } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '镇骨';
@@ -38,8 +38,6 @@ const SKILL_NAME = '镇骨';
 const TARGET_KEY = '镇骨/目标';
 /** player.vars key:待结算阶段 '本回合' | '目标下回合' */
 const PHASE_KEY = '镇骨/阶段';
-/** localVars key:选目标询问结果(number) */
-const CHOOSE_LV = '镇骨/chooseTarget';
 
 /** requestType:选目标询问(前缀=skillId,见 T1) */
 const CHOOSE_RT = '镇骨/选目标';
@@ -143,13 +141,7 @@ export function onInit(skill: Skill, state: GameState): void {
         }
         return '当前不是镇骨询问';
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        const rt = currentRequestType(st, seatId);
-        if (rt === CHOOSE_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') st.localVars[CHOOSE_LV] = t;
-        }
-      },
+      async () => {},
     );
   }
 
@@ -163,8 +155,7 @@ export function onInit(skill: Skill, state: GameState): void {
     if (!ownerState?.alive) return;
 
     // 询问选一名其他角色(pass/超时 = 不发动)
-    delete ctx.state.localVars[CHOOSE_LV];
-    await applyAtom(ctx.state, {
+    const chooseResponse = await applyAtom(ctx.state, {
       type: '请求回应',
       requestType: CHOOSE_RT,
       target: ownerId,
@@ -179,8 +170,7 @@ export function onInit(skill: Skill, state: GameState): void {
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
 
-    const target = ctx.state.localVars[CHOOSE_LV] as number | undefined;
-    delete ctx.state.localVars[CHOOSE_LV];
+    const target = firstTargetOf(chooseResponse?.result);
     if (typeof target !== 'number') return; // 不发动
     if (!ctx.state.players[target]?.alive) return;
 

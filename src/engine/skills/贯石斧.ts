@@ -9,7 +9,7 @@ import type { FrontendAPI, Skill, GameState } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
 import { setFrameCancelled } from '../core/frame';
-import { requireRequestType, registerOnOwnSlashDodged } from '../util/skillRuntime';
+import { cardIdsOf, requireRequestType, registerOnOwnSlashDodged } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -46,9 +46,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!allOwn) return '所选牌不在你的手牌或装备区';
       return null;
     },
-    async (state, params) => {
-      state.localVars['贯石斧/selected'] = params.cardIds;
-    },
+    async () => {},
   );
 
   registerOnOwnSlashDodged(
@@ -65,8 +63,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (availableCount < 2) return;
 
       // 直接弹选牌面板:玩家选 2 张牌弃置(不选/超时 → 不发动)
-      delete ctx.state.localVars['贯石斧/selected'];
-      await applyAtom(ctx.state, {
+      const selectResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: '贯石斧/select',
         target: ownerId,
@@ -81,9 +78,8 @@ export function onInit(skill: Skill, state: GameState) {
         defaultChoice: false,
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      const selectedIds = ctx.state.localVars['贯石斧/selected'] as string[] | undefined;
-      delete ctx.state.localVars['贯石斧/selected'];
-      if (selectedIds?.length !== 2) return;
+      const selectedIds = cardIdsOf(selectResponse?.result);
+      if (selectedIds.length !== 2) return;
 
       // 弃置选中的 2 张牌(手牌+装备区均可,用弃置 atom 统一处理)
       await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: selectedIds, voluntary: true });

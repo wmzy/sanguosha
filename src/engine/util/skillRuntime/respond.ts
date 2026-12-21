@@ -159,10 +159,30 @@ export function firstTargetOf(result: PendingResult | undefined): number | undef
   return result == null ? undefined : firstTarget(result);
 }
 
+/** result 目标座次列表:targets 数组优先(取其中 number),回落单数 target;未回应/无 → []。 */
+export function targetsOf(result: PendingResult | undefined): number[] {
+  if (result == null) return [];
+  if (Array.isArray(result.targets)) {
+    return result.targets.filter((t): t is number => typeof t === 'number');
+  }
+  return typeof result.target === 'number' ? [result.target] : [];
+}
+
 /** result 字符串 option(chooseOption 类回应);未回应/无/非字符串 → undefined。 */
 export function optionOf(result: PendingResult | undefined): string | undefined {
   const value = result?.option;
   return typeof value === 'string' ? value : undefined;
+}
+
+/** result 数字 option(chooseOption / 数字选项回应,数字或数字串);未回应/无/非数 → undefined。 */
+export function numberOptionOf(result: PendingResult | undefined): number | undefined {
+  const value = result?.option;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
 }
 
 // ────────────────────────── confirm 型询问/respond 样板 ──────────────────────────

@@ -33,6 +33,7 @@ import {
   pollSeats,
 } from '../util/skillRuntime';
 import { inAttackRange } from '../rules/distance';
+import { viewCanAttack } from '../rules/viewDistance';
 import { defaultPlayActive, isLordOwner } from '../rules/action-active';
 import { SLASH_RESPOND_KILL_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -114,6 +115,28 @@ export function registerJijiangUseAction(
       // 请求回应:蜀角色选一张杀 + 指定目标(固定=killTarget),经 出杀 respond
       const killTargetName =
         typeof killTarget === 'number' ? (state.players[killTarget]?.name ?? '?') : '?';
+      // 回应目标候选与 respond.validate 同源(借刀杀人 同款 candidatesByCard):
+      // respond.validate 逐目标判 inAttackRange(st, seat, t, cardId) —— 目标须在
+      // 回应者(target)以该【杀】的攻击范围内。旧 targetFilter 只查「非自己」,
+      // 枚举器预填第一个候选 → 提交必被拒「目标不在攻击范围内」。
+      // candidatesByCard 用引擎 inAttackRange(传 cardId)在发起时算好:可序列化
+      // (过 SSE 不丢)、覆盖界武圣方片杀/诈降红杀等 per-card 豁免,浏览器/无头同用。
+      const slashCardIds = (state.players[target]?.hand ?? []).filter(
+        (id) => state.cardMap[id]?.name === '杀',
+      );
+      const candidatesByCard: Record<string, number[]> = {};
+      for (const cardId of slashCardIds) {
+        candidatesByCard[cardId] = state.players
+          .filter(
+            (p) =>
+              p.alive &&
+              p.index !== target &&
+              (typeof killTarget !== 'number' || p.index === killTarget),
+          )
+          .filter((p) => inAttackRange(state, target, p.index, cardId))
+          .map((p) => p.index);
+      }
+      const responseCandidates = [...new Set(Object.values(candidatesByCard).flat())];
       const response = await applyAtom(state, {
         type: '请求回应',
         requestType: opts.requestType,
@@ -122,12 +145,16 @@ export function registerJijiangUseAction(
           type: 'useCardAndTarget',
           title: `${opts.displayName}:对 ${killTargetName} 使用一张杀`,
           cardFilter: { filter: (c) => c.name === '杀', min: 1, max: 1 },
-          // killTarget 已知时固定该目标;未知时(退化场景)允许任一非自己目标
+          // killTarget 已知时固定该目标;未知时(退化场景)允许任一非自己目标;
+          // 且目标须在回应者攻击范围内(否则 respond.validate 必拒「目标不在攻击范围内」)。
           targetFilter: {
             min: 1,
             max: 1,
-            filter: (_v, t: number) =>
-              typeof killTarget === 'number' ? t === killTarget : t !== target,
+            candidates: responseCandidates,
+            candidatesByCard,
+            filter: (view: GameView, t: number) =>
+              (typeof killTarget === 'number' ? t === killTarget : t !== target) &&
+              viewCanAttack(view.players, target, t),
           },
         },
         timeout: TIMEOUT_SEC.cardResponse,

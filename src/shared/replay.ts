@@ -41,7 +41,8 @@ export type PublicPlayerView = Omit<PlayerView, 'hand' | 'identity' | 'identityH
 export interface ReplayBaseline extends
   Pick<GameView,
     'cardMap' | 'log' | 'turn' | 'phase' | 'currentPlayerIndex' |
-    'zones' | 'settlementStack' | 'pending' | 'deadline' | 'deadlineTotalMs'
+    'zones' | 'settlementStack' | 'pending' | 'deadline' | 'deadlineTotalMs' |
+    'hasOtherBlockingPending'
   > {
   players: PublicPlayerView[];
 }
@@ -68,6 +69,8 @@ export interface SeatDelta {
   /** 该 viewer 视角下各玩家的身份可见性。
    *  baseline 不含身份(主公身份公开规则由各座次视角决定),每座次独立存。 */
   identityView: Array<{ index: number; identity?: string; identityHidden?: boolean }>;
+  /** 该 viewer 视角下「存在他人座位的阻塞询问」;与 baseline 不同时才存(视角相关)。 */
+  hasOtherBlockingPending?: boolean;
   /** pending-only metadata snapshots; does not enter animation event playback. */
   pending?: PendingView | null;
   events: ReplayEvent[];

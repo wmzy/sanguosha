@@ -13,6 +13,8 @@ import {
   getActionsForPlayer,
 } from '../../src/client/skillActionRegistry';
 import { buildView, dispatch } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 
 function makeWeapon(
   id: string,
@@ -380,5 +382,58 @@ describe('强袭', () => {
         ).toBe(true);
       }
     });
+  });
+
+  // ─── 枚举契约回归:已死亡座次(残留出牌窗口)不得枚举出强袭 ─────────────────
+  //    引擎 validate 首条即 engineCanPlayNowReason 的「你已死亡」;旧 activeWhen 只看
+  //    defaultPlayActive(不查存活),死座次残留出牌窗口时枚举出 强袭:use 被拒。
+  it('枚举契约(回归):已死亡座次(当前回合残留出牌窗口)不枚举强袭,审计为空', async () => {
+    const deadState: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          skills: ['强袭', '回合管理'],
+          health: 0,
+          maxHealth: 4,
+          alive: false,
+        }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+        makePlayer({ index: 2, name: 'P2', character: '刘备' }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(deadState);
+    resetBotActionCache();
+    const deadActions = await botSkillActions(harness.state, 0);
+    const deadView = buildView(harness.state, 0);
+    expect(
+      enumerateBotActions(deadView, 0, deadActions).filter((a) => a.message.skillId === '强袭'),
+    ).toEqual([]);
+    expect(auditActionEnumeration(harness.state, 0, deadActions)).toEqual([]);
+
+    // 正面对照:存活且出牌阶段 → 强袭照常枚举且审计为空
+    const liveHarness = new SkillTestHarness();
+    const liveState: GameState = makeState({
+      players: [
+        makePlayer({ index: 0, name: 'P0', skills: ['强袭', '回合管理'] }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+        makePlayer({ index: 2, name: 'P2', character: '刘备' }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await liveHarness.setup(liveState);
+    resetBotActionCache();
+    const liveActions = await botSkillActions(liveHarness.state, 0);
+    const liveView = buildView(liveHarness.state, 0);
+    const listed = enumerateBotActions(liveView, 0, liveActions).filter(
+      (a) => a.message.skillId === '强袭',
+    );
+    expect(listed.length).toBeGreaterThan(0);
+    expect(auditActionEnumeration(liveHarness.state, 0, liveActions)).toEqual([]);
   });
 });

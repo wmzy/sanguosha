@@ -37,17 +37,15 @@ import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { currentRequestType, defineConfirmAction, firstTarget, requireRequestType, engineCanPlayNowReason, registerRespondForAllSeats } from '../util/skillRuntime';
+import { askResponse, confirmResultOf, defineConfirmAction, engineCanPlayNowReason, firstCardIdOf, firstTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界灭计';
 const DISPLAY_NAME = '灭计';
 
 const CHOOSE_RT = '界灭计/选效果';
-const CHOICE_KEY = '界灭计/effect';
 const PICK_TRICK_RT = '界灭计/弃锦囊';
 const PICK_ONE_RT = '界灭计/弃一张';
-const CARD_KEY = '界灭计/cardId';
 
 /** 是否为(可置顶的)锦囊牌:延时/响应锦囊不可置顶(只在手牌中作为锦囊牌判定)。
  *  按 OL 灭计惯例,普通锦囊/延时锦囊均算"锦囊牌";响应锦囊(无懈)不算。 */
@@ -123,11 +121,7 @@ export function onInit(skill: Skill, state: GameState) {
       let effect: 'trick' | 'twoCards';
       if (hasTrick && hasTwo) {
         // 两项皆可选 → 询问目标选一项
-        delete st.localVars[CHOICE_KEY];
-        await applyAtom(st, {
-          type: '请求回应',
-          requestType: CHOOSE_RT,
-          target,
+        const chooseResult = await askResponse(st, CHOOSE_RT, target, {
           prompt: {
             type: 'confirm',
             title: '灭计:选择一项',
@@ -138,8 +132,8 @@ export function onInit(skill: Skill, state: GameState) {
           defaultChoice: false,
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        effect = st.localVars[CHOICE_KEY] === 'trick' ? 'trick' : 'twoCards';
-        delete st.localVars[CHOICE_KEY];
+        // 确认(choice=true)→ 弃锦囊('trick');取消 / 超时缺省 → 弃两张('twoCards')
+        effect = confirmResultOf(chooseResult) === true ? 'trick' : 'twoCards';
       } else if (hasTrick) {
         // 只能弃锦囊
         effect = 'trick';
@@ -154,21 +148,17 @@ export function onInit(skill: Skill, state: GameState) {
 
       if (effect === 'trick') {
         // 请求目标弃一张锦囊(强制型:弃牌是义务,不可"不回应")
-        delete st.localVars[CARD_KEY];
-        await applyAtom(st, {
-          type: '请求回应',
-          requestType: PICK_TRICK_RT,
-          target,
-          prompt: {
-            type: 'useCard',
-            title: '灭计:弃置一张锦囊牌',
-            cardFilter: { filter: (c: Card) => isTrickCard(c), min: 1, max: 1 },
-          },
-          mandatory: true,
-          timeout: TIMEOUT_SEC.respondDefault,
-        });
-        const picked = st.localVars[CARD_KEY] as string | undefined;
-        delete st.localVars[CARD_KEY];
+        const picked = firstCardIdOf(
+          await askResponse(st, PICK_TRICK_RT, target, {
+            prompt: {
+              type: 'useCard',
+              title: '灭计:弃置一张锦囊牌',
+              cardFilter: { filter: (c: Card) => isTrickCard(c), min: 1, max: 1 },
+            },
+            mandatory: true,
+            timeout: TIMEOUT_SEC.respondDefault,
+          }),
+        );
         // 二次校验:仍在手中 + 仍是锦囊(防竞态);超时未回应则自动弃首张锦囊
         // (强制型弃牌不放弃义务,与英魂/良姻 同款 mandatory 兜底)
         let trickId = picked;
@@ -189,21 +179,17 @@ export function onInit(skill: Skill, state: GameState) {
         for (let i = 0; i < 2; i++) {
           const tpNow = st.players[target];
           if (!tpNow?.alive || tpNow.hand.length === 0) break; // 中途死亡/无牌则停止
-          delete st.localVars[CARD_KEY];
-          await applyAtom(st, {
-            type: '请求回应',
-            requestType: PICK_ONE_RT,
-            target,
-            prompt: {
-              type: 'useCard',
-              title: `灭计:依次弃置两张牌(第 ${i + 1}/2 张)`,
-              cardFilter: { filter: () => true, min: 1, max: 1 },
-            },
-            mandatory: true,
-            timeout: TIMEOUT_SEC.respondDefault,
-          });
-          const picked = st.localVars[CARD_KEY] as string | undefined;
-          delete st.localVars[CARD_KEY];
+          const picked = firstCardIdOf(
+            await askResponse(st, PICK_ONE_RT, target, {
+              prompt: {
+                type: 'useCard',
+                title: `灭计:依次弃置两张牌(第 ${i + 1}/2 张)`,
+                cardFilter: { filter: () => true, min: 1, max: 1 },
+              },
+              mandatory: true,
+              timeout: TIMEOUT_SEC.respondDefault,
+            }),
+          );
           // 强制型弃牌:超时未回应则自动弃首张(不放弃弃牌义务)
           let cardId = picked;
           if ((!cardId || !tpNow.hand.includes(cardId)) && tpNow.alive) {
@@ -247,20 +233,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, seat: number, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, seat);
-      if (rt === CHOOSE_RT) {
-        // confirm=true → 弃锦囊(choice='trick');confirm=false → 弃两张(choice='twoCards')
-        st.localVars[CHOICE_KEY] =
-          params.choice === true || params.confirmed === true ? 'trick' : 'twoCards';
-      } else if (rt === PICK_TRICK_RT || rt === PICK_ONE_RT) {
-        const ids = params.cardIds as string[] | undefined;
-        const cardId = (Array.isArray(ids) ? ids[0] : params.cardId) as
-          | string
-          | undefined;
-        if (typeof cardId === 'string') st.localVars[CARD_KEY] = cardId;
-      }
-    },
+    // execute 无效果:所选效果 / 弃置的牌由 dispatch 写入等待型 atom 的 result,use 流程直接读
+    async () => {},
   );
 }
 

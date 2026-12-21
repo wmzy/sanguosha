@@ -430,11 +430,6 @@ export function GameViewComponentImpl({
       const empty = { distance: null, reason: null };
       const player = view.players[idx];
       if (!player) return empty;
-      const distance = viewEffectiveDistance(view.players, perspectiveIdx, idx);
-      if (!Number.isFinite(distance)) return empty;
-      if (!player.alive) return { distance, reason: '已阵亡' };
-      if (isTargetable(idx)) return { distance, reason: null };
-      if (idx === perspectiveIdx) return { distance, reason: '不能选择自己' };
       // 「正在使用的牌」与 usePlayInteraction.isTargetable 同源:usedCardName 判定与
       // 回应窗口 ternary 收敛为 gameViewHelpers 的 usedCardNameOf / targetConstraintCard
       // (不凭「牌名===杀」猜——技能代价牌恰好是杀(离间)或转化原料是杀(龙胆 杀→闪)
@@ -443,16 +438,39 @@ export function GameViewComponentImpl({
       const respondWindow = isMyAwaiting && pending?.prompt?.type === 'useCardAndTarget';
       // 回应窗口的打出牌(含装备区候选,如界天香弃红桃装备)直接用 respond 子 hook
       // 派生的 respondCard(共享候选集内查找),不再局限于手牌。
+      const usedCardName = usedCardNameOf(transformWrapperName, selectedUseAction, selectedCard);
       const usingCard = targetConstraintCard(
         respondWindow,
         respondCard,
         selectedCard,
         selectedTargetFilter,
-        usedCardNameOf(transformWrapperName, selectedUseAction, selectedCard),
+        usedCardName,
       );
+      // 替代出法(断粮/义绝 等 useCardAndTarget,skillId≠选中牌名)的选中牌按代价牌
+      // 不按「杀」解释(usingCard 为 undefined),但其牌面(花色/点数)是目标过滤的
+      // 牌面上下文:与枚举器 buildCardPlaySkeleton 的 filterCard 同源,严格距离提示
+      // 需传入选中的原料牌(成略同花色豁免等按牌面判定)。
+      const filterCard =
+        usingCard ??
+        (selectedUseAction?.prompt.type === 'useCardAndTarget' && selectedCard
+          ? selectedCard
+          : undefined);
+      // 距离与无头枚举同源走 viewEffectiveDistance 严格模式(传入选中牌:per-card
+      // 距离豁免 成略/界陷阵 按牌面判定,与引擎 effectiveDistance(cardId) 同判据)。
+      const distance = viewEffectiveDistance(view.players, perspectiveIdx, idx, filterCard);
+      if (!Number.isFinite(distance)) return empty;
+      if (!player.alive) return { distance, reason: '已阵亡' };
+      if (isTargetable(idx)) return { distance, reason: null };
+      if (idx === perspectiveIdx) return { distance, reason: '不能选择自己' };
       // 攻击范围与引擎/无头枚举同源走 viewCanAttack(含攻击范围豁免),替代手写
       // distance > attackRange 比较;range 仅用于提示文案(与 viewCanAttack 内部同式)。
-      if (usingCard?.name === '杀' && !viewCanAttack(view.players, perspectiveIdx, idx)) {
+      const isSlashUse =
+        usedCardName === '杀' || (respondWindow && usingCard?.name === '杀');
+      if (
+        isSlashUse &&
+        usingCard &&
+        !viewCanAttack(view.players, perspectiveIdx, idx, usingCard)
+      ) {
         const range = view.players[perspectiveIdx]?.distanceVars?.attackRange ?? 1;
         return { distance, reason: `距离 ${distance}，超出攻击范围 ${range}` };
       }
@@ -526,12 +544,15 @@ export function GameViewComponentImpl({
     isMyTurn,
     phase: view.phase,
     pending,
+    hasOtherBlockingPending: view.hasOtherBlockingPending,
+    alive: view.players[perspectiveIdx]?.alive === true,
   });
   const showCancelSelection = canShowCancelSelectionButton({
     selectedCardId,
     isMyTurn,
     phase: view.phase,
     pending,
+    hasOtherBlockingPending: view.hasOtherBlockingPending,
   });
   const isRespondPending =
     isMyAwaiting &&

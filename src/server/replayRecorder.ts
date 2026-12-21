@@ -48,6 +48,7 @@ function extractBaseline(view: GameView): ReplayBaseline {
     deadline,
     deadlineTotalMs,
     players,
+    hasOtherBlockingPending,
   } = view;
   return {
     cardMap,
@@ -60,6 +61,7 @@ function extractBaseline(view: GameView): ReplayBaseline {
     pending,
     deadline,
     deadlineTotalMs,
+    hasOtherBlockingPending,
     // players 剥离 hand/identity/identityHidden(这三个是 viewer-dependent)
     players: players.map((p) => {
       const { hand: _hand, identity: _identity, identityHidden: _hidden, ...pub } = p;
@@ -94,7 +96,11 @@ function commonCardMap(entries: Array<[number, InternalSeat]>): Record<string, C
 }
 
 /** 从内部座次记录提取私有 delta */
-function extractDelta(rec: InternalSeat, common: Record<string, Card>): SeatDelta {
+function extractDelta(
+  rec: InternalSeat,
+  common: Record<string, Card>,
+  baseOtherBlocking: boolean | undefined,
+): SeatDelta {
   const v = rec.initialView;
   const privateHands: SeatDelta['privateHands'] = [];
   const identityView: SeatDelta['identityView'] = [];
@@ -119,12 +125,15 @@ function extractDelta(rec: InternalSeat, common: Record<string, Card>): SeatDelt
   }
   const hasPrivateCardMap = Object.keys(privateCardMap).length > 0;
   const events: ReplayEvent[] = rec.events.map((e) => ({ time: e.time, event: e.event }));
+  // hasOtherBlockingPending 与视角相关:与 baseline(最小座次视角)不同才进座次私有 delta
+  const otherBlockingDiffers = v.hasOtherBlockingPending !== baseOtherBlocking;
   return {
     viewer: v.viewer,
     playerName: rec.playerName,
     privateHands,
     ...(hasPrivateCardMap ? { cardMap: privateCardMap } : {}),
     identityView,
+    ...(otherBlockingDiffers ? { hasOtherBlockingPending: v.hasOtherBlockingPending } : {}),
     pending: rec.pending,
     events,
   };
@@ -203,6 +212,7 @@ export class ReplayRecorder {
           pending: null,
           deadline: null,
           deadlineTotalMs: 0,
+          hasOtherBlockingPending: false,
           players: [],
         },
         seats: {},
@@ -220,7 +230,7 @@ export class ReplayRecorder {
 
     const seats: Record<number, SeatDelta> = {};
     for (const [seat, rec] of entries) {
-      seats[seat] = extractDelta(rec, common);
+      seats[seat] = extractDelta(rec, common, baseline.hasOtherBlockingPending);
     }
     return { format: 'sanguosha-replay', version: 2, meta, baseline, seats };
   }

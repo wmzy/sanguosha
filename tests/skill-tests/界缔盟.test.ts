@@ -16,6 +16,9 @@ import {
   makeState,
 } from '../engine-harness';
 import '../../src/engine/atoms';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { GameState, PlayerState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]): PlayerState => ({
@@ -267,5 +270,70 @@ describe('界缔盟', () => {
       actionType: 'use',
       params: {},
     });
+  });
+
+  // ─── 枚举契约回归:activeWhen 覆盖 validate 全部前置条件 ──────────────────
+  //    validate:engineCanPlayNowReason(存活/回合/出牌阶段) + 未用过 + 至少两名其他存活角色。
+  //    旧 activeWhen 只查 activeUnlessUsedThisTurn → 其他存活不足两人(或已死亡)时仍枚举
+  //    界缔盟:use,提交被拒「需要至少两名其他角色」/「你已死亡」。
+  it('枚举契约(回归):其他存活角色不足两名时不枚举界缔盟,审计为空', async () => {
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: '鲁肃',
+          hand: ['c1'],
+          skills: ['界缔盟', '回合管理'],
+        }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+        makePlayer({
+          index: 2,
+          name: 'P2',
+          character: '刘备',
+          health: 0,
+          maxHealth: 4,
+          alive: false,
+        }),
+      ],
+      cardMap: { c1: makeCard('c1', '杀') },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 0);
+    const view = buildView(harness.state, 0);
+    expect(
+      enumerateBotActions(view, 0, skillActions).filter((a) => a.message.skillId === '界缔盟'),
+    ).toEqual([]);
+    expect(auditActionEnumeration(harness.state, 0, skillActions)).toEqual([]);
+
+    // 已死亡座次(残留出牌窗口)同样不枚举(engineCanPlayNowReason 的「你已死亡」)
+    const deadHarness = new SkillTestHarness();
+    const deadState: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: '鲁肃',
+          skills: ['界缔盟', '回合管理'],
+          health: 0,
+          maxHealth: 3,
+          alive: false,
+        }),
+        makePlayer({ index: 1, name: 'P1', character: '曹操' }),
+        makePlayer({ index: 2, name: 'P2', character: '刘备' }),
+      ],
+      cardMap: {},
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await deadHarness.setup(deadState);
+    resetBotActionCache();
+    const deadActions = await botSkillActions(deadHarness.state, 0);
+    const deadView = buildView(deadHarness.state, 0);
+    expect(
+      enumerateBotActions(deadView, 0, deadActions).filter((a) => a.message.skillId === '界缔盟'),
+    ).toEqual([]);
+    expect(auditActionEnumeration(deadHarness.state, 0, deadActions)).toEqual([]);
   });
 });

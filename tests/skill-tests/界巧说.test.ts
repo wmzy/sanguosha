@@ -25,7 +25,15 @@ import '../../src/engine/atoms';
 import { suitColor } from '../../src/engine/types';
 import { isTrickBlocked } from '../../src/engine/rules/trick-quota';
 import { slashTargetMax } from '../../src/engine/rules/slash-target';
+import { trickBlockedKey } from '../../src/engine/rules/vars-keys';
 import type { Card, GameState } from '../../src/engine/types';
+import { buildView } from '../../src/engine/index';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
+import {
+  registerSkillActions,
+  clearRegistry,
+  getActionsForPlayer,
+} from '../../src/client/skillActionRegistry';
 
 function makeTrick(id: string, name: string, suit: '♠' | '♥' | '♣' | '♦', rank = 'A'): Card {
   return {
@@ -181,23 +189,26 @@ describe('界巧说', () => {
   it('拼点没赢 → turn.vars[巧说/lost] 置位 + isTrickBlocked(P0)=true + 过河拆桥被拒', async () => {
     const ownerLow = makeCard('c1', '杀', '♠', '2');
     const targetHigh = makeCard('c2', '闪', '♥', 'K');
+    const spareSlash = makeCard('c3', '杀', '♠', '7');
     const trick = makeTrick('t1', '过河拆桥', '♠', '5');
+    // P1 拼点后仍有手牌:过河拆桥有合法目标,「没赢后不被枚举」才是阻断判据的功劳而非无目标。
+    const targetSpare = makeCard('c4', '桃', '♥', '3');
     const state: GameState = makeState({
       players: [
         makePlayer({
           index: 0,
           name: 'P0',
-          hand: ['c1', 't1'],
+          hand: ['c1', 't1', 'c3'],
           skills: ['界巧说', '过河拆桥'],
         }),
         makePlayer({
           index: 1,
           name: 'P1',
-          hand: ['c2'],
+          hand: ['c2', 'c4'],
           skills: ['回合管理'],
         }),
       ],
-      cardMap: { c1: ownerLow, c2: targetHigh, t1: trick },
+      cardMap: { c1: ownerLow, c2: targetHigh, c3: spareSlash, c4: targetSpare, t1: trick },
       currentPlayerIndex: 0,
       phase: '出牌',
     });
@@ -221,6 +232,17 @@ describe('界巧说', () => {
     });
     // t1 仍在 P0 手牌
     expect(harness.state.players[0].hand).toContain('t1');
+
+    // 客户端契约:没赢后普通锦囊牌不再被枚举(与引擎阻断同源,否则枚举出必拒);非锦囊牌照常枚举。
+    const view = buildView(harness.state, 0);
+    expect(view.players[0].turnUsage?.[trickBlockedKey('界巧说')]).toBe(true);
+    clearRegistry();
+    await registerSkillActions(0, harness.state.players[0].skills);
+    const useSkillIds = enumerateAvailableActions(view, 0, getActionsForPlayer(0))
+      .filter((a) => a.message.actionType === 'use')
+      .map((a) => a.message.skillId);
+    expect(useSkillIds).not.toContain('过河拆桥');
+    expect(useSkillIds).toContain('杀');
   });
 
   // ─── 4. 平 → 算没赢,lost 置位 + trickBlocker 拦截 ────────────

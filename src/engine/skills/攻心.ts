@@ -21,8 +21,10 @@ import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import {
-  currentRequestType,
+  askConfirm,
+  askResponse,
   engineCanPlayNowReason,
+  firstCardIdOf,
   requireRequestType,
   toPromptCards,
 } from '../util/skillRuntime';
@@ -30,9 +32,7 @@ import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const PICK_REQUEST = '攻心/选牌';
-const PICK_KEY = '攻心/cardId';
 const CHOOSE_RT = '攻心/选效果';
-const CHOICE_KEY = '攻心/effect';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -89,12 +89,8 @@ export function onInit(skill: Skill, state: GameState) {
         return;
       }
 
-      // ── 发起者选一张♥牌(展示)或放弃 ──
-      delete st.localVars[PICK_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: PICK_REQUEST,
-        target: from,
+      // ── 发起者选一张♥牌(展示)或放弃(结果读等待型 atom 的 result)──
+      const pickResult = await askResponse(st, PICK_REQUEST, from, {
         prompt: {
           type: 'pickProcessingCard',
           title: '攻心:选择目标一张♥牌展示(放弃则不展示)',
@@ -103,8 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const pickedId = st.localVars[PICK_KEY] as string | undefined;
-      delete st.localVars[PICK_KEY];
+      const pickedId = firstCardIdOf(pickResult);
       // 放弃/超时(未选或已不在目标手牌)→ 不展示,结束
       if (!pickedId || !st.players[target]?.hand.includes(pickedId)) {
         await popFrame(st);
@@ -114,25 +109,16 @@ export function onInit(skill: Skill, state: GameState) {
       // ── 展示此♥牌(公开牌面)──
       await applyAtom(st, { type: '展示', player: target, cardId: pickedId });
 
-      // ── 二选一:弃置 / 置牌堆顶 ──
-      delete st.localVars[CHOICE_KEY];
-      await applyAtom(st, {
-        type: '请求回应',
-        requestType: CHOOSE_RT,
-        target: from,
-        prompt: {
-          type: 'confirm',
-          title: '攻心:弃置此♥牌,还是将之置于牌堆顶?',
-          confirmLabel: '弃置',
-          cancelLabel: '置牌堆顶',
-        },
+      // ── 二选一:弃置 / 置牌堆顶(确认=弃置,取消/超时=置牌堆顶)──
+      const discardConfirmed = await askConfirm(st, CHOOSE_RT, from, {
+        title: '攻心:弃置此♥牌,还是将之置于牌堆顶?',
+        confirmLabel: '弃置',
+        cancelLabel: '置牌堆顶',
         defaultChoice: false,
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      const effect = st.localVars[CHOICE_KEY] as string | undefined;
-      delete st.localVars[CHOICE_KEY];
 
-      if (effect === 'discard') {
+      if (discardConfirmed) {
         // 弃置:目标弃此牌
         if (st.players[target]?.hand.includes(pickedId)) {
           await applyAtom(st, { type: '弃置', player: target, cardIds: [pickedId] });
@@ -182,16 +168,7 @@ export function onInit(skill: Skill, state: GameState) {
       // rt === CHOOSE_RT:弃置/置牌堆顶 二选一,无参数需校验
       return null;
     },
-    async (st: GameState, params: Record<string, Json>) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_REQUEST) {
-        const cardId = params.cardId as string | undefined;
-        if (typeof cardId === 'string') st.localVars[PICK_KEY] = cardId;
-      } else if (rt === CHOOSE_RT) {
-        // choice=true → 弃置;choice=false → 置牌堆顶
-        st.localVars[CHOICE_KEY] = params.choice === true ? 'discard' : 'top';
-      }
-    },
+    async () => {},
   );
 
 }

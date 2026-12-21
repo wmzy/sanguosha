@@ -190,7 +190,8 @@ export function onMount(skill: Skill, api: FrontendAPI) {
   //   方向 B:孙策(主公)出牌阶段主动发起拼点。必须声明 use,否则方向 B 无 UI 入口不可达
   //     (参考天义/制衡等自启 use 技能均声明 defineAction('use'))。
   //   方向 A:盟友(其他吴势力)在自己出牌阶段主动发起拼点(同标制霸)。
-  // 前端不暴露 faction,targetFilter 仅近似过滤(非自己+存活+有手牌),吴势力由后端 validate 校验。
+  // targetFilter 与后端 validate 同判据(非自己 + 存活 + 吴势力 + 有手牌):view.players[].faction 在亮将后公开,
+  // 少了势力过滤,无头/AI 枚举会把每张手牌都当成界制霸的拼点牌去拼非吴目标(契约实测单步 21 次必拒)。
   api.defineAction('use', {
     label: DISPLAY_NAME,
     style: 'primary',
@@ -207,7 +208,11 @@ export function onMount(skill: Skill, api: FrontendAPI) {
           if (t === me) return false;
           const tp = view.players[t];
           if (!tp) return false;
-          return tp.alive !== false && (tp.handCount ?? 0) > 0;
+          return (
+            tp.alive !== false &&
+            tp.faction === '吴' &&
+            (tp.handCount ?? 0) > 0
+          );
         },
       },
     },

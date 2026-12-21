@@ -21,8 +21,7 @@
 //   · 桃:目标须已受伤(health<maxHealth),存活。
 //   · 酒:仅对自己,标记下一张杀伤害+1。
 //   - 转化卡:用 `仁德:杀:${source}:${target}:${seq}` 等虚拟卡 id,无实体;不入弃牌堆。
-import type { FrontendAPI, GameState, GameView, Json, Skill } from '../types';
-import { applyAtom } from '../core/apply'
+import type { FrontendAPI, GameState, GameView, Skill } from '../types';
 import { removeCard, upsertCard } from '../core/card-map';
 import { registerAction } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
@@ -30,7 +29,7 @@ import { canSlash } from '../rules/slash-quota';
 import { usedThisTurn } from '../rules/once-per-turn';
 import { projectTurnUsage } from '../rules/turn-usage';
 import { runUseFlow } from '../flows/use-card';
-import { requireRequestType, firstTarget, defineConfirmAction, currentRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askResponse, defineConfirmAction, optionOf, requireRequestType } from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { createRendeSkill, type RendeOptions } from './仁德';
 import type { SkillModule } from '../types';
@@ -47,9 +46,6 @@ export function isGivenTargetView(view: GameView, ownerId: number, target: numbe
   return Array.isArray(given) && given.includes(target);
 }
 
-// localVars keys(界刘备视为使用基本牌流程)
-const BASIC_CHOICE_VAR = '仁德/basicChoice';
-const BASIC_TARGET_VAR = '仁德/basicTarget';
 // 请求回应的 requestType(隔离 respond 路由)
 const CHOICE_RT = '界仁德/basicChoice';
 const TARGET_RT = '界仁德/basicTarget';
@@ -107,52 +103,38 @@ const OPTIONS: RendeOptions = {
     // 标记本阶段已触发(防重入;每名角色每回合限一次给牌 + 一次询问)
     self.vars[RENDE_BASIC_USED_KEY] = true;
 
-    // 步骤1:询问选择基本牌类型(杀/桃/酒,或不使用)
-    delete state.localVars[BASIC_CHOICE_VAR];
-    await applyAtom(state, {
-      type: '请求回应',
-      requestType: CHOICE_RT,
-      target: from,
-      prompt: {
-        type: 'chooseOption',
-        title: '界仁德:视为使用一张基本牌?',
-        options: [
-          { value: '杀', label: '杀' },
-          { value: '桃', label: '桃' },
-          { value: '酒', label: '酒' },
-          { value: '不使用', label: '不使用' },
-        ],
-      },
-      defaultChoice: '不使用',
-      timeout: TIMEOUT_SEC.respondDefault,
-    });
-    const choice = state.localVars[BASIC_CHOICE_VAR];
-    delete state.localVars[BASIC_CHOICE_VAR];
+    // 步骤1:询问选择基本牌类型(杀/桃/酒,或不使用;未回应 → 不使用)
+    const picked = optionOf(
+      await askResponse(state, CHOICE_RT, from, {
+        prompt: {
+          type: 'chooseOption',
+          title: '界仁德:视为使用一张基本牌?',
+          options: [
+            { value: '杀', label: '杀' },
+            { value: '桃', label: '桃' },
+            { value: '酒', label: '酒' },
+            { value: '不使用', label: '不使用' },
+          ],
+        },
+        defaultChoice: '不使用',
+        timeout: TIMEOUT_SEC.respondDefault,
+      }),
+    );
+    const choice = picked === '杀' || picked === '桃' || picked === '酒' ? picked : '不使用';
 
     if (choice === '杀') {
       // 须尊重出杀次数限制:已达上限则不发起目标询问
       if (!canSlash(state, from)) {
         // 已达上限:不使用,直接结束(不计为已使用次数)
       } else {
-        delete state.localVars[BASIC_TARGET_VAR];
-        await applyAtom(state, {
-          type: '请求回应',
-          requestType: TARGET_RT,
-          target: from,
-          prompt: {
-            type: 'choosePlayer',
-            title: '界仁德:选择【杀】的目标(攻击范围内一名其他角色)',
-            min: 1,
-            max: 1,
-            filter: (_view: GameView, t: number) =>
-              t !== from &&
-              state.players[t]?.alive === true &&
-              inAttackRange(state, from, t),
-          },
+        const slashTarget = await askChooseTarget(state, TARGET_RT, from, {
+          title: '界仁德:选择【杀】的目标(攻击范围内一名其他角色)',
+          filter: (_view: GameView, t: number) =>
+            t !== from &&
+            state.players[t]?.alive === true &&
+            inAttackRange(state, from, t),
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        const slashTarget = state.localVars[BASIC_TARGET_VAR] as number | undefined;
-        delete state.localVars[BASIC_TARGET_VAR];
         if (typeof slashTarget === 'number' && state.players[slashTarget]?.alive) {
           // 出杀次数累加已由 runVirtualSlash 的 charge 计费负责
           await runVirtualSlash(state, from, slashTarget, { prefix: '仁德', charge: true });
@@ -160,25 +142,14 @@ const OPTIONS: RendeOptions = {
       }
     } else if (choice === '桃') {
       // 桃:目标须已受伤(任意已受伤角色,含自己)
-      delete state.localVars[BASIC_TARGET_VAR];
-      await applyAtom(state, {
-        type: '请求回应',
-        requestType: TARGET_RT,
-        target: from,
-        prompt: {
-          type: 'choosePlayer',
-          title: '界仁德:选择【桃】的目标(一名已受伤角色,可对自己)',
-          min: 1,
-          max: 1,
-          filter: (_view: GameView, t: number) => {
-            const tp = state.players[t];
-            return !!tp?.alive && tp.health < tp.maxHealth;
-          },
+      const peachTarget = await askChooseTarget(state, TARGET_RT, from, {
+        title: '界仁德:选择【桃】的目标(一名已受伤角色,可对自己)',
+        filter: (_view: GameView, t: number) => {
+          const tp = state.players[t];
+          return !!tp?.alive && tp.health < tp.maxHealth;
         },
         timeout: TIMEOUT_SEC.respondDefault,
       });
-      const peachTarget = state.localVars[BASIC_TARGET_VAR] as number | undefined;
-      delete state.localVars[BASIC_TARGET_VAR];
       if (typeof peachTarget === 'number' && state.players[peachTarget]?.alive) {
         await virtualPeach(state, from, peachTarget);
       }
@@ -207,22 +178,8 @@ const OPTIONS: RendeOptions = {
         requireRequestType(s, ownerId, [CHOICE_RT, TARGET_RT], {
           mismatchError: '当前不是仁德询问',
         }).error,
-      async (s: GameState, params: Record<string, Json>) => {
-        const rt = currentRequestType(s, ownerId) ?? '';
-        if (rt === CHOICE_RT) {
-          // chooseOption:option 为 '杀'/'桃'/'酒'/'不使用'(参考化身.ts 的处理方式)
-          const c = params.option;
-          if (c === '杀' || c === '桃' || c === '酒') {
-            s.localVars[BASIC_CHOICE_VAR] = c;
-          } else {
-            // '不使用' / 超时 / 其他 → 不使用
-            s.localVars[BASIC_CHOICE_VAR] = '不使用';
-          }
-        } else if (rt === TARGET_RT) {
-          const t = firstTarget(params);
-          if (typeof t === 'number') s.localVars[BASIC_TARGET_VAR] = t;
-        }
-      },
+      // execute 无效果:所选基本牌 / 目标由 dispatch 写入等待型 atom 的 result,afterGive 直接读
+      async () => {},
     );
   },
   extraMount: (api) => {

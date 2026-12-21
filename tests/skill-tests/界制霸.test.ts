@@ -14,6 +14,13 @@ import { SkillTestHarness, makeState } from '../engine-harness';
 import '../../src/engine/atoms';
 import type { Card, Faction, GameState, Json } from '../../src/engine/types';
 import { suitColor } from '../../src/engine/types';
+import { buildView } from '../../src/engine/index';
+import { enumerateAvailableActions } from '../../src/gameview/availableActions';
+import {
+  registerSkillActions,
+  clearRegistry,
+  getActionsForPlayer,
+} from '../../src/client/skillActionRegistry';
 
 function mkCard(id: string, rank: string, suit: '♠' | '♥' | '♣' | '♦' = '♠'): Card {
   return { id, name: '杀', suit, color: suitColor(suit), rank, type: '基本牌' };
@@ -402,5 +409,38 @@ describe('界孙策·界制霸', () => {
     for (const id of harness.state.players[0].hand) {
       expect(cf!.filter!(harness.state.cardMap[id])).toBe(true);
     }
+  });
+
+  it('枚举契约:targetFilter 与 validate 同判据——非吴势力目标不列出(否则枚举出必拒),吴势力目标列出', async () => {
+    // 回归背景:targetFilter 曾只过滤「非自己 + 存活 + 有手牌」,吴势力判据只在后端 validate——
+    // 无头/AI 枚举对每张手牌都派生出指向非吴角色的界制霸动作,提交恒拒「目标非吴势力」。
+    const lc = mkCard('lc', '2');
+    const bc = mkCard('bc', '3');
+    const tc = mkCard('tc', 'K');
+    await harness.setup(
+      makeState({
+        players: [
+          mkPlayer({
+            index: 0,
+            name: '界孙策',
+            faction: '吴',
+            skills: ['界制霸'],
+            hand: ['lc'],
+          }),
+          mkPlayer({ index: 1, name: '魏将', faction: '魏', skills: [], hand: ['bc'] }),
+          mkPlayer({ index: 2, name: '吴将', faction: '吴', skills: [], hand: ['tc'] }),
+        ],
+        cardMap: { lc, bc, tc },
+        currentPlayerIndex: 0,
+        phase: '出牌',
+      }),
+    );
+    clearRegistry();
+    await registerSkillActions(0, harness.state.players[0].skills);
+    const targets = enumerateAvailableActions(buildView(harness.state, 0), 0, getActionsForPlayer(0))
+      .filter((a) => a.message.skillId === '界制霸' && a.message.actionType === 'use')
+      .map((a) => a.message.params.target ?? (a.message.params.targets as number[] | undefined)?.[0]);
+    expect(targets).not.toContain(1);
+    expect(targets).toContain(2);
   });
 });

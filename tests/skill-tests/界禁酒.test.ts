@@ -20,6 +20,9 @@ import {
 } from '../engine-harness';
 import '../../src/engine/atoms';
 import { applyAtom } from '../../src/engine/core/apply';
+import { buildView } from '../../src/engine/index';
+import { auditActionEnumeration } from '../../src/server/action-audit';
+import { botSkillActions, enumerateBotActions, resetBotActionCache } from '../../src/server/bot';
 import type { GameState } from '../../src/engine/types';
 
 const makePlayer = (o: Parameters<typeof sharedMakePlayer>[0]) =>
@@ -299,6 +302,72 @@ describe('界禁酒', () => {
     await waitForStable(harness.state);
 
     // P1 存活,1 血
+    expect(harness.state.players[1].health).toBe(1);
+    expect(harness.state.players[1].alive).toBe(true);
+  });
+
+  // ─── 7. 枚举契约回归:界高顺回合内求桃候选排除酒(与 validate 同源) ──────
+  //    旧实现:求桃 prompt.cardFilter.filter(canRescueWith) 允许酒自救 → 投影候选含酒
+  //    → 枚举出 酒:respond {cardId} → 被禁酒 wrapped validate 拒「禁酒:...不能使用【酒】」。
+  //    修复:界禁酒 before-hook modify 求桃 请求回应 prompt.cardFilter.filter 去掉酒,
+  //    与 wrapped validate 共用 isWineForbidden;桃救援不受影响。
+  it('枚举契约(回归):界高顺回合内求桃候选排除酒,枚举出的动作必被引擎接受', async () => {
+    const wine = makeCard('w1', '酒', '♦', '5');
+    const peach = makeCard('p1', '桃', '♥', '3');
+    const slash = makeCard('s1', '杀', '♠', '7');
+    const state: GameState = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          hand: ['s1'],
+          skills: ['界禁酒', '杀'],
+        }),
+        makePlayer({
+          index: 1,
+          name: 'P1',
+          hand: ['w1', 'p1'],
+          skills: ['回合管理', '酒', '桃'],
+          character: '曹操',
+          health: 1,
+          maxHealth: 4,
+        }),
+      ],
+      cardMap: { w1: wine, p1: peach, s1: slash },
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    await harness.setup(state);
+    const P0 = harness.player('P0');
+    const P1 = harness.player('P1');
+
+    // 安装禁酒 wrap(同用例 4):手动开 P0 回合 → wrap 非 owner 的 酒.respond。
+    await applyAtom(harness.state, { type: '回合开始', player: 0 });
+    await harness.waitForStable();
+    harness.processAllEvents();
+
+    // P0 出杀打 P1(1 血)→ P1 不出闪 → 濒死 → 求桃(P0 手牌空被 skip,问 P1)
+    await P0.useCardAndTarget('杀', 's1', [1]);
+    await waitForStable(harness.state);
+    await P1.pass();
+    await waitForStable(harness.state);
+
+    resetBotActionCache();
+    const skillActions = await botSkillActions(harness.state, 1);
+    const view = buildView(harness.state, 1);
+    expect(view.pending?.atom.type).toBe('请求回应');
+    const actions = enumerateBotActions(view, 1, skillActions).filter(
+      (a) => a.message.actionType === 'respond',
+    );
+    const skillIds = actions.map((a) => String(a.message.skillId));
+    expect(skillIds).toContain('桃');
+    expect(skillIds).not.toContain('酒');
+    expect(auditActionEnumeration(harness.state, 1, skillActions)).toEqual([]);
+
+    // 合法路径端到端:桃仍在候选中,按枚举出的桃动作提交 → P1 获救
+    const peachAction = actions.find((a) => a.message.skillId === '桃');
+    await P1.respond('桃', peachAction!.message.params);
+    await waitForStable(harness.state);
     expect(harness.state.players[1].health).toBe(1);
     expect(harness.state.players[1].alive).toBe(true);
   });

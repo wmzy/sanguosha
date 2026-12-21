@@ -33,7 +33,7 @@ import { defaultPlayActive } from '../rules/action-active';
 import { viewCanAttack } from '../rules/viewDistance';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { REN_MARK_ID, getRenColor } from './明任';
-import { currentRequestType, askConfirm, requireRequestType, defineConfirmAction, firstTarget, engineCanPlayNowReason } from '../util/skillRuntime';
+import { askConfirm, requireRequestType, defineConfirmAction, firstTarget, firstTargetOf, engineCanPlayNowReason } from '../util/skillRuntime';
 import { createYinYangState } from '../rules/turn-usage';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -45,7 +45,6 @@ const STATE_KEY = '贞良/态';
 const YIN_CONFIRM_RT = '贞良/阴/confirm';
 const YIN_TARGET_RT = '贞良/阴/选目标';
 
-const YIN_TARGET_KEY = '贞良/阴/目标';
 /** localVars:卢植使用/打出的牌 id → 颜色(供 移动牌 触发时查色)。 */
 const USED_COLORS_KEY = '贞良/阴/usedColors';
 
@@ -122,13 +121,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === YIN_TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[YIN_TARGET_KEY] = t;
-      }
-    },
+    async () => {},
   );
 
   // ── 阳:主动 use(按声明颜色各一个 action:use:红 / use:黑)──
@@ -246,9 +239,8 @@ export function onInit(skill: Skill, state: GameState) {
     });
     if (!confirmed) return; // 不发动 → 不翻转
 
-    // 选择摸牌角色(任意存活角色,含自己)
-    delete st.localVars[YIN_TARGET_KEY];
-    await applyAtom(st, {
+    // 选择摸牌角色(任意存活角色,含自己;超时未选 → 不摸牌、不翻转)
+    const chosenResponse = await applyAtom(st, {
       type: '请求回应',
       requestType: YIN_TARGET_RT,
       target: ownerId,
@@ -262,8 +254,7 @@ export function onInit(skill: Skill, state: GameState) {
       },
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
-    const chosen = st.localVars[YIN_TARGET_KEY] as number | undefined;
-    delete st.localVars[YIN_TARGET_KEY];
+    const chosen = firstTargetOf(chosenResponse?.result);
     if (typeof chosen !== 'number' || !st.players[chosen]?.alive) return;
 
     // 令其摸一张牌
@@ -298,7 +289,7 @@ export function onMount(_skill: Skill, api: FrontendAPI) {
           min: 1,
           max: 1,
           filter: (view: GameView, t: number) =>
-            viewCanAttack(view.players, view.currentPlayerIndex, t),
+            viewCanAttack(view.players, view.currentPlayerIndex, t, undefined, { strict: true }),
         },
       },
       activeWhen: (ctx) => {

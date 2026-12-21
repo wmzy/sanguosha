@@ -914,8 +914,9 @@ export function withCardTargetFilter(
   const base = filter.filter;
   return {
     ...filter,
-    filter: (view, target) =>
-      (!base || base(view, target)) && viewCanAttack(view.players, ownerId, target, context),
+    filter: (view, target, selectedCard) =>
+      (!base || base(view, target, selectedCard)) &&
+      viewCanAttack(view.players, ownerId, target, context),
   };
 }
 
@@ -929,19 +930,36 @@ export type FreePlayWindowInput = {
   isMyTurn: boolean;
   phase: string;
   pending: PendingBlocking;
+  /** view.hasOtherBlockingPending:他人/广播的阻塞型 pending(默认 false)。
+   *  与 defaultPlayActive / 引擎 hasBlockingPending 同源——自己的非阻塞出牌窗口
+   *  会遮住他人阻塞询问,只看 pending.isBlocking 会误判可结束回合。 */
+  hasOtherBlockingPending?: boolean;
+  /** 视角玩家存活(默认 true)。引擎 回合管理:end 的 validate 要求存活:当前回合角色在自己回合内阵亡后
+   *  回合立即结束,但在收尾链推进之前死者的出牌窗口可能仍可见。 */
+  alive?: boolean;
 };
 
-/** view 根 pending 是否为阻塞型(默认阻塞,isBlocking===false 才是非阻塞)。
+/** view 是否被阻塞型 pending 阻塞(默认阻塞,isBlocking===false 才是非阻塞)。
+ *  等价于引擎 core/skill.ts hasBlockingPending:自己的可见 pending 或他人/广播阻塞 pending 任一存在。
  *  isFreePlayWindow 与 PlayerCardLarge 的 memo comparator 共用(此前后者私有
  *  重复实现,注释自认与 isFreePlayWindow 同源)。 */
-export function hasBlockingPending(pending: PendingBlocking): boolean {
-  return pending != null && pending.isBlocking !== false;
+export function hasBlockingPending(
+  pending: PendingBlocking,
+  hasOtherBlockingPending = false,
+): boolean {
+  return hasOtherBlockingPending || (pending != null && pending.isBlocking !== false);
 }
 
 /** 是否处于可自由出牌窗口(非回应/弃牌等阻塞询问)。 */
-export function isFreePlayWindow({ isMyTurn, phase, pending }: FreePlayWindowInput): boolean {
-  if (!isMyTurn || phase !== '出牌') return false;
-  return !hasBlockingPending(pending);
+export function isFreePlayWindow({
+  isMyTurn,
+  phase,
+  pending,
+  hasOtherBlockingPending = false,
+  alive = true,
+}: FreePlayWindowInput): boolean {
+  if (!isMyTurn || !alive || phase !== '出牌') return false;
+  return !hasBlockingPending(pending, hasOtherBlockingPending);
 }
 
 /** 「结束回合」按钮:可操作且处于自由出牌窗口。 */

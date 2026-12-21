@@ -11,14 +11,14 @@
 //          让 source 选一张基本牌弃置;弃了 → pass(杀有效),没弃/超时 → cancel(杀无效)
 //     2. 弃置选中的基本牌(弃置 atom)
 //   钩子:registerBeforeHook('检测有效性')
-//   契约:读 localVars['享乐/discardCard'];无写 vars(锁定技,无限次)
+//   契约:读请求回应(享乐/discard)的 result.cardId;无写 vars(锁定技,无限次)
 //   基本牌:type==='基本牌'(杀/闪/桃)
 //   说明:与仁王盾同 atom(检测有效性)天然互斥——cancel 后后续 hook 与 杀结算跳过。
 //        source 是其他玩家,故 respond 需为所有玩家注册(参考驱虎)。
 import type { FrontendAPI, GameState, HookResult, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerBeforeHook } from '../core/skill';
-import { requireRequestType } from '../util/skillRuntime';
+import { registerBeforeHook } from '../core/skill';
+import { firstCardIdOf, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否基本牌(杀/闪/桃) */
@@ -41,29 +41,22 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── respond action:为所有玩家注册(source 可能是任意其他玩家) ───
   // validate 严格检查 pending requestType='享乐/discard',非享乐 pending 一律拒绝(无副作用)。
-  for (const p of state.players) {
-    const pid = p.index;
-    registerAction(
-      state,
-      skill.id,
-      pid,
-      'respond',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, pid, ['享乐/discard'], {
-          mismatchError: '当前不是享乐回应',
-        });
-        if (check.error) return check.error;
-        const cardId = params.cardId as string | undefined;
-        if (typeof cardId !== 'string') return '请选择一张基本牌';
-        if (!st.players[pid].hand.includes(cardId)) return '牌不在手牌中';
-        if (!isBasicCard(st, cardId)) return '只能弃置基本牌(杀/闪/桃)';
-        return null;
-      },
-      async (st: GameState, params: Record<string, Json>) => {
-        st.localVars['享乐/discardCard'] = params.cardId;
-      },
-    );
-  }
+  registerRespondForAllSeats(
+    state,
+    skill.id,
+    (st: GameState, pid: number, params: Record<string, Json>): string | null => {
+      const check = requireRequestType(st, pid, ['享乐/discard'], {
+        mismatchError: '当前不是享乐回应',
+      });
+      if (check.error) return check.error;
+      const cardId = params.cardId as string | undefined;
+      if (typeof cardId !== 'string') return '请选择一张基本牌';
+      if (!st.players[pid].hand.includes(cardId)) return '牌不在手牌中';
+      if (!isBasicCard(st, cardId)) return '只能弃置基本牌(杀/闪/桃)';
+      return null;
+    },
+    async () => {},
+  );
 
   // ─── before-hook:检测有效性(杀指定刘禅为目标时) ───
   registerBeforeHook(
@@ -88,9 +81,8 @@ export function onInit(skill: Skill, state: GameState) {
         return { kind: 'cancel' };
       }
 
-      // 请求 source 弃一张基本牌
-      delete ctx.state.localVars['享乐/discardCard'];
-      await applyAtom(ctx.state, {
+      // 请求 source 弃一张基本牌(结果读等待型 atom 的 result)
+      const discardResult = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: '享乐/discard',
         target: source,
@@ -102,8 +94,7 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
-      const discardCardId = ctx.state.localVars['享乐/discardCard'] as string | undefined;
-      delete ctx.state.localVars['享乐/discardCard'];
+      const discardCardId = firstCardIdOf(discardResult?.result);
 
       if (discardCardId && sourcePlayer.hand.includes(discardCardId)) {
         // 弃了基本牌 → 杀有效(pass)

@@ -15,7 +15,7 @@
 //   - 伤害判定(requireDamage):捕获姜维 hp 快照,跑完整杀结算(出杀→询问闪→造成伤害),
 //     结算后比较 hp;hp 未减 → 触发弃牌分支(出杀但未造成伤害也算)。
 //   - 契约 key 与标挑衅完全隔离(界挑衅/出杀、界挑衅/选牌、界挑衅/弃牌目标、
-//     界挑衅/usedThisTurn),与标挑衅同场共存无冲突;选牌结果键用面板共享 '选牌/结果'。
+//     界挑衅/usedThisTurn),与标挑衅同场共存无冲突;选牌结果读等待型 atom 的 result。
 //
 // 命名:文件名/loader key/character skill name 均为 '界挑衅'(避开标挑衅冲突);
 //   内部 Skill.name = '挑衅'(OL 官方技能名,玩家可见)。
@@ -40,7 +40,6 @@ const OPTIONS: TiaoxinOptions = {
   description:
     '出牌阶段限两次:指定一名攻击范围包含你的角色,其须对你出杀且造成伤害,否则你弃其一张牌',
   slashRt: `${SKILL_ID}/出杀`,
-  slashChoiceKey: `${SKILL_ID}/出杀选择`,
   pickRt: `${SKILL_ID}/选牌`,
   discardTargetKey: `${SKILL_ID}/弃牌目标`,
   slashPromptTitle: (targetName) =>

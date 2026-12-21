@@ -23,7 +23,7 @@ import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, currentRequestType, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, firstTarget, firstTargetOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '罪论';
@@ -31,8 +31,6 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const PICK_RT = `${SKILL_ID}/pick`;
 const CHOOSE_TARGET_RT = `${SKILL_ID}/chooseTarget`;
 
-const PICK_KEY = `${SKILL_ID}/pick`; // { gained: string[]; topOrder: string[] }
-const TARGET_KEY = `${SKILL_ID}/target`;
 const EXPECTED_GAIN_KEY = `${SKILL_ID}/expectedGain`; // number
 const OBSERVED_KEY = `${SKILL_ID}/observed`; // string[]
 
@@ -41,7 +39,6 @@ const damageVar = (ownerId: number) => `${SKILL_ID}/伤害/${ownerId}`;
 /** turn.vars key:本回合 owner 是否弃置过牌 */
 const discardVar = (ownerId: number) => `${SKILL_ID}/弃置/${ownerId}`;
 
-// 用 type 字面量(而非 interface):需要直接写入 localVars: Record<string, Json>(隐式索引签名)。
 type PickPartition = {
   gained: string[];
   topOrder: string[];
@@ -143,18 +140,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof partition === 'string') return partition;
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === PICK_RT) {
-        const observed = (st.localVars[OBSERVED_KEY] as string[] | undefined) ?? [];
-        const expectedGain = (st.localVars[EXPECTED_GAIN_KEY] as number | undefined) ?? 0;
-        const partition = resolvePickPartition(observed, expectedGain, params);
-        if (typeof partition !== 'string') st.localVars[PICK_KEY] = partition;
-      } else if (rt === CHOOSE_TARGET_RT) {
-        const tgt = firstTarget(params);
-        if (typeof tgt === 'number') st.localVars[TARGET_KEY] = tgt;
-      }
-    },
+    async () => {},
   );
 
   // ── 阶段开始(回合结束) after-hook:罪论主流程 ──
@@ -180,8 +166,7 @@ export function onInit(skill: Skill, state: GameState) {
       const others = alivePlayers.filter((p) => p.index !== ownerId);
       let target: number | undefined;
       if (others.length > 0) {
-        delete st.localVars[TARGET_KEY];
-        await applyAtom(st, {
+        const targetResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: CHOOSE_TARGET_RT,
           target: ownerId,
@@ -194,8 +179,7 @@ export function onInit(skill: Skill, state: GameState) {
           },
           timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
-        target = st.localVars[TARGET_KEY] as number | undefined;
-        delete st.localVars[TARGET_KEY];
+        target = firstTargetOf(targetResponse?.result);
         // 超时未选 → 默认选第一个其他存活角色(不放弃失去体力义务)
         if (typeof target !== 'number' || !st.players[target]?.alive || target === ownerId) {
           target = others[0].index;
@@ -228,10 +212,10 @@ export function onInit(skill: Skill, state: GameState) {
     }
 
     // 2. 询问挑选(获得X张 + 剩余任意顺序置顶)
+    // OBSERVED_KEY/EXPECTED_GAIN_KEY 是 respond validate 的请求上下文(校验时读)
     st.localVars[OBSERVED_KEY] = observed;
     st.localVars[EXPECTED_GAIN_KEY] = gainCount;
-    delete st.localVars[PICK_KEY];
-    await applyAtom(st, {
+    const pickResponse = await applyAtom(st, {
       type: '请求回应',
       requestType: PICK_RT,
       target: ownerId,
@@ -248,14 +232,17 @@ export function onInit(skill: Skill, state: GameState) {
       timeout: TIMEOUT_SEC.respondDefault,
     });
 
-    let pick = st.localVars[PICK_KEY] as { gained: string[]; topOrder: string[] } | undefined;
-    delete st.localVars[PICK_KEY];
+    // 与 validate 同源解析 result
+    const pickResult = pickResponse?.result;
+    const parsed =
+      pickResult != null ? resolvePickPartition(observed, gainCount, pickResult) : null;
     delete st.localVars[OBSERVED_KEY];
     delete st.localVars[EXPECTED_GAIN_KEY];
     // 超时/非法:默认获得 observed 前 gainCount 张,剩余保持原序置顶
-    if (!pick || !Array.isArray(pick.gained) || !Array.isArray(pick.topOrder)) {
-      pick = { gained: observed.slice(0, gainCount), topOrder: observed.slice(gainCount) };
-    }
+    const pick: PickPartition =
+      parsed != null && typeof parsed !== 'string'
+        ? parsed
+        : { gained: observed.slice(0, gainCount), topOrder: observed.slice(gainCount) };
     const gained = pick.gained;
     const topOrder = pick.topOrder;
 

@@ -15,6 +15,7 @@ import type { Card, CardEffect, GameView } from '../../types';
 import { applyAtom } from '../../core/apply';
 import { runJudgeFlow } from '../../flows/judge';
 import { firstTarget } from '../../util/skillRuntime';
+import type { ViewCardContext } from '../../rules/viewDistance';
 import { distanceOneSeatFilter, distanceWithinOneOk } from './_distanceOne';
 
 /** createDelayedSkipEffect 可选项。 */
@@ -81,11 +82,11 @@ export function createDelayedSkipEffect(opts: DelayedSkipOptions): CardEffect {
       targetFilter: {
         min: 1,
         max: 1,
-        filter: (view: GameView, t: number) => {
+        filter: (view: GameView, t: number, card?: ViewCardContext) => {
           if (t === view.currentPlayerIndex) return false;
           const p = view.players[t];
           if (!p || p.alive === false) return false;
-          if (withDistance && !distanceOneSeatFilter(view, t)) return false;
+          if (withDistance && !distanceOneSeatFilter(view, t, card)) return false;
           const hasSame = (p.pendingTricks ?? []).some(
             (id) =>
               view.cardMap[id]?.name === trickName || (p.tags ?? []).includes(`${trickTagPrefix}${id}`),

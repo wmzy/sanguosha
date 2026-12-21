@@ -146,7 +146,7 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ─── before-hook on 请求回应(无懈可击):不可响应的锦囊 → cancel ──
-  //   cancel 请求回应 → RESPONDED_KEY 保持 false → promptCancel 循环退出
+  //   cancel 请求回应 → 该轮无回应(广播槽 result 为 null)→ promptCancel 循环退出
   //   → 无人可出无懈 → 锦囊不被抵消。
   registerBeforeHook(
     state,

@@ -19,7 +19,7 @@ import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { addJu, juCount, removeJu } from './怀橘';
 import type { SkillModule } from '../types';
-import { askConfirm, currentRequestType, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, optionOf, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '遗礼';
@@ -27,11 +27,6 @@ const SKILL_ID = '遗礼';
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const COST_RT = `${SKILL_ID}/cost`;
 const TARGET_RT = `${SKILL_ID}/target`;
-
-/** localVars key:玩家各步选择(respond 写,after-hook 读) */
-
-const COST_KEY = `${SKILL_ID}/costChoice`;
-const TARGET_KEY = `${SKILL_ID}/chosenTarget`;
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -76,17 +71,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!st.players[tgt]?.alive) return '目标已死亡';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === COST_RT) {
-        st.localVars[COST_KEY] = params.option;
-      } else if (rt === TARGET_RT) {
-        const tgt =
-          (params.target as number | undefined) ??
-          (params.targets as number[] | undefined)?.[0];
-        if (typeof tgt === 'number') st.localVars[TARGET_KEY] = tgt;
-      }
-    },
+    async () => {},
   );
 
   // ── 阶段开始(出牌) after-hook:遗礼主流程 ──
@@ -118,9 +103,8 @@ export function onInit(skill: Skill, state: GameState) {
     const hasJu = juCount(st, ownerId) > 0;
     let cost: 'loseHp' | 'removeJu';
     if (hasJu) {
-      // 两种代价可选 → 询问
-      delete st.localVars[COST_KEY];
-      await applyAtom(st, {
+      // 两种代价可选 → 询问(超时未选 → 失去体力)
+      const costResponse = await applyAtom(st, {
         type: '请求回应',
         requestType: COST_RT,
         target: ownerId,
@@ -134,9 +118,7 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
-      const picked = st.localVars[COST_KEY] as 'loseHp' | 'removeJu' | undefined;
-      delete st.localVars[COST_KEY];
-      cost = picked === 'removeJu' ? 'removeJu' : 'loseHp';
+      cost = optionOf(costResponse?.result) === 'removeJu' ? 'removeJu' : 'loseHp';
     } else {
       // 无橘 → 只能失去体力
       cost = 'loseHp';
@@ -144,8 +126,7 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 3. 选择目标(其他存活角色)
     const candidates = st.players.filter((p) => p.alive && p.index !== ownerId);
-    delete st.localVars[TARGET_KEY];
-    await applyAtom(st, {
+    const targetResponse = await applyAtom(st, {
       type: '请求回应',
       requestType: TARGET_RT,
       target: ownerId,
@@ -158,8 +139,11 @@ export function onInit(skill: Skill, state: GameState) {
       },
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
-    let target = st.localVars[TARGET_KEY] as number | undefined;
-    delete st.localVars[TARGET_KEY];
+    // 与 validate 同序:target 优先,回落 targets[0]
+    const rawTarget =
+      (targetResponse?.result?.target as number | undefined) ??
+      (targetResponse?.result?.targets as number[] | undefined)?.[0];
+    let target = typeof rawTarget === 'number' ? rawTarget : undefined;
     // 超时未选 → 默认选第一个其他存活角色(不放弃给予义务)
     if (typeof target !== 'number' || !st.players[target]?.alive || target === ownerId) {
       target = candidates[0].index;

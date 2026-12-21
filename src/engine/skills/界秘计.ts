@@ -32,7 +32,7 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { askChooseTarget, currentRequestType, askConfirm, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
+import { askChooseTarget, askConfirm, askResponse, cardIdsOf, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { mijiPendingKey, getMijiPending } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -47,9 +47,6 @@ const CONFIRM_RT = '界秘计/confirm'; // 是否发动
 const GIVE_CONFIRM_RT = '界秘计/giveConfirm'; // 是否分发
 const GIVE_TARGET_RT = '界秘计/giveTarget'; // 选目标
 const GIVE_CARDS_RT = '界秘计/giveCards'; // 选 0..X 张手牌
-
-/** localVars key */
-const GIVE_CARDS_KEY = '界秘计/giveCards';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -105,14 +102,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是秘计询问';
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === GIVE_CARDS_RT) {
-        st.localVars[GIVE_CARDS_KEY] = normalizeCardIds(params).filter(
-          (id): id is string => typeof id === 'string',
-        );
-      }
-    },
+    // execute 无效果:选定的分发牌由 dispatch 写入等待型 atom 的 result,回合结束 hook 直接读
+    async () => {},
   );
 
   // ── 阶段开始(回合结束) after-hook:秘计主逻辑 ───────────────
@@ -205,11 +196,7 @@ async function runMijiOnce(
 
   // 5) 选 0..X 张手牌
   state.localVars[GIVE_MAX_VAR] = x;
-  delete state.localVars[GIVE_CARDS_KEY];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType: GIVE_CARDS_RT,
-    target: ownerId,
+  const cardsResult = await askResponse(state, GIVE_CARDS_RT, ownerId, {
     prompt: {
       type: 'useCard',
       title: `秘计:选择至多 ${x} 张手牌给予 P${target}(可不选)`,
@@ -221,9 +208,7 @@ async function runMijiOnce(
     timeout: TIMEOUT_SEC.respondDefault,
   });
   delete state.localVars[GIVE_MAX_VAR];
-  const rawCards = state.localVars[GIVE_CARDS_KEY] as string[] | undefined;
-  delete state.localVars[GIVE_CARDS_KEY];
-  const cardIds = Array.isArray(rawCards) ? rawCards.slice(0, x) : [];
+  const cardIds = cardIdsOf(cardsResult).slice(0, x);
 
   // 6) 逐张给予(顺序:选牌顺序;合法校验已在 respond validate 完成)
   for (const cardId of cardIds) {

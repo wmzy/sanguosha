@@ -40,7 +40,15 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { runDamageFlow } from '../flows/damage';
 import { registerAction, registerBeforeHook } from '../core/skill';
-import { askConfirm, currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  askConfirm,
+  askResponse,
+  confirmResultOf,
+  defineConfirmAction,
+  firstCardIdOf,
+  firstTargetOf,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 玩家是否拥有红颜系锁定技(红颜/界红颜):黑桃视为红桃。 */
@@ -63,7 +71,7 @@ function isTianxiangCard(state: GameState, ownerId: number, cardId: string): boo
 
 /** 天香标版/界版差异配置(共享实现见 registerTianxiangWiring)。 */
 export interface TianxiangVariant {
-  /** 技能名,兼作 requestType/localVars 键前缀与选项询问标题前缀 */
+  /** 技能名,兼作 requestType 键前缀与选项询问标题前缀 */
   readonly name: string;
   /** respond validate:当前询问不属于本技能 */
   readonly notAskError: string;
@@ -112,16 +120,13 @@ const STANDARD_VARIANT: TianxiangVariant = {
 
 /**
  * 注册天香的 respond action 与 受到伤害时 before-hook(标版/界版共用)。
- * 键(requestType/localVars)按 variant.name 前缀派生,两版实例互不串扰。
+ * 键(requestType)按 variant.name 前缀派生,两版实例互不串扰。
  */
 export function registerTianxiangWiring(skill: Skill, state: GameState, variant: TianxiangVariant): void {
   const ownerId = skill.ownerId;
   const CONFIRM_RT = `${variant.name}/confirm`;
   const CHOOSE_RT = `${variant.name}/choose`;
   const OPTION_RT = `${variant.name}/option`;
-  const CARD_KEY = `${variant.name}/cardId`;
-  const TARGET_KEY = `${variant.name}/target`;
-  const OPTION_KEY = `${variant.name}/option`; // 'damage' | 'lose'
 
   // ── respond:回应天香的各询问 ──
   registerAction(
@@ -152,17 +157,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
       if (!st.players[target]?.alive) return '目标无效';
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      const confirmed = params.choice === true || params.confirmed === true;
-      if (rt === CHOOSE_RT) {
-        st.localVars[CARD_KEY] = params.cardId ?? null;
-        st.localVars[TARGET_KEY] = params.target ?? null;
-      } else if (rt === OPTION_RT) {
-        // confirm prompt:确认=①damage,取消/超时=②lose
-        st.localVars[OPTION_KEY] = confirmed ? 'damage' : 'lose';
-      }
-    },
+    async () => {},
   );
 
   // ── 造成伤害 before:受伤前询问是否发动 ──
@@ -197,14 +192,9 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
       });
       if (!confirmed) return;
 
-      // 2) 询问弃牌 + 转移目标
-      delete ctx.state.localVars[CARD_KEY];
-      delete ctx.state.localVars[TARGET_KEY];
+      // 2) 询问弃牌 + 转移目标(结果读等待型 atom 的 result)
       const hasHongyan = hasHongyanVariant(ctx.state, ownerId);
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: CHOOSE_RT,
-        target: ownerId,
+      const chooseResult = await askResponse(ctx.state, CHOOSE_RT, ownerId, {
         prompt: {
           type: 'useCardAndTarget',
           title: variant.chooseTitle,
@@ -223,10 +213,8 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
         timeout: TIMEOUT_SEC.skillDecision,
       });
 
-      const cardId = ctx.state.localVars[CARD_KEY] as string | undefined;
-      const newTarget = ctx.state.localVars[TARGET_KEY] as number | undefined;
-      delete ctx.state.localVars[CARD_KEY];
-      delete ctx.state.localVars[TARGET_KEY];
+      const cardId = firstCardIdOf(chooseResult);
+      const newTarget = firstTargetOf(chooseResult);
       // 未提供有效牌/目标 → 放弃发动(照常受伤)
       if (typeof cardId !== 'string' || typeof newTarget !== 'number') return;
       if (newTarget === ownerId) return;
@@ -235,12 +223,8 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
       if (!variant.ownsCard(self, cardId)) return;
       if (!isTianxiangCard(ctx.state, ownerId, cardId)) return;
 
-      // 3) 询问选择一项(confirm):确认=①damage,取消=②lose
-      delete ctx.state.localVars[OPTION_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: OPTION_RT,
-        target: ownerId,
+      // 3) 询问选择一项(confirm):确认=①damage,取消/超时=②lose
+      const optionResult = await askResponse(ctx.state, OPTION_RT, ownerId, {
         prompt: {
           type: 'confirm',
           title: `${variant.name}:令 ${targetPlayer.name} ①受来源1点伤害并摸X张牌?(确认=①,取消=②失去1体力并获得弃牌)`,
@@ -250,9 +234,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
         defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const chosenOption = ctx.state.localVars[OPTION_KEY] as string | null;
-      delete ctx.state.localVars[OPTION_KEY];
-      const isDamage = chosenOption === 'damage';
+      const isDamage = confirmResultOf(optionResult) === true;
 
       // 4) 弃置红桃牌(弃置 atom 原生支持手牌/装备区跨区域弃牌)
       await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [cardId], voluntary: true });

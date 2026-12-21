@@ -37,7 +37,8 @@ import {
   requireRequestType,
   engineCanPlayNowReason,
   firstTarget,
-  currentRequestType,
+  firstTargetOf,
+  optionOf,
   registerRespondForAllSeats,
   toPromptCards,
 } from '../util/skillRuntime';
@@ -49,12 +50,6 @@ const OPTION_RT = '飞军/option'; // owner:选择效果
 const TARGET_RT = '飞军/target'; // owner:选择目标
 const GIVE_RT = '飞军/giveCard'; // 目标(选项1):交出一张手牌
 const DISCARD_EQUIP_RT = '飞军/discardEquip'; // 目标(选项2):弃置一张装备
-
-// localVars keys
-const OPTION_KEY = '飞军/option';
-const TARGET_KEY = '飞军/target';
-const GIVE_KEY = '飞军/giveCardId';
-const DISCARD_EQUIP_KEY = '飞军/discardEquipCardId';
 
 // player.vars:兵略已触发的目标列表(整局,跨回合)。由飞军.ts 写入并触发兵略效果。
 
@@ -132,8 +127,7 @@ export function onInit(skill: Skill, state: GameState) {
       let option: string;
       if (hasHandOption && hasEquipOption) {
         // 两个选项均有效:询问 owner 选择
-        delete st.localVars[OPTION_KEY];
-        await applyAtom(st, {
+        const optionResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: OPTION_RT,
           target: ownerId,
@@ -147,8 +141,7 @@ export function onInit(skill: Skill, state: GameState) {
           },
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        option = (st.localVars[OPTION_KEY] as string | undefined) ?? 'hand'; // 超时兜底
-        delete st.localVars[OPTION_KEY];
+        option = optionOf(optionResponse?.result) ?? 'hand'; // 超时兜底
       } else {
         // 仅一个有效选项:自动选定
         option = hasHandOption ? 'hand' : 'equip';
@@ -174,8 +167,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (candidates.length === 1) {
         target = candidates[0];
       } else {
-        delete st.localVars[TARGET_KEY];
-        await applyAtom(st, {
+        const targetResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: TARGET_RT,
           target: ownerId,
@@ -191,8 +183,7 @@ export function onInit(skill: Skill, state: GameState) {
           },
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        target = (st.localVars[TARGET_KEY] as number | undefined) ?? candidates[0]; // 超时兜底
-        delete st.localVars[TARGET_KEY];
+        target = firstTargetOf(targetResponse?.result) ?? candidates[0]; // 超时兜底
       }
 
       // ── 兵略触发:首次对该目标发动飞军 → 摸两张 ──
@@ -219,8 +210,7 @@ export function onInit(skill: Skill, state: GameState) {
           return;
         }
 
-        delete st.localVars[GIVE_KEY];
-        await applyAtom(st, {
+        const giveResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: GIVE_RT,
           target,
@@ -232,12 +222,13 @@ export function onInit(skill: Skill, state: GameState) {
           timeout: TIMEOUT_SEC.respondDefault,
         });
 
-        let giveCardId = st.localVars[GIVE_KEY] as string | undefined;
+        // 与 validate 同读 cardId
+        const rawGiveCardId = giveResponse?.result?.cardId;
+        let giveCardId = typeof rawGiveCardId === 'string' ? rawGiveCardId : undefined;
         const targetHand = st.players[target]?.hand ?? [];
         if (!giveCardId || !targetHand.includes(giveCardId)) {
           giveCardId = targetHand[0]; // 超时兜底:交第一张
         }
-        delete st.localVars[GIVE_KEY];
 
         if (giveCardId && targetHand.includes(giveCardId)) {
           await applyAtom(st, { type: '给予', cardId: giveCardId, from: target, to: ownerId });
@@ -250,8 +241,7 @@ export function onInit(skill: Skill, state: GameState) {
           return;
         }
 
-        delete st.localVars[DISCARD_EQUIP_KEY];
-        await applyAtom(st, {
+        const discardEquipResponse = await applyAtom(st, {
           type: '请求回应',
           requestType: DISCARD_EQUIP_RT,
           target,
@@ -263,12 +253,13 @@ export function onInit(skill: Skill, state: GameState) {
           timeout: TIMEOUT_SEC.respondDefault,
         });
 
-        let discardCardId = st.localVars[DISCARD_EQUIP_KEY] as string | undefined;
+        // 与 validate 同读 cardId
+        const rawDiscardCardId = discardEquipResponse?.result?.cardId;
+        let discardCardId = typeof rawDiscardCardId === 'string' ? rawDiscardCardId : undefined;
         const currentEquips = equipmentCardIds(st.players[target]);
         if (!discardCardId || !currentEquips.includes(discardCardId)) {
           discardCardId = currentEquips[0]; // 超时兜底:弃第一张装备
         }
-        delete st.localVars[DISCARD_EQUIP_KEY];
 
         if (discardCardId && currentEquips.includes(discardCardId)) {
           await applyAtom(st, {
@@ -321,19 +312,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, seatId: number, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, seatId);
-      if (rt === OPTION_RT) {
-        st.localVars[OPTION_KEY] = params.option;
-      } else if (rt === TARGET_RT) {
-        const t = firstTarget(params);
-        if (typeof t === 'number') st.localVars[TARGET_KEY] = t;
-      } else if (rt === GIVE_RT) {
-        st.localVars[GIVE_KEY] = params.cardId;
-      } else if (rt === DISCARD_EQUIP_RT) {
-        st.localVars[DISCARD_EQUIP_KEY] = params.cardId;
-      }
-    },
+    async () => {},
   );
 }
 

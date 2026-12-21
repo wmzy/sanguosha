@@ -70,6 +70,44 @@ describe('贞良(阳)枚举漂移回归', () => {
     harness = new SkillTestHarness();
   });
 
+  it('目标过滤与引擎同源(严格、不带牌):攻击范围外的目标不枚举,即使视图里有按牌面豁免的状态', async () => {
+    // 回归背景:targetFilter 调 viewCanAttack 不带牌 → 宽松模式「激活即放行」;引擎 inAttackRange 不带牌
+    // 不应用任何按牌面豁免。攻击者身上有成略/界武圣这类按牌面豁免时,视图会把范围外目标列为可选而被引擎拒。
+    const cardMap: Record<string, Card> = {
+      renR: makeCard('renR', '杀', '♥', '5'),
+      r1: makeCard('r1', '杀', '♦', '7'), // 红
+    };
+    // 4 人局:P0 到 P2 距离 2(徒手攻击范围 1)
+    const state = makeState({
+      players: [
+        makePlayer({
+          index: 0,
+          name: 'P0',
+          character: '卢植',
+          hand: ['r1'],
+          skills: ['贞良', '回合管理'],
+          marks: [{ id: REN_MARK_ID, scope: 0, payload: { cardId: 'renR' } }],
+        }),
+        makePlayer({ index: 1, name: 'P1', character: '张飞', health: 4, maxHealth: 4 }),
+        makePlayer({ index: 2, name: 'P2', character: '曹操', health: 4, maxHealth: 4 }),
+        makePlayer({ index: 3, name: 'P3', character: '刘备', health: 4, maxHealth: 4 }),
+      ],
+      cardMap,
+      currentPlayerIndex: 0,
+      phase: '出牌',
+    });
+    // 视图里的按牌面距离豁免(成略弃过 ♣):只对 ♣ 牌生效,对「造成伤害」的目标判定不应放行
+    state.turn.vars['成略/suits'] = ['♣'];
+    state.turn.vars['__view/0/成略/suits'] = ['♣'];
+    const { drifts, zhenliang } = await enumerateZhenliang(harness, state);
+    expect(drifts).toEqual([]);
+    expect(zhenliang.length).toBeGreaterThan(0);
+    for (const a of zhenliang) {
+      expect(a.validTargets).not.toContain(2);
+      expect(a.validTargets).toContain(1);
+    }
+  });
+
   it('任=红:只枚举红牌为 use:红(黑牌不枚举),审计零漂移,枚举动作原样提交被接受', async () => {
     const { drifts, zhenliang } = await enumerateZhenliang(
       harness,

@@ -255,6 +255,15 @@ function cardType(name: string): { type: CardType; subtype: CardSubType } {
   return t;
 }
 
+/** 普通锦囊牌名集合(非延时、非响应锦囊):牌堆表里 type='锦囊牌' 且未标 trickSubtype 的牌名,
+ *  与 core validateUseCard 的 isTrickBlocked 阻断口径一致。供 use-card 的前端 activeWhen
+ *  按卡名判定「本回合不能使用锦囊牌」(引擎按牌面判、前端按牌名判,同一份牌堆表保证同源)。 */
+export const NORMAL_TRICK_NAMES: ReadonlySet<string> = new Set(
+  [...STANDARD_DECK, ...JUNZHENG_DECK]
+    .filter(([name, , , opts]) => !opts?.trickSubtype && cardType(name).type === '锦囊牌')
+    .map(([name]) => name),
+);
+
 // ─── 牌堆构造 ───────────────────────────────────────────────
 export function createStandardDeck(): Card[] {
   const deck: Card[] = [];

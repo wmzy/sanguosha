@@ -8,7 +8,7 @@
 // 兵粮寸断的延时锦囊工厂(cards/_delayedSkipEffect)同样消费本模块。
 import type { GameState, GameView } from '../../types';
 import { effectiveDistance } from '../../rules/distance';
-import { viewEffectiveDistance } from '../../rules/viewDistance';
+import { viewEffectiveDistance, type ViewCardContext } from '../../rules/viewDistance';
 import { hasObtainableCards } from '../../util/player-query';
 import { QICAI_NO_DISTANCE_LIMIT_KEY } from '../../rules/vars-keys';
 
@@ -38,19 +38,27 @@ export function distanceWithinOneOk(
 /** view 侧:「距离1内其他角色」目标过滤(distanceWithinOneOk 的同源投影,不含任何「目标须有牌」
  *  约束)。兵粮寸断 的目标不需要有牌——引擎 canUse 也不要求,视图若额外要求就是「引擎放行但
  *  客户端发不出」。 */
-export function distanceOneSeatFilter(view: GameView, target: number): boolean {
+export function distanceOneSeatFilter(
+  view: GameView,
+  target: number,
+  card?: ViewCardContext,
+): boolean {
   if (target === view.currentPlayerIndex) return false;
   const tp = view.players[target];
   if (!tp || tp.alive === false) return false;
   if (view.players[view.currentPlayerIndex]?.tags?.includes(QICAI_NO_DISTANCE_TAG)) return true;
-  return viewEffectiveDistance(view.players, view.currentPlayerIndex, target) <= 1;
+  return viewEffectiveDistance(view.players, view.currentPlayerIndex, target, card) <= 1;
 }
 
 /** view 侧:顺手牵羊 的目标过滤 = 距离1内 + 目标须有可获取/弃置的牌(手牌/装备/判定区),
- *  与其引擎 canUse 同源。 */
-export function distanceOneTargetFilter(view: GameView, target: number): boolean {
+ *  与其引擎 canUse 同源。card = 正在使用的牌(严格模式 per-card 距离豁免判定)。 */
+export function distanceOneTargetFilter(
+  view: GameView,
+  target: number,
+  card?: ViewCardContext,
+): boolean {
   const tp = view.players[target];
   if (!tp || tp.alive === false) return false;
   if (!hasObtainableCards(tp)) return false;
-  return distanceOneSeatFilter(view, target);
+  return distanceOneSeatFilter(view, target, card);
 }

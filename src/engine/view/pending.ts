@@ -1,4 +1,4 @@
-import type { ActionPrompt, Atom, GameState, PendingSlot, PendingView } from '../types';
+import type { ActionPrompt, Atom, GameState, PendingSlot, PendingView, ViewEvent } from '../types';
 import { TARGET_BROADCAST } from '../types';
 import { getCardResponseMode, SILENT_RESPONSE_PROMPT } from '../core/card-response-availability';
 import { resolveTimeoutMs } from '../core/timeout';
@@ -14,7 +14,14 @@ const targetOf = extractPendingTarget;
 const OBSERVABLE_TYPES = new Set(['询问闪', '询问杀', '请求回应', '出牌窗口']);
 const WAITING_PROMPT: ActionPrompt = { type: 'confirm', title: '等待回应', cancelLabel: '' };
 
-const publishedViews = new WeakMap<GameState['pendingSlots'], Map<number, { signature: string; pending: PendingView | null }>>();
+interface PublishedViewState {
+  signature: string;
+  pending: PendingView | null;
+  /** 已发布的 projectHasOtherBlockingPending 值(翻转时发 cardMapSync 增量)。 */
+  otherBlocking: boolean;
+}
+
+const publishedViews = new WeakMap<GameState['pendingSlots'], Map<number, PublishedViewState>>();
 
 function visibleSlot(state: GameState, viewer: number): PendingSlot | undefined {
   const alive = viewer >= 0 && state.players[viewer]?.alive === true;
@@ -98,34 +105,77 @@ export function projectVisiblePending(state: GameState, viewer: number): Pending
   return pending;
 }
 
+/** 本视角之外的阻塞型 pending(自己的可见 pending 已由 PendingView.isBlocking 表达):
+ *  存在任一 isBlocking slot 且不是 visibleSlot → true。与引擎 core/skill.ts 的
+ *  hasBlockingPending(state) 同源(不跳过 isPaused,与引擎一致),保证
+ *  「view.pending 阻塞 || hasOtherBlockingPending」≡ 引擎 hasBlockingPending。
+ *  典型场景:自己持非阻塞出牌窗口时,他人/广播的无懈可击阻塞询问打开。 */
+export function projectHasOtherBlockingPending(state: GameState, viewer: number): boolean {
+  const visible = visibleSlot(state, viewer);
+  for (const slot of state.pendingSlots.values()) {
+    if (slot.isBlocking && slot !== visible) return true;
+  }
+  return false;
+}
+
 /** Publish immutable, separately sequenced metadata only when a viewer's visible slot changes.
- * Parallel slot creation and pause/resume may happen without a new atom; never overwrite an old seq. */
+ * Parallel slot creation and pause/resume may happen without a new atom; never overwrite an old seq.
+ * hasOtherBlockingPending 翻转复用 cardMapSync 事件(不新增事件类型:新类型会被前端播放层
+ * 当横幅事件等待 400ms;cardMapSync 已在 STRUCTURAL_TYPES / 回放零等待名单内)。 */
 export function publishPendingChanges(state: GameState): void {
   let previous = publishedViews.get(state.pendingSlots);
   if (!previous) publishedViews.set(state.pendingSlots, previous = new Map());
   const changes: Record<string, PendingView | null> = {};
+  const blockingChanges = new Map<number, ViewEvent>();
   for (let viewer = -1; viewer < state.players.length; viewer++) {
     const next = projectVisiblePending(state, viewer);
     const signature = JSON.stringify(next);
+    const otherBlocking = projectHasOtherBlockingPending(state, viewer);
     const before = previous.get(viewer);
     if (!before) {
-      previous.set(viewer, { signature, pending: next });
-      if (next === null) continue;
-      changes[String(viewer)] = JSON.parse(JSON.stringify(next)) as PendingView;
+      // 首个基线。pending 快照照常发布(客户端的初始视图可能早于本次变化建立);
+      // hasOtherBlockingPending 同理——初始视图早于阻塞 slot 建立时它还是 false,这里为 true
+      // 就必须发布(对晚于 slot 建立的初始视图是幂等重放,无害);只有 false 才无需发布。
+      previous.set(viewer, { signature, pending: next, otherBlocking });
+      if (next !== null) changes[String(viewer)] = JSON.parse(JSON.stringify(next)) as PendingView;
+      if (otherBlocking) {
+        blockingChanges.set(viewer, { type: 'cardMapSync', hasOtherBlockingPending: true });
+      }
       continue;
     }
-    if (before.signature === signature) continue;
-    changes[String(viewer)] = next === null ? null : JSON.parse(JSON.stringify(next)) as PendingView;
-    previous.set(viewer, { signature, pending: next });
+    if (before.signature !== signature) {
+      changes[String(viewer)] = next === null ? null : JSON.parse(JSON.stringify(next)) as PendingView;
+    }
+    if (before.otherBlocking !== otherBlocking) {
+      blockingChanges.set(viewer, { type: 'cardMapSync', hasOtherBlockingPending: otherBlocking });
+    }
+    if (before.signature === signature && before.otherBlocking === otherBlocking) continue;
+    previous.set(viewer, { signature, pending: next, otherBlocking });
   }
-  if (Object.keys(changes).length === 0) return;
-  // pending 快照是独立序号的事件:并行 slot 创建 / pause-resume 可能不产生新 atom,
-  // 必须有自己的 seq 才能被增量订阅(eventsForViewer 按 sinceSeq 水位过滤)取到。
-  state.seq += 1;
-  state.atomHistory.push({
-    kind: 'notify', seq: state.seq, timestamp: state.clock.now() - state.startedAt,
-    skillId: '', eventType: 'pendingChanged', data: {}, pendingViews: changes,
-    // The metadata notification itself is private; eventsForViewer emits only the viewer's snapshot.
-    views: new Map(),
-  });
+  if (Object.keys(changes).length > 0) {
+    // pending 快照是独立序号的事件:并行 slot 创建 / pause-resume 可能不产生新 atom,
+    // 必须有自己的 seq 才能被增量订阅(eventsForViewer 按 sinceSeq 水位过滤)取到。
+    state.seq += 1;
+    state.atomHistory.push({
+      kind: 'notify', seq: state.seq, timestamp: state.clock.now() - state.startedAt,
+      skillId: '', eventType: 'pendingChanged', data: {}, pendingViews: changes,
+      // The metadata notification itself is private; eventsForViewer emits only the viewer's snapshot.
+      views: new Map(),
+    });
+  }
+  if (blockingChanges.size > 0) {
+    // 与 cardMapSync 同形的 viewSync 条目:标准 viewer 逐个显式给值(未翻转者 null 屏蔽 othersView;
+    // othersView 为 null,因为该值与视角相关,非标准 viewer 无可用通用投影)。
+    const ownerViews = new Map<number, ViewEvent | null>();
+    for (let viewer = -1; viewer < state.players.length; viewer++) {
+      ownerViews.set(viewer, blockingChanges.get(viewer) ?? null);
+    }
+    state.seq += 1;
+    state.atomHistory.push({
+      kind: 'viewSync',
+      seq: state.seq,
+      timestamp: state.clock.now() - state.startedAt,
+      viewEvents: { ownerViews, othersView: null },
+    });
+  }
 }

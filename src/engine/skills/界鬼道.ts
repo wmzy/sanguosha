@@ -20,7 +20,6 @@ const OPTIONS: JudgeReplaceOptions = {
   name: '鬼道',
   description: '判定牌生效前,你可以用一张黑色牌替换之,若为黑桃2~9,你摸一张牌',
   replaceRequestType: '界鬼道/replace',
-  replaceCardKey: '界鬼道/replaceCard',
   promptName: '界鬼道',
   colorFilter: (c) => c.color === '黑',
   hint: '(黑桃2~9摸一张)',

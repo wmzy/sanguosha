@@ -23,12 +23,11 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { requireRequestType } from '../util/skillRuntime';
+import { optionOf, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOICE_RT = '耀武/选择';
-const CHOICE_KEY = '耀武/选择结果';
 const OPT_RECOVER = 'recover';
 const OPT_DRAW = 'draw';
 
@@ -63,9 +62,7 @@ export function onInit(skill: Skill, state: GameState): void {
         if (opt !== OPT_RECOVER && opt !== OPT_DRAW) return '请选择回复体力或摸牌';
         return null;
       },
-      async (st: GameState, params: Record<string, Json>): Promise<void> => {
-        st.localVars[CHOICE_KEY] = params.option;
-      },
+      async () => {},
     );
   }
 
@@ -92,8 +89,7 @@ export function onInit(skill: Skill, state: GameState): void {
       if (damageCard.color !== '红') return;
 
       // 询问来源选择:回复1点体力 或 摸一张牌(锁定技,来源必得收益)
-      delete ctx.state.localVars[CHOICE_KEY];
-      await applyAtom(ctx.state, {
+      const choiceResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: CHOICE_RT,
         target: source,
@@ -108,8 +104,8 @@ export function onInit(skill: Skill, state: GameState): void {
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
 
-      const choice = ctx.state.localVars[CHOICE_KEY] as string | undefined;
-      delete ctx.state.localVars[CHOICE_KEY];
+      // 与 validate 同读 option;未回应/非法(如超时)→ 默认摸一张牌
+      const choice = optionOf(choiceResponse?.result);
 
       if (choice === OPT_RECOVER) {
         await applyAtom(ctx.state, {

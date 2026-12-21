@@ -29,14 +29,12 @@ import { applyAtom } from '../core/apply';
 import { peekTopN } from '../core/deck';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { getCardValue } from '../flows/rank';
-import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, askResponse, cardIdsOf, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界称象';
 const DISPLAY_NAME = '称象';
-/** localVars 键:玩家本次选择(被选中亮出牌的 cardId 列表,空数组=放弃发动) */
-const SELECTION_KEY = '称象/selection';
 
 /** player.vars 键:下次发动额外亮出的张数(0 或 1)。永久 vars(不被 回合结束 清理)。 */
 const BONUS_KEY = '称象/bonus';
@@ -97,13 +95,8 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === '界称象/select') {
-        const ids = (params.cardIds as string[] | undefined) ?? [];
-        st.localVars[SELECTION_KEY] = ids;
-      }
-    },
+    // execute 无效果:所选亮出牌由 dispatch 写入等待型 atom 的 result,受到伤害 after-hook 直接读
+    async () => {},
   );
 
   // ── 造成伤害 after:每点伤害触发一次 ──
@@ -141,11 +134,7 @@ export function onInit(skill: Skill, state: GameState) {
       delete ctx.state.players[ownerId].vars[BONUS_KEY];
 
       // 选牌(可空=放弃获得,但已亮出 → 视为发动后未选牌;剩余牌留在牌堆原位)
-      delete ctx.state.localVars[SELECTION_KEY];
-      await applyAtom(ctx.state, {
-        type: '请求回应',
-        requestType: '界称象/select',
-        target: ownerId,
+      const selectResult = await askResponse(ctx.state, '界称象/select', ownerId, {
         prompt: {
           type: 'distribute',
           mode: 'select',
@@ -158,8 +147,7 @@ export function onInit(skill: Skill, state: GameState) {
         timeout: TIMEOUT_SEC.respondDefault,
       });
 
-      const chosen = (ctx.state.localVars[SELECTION_KEY] as string[] | undefined) ?? [];
-      delete ctx.state.localVars[SELECTION_KEY];
+      const chosen = cardIdsOf(selectResult);
 
       // 玩家未选牌(放弃获得):牌堆原序保留,不重排
       if (chosen.length === 0) continue;

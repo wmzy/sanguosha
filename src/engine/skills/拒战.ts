@@ -41,9 +41,9 @@ import { registerAction, registerAfterHook, registerBeforeHook } from '../core/s
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
 import { JUZHAN_FORBIDDEN_KEY, JUZHAN_STATE_VIEW_KEY } from '../rules/vars-keys';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
+import { validatePickZoneParams } from './cards/_pickPanel';
 import { createYinYangState, projectTurnUsage } from '../rules/turn-usage';
-import { currentRequestType, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { isSlashCardById } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -57,9 +57,6 @@ const FORBIDDEN_VAR = JUZHAN_FORBIDDEN_KEY;
 const YANG_CONFIRM_RT = '拒战/阳/confirm';
 const YIN_CONFIRM_RT = '拒战/阴/confirm';
 const YIN_PICK_RT = '拒战/阴/选牌';
-
-const YANG_CONFIRMED_KEY = '拒战/阳/confirmed';
-const YIN_CONFIRMED_KEY = '拒战/阴/confirmed';
 
 type ForbiddenPair = { from: number; to: number };
 
@@ -118,17 +115,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === YANG_CONFIRM_RT) {
-        st.localVars[YANG_CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === YIN_CONFIRM_RT) {
-        st.localVars[YIN_CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === YIN_PICK_RT) {
-        // 选牌面板结果(与反馈/过河拆桥共用 '选牌/结果' 契约)
-        writePickResult(st, params);
-      }
-    },
+    async () => {},
   );
 
   // ── 成为目标 before-hook:禁制对 → cancel(跳过该目标结算) ──
@@ -159,23 +146,15 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[ownerId]?.alive) return;
     if (!ctx.state.players[source]?.alive) return;
 
-    // 询问是否发动
-    delete ctx.state.localVars[YANG_CONFIRMED_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: YANG_CONFIRM_RT,
-      target: ownerId,
-      prompt: {
-        type: 'confirm',
-        title: '拒战(阳):是否与其各摸一张牌,然后其本回合不能再对你使用牌?',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-      },
+    // 询问是否发动(超时/跳过/取消 → 不发动 → 不翻转)
+    const confirmed = await askConfirm(ctx.state, YANG_CONFIRM_RT, ownerId, {
+      title: '拒战(阳):是否与其各摸一张牌,然后其本回合不能再对你使用牌?',
+      confirmLabel: '发动',
+      cancelLabel: '不发动',
       defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
-    if (!ctx.state.localVars[YANG_CONFIRMED_KEY]) return; // 不发动 → 不翻转
-    delete ctx.state.localVars[YANG_CONFIRMED_KEY];
+    if (!confirmed) return;
 
     // 双方各摸一张牌(严颜先,来源后)
     await applyAtom(ctx.state, { type: '摸牌', player: ownerId, count: 1 });
@@ -207,23 +186,15 @@ export function onInit(skill: Skill, state: GameState) {
       targetPlayer.hand.length > 0 || Object.keys(targetPlayer.equipment).length > 0;
     if (!hasCards) return;
 
-    // 询问是否发动
-    delete ctx.state.localVars[YIN_CONFIRMED_KEY];
-    await applyAtom(ctx.state, {
-      type: '请求回应',
-      requestType: YIN_CONFIRM_RT,
-      target: ownerId,
-      prompt: {
-        type: 'confirm',
-        title: '拒战(阴):是否获得其一张牌,然后你本回合不能再对其使用牌?',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-      },
+    // 询问是否发动(超时/跳过/取消 → 不发动 → 不翻转)
+    const confirmed = await askConfirm(ctx.state, YIN_CONFIRM_RT, ownerId, {
+      title: '拒战(阴):是否获得其一张牌,然后你本回合不能再对其使用牌?',
+      confirmLabel: '发动',
+      cancelLabel: '不发动',
       defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
-    if (!ctx.state.localVars[YIN_CONFIRMED_KEY]) return; // 不发动 → 不翻转
-    delete ctx.state.localVars[YIN_CONFIRMED_KEY];
+    if (!confirmed) return;
 
     // 获得其一张牌(选牌面板 obtain,不含判定区;手牌盲选/装备明选)
     await runPickTargetCardPanel(ctx.state, ownerId, target, targetPlayer, {

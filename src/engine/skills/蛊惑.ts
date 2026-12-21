@@ -467,7 +467,7 @@ export function mountGuActions(api: FrontendAPI, skillKey: string): void {
       targetFilter: {
         min: 1,
         max: 1,
-        filter: (view, t) => viewCanAttack(view.players, api.viewer, t),
+        filter: (view, t) => viewCanAttack(view.players, api.viewer, t, undefined, { strict: true }),
       },
     },
     activeWhen: (ctx: ActionContext) =>

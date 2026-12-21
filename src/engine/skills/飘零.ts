@@ -31,7 +31,6 @@ const CONFIRM_RT = '飘零/confirm';
 const GIVE_RT = '飘零/give';
 const TARGET_RT = '飘零/chooseTarget';
 const DISCARD_RT = '飘零/discard';
-const DISCARD_KEY = '飘零/discardCardId';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -76,12 +75,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === DISCARD_RT) {
-        st.localVars[DISCARD_KEY] = params.cardId ?? null;
-      }
-    },
+    async () => {},
   );
 
   // ── 阶段开始(回合结束 = 结束阶段) after-hook:飘零主流程 ──
@@ -163,8 +157,7 @@ export function onInit(skill: Skill, state: GameState) {
     if (target === ownerId) {
       const self = ctx.state.players[ownerId];
       if (!self?.alive || self.hand.length === 0) return;
-      delete ctx.state.localVars[DISCARD_KEY];
-      await applyAtom(ctx.state, {
+      const discardResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: DISCARD_RT,
         target: ownerId,
@@ -175,9 +168,9 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.skillDecision,
       });
-      const discardCardId = ctx.state.localVars[DISCARD_KEY] as string | undefined;
-      delete ctx.state.localVars[DISCARD_KEY];
-      if (typeof discardCardId === 'string' && self.hand.includes(discardCardId)) {
+      const rawDiscardCardId = discardResponse?.result?.cardId;
+      const discardCardId = typeof rawDiscardCardId === 'string' ? rawDiscardCardId : undefined;
+      if (discardCardId && self.hand.includes(discardCardId)) {
         await applyAtom(ctx.state, { type: '弃置', player: ownerId, cardIds: [discardCardId] });
       }
     }

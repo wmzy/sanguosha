@@ -28,10 +28,20 @@
 //
 // 命名:文件名/loader key/character skill name 均为 '界禁酒'(避开标版潜在冲突);
 //   内部 Skill.name = '禁酒'(OL 官方技能名,玩家可见)。
-import type { Card, FrontendAPI, GameState, GameView, Json, Skill, SkillModule } from '../types';
+import type {
+  Card,
+  FrontendAPI,
+  GameState,
+  GameView,
+  HookResult,
+  Json,
+  Skill,
+  SkillModule,
+} from '../types';
 import {
   registerAction,
   registerAfterHook,
+  registerBeforeHook,
   hasBlockingPending,
   findActionEntry,
   registerActionEntry,
@@ -157,6 +167,45 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     },
   );
 
+  // ─── 求桃候选过滤:owner 回合内被问求桃的其他角色,候选牌排除【酒】──
+  //   求桃 prompt.cardFilter.filter(canRescueWith)允许酒自救 → 投影层算出的候选含酒
+  //   → 客户端枚举出 酒:respond → 被上面 wrapped validate 拒(禁酒)「枚举出的动作被引擎拒」。
+  //   此处 modify 请求回应 atom 的 prompt.cardFilter.filter 去掉酒,与 wrapped validate
+  //   共用 isWineForbidden 同源判据。用 modify 而非 cancel:被问者仍可用桃/急救等救援;
+  //   若手牌只有酒,getCardResponseMode 按过滤后 filter 判无匹配 → silent(不弹可操作询问)。
+  //   以系统 hook(ownerId=-1)注册:hasAlternativeResponse 把「ownerId===target 的
+  //   请求回应 before-hook」一律视为替代回应能力 → 挂在 ownerId 下会让 owner 自己被问求桃时
+  //   恒走 normal(手牌为空也不 skip,阻塞求桃循环)。本 hook 只改候选 filter,不提供回应牌。
+  registerBeforeHook(
+    state,
+    skill.id,
+    -1,
+    '请求回应',
+    async (ctx): Promise<HookResult | void> => {
+      const atom = ctx.atom;
+      if (atom.requestType !== '桃/求桃') return;
+      const asked = atom.target;
+      if (typeof asked !== 'number') return;
+      if (!isWineForbidden(ctx.state, ownerId, asked)) return;
+      const prompt = atom.prompt;
+      if (prompt.type !== 'useCard') return;
+      const baseFilter = prompt.cardFilter.filter;
+      return {
+        kind: 'modify',
+        atom: {
+          ...atom,
+          prompt: {
+            ...prompt,
+            cardFilter: {
+              ...prompt.cardFilter,
+              filter: (c: Card) => c.name !== '酒' && (!baseFilter || baseFilter(c)),
+            },
+          },
+        },
+      };
+    },
+  );
+
   // 卸载时恢复被 wrap 的 酒 entry:这不是注册表注销,不在注册作用域的自动记账范围,
   // 故 onInit 仍返回该清理函数。
   return () => {
@@ -167,6 +216,12 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
     }
     map.clear();
   };
+}
+
+/** 禁酒禁制判据(wrapped validate 与求桃候选过滤同一来源):
+ *  owner 的回合内、被问者不是 owner 本人 → 不能使用【酒】。 */
+function isWineForbidden(state: GameState, ownerId: number, seat: number): boolean {
+  return state.currentPlayerIndex === ownerId && seat !== ownerId;
 }
 
 /** 遍历所有非 owner 玩家,wrap 其 酒.respond(幂等)。
@@ -186,7 +241,7 @@ function wrapWineRespond(state: GameState, ownerId: number): void {
       pid,
       'respond',
       (st: GameState, params: Record<string, Json>): string | null => {
-        if (st.currentPlayerIndex === ownerId) {
+        if (isWineForbidden(st, ownerId, pid)) {
           return '禁酒:界高顺的回合内,其他角色不能使用【酒】';
         }
         return originalValidate(st, params);

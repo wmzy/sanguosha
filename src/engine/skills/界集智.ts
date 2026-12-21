@@ -38,7 +38,7 @@ import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { handLimitBonusKey, getHandLimitBonus } from '../rules/vars-keys';
-import { askConfirm, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
+import { askConfirm, confirmResultOf, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
 import { NON_DELAY_TRICK_NAMES } from './cards/non-delay-tricks';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -74,12 +74,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (rt !== CONFIRM_REQUEST && rt !== DISCARD_REQUEST) return '当前不是集智询问';
       return null;
     },
-    async (st: GameState, params) => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_REQUEST) {
-        st.localVars['界集智/confirmed'] = params.choice === true || params.confirmed === true;
-      }
-    },
+    async () => {},
   );
 
   // ── 移动牌 after hook:打出【非转化】非延时锦囊时触发界集智 ──
@@ -100,8 +95,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[ownerId]?.alive) return;
 
     // ── 第一步:询问是否摸一张牌 ──
-    delete ctx.state.localVars['界集智/confirmed'];
-    await applyAtom(ctx.state, {
+    // 超时 result=null → 不发动(atom 的 defaultChoice 只是提示,不是超时兜底)
+    const confirmResponse = await applyAtom(ctx.state, {
       type: '请求回应',
       requestType: CONFIRM_REQUEST,
       target: ownerId,
@@ -114,7 +109,7 @@ export function onInit(skill: Skill, state: GameState) {
       defaultChoice: true,
       timeout: TIMEOUT_SEC.skillDecision,
     });
-    if (!ctx.state.localVars['界集智/confirmed']) return;
+    if (confirmResultOf(confirmResponse?.result) !== true) return;
 
     // ── 第二步:摸牌 1 张(对应官方"你可以摸一张牌") ──
     // 摸牌 atom 把抽到的牌 push 到手牌末尾,故摸牌后 hand[handLenBefore] 即为本次摸到的牌。

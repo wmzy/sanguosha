@@ -21,7 +21,9 @@ import type { Color, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import {
-  currentRequestType,
+  askConfirm,
+  askResponse,
+  cardIdsOf,
   normalizeCardIds,
   requireRequestType,
 } from '../util/skillRuntime';
@@ -36,10 +38,6 @@ const INIT_KEY = (ownerId: number) => `${SKILL_ID}/init/${ownerId}`;
 const PLACE_RT = `${SKILL_ID}/选牌`;
 /** 结束阶段替换确认 requestType */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
-/** 选牌结果 localVars key */
-const PLACE_KEY = `${SKILL_ID}/选牌结果`;
-/** 替换确认结果 localVars key */
-const CONFIRMED_KEY = `${SKILL_ID}/confirmed`;
 
 /** 取玩家当前"任"对应的牌 id(mark.payload.cardId);无任返回 undefined。 */
 export function getRenCardId(state: GameState, player: number): string | undefined {
@@ -60,11 +58,7 @@ async function placeRenFromHand(state: GameState, player: number): Promise<void>
   const self = state.players[player];
   if (!self?.alive || self.hand.length === 0) return;
 
-  delete state.localVars[PLACE_KEY];
-  await applyAtom(state, {
-    type: '请求回应',
-    requestType: PLACE_RT,
-    target: player,
+  const placeResult = await askResponse(state, PLACE_RT, player, {
     prompt: {
       type: 'useCard',
       title: '明任:选择一张手牌置为"任"',
@@ -72,9 +66,8 @@ async function placeRenFromHand(state: GameState, player: number): Promise<void>
     },
     timeout: TIMEOUT_SEC.respondDefault,
   });
-  const cardIds = state.localVars[PLACE_KEY] as string[] | undefined;
-  delete state.localVars[PLACE_KEY];
-  if (!Array.isArray(cardIds) || cardIds.length === 0) return;
+  const cardIds = cardIdsOf(placeResult);
+  if (cardIds.length === 0) return;
   const cardId = cardIds[0];
   if (!self.hand.includes(cardId)) return;
 
@@ -125,15 +118,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (st: GameState, params: Record<string, Json>): Promise<void> => {
-      const rt = currentRequestType(st, ownerId);
-      if (rt === CONFIRM_RT) {
-        st.localVars[CONFIRMED_KEY] = params.choice === true || params.confirmed === true;
-      } else if (rt === PLACE_RT) {
-        const ids = normalizeCardIds(params);
-        if (ids.length > 0) st.localVars[PLACE_KEY] = ids;
-      }
-    },
+    async () => {},
   );
 
   // ── 游戏开始初始化:'回合开始' after-hook,首次触发 ──
@@ -164,30 +149,18 @@ export function onInit(skill: Skill, state: GameState) {
     if (!getRenCardId(st, ownerId)) return;
     if (self.hand.length === 0) return;
 
-    // 询问是否替换
-    delete st.localVars[CONFIRMED_KEY];
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: CONFIRM_RT,
-      target: ownerId,
-      prompt: {
-        type: 'confirm',
-        title: '明任:是否用手牌替换"任"?',
-        confirmLabel: '替换',
-        cancelLabel: '不替换',
-      },
+    // 询问是否替换(超时/跳过/取消 → 不替换)
+    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+      title: '明任:是否用手牌替换"任"?',
+      confirmLabel: '替换',
+      cancelLabel: '不替换',
       defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
-    if (!st.localVars[CONFIRMED_KEY]) return;
-    delete st.localVars[CONFIRMED_KEY];
+    if (!confirmed) return;
 
-    // 选一张手牌作为新任
-    delete st.localVars[PLACE_KEY];
-    await applyAtom(st, {
-      type: '请求回应',
-      requestType: PLACE_RT,
-      target: ownerId,
+    // 选一张手牌作为新任(结果读等待型 atom 的 result)
+    const placeResult = await askResponse(st, PLACE_RT, ownerId, {
       prompt: {
         type: 'useCard',
         title: '明任:选择一张手牌替换"任"',
@@ -195,9 +168,8 @@ export function onInit(skill: Skill, state: GameState) {
       },
       timeout: TIMEOUT_SEC.respondDefault,
     });
-    const cardIds = st.localVars[PLACE_KEY] as string[] | undefined;
-    delete st.localVars[PLACE_KEY];
-    if (!Array.isArray(cardIds) || cardIds.length === 0) return;
+    const cardIds = cardIdsOf(placeResult);
+    if (cardIds.length === 0) return;
     const cardId = cardIds[0];
     if (!self.hand.includes(cardId)) return;
 

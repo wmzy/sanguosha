@@ -48,6 +48,12 @@ export interface GameView {
   }[];
   cardMap: Record<string, Card>;
   pending: PendingView | null;
+  /** 是否存在他人/广播的阻塞型 pending(引擎 hasBlockingPending(state) 中未被本视角 pending 表达的部分)。
+   *  view 侧「当前被阻塞」判据 = hasBlockingPending(view.pending) || hasOtherBlockingPending === true,
+   *  与引擎 core/skill.ts 的 hasBlockingPending 同源:自己的非阻塞 pending(出牌窗口)会遮住
+   *  他人/广播的阻塞询问,只看 pending.isBlocking 会漏判。缺省(旧基线/字面量构造)视为 false。
+   *  buildView 投影初值,cardMapSync 增量事件按视角同步翻转。 */
+  hasOtherBlockingPending?: boolean;
   /** 当前 pending slot 的超时截止时间戳(出牌阶段的 __出牌 询问、询问闪/弃牌等)。
    *  无 pending 时为 null。 */
   deadline: number | null;

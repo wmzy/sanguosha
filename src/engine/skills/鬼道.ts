@@ -33,8 +33,6 @@ export interface JudgeReplaceOptions {
   description: string;
   /** respond 询问的 requestType(技能名/xxx 命名空间,标/界键隔离) */
   replaceRequestType: string;
-  /** 记录所选替换牌的 localVars 键 */
-  replaceCardKey: string;
   /** 询问/报错文案的技能名前缀(标 '鬼道' / 界 '界鬼道') */
   promptName: string;
   /** 替换牌颜色过滤(标/界均为黑色 ♠或♣;工厂据此派生手牌过滤与 cardFilter) */
@@ -89,15 +87,7 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
           }
           return null;
         },
-        async (st: GameState, params: Record<string, Json>): Promise<void> => {
-          const use =
-            params.choice === true || params.confirmed === true || typeof params.cardId === 'string';
-          if (!use) {
-            st.localVars[opts.replaceCardKey] = null;
-            return;
-          }
-          st.localVars[opts.replaceCardKey] = params.cardId ?? null;
-        },
+        async () => {},
       );
 
       // ─── 判定改判钩子:翻开判定牌后询问是否用黑色牌替换 ────────────
@@ -115,8 +105,7 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
         if (cards.length === 0) return;
 
         // 询问是否替换
-        delete ctx.state.localVars[opts.replaceCardKey];
-        await applyAtom(ctx.state, {
+        const replaceResponse = await applyAtom(ctx.state, {
           type: '请求回应',
           requestType: opts.replaceRequestType,
           target: ownerId,
@@ -129,8 +118,16 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
           timeout: TIMEOUT_SEC.skillDecision,
         });
 
-        const replaceCardId = ctx.state.localVars[opts.replaceCardKey] as string | null | undefined;
-        delete ctx.state.localVars[opts.replaceCardKey];
+        // 与 respond validate 同一发动判据:choice/confirmed 为真或给出 cardId;
+        // 超时/取消/{choice:false}/{} → 不替换
+        const replaceResult = replaceResponse?.result;
+        const wantsReplace =
+          replaceResult?.choice === true ||
+          replaceResult?.confirmed === true ||
+          typeof replaceResult?.cardId === 'string';
+        const rawReplaceCardId = replaceResult?.cardId;
+        const replaceCardId =
+          wantsReplace && typeof rawReplaceCardId === 'string' ? rawReplaceCardId : undefined;
         if (!replaceCardId) return; // 不替换
 
         // 二次校验:替换牌仍须在手中且符合颜色过滤
@@ -168,7 +165,6 @@ const OPTIONS: JudgeReplaceOptions = {
   name: '鬼道',
   description: '判定牌生效前,你可以用一张黑色牌替换之',
   replaceRequestType: '鬼道/replace',
-  replaceCardKey: '鬼道/replaceCard',
   promptName: '鬼道',
   colorFilter: (c) => c.color === '黑',
 };

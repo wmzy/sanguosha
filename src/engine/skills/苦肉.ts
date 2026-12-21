@@ -2,11 +2,11 @@
 //   出牌阶段，你可以失去1点体力，然后摸两张牌。
 //   无次数限制，可多次发动。
 import type { GameState, FrontendAPI, Json, Skill } from '../types';
-import { applyAtom } from '../core/apply'
+import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { defaultPlayActive } from '../rules/action-active';
 import { registerAction } from '../core/skill';
-import { defineConfirmAction } from '../util/skillRuntime';
+import { defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 export function createSkill(id: string, ownerId: number): Skill {
@@ -26,6 +26,10 @@ export function onInit(skill: Skill, state: GameState) {
     ownerId,
     'use',
     (state: GameState, _params: Record<string, Json>) => {
+      // 出牌阶段主动技:自己回合、出牌阶段、无阻塞 pending(与 onMount 的 defaultPlayActive 同源;此前 validate 不查,
+      // 手工构造的消息可以在他人回合或询问挂起期间发动)
+      const playError = engineCanPlayNowReason(state, ownerId);
+      if (playError) return playError;
       const self = state.players[ownerId];
       if (!self) return 'player not found';
       if (!self.alive) return 'player is dead';

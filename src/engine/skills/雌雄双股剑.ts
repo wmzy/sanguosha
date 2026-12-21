@@ -17,7 +17,7 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { equippedWeaponIs } from '../util/player-query';
-import { currentRequestType, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
 import { getGender } from '../data/character-meta';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -25,8 +25,6 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const CONFIRM_REQUEST = '雌雄双股剑/confirm';
 /** target 选择(弃牌/让对方摸牌)的询问 requestType */
 const CHOICE_REQUEST = '雌雄双股剑/choice';
-/** localVars key:target 选择弃置的 cardId(未设/超时=让对方摸牌) */
-const CHOICE_VAR = '雌雄双股剑/discardId';
 
 export function createSkill(id: string, ownerId: number): Skill {
   return {
@@ -70,13 +68,7 @@ export function onInit(skill: Skill, state: GameState) {
         }
         return null;
       },
-      async (st: GameState, params: Record<string, Json>) => {
-        const reqType = currentRequestType(st, pid);
-        if (reqType === CHOICE_REQUEST) {
-          // cardId 缺省时写入 null,与"未设(超时)"区分仍视为让对方摸牌
-          st.localVars[CHOICE_VAR] = (params.cardId) ?? null;
-        }
-      },
+      async () => {},
     );
   }
 
@@ -125,8 +117,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
 
       // target 选择:弃一张手牌,或放弃(令 owner 摸一张牌)
-      delete ctx.state.localVars[CHOICE_VAR];
-      await applyAtom(ctx.state, {
+      const choiceResponse = await applyAtom(ctx.state, {
         type: '请求回应',
         requestType: CHOICE_REQUEST,
         target: atom.target,
@@ -142,9 +133,9 @@ export function onInit(skill: Skill, state: GameState) {
         },
         timeout: TIMEOUT_SEC.cardResponse,
       });
-      const discardId = ctx.state.localVars[CHOICE_VAR] as string | undefined | null;
-      delete ctx.state.localVars[CHOICE_VAR];
-      if (typeof discardId === 'string' && target.hand.includes(discardId)) {
+      const rawDiscardId = choiceResponse?.result?.cardId;
+      const discardId = typeof rawDiscardId === 'string' ? rawDiscardId : undefined;
+      if (discardId && target.hand.includes(discardId)) {
         await applyAtom(ctx.state, { type: '弃置', player: atom.target, cardIds: [discardId] });
       } else {
         // 未提交/超时/无效 → owner 摸一张牌

@@ -272,6 +272,9 @@ function candidatesOf(state: GameState): ActCandidate[] {
   const blocking = entries.filter(([, slot]) => slot.isBlocking);
   for (const [key, slot] of blocking.length > 0 ? blocking : entries) {
     if (key < 0) continue;
+    // 死亡座次不派发动作(与 enumeration-contract 的 candidatesOf 同口径):死亡座次的 pending
+    // 不投影给任何客户端,引擎对其动作一律拒绝;残留的非阻塞槽由超时推进。
+    if (state.players[key]?.alive !== true) continue;
     const view = buildView(state, key);
     const actions = enumerateAvailableActions(view, key, getActionsForPlayer(key));
     appendRespondActions(view, getActionsForPlayer(key), actions, key);

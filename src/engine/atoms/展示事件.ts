@@ -20,17 +20,24 @@ function displayOnly(type: string): AtomDefinition {
   };
 }
 
-/** cardMap 增量同步事件(view/cardMapSync.ts 发布的 viewSync 条目的 othersView)。
+/** cardMap 增量同步事件(view/cardMapSync.ts 发布的 viewSync 条目的 ownerViews/othersView),
+ *  同时复用于 view/pending.ts 的 hasOtherBlockingPending 翻转同步(不新增事件类型:新类型会被
+ *  前端播放层当横幅事件等待 400ms;cardMapSync 已在 STRUCTURAL_TYPES / 回放零等待名单内)。
  *  wire 视图持有自己的 cardMap 副本:影子卡弃置、技能原地改牌都只经此事件同步——
- *  removed 逐条删除条目,upsert 整卡覆盖(含可见手牌里持有的同一张卡对象)。纯数据同步:
- *  无动画/音效,duration 0(前端 useEventPlayback 把它归为结构事件,不进横幅队列)。 */
+ *  removed 逐条删除条目,upsert 整卡覆盖(含可见手牌里持有的同一张卡对象);
+ *  hasOtherBlockingPending 为布尔时覆盖 view.hasOtherBlockingPending。
+ *  纯数据同步:无动画/音效,duration 0(前端 useEventPlayback 把它归为结构事件,不进横幅队列)。 */
 const cardMapSync: AtomDefinition = {
   type: 'cardMapSync',
   validate: () => null,
   apply: () => {},
   toViewEvents: () => broadcast(null),
   applyView(view, event) {
-    const { removed, upsert } = event as { removed?: string[]; upsert?: Card[] };
+    const { removed, upsert, hasOtherBlockingPending } = event as {
+      removed?: string[];
+      upsert?: Card[];
+      hasOtherBlockingPending?: boolean;
+    };
     for (const id of removed ?? []) delete view.cardMap[id];
     for (const card of upsert ?? []) {
       view.cardMap[card.id] = card;
@@ -40,6 +47,9 @@ const cardMapSync: AtomDefinition = {
         const index = p.hand?.findIndex((c) => c.id === card.id) ?? -1;
         if (index >= 0) p.hand![index] = card;
       }
+    }
+    if (typeof hasOtherBlockingPending === 'boolean') {
+      view.hasOtherBlockingPending = hasOtherBlockingPending;
     }
   },
   effect: { duration: 0 },

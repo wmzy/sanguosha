@@ -49,8 +49,8 @@ import { registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
-import { validatePickZoneParams, writePickResult } from './cards/_pickPanel';
-import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
+import { validatePickZoneParams } from './cards/_pickPanel';
+import { askChooseTarget, askConfirm, makeConfirmMount, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界利驭';
@@ -97,12 +97,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null; // CONFIRM_RT:接受 choice/confirmed 布尔
     },
-    async (s, pid: number, params: Record<string, Json>): Promise<void> => {
-      const requestType = currentRequestType(s, pid);
-      if (requestType === PICK_RT) {
-        writePickResult(s, params);
-      }
-    },
+    async () => {},
   );
 
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {

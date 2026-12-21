@@ -9,11 +9,12 @@
 // 只收敛 key 字符串本身,不改 value 类型/语义。
 // 局部 key(仅单文件读写)不收入此文件,避免过度收敛。
 
-import type { GameState, Json } from '../types';
+import type { GameState, Json, PendingResult } from '../types';
 
 // ── value 类型(跨技能 key 的契约值类型) ─────────────────────
 
-/** 选牌面板结果。由 过河拆桥/顺手牵羊/反馈/寒冰剑/奇制/... 写入,flows/pick-card-panel 读取。 */
+/** 选牌面板结果(归一形状)。由 pickResultOf 从等待型 atom 的 result(选牌 respond 的 params)产出,
+ *  flows/pick-card-panel 读取。 */
 export interface PickResult {
   zone: string;
   cardId: string | null;
@@ -61,11 +62,6 @@ export const DISTANCE_DEFENSE_MOD_KEY = '距离/防御修正';
 /** 出杀范围(武器攻击范围,默认 1)。写:装备/卸下/移出至暂存区 atom;读:distance.ts, buildView.ts, 多技能回滚。 */
 export const DISTANCE_ATTACK_RANGE_KEY = '距离/出杀范围';
 
-// ── localVars:选牌面板结果 ─────────────────────────────────
-
-/** 选牌面板结果({ zone, cardId, handIndex })。读:flows/pick-card-panel.ts;写:10+ 技能/cards。 */
-export const PICK_RESULT_KEY = '选牌/结果';
-
 // ── view.turnUsage:回合用量投影 key(跨文件读写的 view 侧契约) ──────────
 //
 // turnUsage 是 state 侧限次/回合状态 vars 的 view 投影(写:「回合用量」atom +
@@ -100,6 +96,13 @@ export function slashBlockedKey(source: string): string {
 }
 export function slashTargetKey(source: string): string {
   return SLASH_TARGET_PREFIX + source;
+}
+
+/** 前缀:'锦囊/blocked/<来源>' — 任一真值 → 本回合不能使用普通锦囊牌
+ *  (与 rules/trick-quota 的 isTrickBlocked / core validateUseCard 的阻断判据同源)。 */
+export const TRICK_BLOCKED_PREFIX = '锦囊/blocked/';
+export function trickBlockedKey(source: string): string {
+  return TRICK_BLOCKED_PREFIX + source;
 }
 
 /** 限一次后缀。「回合结束」atom 按此后缀清空 state vars;buildView 初值投影按此后缀过滤 player.vars。 */
@@ -310,16 +313,24 @@ export function getSlashExtraUsed(turnVars: Record<string, Json> | undefined, pl
   return asNumber(turnVars?.[player === undefined ? SLASH_EXTRA_USED_KEY : slashExtraUsedKey(player)]);
 }
 
-// 选牌面板结果(localVars)
-/** 选牌/结果(PickResult)。形状不符返回 undefined(消费端据此走默认选择)。 */
-export function getPickResult(localVars: Record<string, Json> | undefined): PickResult | undefined {
-  const v = localVars?.[PICK_RESULT_KEY];
-  if (v === null || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const obj = v as Record<string, Json>;
-  if (typeof obj.zone !== 'string') return undefined;
-  if (obj.cardId !== null && typeof obj.cardId !== 'string') return undefined;
-  if (obj.handIndex !== null && typeof obj.handIndex !== 'number') return undefined;
-  return v as unknown as PickResult;
+// 选牌面板结果(等待型 atom 的 result)
+/** 把选牌面板 respond 的 params 归一为 PickResult;未回应 / 形状不符返回 undefined
+ *  (消费端据此走默认选择)。形状与 respond 侧 validatePickZoneParams 同源:
+ *  equipment/judge → string cardId;hand → number handIndex。 */
+export function pickResultOf(result: PendingResult | undefined): PickResult | undefined {
+  if (result == null) return undefined;
+  const zone = result.zone;
+  if (zone === 'equipment' || zone === 'judge') {
+    return typeof result.cardId === 'string'
+      ? { zone, cardId: result.cardId, handIndex: null }
+      : undefined;
+  }
+  if (zone === 'hand') {
+    return typeof result.handIndex === 'number'
+      ? { zone, cardId: null, handIndex: result.handIndex }
+      : undefined;
+  }
+  return undefined;
 }
 
 // ─── 跨模块协议键 ──────────────────────────────────────────
@@ -327,7 +338,6 @@ export function getPickResult(localVars: Record<string, Json> | undefined): Pick
 // 禁止在别处再写字面量。只在本技能内部使用的键仍就近写在技能文件里。
 export const QIUTAO_SAVED_KEY = '求桃/已救';
 export const DEATH_KILLER_KEY = '死亡/killer';
-export const DIXIAO_RESPONDED_KEY = '抵消/已回应';
 export const JIEPOJUN_REMOVED_KEY = '界破军/移出';
 export const JIEQIANXUN_REMOVED_KEY = '界谦逊/移出';
 export const GUHUO_WITHHELD_KEY = '蛊惑/扣牌';
@@ -363,11 +373,8 @@ export const JIEJIANXIONG_CHOOSE_KEY = '界奸雄/choose';
 export const JIEBENGHUAI_CHOICE_KEY = '界崩坏/choose';
 export const ZHIJI_AWAKENED_KEY = '志继/awakened';
 export const JIEZHIJI_CHOICE_KEY = '界志继/choose';
-export const BEIGE_FLIPPED_KEY = '悲歌/翻面';
 export const JUSHOU_FLIPPED_KEY = '据守/翻面';
 export const JIEJUSHOU_DISCARDED_KEY = '界据守/弃牌';
-export const JUSHOU_USED_THIS_TURN_KEY = '据守/usedThisTurn';
-export const FANGZHU_FLIPPED_KEY = '放逐/翻面';
 export const JIEFANGZHU_CONFIRM_KEY = '界放逐/confirm';
 export const JIELUOSHEN_CONFIRM_KEY = '界洛神/confirm';
 export const JIELUOSHEN_CONTINUE_KEY = '界洛神/continue';
@@ -381,10 +388,8 @@ export const JIEJIUSHI_FLIP_BACK_KEY = '界酒诗/flipBack';
 export const JIELUOYI_BONUS_KEY = '界裸衣/bonus';
 export const LUOYI_BONUS_KEY = '裸衣/bonus';
 export const JIELIANYING_TRIGGER_KEY = '界连营/trigger';
-export const IJI_ALLOCATION_KEY = '遗计/allocation';
 export const TIEQI_TARGET_KEY = '铁骑/target';
 export const JIETIEQI_CONFIRM_KEY = '界铁骑/confirm';
 export const JIEJIANCHU_DODGE_BLOCKED_KEY = '界鞬出/禁闪';
 export const JIEJIANCHU_CONFIRM_KEY = '界鞬出/confirm';
-export const GUICAI_REPLACED_KEY = '鬼才/replaceCard';
 export const KONGSHENG_CARDS_KEY = '箜声/牌';

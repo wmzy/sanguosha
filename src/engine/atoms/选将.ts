@@ -21,23 +21,10 @@ import { indexCards, replaceCardMap } from '../core/card-map';
 import { shuffle } from '../util/rng';
 import { applyAtom } from '../core/apply'
 import { TIMEOUT_SEC } from '../util/timeouts';
+import { DEFAULT_SKILLS } from '../rules/system-skills';
 
-/** 默认通用技能列表 */
-export const DEFAULT_SKILLS = [
-  '回合管理',
-  '装备通用',
-  // 卡牌使用/打出统一入口（配合 CardEffect 注册表路由）。
-  // 绝大多数基本牌/锦囊牌的 use 与 respond action 由这两个技能按卡名注册。
-  '使用牌',
-  '打出牌',
-  // 铁索连环的部分逻辑无法纳入 CardEffect 注册表，仍以独立 skill 文件存在，
-  // 必须在此实例化才能注册其 action（仅注册非 use 逻辑，use 仍由使用牌路由）:
-  //   重铸(recast)替代出牌 action（实质效果复用通用 recastCard helper）
-  // 连环传导（属性伤害联动）已迁至 face-down.ts，由 bootstrap/registerSkillsFromState
-  //   作为伤害结算基础设施注册，不再依赖本技能实例。
-  // 借刀杀人的 respond 已并入 CardEffect.respond（同火攻/顺手牵羊），无需独立 skill。
-  '铁索连环',
-];
+// 默认通用技能清单(出牌机制类技能)已移到 rules/system-skills.ts;此处 re-export 保持既有导入方不变。
+export { DEFAULT_SKILLS };
 
 /** 身份牌配置 */
 const IDENTITY_COUNTS: Record<number, { 主公: number; 忠臣: number; 反贼: number; 内奸: number }> =
