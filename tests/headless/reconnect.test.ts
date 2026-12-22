@@ -162,20 +162,23 @@ describe('HeadlessGameClient 重连机制 (SSE)', () => {
     expect(createdES[0].readyState).toBe(MockEventSource.CLOSED);
   });
 
-  // ── 用户手动取消 ──
+  // ── 重连中离开房间(重连横幅「返回大厅」) ──
 
-  it('cancelReconnect() 关闭正在重连的 EventSource 并恢复 idle', async () => {
-    vi.useFakeTimers();
-    const hgc = new HeadlessGameClient('http://test');
+  it('重连中 disconnect() 关闭 EventSource、停止轮询并恢复 idle', async () => {
+    const states: ReconnectState[] = [];
+    const hgc = new HeadlessGameClient('http://test', {
+      onReconnectStateChange: (state) => states.push(state),
+    });
     await hgc.joinRoom('ROOM', 'P1');
     createdES[0].fireOpen();
     createdES[0].fireMessage(makeRoomJoined('ROOM', 'P1'));
     createdES[0].fireError();
-
     expect(hgc.reconnectState).toBe('reconnecting');
 
-    hgc.cancelReconnect();
+    hgc.disconnect();
     expect(hgc.reconnectState).toBe('idle');
+    expect(states).toContain('idle');
+    expect(createdES[0].readyState).toBe(MockEventSource.CLOSED);
   });
 
   // ── 未收到 room_joined 不触发重连 ──

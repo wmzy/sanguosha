@@ -12,6 +12,8 @@
 //   contentEditable 一律忽略),否则按 1-9 选牌会和输入冲突。
 // - 修饰键组合不劫持:meta/ctrl/alt 按下时直接忽略,把 Cmd/Ctrl 系浏览器快捷键
 //   (Cmd+E、Ctrl+1 切 tab 等)留给浏览器,游戏快捷键只响应裸按键。
+// - 按住不放不连发:keydown 自动重复(约 30 次/秒)一律忽略。「不回应」「结束回合」
+//   发送后本地状态不变,视图回来前每次重复都会再发一条动作。
 
 import { useEffect, useRef } from 'react';
 
@@ -44,6 +46,8 @@ export function useHotkeys(handlers: HotkeyHandlers): void {
     const onKeyDown = (e: KeyboardEvent) => {
       // 不劫持浏览器/系统快捷键(Cmd/Ctrl/Alt 组合)
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // 按住不放的自动重复不派发:快捷键都是离散命令,连发会把同一条动作重复提交
+      if (e.repeat) return;
       // 输入框等可编辑元素内打字时静默
       if (isEditableTarget(e.target)) return;
       const handler = handlersRef.current[normalizeKey(e.key)];

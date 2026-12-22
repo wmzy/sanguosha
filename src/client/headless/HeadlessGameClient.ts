@@ -36,6 +36,10 @@ export interface HeadlessAuthOptions {
   password?: string;
 }
 
+/** 在途 action 去重时效上限:action 的 POST 悬挂(无响应)超过该时长后不再视作在途,
+ *  同一动作允许重发——去重不得把一个动作永久锁死。 */
+const INFLIGHT_DEDUPE_MS = 5_000;
+
 export class HeadlessGameClient {
   private eventSource: EventSource | null = null;
   private _view: GameView | null = null;
@@ -54,6 +58,10 @@ export class HeadlessGameClient {
   /** 本客户端已 skip 的广播窗口 deadline;同一窗口内 needsAction 返回 false,
    *  避免 MCP agent 对已放弃的无懈窗口反复提交 skip(rejected/空转)。 */
   private _skippedBroadcastDeadline: number | null = null;
+  /** 在途 action:最近一条 action 的 POST 未返回前,同一条 action(含 baseSeq/pendingSeq)
+   *  重复发送时丢弃。防的是双击「不回应」「结束回合」这类发送后本地状态不变的按钮——
+   *  服务端命令链照单处理第二条,等第一条结算后再拒掉,玩家会看到莫名的拒绝提示。 */
+  private inflightAction: { key: string; sentAt: number } | null = null;
   private readonly callbacks: HeadlessCallbacks;
   /** REST/SSE base URL，如 'http://localhost:3930'（无 /ws 后缀） */
   private readonly baseUrl: string;
@@ -256,15 +264,13 @@ export class HeadlessGameClient {
     return err;
   }
 
-  /** 上报 REST 错误；action 还要标记 rejected，供 runPlay 不再等待 SSE。 */
+  /** 上报 REST 错误；action 还要标记 rejected，供 runPlay 不再等待 SSE。
+   *  两条通道互斥:HTTP 失败只走 onError(错误通道);onActionRejected(拒绝通道)专属
+   *  SSE actionRejected。UI 对两条通道都提示,所以一次失败只能进一条。 */
   private reportRequestError(err: Error, rejected = false): void {
     if (rejected) {
       this._lastActionRejected = true;
       this._actionRejectReason = err.message;
-      // 契约:action 的 HTTP 失败同时进入「拒绝通道」与「错误通道」(各一次)。
-      // 浏览器 UI 只在 reason 是协议 code 时提示,HTTP 错误仍由 onError 展示,
-      // 避免同一次失败弹两条(见 useMultiplayerRoom 的 onActionRejected)。
-      this.callbacks.onActionRejected?.(err.message);
     }
     this.callbacks.onError?.(err);
   }
@@ -534,17 +540,6 @@ export class HeadlessGameClient {
     }
   }
 
-  /** 用户手动取消重连。关闭正在重连的 EventSource。 */
-  cancelReconnect(): void {
-    this.stopReconnectStatePolling();
-    if (this._reconnectState === 'reconnecting' && this.eventSource) {
-      this.intentionalDisconnect = true;
-      this.eventSource.close();
-      this.eventSource = null;
-    }
-    this.setReconnectState('idle');
-  }
-
   private handleRaw(raw: string) {
     let msg: ServerMessage;
     try {
@@ -688,8 +683,6 @@ export class HeadlessGameClient {
   // ── 操作 ──
 
   sendAction(action: EngineClientMessage): void {
-    this._lastActionRejected = false;
-    this._actionRejectReason = undefined;
     // 阻塞型 pending 期间 respond 携带 pendingSeq（当前窗口 seq），非阻塞（出牌窗口）不带
     const pending = this._view?.pending;
     if (action.skillId === SKIP_SKILL_ID && pending && pending.target < 0) {
@@ -697,7 +690,16 @@ export class HeadlessGameClient {
     }
     const pendingSeq = pending?.isBlocking ? this._lastSeq : undefined;
     const fullAction = { ...action, baseSeq: this._lastSeq, pendingSeq };
-    void this.postAction(fullAction);
+    // 在途去重(见 inflightAction):同一条 action 的 POST 未返回前,重复发送直接丢弃
+    const key = JSON.stringify(fullAction);
+    const inflight = this.inflightAction;
+    if (inflight?.key === key && Date.now() - inflight.sentAt < INFLIGHT_DEDUPE_MS) return;
+    this.inflightAction = { key, sentAt: Date.now() };
+    this._lastActionRejected = false;
+    this._actionRejectReason = undefined;
+    void this.postAction(fullAction).finally(() => {
+      if (this.inflightAction?.key === key) this.inflightAction = null;
+    });
   }
 
   /** POST action 到服务端 */
@@ -891,6 +893,10 @@ export class HeadlessGameClient {
     this.connectionGeneration++;
     this.openStreamGeneration++;
     this.stopReconnectStatePolling();
+    // 断开后不再有「重连中」:重连横幅的「返回大厅」走这里,状态须回到 idle,
+    // 否则 UI 停在 reconnecting 直到下一个房间的连接建立。
+    this.setReconnectState('idle');
+    this.inflightAction = null;
     this.canReconnect = false;
     this._autoSkipScheduler.cancel();
     this.eventSource?.close();

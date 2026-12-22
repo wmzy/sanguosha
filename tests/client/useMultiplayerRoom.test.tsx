@@ -393,6 +393,43 @@ describe('useMultiplayerRoom', () => {
     expect(fetchCalls.length).toBe(callsBefore);
   });
 
+  it('重连中离开房间(横幅「返回大厅」):连接断开且 connectionState 回到 connected', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    act(() => es.onerror?.());
+    expect(result.current.connectionState).toBe('reconnecting');
+
+    act(() => result.current.leaveRoom());
+
+    expect(result.current.stage).toBe('lobby');
+    expect(result.current.connectionState).toBe('connected');
+    expect(es.readyState).toBe(MockEventSource.CLOSED);
+  });
+
+  it('SSE actionRejected 的 validate 文案显示为错误提示(规则拒绝不再静默)', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+
+    act(() => es.emit({ type: 'actionRejected', reason: '目标不在攻击范围内' }));
+
+    expect(result.current.error).toBe('目标不在攻击范围内');
+  });
+
+  it('action HTTP 失败经错误通道提示', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify({ error: '操作过于频繁' }), { status: 429 }),
+    ));
+
+    act(() =>
+      result.current.sendAction({ skillId: '闪', actionType: 'respond', ownerId: 0, params: {} }),
+    );
+    await flushConnect();
+
+    expect(result.current.error).toBe('操作过于频繁');
+  });
+
   // ─── 房间不存在的 404 处理 ───
 
   it('autoJoin 房间不存在(404)时设置 notFound', async () => {

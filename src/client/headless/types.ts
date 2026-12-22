@@ -44,7 +44,10 @@ export interface HeadlessCallbacks {
   onRoomState?: (state: RoomState | null) => void;
   onPhaseChange?: (phase: ClientPhase) => void;
   onGameOver?: (winner: string) => void;
+  /** SSE actionRejected:协议 code 或引擎 validate 的人类可读文案,每条拒绝必报。
+   *  HTTP 失败不走这里(只走 onError)——两条通道互斥,UI 才能对两类失败都提示而不重复。 */
   onActionRejected?: (reason?: string) => void;
+  /** REST 请求失败(HTTP 非 2xx / 网络错误);action 的失败同时置位 rejected 标记。 */
   onError?: (err: Error) => void;
   /** 每条原始 ServerMessage 到达后调用（供宿主做展示层增强：telemetry/判定牌延迟等）。在 view 更新之后。 */
   onMessage?: (msg: ServerMessage) => void;

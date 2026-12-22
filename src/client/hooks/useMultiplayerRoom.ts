@@ -17,7 +17,7 @@ import { apiFetch } from '../api/client';
 import { useAuth } from './useAuth';
 import { isRoomNotFound } from '../utils/roomErrors';
 import { useHgcPlayback, normalizeHgcError } from './useHgcPlayback';
-import { isProtocolRejectReason, rejectReasonText } from '../utils/rejectReason';
+import { rejectReasonText } from '../utils/rejectReason';
 
 const log = createLogger('useMultiplayerRoom');
 
@@ -119,8 +119,6 @@ export interface MultiplayerRoom {
   skipEvents: () => void;
   /** 当前重连尝试次数(0=未在重连) */
   reconnectAttempt: number;
-  /** 手动取消重连 */
-  cancelReconnect: () => void;
 }
 
 export interface MultiplayerRoomOpts {
@@ -300,8 +298,9 @@ export function useMultiplayerRoom(
       onGameOver: (winner) => { if (hgcRef.current !== hgc) return; setGameOver({ winner }); },
       onActionRejected: (reason) => {
         if (hgcRef.current !== hgc) return;
-        // protocol code = SSE 拒绝(需要提示);HTTP 失败已由 onError 展示,跳过避免双提示。
-        if (isProtocolRejectReason(reason)) showError(rejectReasonText(reason));
+        // SSE actionRejected 一律提示:协议 code 映射文案,引擎 validate 失败的中文文案原样展示。
+        // HTTP 失败只走 onError(HGC 两条通道互斥),这里不需要再去重。
+        showError(rejectReasonText(reason));
       },
       onError: (err) => {
         if (hgcRef.current !== hgc) return;
@@ -568,10 +567,6 @@ export function useMultiplayerRoom(
     void hgc.reorderHand(order);
   }, []);
 
-  const cancelReconnect = useCallback(() => {
-    hgcRef.current?.cancelReconnect();
-  }, []);
-
   const sendChat = useCallback((text: string) => {
     const hgc = hgcRef.current;
     if (!hgc) return;
@@ -733,7 +728,6 @@ export function useMultiplayerRoom(
     connectionState,
     disconnectedSeats,
     reconnectAttempt,
-    cancelReconnect,
     currentEvent,
     ingestedEvents,
     pendingCount,

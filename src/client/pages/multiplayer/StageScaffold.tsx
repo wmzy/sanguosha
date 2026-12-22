@@ -34,7 +34,6 @@ export function StageScaffold({ children, errorToast = true, extraToasts }: Stag
       <ReconnectBanner
         connectionState={mp.connectionState}
         reconnectAttempt={mp.reconnectAttempt}
-        onCancel={mp.cancelReconnect}
         onLeave={onLeave}
       />
       {children}

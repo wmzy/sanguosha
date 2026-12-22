@@ -19,9 +19,3 @@ export function rejectReasonText(reason?: string): string {
   if (!reason) return '操作被拒绝';
   return CODE_TEXT[reason] ?? reason;
 }
-
-/** 是否是服务端协议 code(区分 SSE actionRejected 与 HTTP 错误文案:
- *  后者已由 onError 展示,避免重复提示)。 */
-export function isProtocolRejectReason(reason?: string): boolean {
-  return !!reason && Object.prototype.hasOwnProperty.call(CODE_TEXT, reason);
-}
