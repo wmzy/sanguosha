@@ -35,7 +35,7 @@ import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import { equipReplacingOld } from './_equipReplace';
 import { flipFaceDown } from '../flows/face-down';
-import {
+import { createSkillFactory,
   askConfirm,
   defineConfirmAction,
   firstCardIdOf,
@@ -85,14 +85,10 @@ const JUSHOU_RESPOND_PARAMS = pObject({
   cardIds: optional(pArray(pString())),
 });
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '据守',
-    description: '结束阶段:翻面并摸四张牌,然后弃置一张手牌(装备牌改为使用之)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '据守',
+  description: '结束阶段:翻面并摸四张牌,然后弃置一张手牌(装备牌改为使用之)',
+});
 
 /**
  * 据守族发动条件判定(标/界共用,错误文案/vars 键逐字相同):

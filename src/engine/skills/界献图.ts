@@ -31,8 +31,17 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, askResponse, cardIdsOf, currentRequestType, defineConfirmAction } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillAction,
+  askActivationConfirm,
+  createSkillFactory,
+  askConfirm,
+  askResponse,
+  cardIdsOf,
+  currentRequestType,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界献图';
@@ -52,24 +61,19 @@ const DRAW2_RT = `${SKILL_ID}/draw2`; // 摸 2 张?
 const DRAW1_RT = `${SKILL_ID}/draw1`; // 摸 1 张?
 const GIVE_CARDS_RT = `${SKILL_ID}/giveCards`; // 选 N 张给目标
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '其他角色出牌阶段开始时,你可以摸至多两张牌,然后交给其等量牌;此阶段结束时若其造成伤害小于你以此法交给其的牌数,你失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '其他角色出牌阶段开始时,你可以摸至多两张牌,然后交给其等量牌;此阶段结束时若其造成伤害小于你以此法交给其的牌数,你失去1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:按当前 pending requestType 分支 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState, params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
@@ -113,11 +117,8 @@ export function onInit(skill: Skill, state: GameState) {
     delete st.turn.vars[dmgKey(currentPlayer)];
 
     // 1) 是否发动献图(非锁定技,默认不发动)
-    const triggered = await askConfirm(st, TRIGGER_RT, ownerId, {
+    const triggered = await askActivationConfirm(st, TRIGGER_RT, ownerId, {
       title: `是否发动献图?(摸至多两张牌,然后交给 ${st.players[currentPlayer]?.name} 等量牌)`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!triggered) {

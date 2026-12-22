@@ -18,7 +18,7 @@
 // includeEquipment 卸下维度 + activeWhen 装备黑牌检测三处联动)。
 import type { Card, FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { ownsCard } from '../util/player-query';
-import {
+import { createSkillFactory,
   blockedByOtherPending,
   hasNullifyWindow,
   mountTransformAction,
@@ -26,14 +26,10 @@ import {
   type TransformActionOptions,
 } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '看破',
-    description: '你可以将一张黑色手牌当【无懈可击】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '看破',
+  description: '你可以将一张黑色手牌当【无懈可击】使用',
+});
 
 /** 看破族(无懈转化技)差异参数 */
 export interface KanpoOptions {

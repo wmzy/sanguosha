@@ -23,21 +23,22 @@
 //   respond 注册/选目标询问/偷牌循环复用 突袭.ts 导出的共享助手(键前缀作参数)。
 import type { GameState, HookResult, Skill, SkillModule } from '../types';
 import { registerBeforeHook } from '../core/skill';
-import { askConfirm, isOwnDrawPhaseDraw, makeConfirmMount } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  isOwnDrawPhaseDraw,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import { registerTuxiRespond, tuxiAskSelectTargets, tuxiStealCards } from './突袭';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const PREFIX = '界突袭';
 const TRIGGER_RT = `${PREFIX}/trigger`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界突袭',
-    description: '摸牌阶段,你可以少摸任意张牌并获得等量其他角色的各一张手牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界突袭',
+  description: '摸牌阶段,你可以少摸任意张牌并获得等量其他角色的各一张手牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -67,11 +68,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (stealablePlayers.length === 0) return; // 无目标 → 默认摸牌
 
       // 询问是否发动突袭
-      const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
+      const triggered = await askActivationConfirm(ctx.state, TRIGGER_RT, ownerId, {
         title: '是否发动界突袭?(少摸任意张牌并获得等量其他角色的各一张手牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (triggered !== true) return; // 不发动 → 默认摸牌

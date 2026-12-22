@@ -14,39 +14,31 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { peekTopN } from '../core/deck';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType } from '../util/skillRuntime';
+import { registerSkillRespond, createSkillFactory } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISTRIBUTE_RT = '遗计/distribute';
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '遗计',
-    description: '受到 1 点伤害后,观看牌堆顶的两张牌,然后将这些牌交给任意角色',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '遗计',
+  description: '受到 1 点伤害后,观看牌堆顶的两张牌,然后将这些牌交给任意角色',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理遗计分配询问。allocation 可为空(放弃发动);非空需覆盖牌堆顶两张。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [DISTRIBUTE_RT], {
-        wrongTypeError: '当前不是遗计分配',
-        mismatchError: '当前不是遗计分配',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [DISTRIBUTE_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是遗计分配',
+      mismatchError: '当前不是遗计分配',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const allocation = params.allocation as Allocation | undefined;
       if (Array.isArray(allocation) && allocation.length > 0) {
         const top2 = new Set(peekTopN(st, 2));
@@ -64,8 +56,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // 遗计在濒死被救后才发动:挂在「伤害结算结束后」(时机8),濒死检查在时机7完成。
   // 若郭嘉因伤害死亡(无人救),此处 alive=false → 不触发。

@@ -9,8 +9,7 @@ import type { GameState, FrontendAPI, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
-import { normalizeCardIds } from '../util/skillRuntime';
+import { createSkillFactory, registerSkillAction, normalizeCardIds } from '../util/skillRuntime';
 import { ownsCard } from '../util/player-query';
 
 /** createZhihengSkill 可注入差异。 */
@@ -28,16 +27,16 @@ export interface ZhihengOptions {
 
 /** 制衡族(制衡/界制衡)技能工厂:出牌阶段限一次,弃任意张牌(手牌/装备)摸等量张。 */
 export function createZhihengSkill(opts: ZhihengOptions) {
-  function createSkill(id: string, ownerId: number): Skill {
-    return { id, ownerId, name: opts.name, description: opts.description };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.name,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       'use',
       (state: GameState, params: Record<string, Json>) => {
         // 兼容 cardIds 数组和单数 cardId(前端 handlePlayCard 发 cardId)

@@ -23,9 +23,14 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  firstCardIdOf,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '从谏';
@@ -35,30 +40,22 @@ const GIVE_RT = '从谏/给牌';
 /** localVars key:本牌目标列表(respond validate 校验目标合法性) */
 const TARGETS_LV = '从谏/可选目标';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '当你成为锦囊牌的目标时,若此牌的目标数大于1,你可以交给其中一名目标角色一张牌,然后摸一张牌,若你给出的是装备牌,改为摸两张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '当你成为锦囊牌的目标时,若此牌的目标数大于1,你可以交给其中一名目标角色一张牌,然后摸一张牌,若你给出的是装备牌,改为摸两张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:张绣本人回应给牌询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [GIVE_RT], {
-        mismatchError: '当前不是从谏询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [GIVE_RT],
+    checkOptions: {
+      mismatchError: '当前不是从谏询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       // 无 cardId = 放弃发动(pass/超时)
       const cardId = params.cardId as string | undefined;
       if (!cardId) return null;
@@ -73,8 +70,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!Array.isArray(validTargets) || !validTargets.includes(target)) return '目标不在本牌目标中';
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 成为目标 after-hook:张绣成为多目标锦囊的目标时触发 ──
   registerAfterHook(

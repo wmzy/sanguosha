@@ -32,7 +32,12 @@ import type {
 import { applyAtom } from '../core/apply';
 import { flipFaceDown, isFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { countFactions } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -46,15 +51,11 @@ const DMG_DEALT_KEY = '伏枥/damageDealt';
 /** requestType:确认发动询问。 */
 const CONFIRM_RT = '界伏枥/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '限定技:濒死时,将体力回复至X点且手牌摸至X张(X为全场势力数);然后若X大于你造成的伤害数,你翻面',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '限定技:濒死时,将体力回复至X点且手牌摸至X张(X为全场势力数);然后若X大于你造成的伤害数,你翻面',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -75,11 +76,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (self.health > 0) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动伏枥?(限定技:回复至X体力并摸至X张手牌;X=全场势力数;若X>你造成的伤害数则翻面)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

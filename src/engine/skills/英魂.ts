@@ -26,7 +26,7 @@ import type {
 } from '../types';
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
-import {
+import { askActivationConfirm, createSkillFactory,
   askChooseTarget,
   askConfirm,
   askMandatoryCardChoice,
@@ -43,15 +43,11 @@ const OPTION_RT = '英魂/option'; // 孙坚:选方案(摸X弃1 / 摸1弃X)
 const DISCARD_RT = '英魂/discard'; // 目标:选弃牌
 
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '英魂',
-    description:
-      '回合开始阶段,若你已受伤,可令一名其他角色选择一项:摸X张牌再弃一张牌,或摸一张牌再弃X张牌(X为你已损失体力值)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '英魂',
+  description:
+    '回合开始阶段,若你已受伤,可令一名其他角色选择一项:摸X张牌再弃一张牌,或摸一张牌再弃X张牌(X为你已损失体力值)',
+});
 
 /**
  * 英魂准备阶段主逻辑:询问发动 → 选目标 → 选方案 → 目标摸牌 → 目标自选弃牌。
@@ -84,11 +80,8 @@ export async function performYinghunPrepare(
   const x = self.maxHealth - getHealthValue(self);
 
   // 1) 询问是否发动
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: `是否发动英魂?(令一名其他角色摸弃,X=${x})`,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;

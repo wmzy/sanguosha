@@ -23,19 +23,21 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply'
 import { frameCards } from '../core/frame';
 import { peekTop } from '../core/deck';
-import { askConfirm, defineConfirmAction, registerConfirmRespond, registerPhaseStartHook } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  registerConfirmRespond,
+  registerPhaseStartHook,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const TRIGGER_RT = '再起/trigger';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '再起',
-    description: '摸牌阶段,若已受伤,可放弃摸牌,展示牌堆顶X张(X=已损失体力+1),红桃回血弃置,其余入门',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '再起',
+  description: '摸牌阶段,若已受伤,可放弃摸牌,展示牌堆顶X张(X=已损失体力+1),红桃回血弃置,其余入门',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -67,11 +69,8 @@ export function onInit(skill: Skill, state: GameState) {
       const x = Math.min(lostHealth + 1, ctx.state.zones.deck.length);
 
       // 询问是否发动再起
-      const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
+      const triggered = await askActivationConfirm(ctx.state, TRIGGER_RT, ownerId, {
         title: `是否发动再起?(放弃摸牌,展示牌堆顶${x}张,红桃回血,其余入手)`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return; // 不发动 → 默认摸牌

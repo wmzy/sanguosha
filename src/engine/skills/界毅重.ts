@@ -31,20 +31,17 @@ import type { FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { getHealthValue } from '../types';
 import { registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const _SKILL_ID = '界毅重';
 const DISPLAY_NAME = '毅重';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技,体力值大于等于你的角色的黑色【杀】对你无效;手牌数小于等于你的角色无法响应你的黑色【杀】',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '锁定技,体力值大于等于你的角色的黑色【杀】对你无效;手牌数小于等于你的角色无法响应你的黑色【杀】',
+  isLocked: true,
+});
 
 /** 当前结算帧正在结算的【杀】牌 id(从 frame.params.cardId 读,与杀.execute pushFrame 一致) */
 function currentSlashCardId(state: GameState): string | undefined {

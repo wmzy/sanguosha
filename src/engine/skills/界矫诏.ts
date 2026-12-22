@@ -33,7 +33,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import { createSkillFactory, engineCanPlayNowReason } from '../util/skillRuntime';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
 import { NORMAL_TRICK_NAMES } from './cards/non-delay-tricks';
 import {
@@ -76,14 +76,10 @@ function usedThisRoundInView(view: GameView, ownerId: number, name: string): boo
  */
 const ALLOWED_NAMES: ReadonlySet<string> = new Set(['杀', '桃', '酒', ...NORMAL_TRICK_NAMES]);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '出牌阶段限一次,你可将一张牌当本轮未有角色使用过的基本或普通锦囊牌使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '出牌阶段限一次,你可将一张牌当本轮未有角色使用过的基本或普通锦囊牌使用',
+});
 
 /** 标记一个牌名为本轮已用(Set 语义,防重复),并懒清理旧轮遗留 tag。
  *  经 加标签/去标签 atom 写入(同步快路径:第一个 await 前生效并投影到 view)。 */

@@ -27,12 +27,16 @@
 //   - 技能实例归属:添加技能 atom 触发 系统规则 after-hook → instantiateSkill,
 //     英姿/英魂 以 ownerId=孙策座次 实例化,内部用 skill.ownerId 工作,归属正确
 //   - 英姿/英魂 已实现(周瑜·英姿、孙坚·英魂),直接挂载
-import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
+import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { performYinghunPrepare } from './英魂';
 import { HUNZI_AWAKENED_KEY as AWAKENED_KEY, getHunziAwakened, markAwakened } from '../rules/vars-keys';
-import { requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 觉醒标记:沿用标版键名 '魂姿/awakened',供复用的标 制霸/界制霸 读取觉醒状态。
@@ -42,15 +46,11 @@ const END_BONUS_KEY = '界魂姿/endBonus';
 // 结束阶段二选一回应
 const CHOOSE_RT = '界魂姿/choose';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界魂姿',
-    description:
-      '觉醒技:准备阶段且体力为1时,减1体力上限并永久获得"界英姿""英魂";本回合结束阶段摸2牌或回复1体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界魂姿',
+  description:
+    '觉醒技:准备阶段且体力为1时,减1体力上限并永久获得"界英姿""英魂";本回合结束阶段摸2牌或回复1体力',
+});
 
 /** 界魂姿觉醒主逻辑。 */
 async function awaken(state: GameState, ownerId: number): Promise<void> {
@@ -127,18 +127,13 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界孙策结束阶段二选一(摸两张牌 / 回复1点体力)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>) => {
-      return requireRequestType(st, ownerId, [CHOOSE_RT], {
-        mismatchError: '当前不是魂姿选择',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是魂姿选择',
     },
-    async () => {},
-  );
+    validate: () => null,
+  });
 
   // ── 准备阶段 after-hook:界魂姿觉醒主逻辑(界孙策在准备阶段触发,而非回合开始)──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {

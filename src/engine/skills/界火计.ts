@@ -44,9 +44,10 @@ import { promptCancel } from '../flows/cancel';
 import { defaultPlayActive } from '../rules/action-active';
 import { pickRandom } from '../util/rng';
 import {
+  registerSkillRespond,
+  createSkillFactory,
   registerTransformAction,
   mountTransformAction,
-  requireRequestType,
   type TransformActionOptions,
 } from '../util/skillRuntime';
 import { askFireDiscardAndDamage } from './cards/火攻';
@@ -87,15 +88,10 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界火计',
-    description:
-      '你可以将一张红色牌当【火攻】使用;你的【火攻】改为目标展示随机手牌,你弃同颜色牌造伤',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界火计',
+  description: '你可以将一张红色牌当【火攻】使用;你的【火攻】改为目标展示随机手牌,你弃同颜色牌造伤',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -213,17 +209,13 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── respond action:使用者弃同颜色手牌(界火计/弃牌) ──────────────
   // requestType='界火计/弃牌' 路由到本技能(skillId='界火计')。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(state, ownerId, ['界火计/弃牌'], {
-        mismatchError: '当前不是界火计窗口',
-        wrongTypeError: '当前不是界火计窗口',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: ['界火计/弃牌'],
+    checkOptions: {
+      mismatchError: '当前不是界火计窗口',
+      wrongTypeError: '当前不是界火计窗口',
+    },
+    validate: (state: GameState, params: Record<string, Json>) => {
       const cardId = params.cardId as string;
       if (typeof cardId !== 'string') return 'cardId required';
       const self = state.players[ownerId];
@@ -232,12 +224,10 @@ export function onInit(skill: Skill, state: GameState) {
       // 界版:同颜色(红/黑),非同花色
       const revealedColor = state.localVars['界火计/展示颜色'] as string | undefined;
       const card = state.cardMap[cardId];
-      if (!revealedColor || card?.color !== revealedColor)
-        return '必须弃置与展示牌相同颜色的手牌';
+      if (!revealedColor || card?.color !== revealedColor) return '必须弃置与展示牌相同颜色的手牌';
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

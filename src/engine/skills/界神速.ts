@@ -23,14 +23,15 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerBeforeHook } from '../core/skill';
+import { registerBeforeHook } from '../core/skill';
 import { registerFlipSkipTurnHooks } from '../flows/face-down';
 import { skipPhase } from '../rules/skip-phase';
 import {
+  registerSkillRespond,
+  createSkillFactory,
   askResponse,
   firstCardIdOf,
   makeConfirmMount,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import {
@@ -61,31 +62,22 @@ const USED_KEY = '神速/usedThisTurn';
 
 const ALL_RTS = [OPT1_RT, OPT2_RT, OPT3_RT, TARGET_RT, EQUIP_RT];
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界神速',
-    description:
-      '选择至多三项:①跳过判定+摸牌;②弃装备+跳过出牌;③翻面+跳过弃牌。每项视为出杀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界神速',
+  description: '选择至多三项:①跳过判定+摸牌;②弃装备+跳过出牌;③翻面+跳过弃牌。每项视为出杀',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理所有 神速 相关的 confirm/target/equip 询问
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (s) =>
-      requireRequestType(s, ownerId, ALL_RTS, {
-        mismatchError: '当前不是界神速询问',
-      }).error,
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: ALL_RTS,
+    checkOptions: {
+      mismatchError: '当前不是界神速询问',
+    },
+    validate: () => null,
+  });
 
   // ── 主逻辑:判定阶段 before-hook,统一询问并结算 ──────────────
   registerBeforeHook(

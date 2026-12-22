@@ -38,7 +38,18 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
-import { askConfirm, askResponse, confirmResultOf, defineConfirmAction, firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askResponse,
+  confirmResultOf,
+  defineConfirmAction,
+  firstCardIdOf,
+  firstTargetOf,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import {
   registerAction,
@@ -73,15 +84,11 @@ function isKillOrDamageTrick(card: Card | undefined): boolean {
   return DAMAGE_TRICK_NAMES.has(card.name);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '当你成为杀或伤害锦囊的目标时,可令另一名其他角色选一项:1.交给你一张同类型不同牌名的牌;2.成为此牌的额外目标',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '当你成为杀或伤害锦囊的目标时,可令另一名其他角色选一项:1.交给你一张同类型不同牌名的牌;2.成为此牌的额外目标',
+});
 
 /**
  * 求援主流程:owner 被指定为 cardId 的目标后,询问 owner + helper 执行选项。
@@ -105,11 +112,8 @@ async function runQiuYuan(
   if (candidates.length === 0) return;
 
   // 1) confirm:是否发动
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: `求援:是否发动?(被 ${card.name} 指定)`,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) return;
@@ -188,23 +192,22 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 处理 confirm/chooseTarget ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT], {
-        mismatchError: '当前不是求援询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是求援询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       if (check.requestType === CHOOSE_TARGET_RT) {
         if (typeof params.target !== 'number') return '请选择一名角色';
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── respond:helper 座次处理 option + giveCard ──
   // 为所有非 owner 座次注册(helper 可能是任意玩家)。

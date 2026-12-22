@@ -22,6 +22,7 @@ import type { FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const SKILL_ID = '怀橘';
 
@@ -57,16 +58,12 @@ export async function removeJu(state: GameState, player: number, count = 1): Pro
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '锁定技:游戏开始时获得3枚橘标记;有橘的角色受到伤害时防止伤害并移除1枚橘;有橘的角色摸牌阶段多摸一张牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description:
+    '锁定技:游戏开始时获得3枚橘标记;有橘的角色受到伤害时防止伤害并移除1枚橘;有橘的角色摸牌阶段多摸一张牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

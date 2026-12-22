@@ -35,7 +35,7 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
-import { pollSeats, requireRequestType } from '../util/skillRuntime';
+import { createSkillFactory, pollSeats, requireRequestType } from '../util/skillRuntime';
 import { registerGuEntries, mountGuActions } from './蛊惑';
 import { GUHUO_WITHHELD_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -50,15 +50,11 @@ const CHOOSE_REQUEST = '界蛊惑/choose';
 /** 扣牌 id(扣牌 atom 写入)。 */
 const DOWNCARD_VAR = GUHUO_WITHHELD_KEY; // 复用标版 key(扣牌 atom 写此 key)
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '每回合限一次,扣置一张手牌声明为基本牌使用/打出;其他角色可同时质疑:真→缠怨+弃牌或失1体力,假→作废+质疑者摸1牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '每回合限一次,扣置一张手牌声明为基本牌使用/打出;其他角色可同时质疑:真→缠怨+弃牌或失1体力,假→作废+质疑者摸1牌',
+});
 
 /** 对单个质疑者结算"真牌"后果:加缠怨标记 + 选弃一张牌或失去1点体力。
  *  无手牌时强制失去1点体力(沿用刚烈 FAQ 模式)。 */

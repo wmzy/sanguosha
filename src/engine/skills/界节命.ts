@@ -39,7 +39,16 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, askChooseTarget, askMandatoryCardChoice, normalizeCardIds, makeConfirmMount, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  askChooseTarget,
+  askMandatoryCardChoice,
+  normalizeCardIds,
+  makeConfirmMount,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 内部 requestType/localVars 键名保持原前缀「节命/」,不改为「界节命/」
@@ -49,24 +58,16 @@ const DISCARD_RT = '界节命/discard';
 // 标记某次伤害的节命已在「受到伤害后」触发,供「死亡时」去重(避免伤害致死双重触发)。
 const DAMAGE_HANDLED_KEY = '节命/伤害已触发';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界节命',
-    description:
-      '受到1点伤害后或死亡时,令一名角色摸X张牌,然后将手牌弃至X张(X为其体力上限且至多为5)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界节命',
+  description: '受到1点伤害后或死亡时,令一名角色摸X张牌,然后将手牌弃至X张(X为其体力上限且至多为5)',
+});
 
 /** 执行节命主体:询问发动 → 选目标 → 目标摸 X 张 → 目标弃至 X 张。 */
 async function runJieMing(state: GameState, ownerId: number): Promise<void> {
   // 询问是否发动
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: '是否发动节命?(令一名角色摸X张牌,然后将手牌弃至X张)',
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;

@@ -8,8 +8,14 @@
 //   交牌是可选的:confirm 询问;无其他存活角色或自己无手牌时跳过交牌环节。
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -19,29 +25,25 @@ const GIVE_RT = '界遗计/giveCard'; // 界郭嘉:选牌+选目标(至多 2 张
 
 type Allocation = Array<{ target: number; cardIds: string[] }>;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界遗计',
-    description: '受到 1 点伤害后,摸两张牌,然后可以将至多两张手牌交给至多两名其他角色',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界遗计',
+  description: '受到 1 点伤害后,摸两张牌,然后可以将至多两张手牌交给至多两名其他角色',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 confirm + distribute(交牌)两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, GIVE_RT], {
-        mismatchError: '当前不是遗计询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, GIVE_RT],
+    checkOptions: {
+      mismatchError: '当前不是遗计询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       if (check.requestType === CONFIRM_RT) return null; // confirm:任意 choice 均可(含放弃)
 
       // giveCard(distribute/allocate):校验 allocation
@@ -69,8 +71,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 遗计在濒死被救后才发动:挂在「伤害结算结束后」(时机8),濒死检查在时机7完成。 ──
   // 若郭嘉因伤害死亡(无人救),此处 alive=false → 不触发。

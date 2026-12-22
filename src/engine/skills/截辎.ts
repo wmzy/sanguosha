@@ -40,18 +40,16 @@
 //   - 玩家死亡后 marks 随之失效(本技能所有路径均检测 alive,不会对死人触发)
 //
 // 非锁定技:描述以"当...你可以"开头,非"锁定技",故 hooks 受 界铁骑/义绝 压制影响。
-import type {
-  FrontendAPI,
-  GameState,
-  GameView,
-  Json,
-  Mark,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { FrontendAPI, GameState, GameView, Mark, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
-import { askChooseTarget, askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+  askChooseTarget,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** localVars key:最近一个正常开始的摸牌阶段所属玩家 */
@@ -79,33 +77,23 @@ function minHandCount(state: GameState): number {
   return min;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '截辎',
-    description:
-      '当一名角色跳过摸牌阶段后,你可以选择一名角色:若其手牌数全场最少且没有"辎",其获得"辎"标记,否则其摸一张牌。有"辎"的角色于其摸牌阶段结束时移除"辎"并执行一个额外的摸牌阶段',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '截辎',
+  description:
+    '当一名角色跳过摸牌阶段后,你可以选择一名角色:若其手牌数全场最少且没有"辎",其获得"辎"标记,否则其摸一张牌。有"辎"的角色于其摸牌阶段结束时移除"辎"并执行一个额外的摸牌阶段',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 截辎 的 confirm / chooseTarget 两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT], {
-        mismatchError: '当前不是截辎询问',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是截辎询问',
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
-  );
+    validate: () => null,
+  });
 
   // ── 阶段开始(摸牌) after-hook:标记正常开始的摸牌阶段 ──
   //   skipPhase 在 before-hook cancel 阶段开始 → 本 after-hook 不执行 → 标记不设置
@@ -155,11 +143,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[ownerId]?.alive) return;
 
     // 询问 owner 是否发动 截辎
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动截辎?(选择一名角色:若其手牌数全场最少且没有"辎",其获得"辎"标记,否则其摸一张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

@@ -29,21 +29,18 @@ import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { DISTANCE_ATTACK_MOD_KEY as ATTACK_KEY, DISTANCE_DEFENSE_MOD_KEY as DEFENSE_KEY } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /** 体力阈值:≤此值时启动防御修正 */
 const LOW_HEALTH_THRESHOLD = 2;
 /** UI 可见的"义从低血防御"标记;同时用作 view 同步的 bookend */
 const LOW_HEALTH_MARK_ID = '义从/低血';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界义从',
-    description: '锁定技:你计算与其他角色的距离-1;若你的体力值不大于2,其他角色计算与你的距离+1',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界义从',
+  description: '锁定技:你计算与其他角色的距离-1;若你的体力值不大于2,其他角色计算与你的距离+1',
+  isLocked: true,
+});
 
 /** 根据当前体力,在 state 上同步防御修正 vars + mark + view。
  *  必须在 after hook 中调用(走 atom 管线以同步 view)。 */

@@ -18,7 +18,12 @@ import type { FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界殚心';
@@ -29,14 +34,10 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 /** player.vars key:已修改"矫诏"的累计次数(number,跨回合永久) */
 const MOD_COUNT_KEY = `${SKILL_ID}/修改次数`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '当你受到伤害后,你可摸X张牌,然后修改"矫诏"(X为你修改"矫诏"的次数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '当你受到伤害后,你可摸X张牌,然后修改"矫诏"(X为你修改"矫诏"的次数)',
+});
 
 /** 当前修改"矫诏"的累计次数(默认 0)。 */
 function modCount(state: GameState, ownerId: number): number {
@@ -60,11 +61,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[ownerId]?.alive) return;
 
     // 询问是否发动(可选)
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '殚心:是否发动?(摸X张牌并修改"矫诏",X为已修改次数)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

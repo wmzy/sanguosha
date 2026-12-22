@@ -25,7 +25,11 @@
 // 模式参考:标连环.ts(转化/重铸)、界火计.ts(覆盖 DEFAULT_SKILLS 中 card skill 的 use)。
 import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
-import { mountTransformAction, registerTransformAction } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  mountTransformAction,
+  registerTransformAction,
+} from '../util/skillRuntime';
 import {
   createChainTransformOptions,
   mountChainRecycleAction,
@@ -36,15 +40,11 @@ import { makeChainUseHandlers } from './cards/铁索连环';
 /** 界庞统使用铁索连环的目标上限(标版 2,界版 +1 = 3) */
 const MAX_TARGETS = 3;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界连环',
-    description:
-      '你可以将一张梅花牌当【铁索连环】使用或重铸;你使用【铁索连环】可以多指定一个目标(至多3名)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界连环',
+  description:
+    '你可以将一张梅花牌当【铁索连环】使用或重铸;你使用【铁索连环】可以多指定一个目标(至多3名)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

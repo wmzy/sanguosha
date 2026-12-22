@@ -24,7 +24,11 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, registerConfirmRespond, defineConfirmAction } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerConfirmRespond,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 结束阶段摸牌技(闭月族)差异参数 */
@@ -79,11 +83,8 @@ export function createEndPhaseDrawSkill(opts: EndPhaseDrawOptions) {
           const countLabel = drawCount === 2 ? '两张牌' : '一张牌';
 
           // 询问是否发动闭月
-          const confirmed = await askConfirm(ctx.state, opts.requestType, ownerId, {
+          const confirmed = await askActivationConfirm(ctx.state, opts.requestType, ownerId, {
             title: `是否发动${opts.name}?(摸${countLabel})`,
-            confirmLabel: '发动',
-            cancelLabel: '不发动',
-            defaultChoice: false,
             timeout: TIMEOUT_SEC.skillDecision,
           });
 

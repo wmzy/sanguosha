@@ -19,18 +19,19 @@ import type { Skill, GameState } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '枭姬',
-    description: '失去装备区的牌时,你可以摸两张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '枭姬',
+  description: '失去装备区的牌时,你可以摸两张牌',
+});
 
 /** 询问是否发动枭姬,确认则摸 2 张牌(每失去一件装备触发一次)。
  *  count = 本次 atom 造成的装备流失件数。 */

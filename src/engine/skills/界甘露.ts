@@ -38,11 +38,19 @@ import {
   markOncePerTurn,
   activeUnlessUsedThisTurn,
 } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import { hasSkillModule } from './registry';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
-import { askMandatoryCardChoice, askResponse, requireRequestType, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  registerSkillAction,
+  createSkillFactory,
+  askMandatoryCardChoice,
+  askResponse,
+  engineCanPlayNowReason,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -115,24 +123,19 @@ async function swapEquipment(state: GameState, A: number, B: number): Promise<vo
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次:令两名角色交换装备区里的牌;若两人装备数差 X 大于你已损失的体力值,你须弃 X 张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次:令两名角色交换装备区里的牌;若两人装备数差 X 大于你已损失的体力值,你须弃 X 张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:吴国太主动发动甘露 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -206,16 +209,17 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── respond action:处理 target/discard 询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [TARGET_RT, DISCARD_RT], {
-        mismatchError: '当前不是甘露询问',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:所选两名角色由 dispatch 写入等待型 atom 的 result,use 流程直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [TARGET_RT, DISCARD_RT],
+    checkOptions: {
+      mismatchError: '当前不是甘露询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === TARGET_RT) {
@@ -232,10 +236,7 @@ export function onInit(skill: Skill, state: GameState) {
         const xDiff = Math.abs(
           equipmentCount(st, targets[0] as number) - equipmentCount(st, targets[1] as number),
         );
-        if (
-          xDiff > lostHealth(st, ownerId) &&
-          (st.players[ownerId]?.hand.length ?? 0) < xDiff
-        ) {
+        if (xDiff > lostHealth(st, ownerId) && (st.players[ownerId]?.hand.length ?? 0) < xDiff) {
           return '手牌不足,无法支付弃牌代价';
         }
       } else {
@@ -244,9 +245,11 @@ export function onInit(skill: Skill, state: GameState) {
         if (!Array.isArray(cardIds)) return 'cardIds required';
         const self = st.players[ownerId];
         const min =
-          (st.pendingSlots.get(ownerId)!.atom as unknown as {
-            prompt?: { cardFilter?: { min?: number } };
-          }).prompt?.cardFilter?.min ?? 0;
+          (
+            st.pendingSlots.get(ownerId)!.atom as unknown as {
+              prompt?: { cardFilter?: { min?: number } };
+            }
+          ).prompt?.cardFilter?.min ?? 0;
         if (cardIds.length !== min) return `需要弃 ${min} 张牌`;
         if (new Set(cardIds).size !== cardIds.length) return '不能选择重复的牌';
         for (const cid of cardIds) {
@@ -255,9 +258,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:所选两名角色由 dispatch 写入等待型 atom 的 result,use 流程直接读
-    async () => {},
-  );
+  });
 
 }
 

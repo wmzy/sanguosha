@@ -36,7 +36,7 @@ import {
   registerAfterHook,
 } from '../core/skill';
 import type { SkillModule } from '../types';
-import {
+import { createSkillFactory,
   defineConfirmAction,
   firstCardId,
   currentRequestType,
@@ -55,15 +55,11 @@ const PASSIVE_PROCESSED_PREFIX = '界好施/被动已触发/';
 const DISPLAY_NAME = '好施';
 const PREFIX = '界好施';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '摸牌阶段多摸两张,手牌>5时分半给最少者;给牌后直到下回合开始,成为杀/普通锦囊目标时其可给你一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '摸牌阶段多摸两张,手牌>5时分半给最少者;给牌后直到下回合开始,成为杀/普通锦囊目标时其可给你一张牌',
+});
 
 /** 触发被动:询问受益者是否交给鲁肃一张手牌 */
 async function triggerPassiveGive(

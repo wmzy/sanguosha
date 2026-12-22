@@ -18,7 +18,12 @@
 import type { FrontendAPI, GameState, HookResult, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook } from '../core/skill';
-import { firstCardIdOf, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  firstCardIdOf,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否基本牌(杀/闪/桃) */
@@ -26,15 +31,11 @@ function isBasicCard(state: GameState, cardId: string): boolean {
   return state.cardMap[cardId]?.type === '基本牌';
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '享乐',
-    description: '锁定技:其他角色用杀指定你为目标时,需额外弃一张基本牌,否则杀对你无效',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '享乐',
+  description: '锁定技:其他角色用杀指定你为目标时,需额外弃一张基本牌,否则杀对你无效',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

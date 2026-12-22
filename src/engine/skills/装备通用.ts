@@ -4,20 +4,19 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNow } from '../util/skillRuntime';
+import { registerSkillAction, createSkillFactory, engineCanPlayNow } from '../util/skillRuntime';
 import { hasSkillModule } from './registry';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '装备', description: '装备到对应栏位' };
-}
+export const createSkill = createSkillFactory({
+  name: '装备',
+  description: '装备到对应栏位',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, params: Record<string, Json>) => {
       const self = state.players[ownerId];

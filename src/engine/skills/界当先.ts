@@ -39,12 +39,20 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction, registerAfterHook, registerBeforeHook, hasBlockingPending } from '../core/skill';
+import { registerAfterHook, registerBeforeHook, hasBlockingPending } from '../core/skill';
 import { registerAttackRangeExemptor } from '../rules/distance';
 import { DANGXIAN_EXTRA_PHASE_VIEW_KEY, DANGXIAN_NO_RANGE_VIEW_KEY } from '../rules/vars-keys';
 import { setTurnVarUsage, projectTurnUsage } from '../rules/turn-usage';
 import { pickRandom } from '../util/rng';
-import { askConfirm, askResponse, confirmResultOf, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  registerSkillAction,
+  createSkillFactory,
+  askConfirm,
+  askResponse,
+  confirmResultOf,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '当先';
@@ -69,41 +77,31 @@ const CONFIRM_RT = '界当先/confirm';
 /** requestType:选择杀来源(牌堆 or 弃牌堆)。 */
 const SOURCE_RT = '界当先/source';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技:回合开始时执行一个额外的出牌阶段;此阶段开始时可获得一张无距离限制的杀;若未于此阶段造成过伤害,阶段结束时受1点伤害',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '锁定技:回合开始时执行一个额外的出牌阶段;此阶段开始时可获得一张无距离限制的杀;若未于此阶段造成过伤害,阶段结束时受1点伤害',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 当先/confirm 与 当先/source 两类询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, SOURCE_RT], {
-        mismatchError: '当前不是当先询问',
-      }).error;
-    },
     // execute 无效果:杀来源由 dispatch 写入等待型 atom 的 result,回合开始 hook 直接读
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, SOURCE_RT],
+    checkOptions: {
+      mismatchError: '当前不是当先询问',
+    },
+    validate: () => null,
+  });
 
   // ── end:玩家主动结束额外出牌阶段 ──
   // 仅在额外出牌阶段对 owner 有效;execute 仅置 active=false,循环随后退出 → 收尾。
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'end',
     (st: GameState, _params: Record<string, Json>): string | null => {
       if (st.turn.vars[ACTIVE_KEY] !== true) return '当前不处于当先额外出牌阶段';

@@ -21,6 +21,7 @@ import type {
   Json,
   ParamSchema,
   PendingResult,
+  Skill,
 } from '../../types';
 import { registerAction } from '../../core/skill';
 import { applyAtom } from '../../core/apply';
@@ -190,6 +191,67 @@ export function numberOptionOf(result: PendingResult | undefined): number | unde
 /** confirm 型 respond 的 params 形状:choice / confirmed 是客户端两种键名形态,都可缺省(缺省 = 取消)。 */
 const CONFIRM_PARAMS = pObject({ choice: optional(pBoolean), confirmed: optional(pBoolean) });
 
+/** registerSkillRespond 通过 requestType 校验后的 check(已保证 error 为 null)。 */
+export interface MatchedRequestTypeCheck {
+  error: null;
+  requestType: string;
+}
+
+/** registerSkillRespond 可选项。 */
+export interface SkillRespondOptions {
+  /** 允许的 requestType 列表(传给 requireRequestType 比对)。 */
+  requestTypes: readonly string[];
+  /** requireRequestType 的错误文案/前缀兜底/ownerCheck 等选项(原样透传)。 */
+  checkOptions: RequireRequestTypeOptions;
+  /** requestType 校验通过后的业务参数校验;第三参为命中的 check。 */
+  validate: (
+    state: GameState,
+    params: Record<string, Json>,
+    check: MatchedRequestTypeCheck,
+  ) => string | null;
+  /** 可选:回应 execute(缺省空操作;结果仍由 dispatch 写入等待型 atom 的 result)。 */
+  execute?: (state: GameState, params: Record<string, Json>) => Promise<void>;
+  /** 可选:非 state 副作用清理(同 registerAction)。 */
+  rollback?: (state: GameState, params: Record<string, Json>) => void | Promise<void>;
+  /** 可选:params 形状声明(同 registerAction)。 */
+  paramsSchema?: ParamSchema<unknown>;
+}
+
+/**
+ * 注册绑定到当前技能实例的 respond action,并把 respond validate 最常见的
+ * 「requireRequestType 校验 → if (check.error) return check.error → 按 requestType 分支校验」
+ * 收敛成单次声明:
+ *   - `requestTypes` + `checkOptions` 由 helper 交给 `requireRequestType`;
+ *   - 通过后调用 `validate(state, params, check)`,调用方直接读 `check.requestType`
+ *     分支,不必再手写 slot 查询 / 错误早退;
+ *   - `execute` 缺省为空操作(结果经等待型 atom 的 `result` 传递,与 registerConfirmRespond 一致)。
+ *
+ * 仅适用于「所有分支共用同一组 requestTypes 校验且无 execute 副作用」的 respond 形态(绝大多数
+ * 技能);需要其他 pending 类型(询问闪/询问杀等)或自定义 execute 的 respond 用 `registerSkillAction`。
+ * 返回 unloader(registerAction 原样透传)。
+ */
+export function registerSkillRespond(
+  state: GameState,
+  skill: Pick<Skill, 'id' | 'ownerId'>,
+  opts: SkillRespondOptions,
+): () => void {
+  const ownerId = skill.ownerId;
+  return registerAction(
+    state,
+    skill.id,
+    ownerId,
+    'respond',
+    (st, params) => {
+      const check = requireRequestType(st, ownerId, opts.requestTypes, opts.checkOptions);
+      if (check.error !== null) return check.error;
+      return opts.validate(st, params, { error: null, requestType: check.requestType });
+    },
+    opts.execute ?? (async () => {}),
+    opts.rollback,
+    opts.paramsSchema,
+  );
+}
+
 /** registerConfirmRespond 可选项。 */
 export interface ConfirmRespondOptions {
   /** requestType 不匹配时的错误文案(默认 `当前不是${skillId}确认`) */
@@ -319,6 +381,35 @@ export async function askConfirm(
     ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
   });
   return confirmResultOf(applied?.result) ?? (opts.defaultChoice === true);
+}
+
+/** askActivationConfirm 可选项:标准「发动/不发动」询问的默认值可被显式覆盖。 */
+export type ActivationConfirmOptions = Omit<
+  AskConfirmOptions,
+  'confirmLabel' | 'cancelLabel' | 'defaultChoice'
+> & {
+  confirmLabel?: string;
+  cancelLabel?: string;
+  defaultChoice?: boolean;
+};
+
+/**
+ * 标准「是否发动」confirm 询问:缺省 `confirmLabel='发动'`、`cancelLabel='不发动'`、
+ * `defaultChoice=false`(超时/跳过视为不发动),其余 title/description/timeout 等由调用方传入。
+ * 收敛 skills/ 下反复手写的三行固定选项;需要不同按钮文案/默认值时显式覆盖。
+ */
+export async function askActivationConfirm(
+  state: GameState,
+  requestType: string,
+  target: number,
+  opts: ActivationConfirmOptions,
+): Promise<boolean> {
+  return askConfirm(state, requestType, target, {
+    confirmLabel: '发动',
+    cancelLabel: '不发动',
+    defaultChoice: false,
+    ...opts,
+  });
 }
 
 // ────────────────────────── 请求回应通用三段式 ──────────────────────────

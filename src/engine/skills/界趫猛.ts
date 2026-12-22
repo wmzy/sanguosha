@@ -29,10 +29,15 @@
 //     故 confirm 与选牌合并为单 respond 按 requestType 分支(同狂骨/反馈/制霸模式)。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { appendHandOrderEntry } from '../flows/pick-card-panel';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { askConfirm, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否发动趫猛的 requestType */
@@ -40,15 +45,11 @@ const CONFIRM_REQUEST = '界趫猛/confirm';
 /** 选牌面板 requestType */
 const PICK_REQUEST = '界趫猛/pick';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '趫猛',
-    description:
-      '当你使用【杀】对一名角色造成伤害后,你可以弃置其区域里的一张牌。若此牌为坐骑牌,你获得之',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '趫猛',
+  description:
+    '当你使用【杀】对一名角色造成伤害后,你可以弃置其区域里的一张牌。若此牌为坐骑牌,你获得之',
+});
 
 /** 是否是坐骑牌(进攻马/防御马) */
 function isMountCard(card: { type?: string; subtype?: string } | undefined): boolean {
@@ -108,16 +109,12 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── respond:处理「是否发动」与「选牌」两类询问(单 respond 按 requestType 分支)──
   // 选择者是公孙瓒本人(owner),故只注册到 ownerId 座次;以 skillId='界趫猛' 隔离路由。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_REQUEST, PICK_REQUEST], {
-        mismatchError: '当前不是趫猛询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_REQUEST, PICK_REQUEST],
+    checkOptions: {
+      mismatchError: '当前不是趫猛询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       // 选牌阶段的参数校验
       if (rt === PICK_REQUEST) {
@@ -126,8 +123,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 造成伤害 after hook:趫猛主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
@@ -152,11 +148,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!pickOpts.hasCards) return;
 
     // 1. 询问是否发动趫猛(可选触发:官方「你可以」)
-    const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
       title: '趫猛:是否弃置目标一张牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return; // 不发动 → 无效果

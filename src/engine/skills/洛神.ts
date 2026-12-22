@@ -19,8 +19,13 @@ import type { FrontendAPI, Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  askConfirm,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 洛神族(被动技)差异参数 */
@@ -57,20 +62,13 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
       const ownerId = skill.ownerId;
 
       // respond:被询问"是否发动洛神/是否继续"时回应;结果经等待型 atom result 传递
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'respond',
-        (state, _params) => {
-          return requireRequestType(state, ownerId, [opts.confirmRt, opts.continueRt], {
-            mismatchError: '当前不是洛神询问',
-          }).error;
+      registerSkillRespond(state, skill, {
+        requestTypes: [opts.confirmRt, opts.continueRt],
+        checkOptions: {
+          mismatchError: '当前不是洛神询问',
         },
-        async () => {
-          // 两个询问(发动 confirm + 继续 continue)的结果经等待型 atom result 传递
-        },
-      );
+        validate: () => null,
+      });
 
       // 判定牌生效后 hook:读取本次判定牌(结果由 runJudgeFlow 返回,不经 localVars)
       // 注意:此 hook 在 runJudgeFlow 收尾(判定牌入弃牌堆)之前运行,判定牌仍在 frameCards
@@ -97,11 +95,8 @@ export function createLuoshenSkill(opts: LuoshenOptions) {
         if (ctx.state.zones.deck.length === 0) return; // 牌堆空:无法判定
 
         // 询问是否发动洛神
-        const start = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
+        const start = await askActivationConfirm(ctx.state, opts.confirmRt, ownerId, {
           title: '是否发动洛神?',
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
           timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!start) return;

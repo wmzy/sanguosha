@@ -28,11 +28,17 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { appendHandOrderEntry } from '../flows/pick-card-panel';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -64,29 +70,25 @@ function listTargetCards(
   return { equipment, handCount: tp.hand.length };
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '当一名角色进入濒死状态时,可选其一张牌;若非基本牌,弃置之并回复1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '当一名角色进入濒死状态时,可选其一张牌;若非基本牌,弃置之并回复1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 确认发动 + 选目标牌 两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, PICK_RT], {
-        mismatchError: '当前不是补益询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是补益询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === PICK_RT) {
@@ -111,8 +113,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 进入濒死状态时 after:任一角色濒死,询问是否发动补益(模块 C 迁移自 陷入濒死) ──
   registerAfterHook(state, skill.id, ownerId, '进入濒死状态时', async (ctx) => {
@@ -130,11 +131,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (equipment.length === 0 && handCount === 0) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: `补益:是否选择 ${targetPlayer.name} 的一张牌?若非基本牌,弃置之并回复1点体力`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

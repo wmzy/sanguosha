@@ -19,11 +19,16 @@
 //
 // 本文件同时导出 createKuangguSkill 工厂(狂骨族共享实现),界狂骨 复用之,
 // 仅注入 名称/描述/技能 id(键前缀)/满血禁疗 差异参数。
-import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
+import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { effectiveDistance } from '../rules/distance';
-import { askConfirm, askResponse, confirmResultOf, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  askActivationConfirm,
+  askResponse,
+  confirmResultOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 狂骨族(被动可选技)差异参数 */
@@ -64,19 +69,14 @@ export function createKuangguSkill(opts: KuangguOptions) {
       // 选择者是魏延本人(owner),故只注册到 ownerId 座次;以 skillId 隔离路由。
       // requestType 前缀必须等于 skillId:前端 resolvePendingRespond 按 requestType
       // 前缀推导 skillId 后路由,前缀错会查不到实例 → 点击无效。
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'respond',
-        (st: GameState, _params: Record<string, Json>) => {
-          return requireRequestType(st, ownerId, [CONFIRM_REQUEST, CHOOSE_REQUEST], {
-            mismatchError: '当前不是狂骨询问',
-          }).error;
+            // execute 无效果:二选一结果(choice)由 dispatch 写入等待型 atom 的 result,hook 直接读
+      registerSkillRespond(state, skill, {
+        requestTypes: [CONFIRM_REQUEST, CHOOSE_REQUEST],
+        checkOptions: {
+          mismatchError: '当前不是狂骨询问',
         },
-        // execute 无效果:二选一结果(choice)由 dispatch 写入等待型 atom 的 result,hook 直接读
-        async () => {},
-      );
+        validate: () => null,
+      });
 
       // ── 造成伤害 after hook:狂骨主逻辑 ──
       // 官方(OL):每造成1点伤害,可回复1点体力或摸一张牌——按伤害点数逐点发动,
@@ -101,11 +101,8 @@ export function createKuangguSkill(opts: KuangguOptions) {
           const fullHealth = self.health >= self.maxHealth;
 
           // 1. 询问是否发动狂骨(可选触发:官方「你可以」)
-          const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+          const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
             title: `是否发动${opts.displayName}?(第 ${i + 1}/${amount} 点伤害)`,
-            confirmLabel: '发动',
-            cancelLabel: '不发动',
-            defaultChoice: false,
             timeout: TIMEOUT_SEC.respondDefault,
           });
           if (confirmed !== true) continue; // 本点不发动,继续下一点

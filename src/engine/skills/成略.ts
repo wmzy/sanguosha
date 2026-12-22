@@ -35,13 +35,18 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
-import {
-  registerAction,
-  registerAfterHook,
-} from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
-import { askResponse, cardIdsOf, defineConfirmAction, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  cardIdsOf,
+  defineConfirmAction,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import {
   registerSlashExemptor,
 } from '../rules/slash-quota';
@@ -79,15 +84,11 @@ function suitInChenglue(state: GameState, cardId: string | undefined): boolean {
   return suits.includes(card.suit);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '转换技,出牌阶段限一次。阳:摸一张牌并弃置两张手牌;阴:摸两张牌并弃置一张手牌。然后本阶段使用与弃置牌花色相同的牌无距离和次数限制',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description:
+    '转换技,出牌阶段限一次。阳:摸一张牌并弃置两张手牌;阴:摸两张牌并弃置一张手牌。然后本阶段使用与弃置牌花色相同的牌无距离和次数限制',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -114,16 +115,12 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── respond:弃牌选择(成略/discard) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [DISCARD_RT], {
-        mismatchError: '当前不是成略弃牌',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [DISCARD_RT],
+    checkOptions: {
+      mismatchError: '当前不是成略弃牌',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const ids = params.cardIds as string[] | undefined;
       if (!Array.isArray(ids) || ids.length === 0) return '请选择要弃置的手牌';
       const expected = st.localVars[DISCARD_COUNT_KEY] as number | undefined;
@@ -137,14 +134,12 @@ export function onInit(skill: Skill, state: GameState) {
       if (new Set(ids).size !== ids.length) return 'cardIds 含重复牌';
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── use:发动成略(出牌阶段限一次) ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);

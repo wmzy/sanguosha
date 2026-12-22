@@ -42,7 +42,7 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
-import {
+import { createSkillFactory,
   askConfirm,
   defineConfirmAction,
   engineCanPlayNow,
@@ -58,15 +58,11 @@ const REFUSE_RT = '制霸/refuse'; // 觉醒后是否拒绝拼点(confirm)
 const LORD_CARD_RT = '制霸/lordCard'; // 孙策选拼点牌(useCard)
 const TAKE_RT = '制霸/take'; // 是否获得双方拼点牌(confirm)
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '制霸',
-    description:
-      '主公技:其他吴势力角色出牌阶段可与你拼点,若其没赢你可获得双方拼点牌;觉醒后可拒绝拼点',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '制霸',
+  description:
+    '主公技:其他吴势力角色出牌阶段可与你拼点,若其没赢你可获得双方拼点牌;觉醒后可拒绝拼点',
+});
 
 /** 制霸族(标/界)方向A 共享注册参数:标制霸 与 界制霸·方向A(盟友主动拼点)
  *  的 use/respond 注册与比点后结算逐字同构,差异全部经此注入。 */

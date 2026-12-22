@@ -30,8 +30,22 @@ import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, askResponse, cardIdsOf, defineConfirmAction, firstTarget, firstTargetOf, normalizeCardIds, registerOnDamagedAsTarget, requireRequestType, engineCanPlayNowReason } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillAction,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askResponse,
+  cardIdsOf,
+  defineConfirmAction,
+  firstTarget,
+  firstTargetOf,
+  normalizeCardIds,
+  registerOnDamagedAsTarget,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { SHENSHI_STATE_VIEW_KEY } from '../rules/vars-keys';
 import { createYinYangState } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
@@ -80,37 +94,28 @@ async function drawToFour(state: GameState, player: number): Promise<void> {
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '转换技。阳:出牌阶段限一次,交给手牌数最多的其他角色一张牌并对其造成1点伤害,若其因此死亡,可令一名角色摸至四张。阴:其他角色对你造成伤害后,观看其手牌并交给其一张牌,当前回合结束阶段若其未失去此牌,你将手牌摸至四张',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description:
+    '转换技。阳:出牌阶段限一次,交给手牌数最多的其他角色一张牌并对其造成1点伤害,若其因此死亡,可令一名角色摸至四张。阴:其他角色对你造成伤害后,观看其手牌并交给其一张牌,当前回合结束阶段若其未失去此牌,你将手牌摸至四张',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:阴确认 / 阴给牌 / 阳致死确认 / 阳致死目标 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [YIN_CONFIRM_RT, YIN_GIVE_RT, YANG_DEATH_CONFIRM_RT, YANG_DEATH_TARGET_RT],
-        {
-          noSlotError: '当前不需要回应',
-          wrongTypeError: '当前不需要回应',
-          mismatchError: '当前不是审时回应',
-        },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [YIN_CONFIRM_RT, YIN_GIVE_RT, YANG_DEATH_CONFIRM_RT, YANG_DEATH_TARGET_RT],
+    checkOptions: {
+      noSlotError: '当前不需要回应',
+      wrongTypeError: '当前不需要回应',
+      mismatchError: '当前不是审时回应',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === YIN_CONFIRM_RT || rt === YANG_DEATH_CONFIRM_RT) {
         return null; // confirm:接受 choice/confirmed
@@ -131,14 +136,12 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是审时回应';
     },
-    async () => {},
-  );
+  });
 
   // ── 阳:主动 use ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -184,11 +187,8 @@ export function onInit(skill: Skill, state: GameState) {
 
       // 若其因此死亡,可令一名角色摸至四张
       if (!st.players[target]?.alive) {
-        const deathConfirmed = await askConfirm(st, YANG_DEATH_CONFIRM_RT, from, {
+        const deathConfirmed = await askActivationConfirm(st, YANG_DEATH_CONFIRM_RT, from, {
           title: '审时:目标因此死亡,是否令一名角色将手牌摸至四张?',
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
           timeout: TIMEOUT_SEC.selectCardOrTarget,
         });
         if (deathConfirmed) {
@@ -229,11 +229,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!self || self.hand.length === 0) return;
 
     // 询问是否发动
-    const yinConfirmed = await askConfirm(ctx.state, YIN_CONFIRM_RT, ownerId, {
+    const yinConfirmed = await askActivationConfirm(ctx.state, YIN_CONFIRM_RT, ownerId, {
       title: '审时(阴):是否观看其手牌并交给其一张牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!yinConfirmed) return; // 不发动 → 不翻转

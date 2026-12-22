@@ -38,8 +38,12 @@ import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
-import { defineConfirmAction, engineCanPlayNow } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  defineConfirmAction,
+  engineCanPlayNow,
+} from '../util/skillRuntime';
 import { askRankCard, getCardValue } from '../flows/rank';
 import { isLordOwner } from '../rules/action-active';
 import {
@@ -62,15 +66,11 @@ const REFUSE_RT = `${SKILL_ID}/refuse`; // 觉醒后孙策是否拒绝盟友发�
 const RESP_CARD_RT = `${SKILL_ID}/respCard`; // 被拼点方选一张拼点牌(useCard)
 const TAKE_RT = `${SKILL_ID}/take`; // 孙策是否获得两张拼点牌(confirm)
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '主公技:你与其他吴势力角色可互相拼点;若发起方没赢,你可以获得两张拼点牌;觉醒后可拒绝盟友发起的拼点',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '主公技:你与其他吴势力角色可互相拼点;若发起方没赢,你可以获得两张拼点牌;觉醒后可拒绝盟友发起的拼点',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -96,10 +96,9 @@ export function onInit(skill: Skill, state: GameState) {
   // ════════════════════════════════════════════════════════════════
   // 方向 B:孙策在自己出牌阶段主动发起拼点(界新增)
   // ════════════════════════════════════════════════════════════════
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       if (ownerId !== 0) return '制霸为主公技,孙策非主公';

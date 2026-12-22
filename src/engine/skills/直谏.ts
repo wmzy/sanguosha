@@ -17,11 +17,10 @@
 import type { EquipSlot, FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction } from '../core/skill';
 import { equipReplacingOld } from './_equipReplace';
 import { EQUIP_SLOTS, slotOf } from '../util/equip-slot';
 import { USE_ACTION_PREFIX } from '../util/declaredActionType';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import { registerSkillAction, engineCanPlayNowReason } from '../util/skillRuntime';
 
 /** 直谏目标合法性(引擎 validate 与 mount targetFilter 同源):目标为其它存活角色,
  *  且标版(allowReplace=false)目标对应装备栏位必须为空(不得替换)。 */
@@ -135,12 +134,11 @@ export function createZhijianSkill(opts: ZhijianOptions) {
         await popFrame(st);
       };
 
-      registerAction(state, skill.id, ownerId, 'use', validateWith(null), execute);
+      registerSkillAction(state, skill, 'use', validateWith(null), execute);
       for (const slot of EQUIP_SLOTS) {
-        registerAction(
+        registerSkillAction(
           state,
-          skill.id,
-          ownerId,
+          skill,
           `${USE_ACTION_PREFIX}${slot}`,
           validateWith(slot),
           execute,

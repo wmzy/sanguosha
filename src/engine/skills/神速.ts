@@ -25,16 +25,16 @@ import type {
   SkillModule,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction } from '../core/skill';
 import { registerFlipSkipTurnHooks } from '../flows/face-down';
 import {
-  askConfirm,
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
   askResponse,
   firstCardIdOf,
   firstTargetOf,
   makeConfirmMount,
   registerPhaseStartHook,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import { runVirtualSlash } from './cards/_virtualSlash';
@@ -57,15 +57,10 @@ const OPT1_USED_KEY = '神速/opt1/usedThisTurn';
 const OPT2_USED_KEY = '神速/opt2/usedThisTurn';
 const OPT3_USED_KEY = '神速/opt3/usedThisTurn';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '神速',
-    description:
-      '可选择至多三项:①跳过判定+摸牌;②弃装备+跳过出牌;③翻面+跳过弃牌。每项视为出杀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '神速',
+  description: '可选择至多三项:①跳过判定+摸牌;②弃装备+跳过出牌;③翻面+跳过弃牌。每项视为出杀',
+});
 
 // ── 神速/界神速 共享机制(界版从本文件 import) ─────────────────
 
@@ -122,11 +117,8 @@ export async function askShensuConfirm(
   requestType: string,
   title: string,
 ): Promise<boolean> {
-  return askConfirm(state, requestType, ownerId, {
+  return askActivationConfirm(state, requestType, ownerId, {
     title,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.triggerConfirm,
   });
 }
@@ -170,28 +162,19 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理所有 神速 相关的 trigger/target/equip 询问
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (s): string | null =>
-      requireRequestType(
-        s,
-        ownerId,
-        [
-          OPT1_TRIGGER_RT,
-          OPT1_TARGET_RT,
-          OPT2_TRIGGER_RT,
-          OPT2_TARGET_RT,
-          OPT2_EQUIP_RT,
-          OPT3_TRIGGER_RT,
-          OPT3_TARGET_RT,
-        ],
-        { mismatchError: '当前不是神速询问' },
-      ).error,
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: [
+      OPT1_TRIGGER_RT,
+      OPT1_TARGET_RT,
+      OPT2_TRIGGER_RT,
+      OPT2_TARGET_RT,
+      OPT2_EQUIP_RT,
+      OPT3_TRIGGER_RT,
+      OPT3_TARGET_RT,
+    ],
+    checkOptions: { mismatchError: '当前不是神速询问' },
+    validate: () => null,
+  });
 
   // ── 选项1:阶段开始(判定) before-hook ──────────────────────────
   registerPhaseStartHook(

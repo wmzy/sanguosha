@@ -42,18 +42,16 @@ import type { Color } from '../../engine/types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { effectiveDistance } from '../rules/distance';
-import {
-  registerAction,
-  registerAfterHook,
-  registerBeforeHook,
-} from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import {
-  askConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
   askResponse,
   defineConfirmAction,
   firstCardIdOf,
-  requireRequestType,
   toPromptCards,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -84,15 +82,11 @@ const CARD_PLAY_PROMPTS = new Set([
   'distribute',
 ]);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '准备阶段,你可以摸一张牌并展示一张牌;距离为1的其他角色本回合不能使用或打出与"潜袭"牌颜色相同的手牌,你本回合使用"潜袭"牌造成的伤害+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '准备阶段,你可以摸一张牌并展示一张牌;距离为1的其他角色本回合不能使用或打出与"潜袭"牌颜色相同的手牌,你本回合使用"潜袭"牌造成的伤害+1',
+});
 
 /** 取目标当前被禁的颜色(优先红,再黑;界潜袭只设一种)。 */
 function bannedColor(tags: string[]): Color | null {
@@ -124,16 +118,13 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:owner 在「界潜袭/confirm」「界潜袭/pick」询问下的回应
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, PICK_RT], {
-        mismatchError: '当前不是界潜袭回应',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:选中的展示牌由 dispatch 写入等待型 atom 的 result,阶段开始 hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是界潜袭回应',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const reqType = check.requestType;
       if (reqType === CONFIRM_RT) {
         if (typeof params.choice !== 'boolean') return '需要选择一项';
@@ -147,9 +138,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:选中的展示牌由 dispatch 写入等待型 atom 的 result,阶段开始 hook 直接读
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(准备) after-hook:潜袭主逻辑 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
@@ -158,11 +147,9 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[ownerId]?.alive) return;
 
     // 询问是否发动潜袭
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
-      title: '是否发动潜袭?(摸一张并展示一张牌;距离1的其他角色本回合不能使用/打出同色手牌,你用此牌造伤+1)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      title:
+        '是否发动潜袭?(摸一张并展示一张牌;距离1的其他角色本回合不能使用/打出同色手牌,你用此牌造伤+1)',
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) {

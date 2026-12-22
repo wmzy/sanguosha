@@ -29,7 +29,11 @@ import { applyAtom } from '../core/apply';
 import { frameCards } from '../core/frame';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIEQI_TARGET_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -118,11 +122,8 @@ export function createTieqiSkill(opts: TieqiOptions) {
         if (ctx.state.zones.deck.length === 0) return; // 无牌可判
 
         // 询问是否发动铁骑("你可以..."——可选)
-        const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
+        const confirmed = await askActivationConfirm(ctx.state, opts.confirmRt, ownerId, {
           title: opts.confirmTitle,
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
           timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!confirmed) return;
@@ -252,11 +253,8 @@ export function createLiegongSkill(opts: LiegongOptions) {
 
         if (!(await opts.decide(ctx.state, self, targetPlayer, target))) return;
 
-        const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
+        const confirmed = await askActivationConfirm(ctx.state, opts.confirmRt, ownerId, {
           title: opts.confirmTitle,
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
           timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!confirmed) return;

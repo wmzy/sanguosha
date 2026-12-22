@@ -27,15 +27,12 @@ import { chargeOnSettle, resumeDelayedSettlement, runUseFlow } from '../../flows
 
 import { registerWineHook } from './酒';
 import { registerChainConductionHook } from '../../flows/face-down';
+import { createSkillFactory } from '../../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '使用牌',
-    description: '统一的卡牌使用入口',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '使用牌',
+  description: '统一的卡牌使用入口',
+});
 
 /** 注册延时锦囊（乐不思蜀/兵粮寸断/闪电）的全局判定阶段 after-hook + 跳过阶段 before-hook。
  *  在 index bootstrap / registerSkillsFromState 中调用。

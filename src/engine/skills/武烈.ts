@@ -32,9 +32,17 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, askResponse, numberOptionOf, requireRequestType, targetsOf } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askResponse,
+  numberOptionOf,
+  targetsOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = '武烈/used';
@@ -46,30 +54,26 @@ const CHOOSE_RT = '武烈/choose';
 const HP_KEY = '武烈/hpCount';
 const LIE_MARK_ID = '武烈/烈';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '武烈',
-    description:
-      '限定技,结束阶段,你可以失去任意点体力,令等量的其他角色各获得1个「烈」标记。有「烈」的角色受到伤害时,防止此伤害,然后移去「烈」',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '武烈',
+  description:
+    '限定技,结束阶段,你可以失去任意点体力,令等量的其他角色各获得1个「烈」标记。有「烈」的角色受到伤害时,防止此伤害,然后移去「烈」',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:孙坚本人回应(confirm / hpCount / 多选目标)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, HP_RT, CHOOSE_RT], {
-        mismatchError: '当前不是武烈询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, HP_RT, CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是武烈询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === HP_RT) {
         // chooseOption 前端提交 { option: 'N' };兼容直接传数字 hpCount 的调用方
@@ -89,8 +93,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(回合结束) after-hook:孙坚的结束阶段 ──
   registerAfterHook(
@@ -110,12 +113,9 @@ export function onInit(skill: Skill, state: GameState) {
       if (otherAlive.length === 0) return; // 无其他存活角色
 
       // 1) 询问是否发动武烈
-      const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
         title: '是否发动武烈?(限定技)',
         description: '结束阶段:失去任意点体力,令等量其他角色各获得1个「烈」标记',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) {

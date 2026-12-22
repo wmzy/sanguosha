@@ -39,15 +39,17 @@ import type {
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction, registerBeforeHook } from '../core/skill';
+import { registerBeforeHook } from '../core/skill';
 import {
-  askConfirm,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askResponse,
   confirmResultOf,
   defineConfirmAction,
   firstCardIdOf,
   firstTargetOf,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -129,18 +131,18 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
   const OPTION_RT = `${variant.name}/option`;
 
   // ── respond:回应天香的各询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_RT, OPTION_RT], {
-        noSlotError: variant.notAskError,
-        wrongTypeError: variant.notAskError,
-        mismatchError: variant.notAskError,
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_RT, OPTION_RT],
+    checkOptions: {
+      noSlotError: variant.notAskError,
+      wrongTypeError: variant.notAskError,
+      mismatchError: variant.notAskError,
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT || rt === OPTION_RT) return null; // confirm 类:任意 choice 均可
 
@@ -157,8 +159,7 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
       if (!st.players[target]?.alive) return '目标无效';
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 造成伤害 before:受伤前询问是否发动 ──
   registerBeforeHook(
@@ -183,11 +184,8 @@ export function registerTianxiangWiring(skill: Skill, state: GameState, variant:
       if (!hasOtherAlive) return;
 
       // 1) 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: variant.confirmTitle,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;
@@ -288,15 +286,11 @@ export function mountTianxiangRespondAction(api: FrontendAPI, label: string, tit
   });
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '天香',
-    description:
-      '受到伤害时,弃一张红桃手牌防止之,令一名其他角色二选一:①受来源1伤害并摸X(X为已损失体力至多5);②失去1体力并获得弃置的牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '天香',
+  description:
+    '受到伤害时,弃一张红桃手牌防止之,令一名其他角色二选一:①受来源1伤害并摸X(X为已损失体力至多5);②失去1体力并获得弃置的牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   registerTianxiangWiring(skill, state, STANDARD_VARIANT);

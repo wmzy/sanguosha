@@ -12,26 +12,22 @@
 //   recast 实质效果(弃牌+摸一张)复用通用 recastCard helper。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { recastCard } from '../flows/recast';
-import { registerAction, validateUseCard } from '../core/skill';
+import { validateUseCard } from '../core/skill';
 import type { SkillModule } from '../types';
+import { registerSkillAction, createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '铁索连环',
-    description: '横置/重置一至两名角色;或重铸',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '铁索连环',
+  description: '横置/重置一至两名角色;或重铸',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── recast:重铸(弃此牌,摸一张)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'recast',
     (state: GameState, params: Record<string, Json>) => {
       return validateUseCard(state, ownerId, params, { cardName: '铁索连环' });

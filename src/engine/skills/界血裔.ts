@@ -33,7 +33,7 @@ import { registerAfterHook } from '../core/skill';
 import { registerHandLimitProvider } from '../rules/hand-limit';
 import type { SkillModule } from '../types';
 import { getHandLimitBonus } from '../rules/vars-keys';
-import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
+import { createSkillFactory, askConfirm, registerConfirmRespond } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界血裔';
@@ -45,15 +45,11 @@ const INIT_KEY = (ownerId: number) => `${SKILL_ID}/init/${ownerId}`;
 /** "出牌阶段开始时是否发动"请求回应的 requestType */
 const USE_RT = `${SKILL_ID}/use`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '主公技:游戏开始时获得X枚裔标记(X为群势力角色数的两倍);出牌阶段开始时可移除1枚裔并摸一张牌;每枚裔手牌上限+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '主公技:游戏开始时获得X枚裔标记(X为群势力角色数的两倍);出牌阶段开始时可移除1枚裔并摸一张牌;每枚裔手牌上限+1',
+});
 
 /** 数当前玩家的裔标记数 */
 function yiCount(state: GameState, player: number): number {

@@ -25,12 +25,15 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askConfirm,
   askResponse,
   firstCardIdOf,
-  requireRequestType,
 } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -70,11 +73,8 @@ export async function runGuzhengFlow(
   await pushFrame(st, opts.skillName, ownerId, { target: player, cardIds: [...cardIds] });
 
   // ── 第一步:是否发动 ──
-  const confirmed = await askConfirm(st, opts.confirmRequest, ownerId, {
+  const confirmed = await askActivationConfirm(st, opts.confirmRequest, ownerId, {
     title: `是否发动${opts.skillName}?(${st.players[player]?.name ?? ''} 弃置了 ${cardIds.length} 张牌)`,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.respondDefault,
   });
   if (!confirmed) {
@@ -150,14 +150,10 @@ export async function runGuzhengFlow(
   await popFrame(st);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '固政',
-    description: '其他角色弃牌阶段结束时:将其一张弃牌返回其手牌,然后获得其余弃牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '固政',
+  description: '其他角色弃牌阶段结束时:将其一张弃牌返回其手牌,然后获得其余弃牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -207,17 +203,13 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── respond action:处理 确认 / 选牌 两步回应(按当前 pending requestType 分支)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_REQUEST, PICK_REQUEST], {
-        wrongTypeError: '当前不是固政窗口',
-        mismatchError: '当前不是固政窗口',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_REQUEST, PICK_REQUEST],
+    checkOptions: {
+      wrongTypeError: '当前不是固政窗口',
+      mismatchError: '当前不是固政窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       if (check.requestType === CONFIRM_REQUEST) {
         // 确认/不确认都接受
         return null;
@@ -227,8 +219,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof cardId !== 'string') return '需要选择一张牌';
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

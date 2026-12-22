@@ -17,20 +17,21 @@
 //   - 限一次/回合:界裸衣/usedThisTurn(后缀约定,回合结束 atom 自动清空)。
 //   - 内部 localVars/requestType/标签键名统一用 '界裸衣/xxx' 前缀(界版规范,与标版裸衣隔离)。
 //   - 镜像先例:再起/突袭/双雄的「阶段开始(摸牌) before-hook + 询问 + skipPhase」模式。
-import type {
-  FrontendAPI,
-  GameState,
-  HookResult,
-  Json,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { FrontendAPI, GameState, HookResult, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { skipPhase } from '../rules/skip-phase';
-import { askConfirm, requireRequestType, registerPhaseStartHook, registerDamageBonusHook, defineConfirmAction } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+  askConfirm,
+  registerPhaseStartHook,
+  registerDamageBonusHook,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { JIELUOYI_BONUS_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -40,15 +41,11 @@ const ACTIVATE_RT = '界裸衣/activate';
 /** 询问②:是否跳过摸牌阶段获得匹配牌 */
 const SKIP_RT = '界裸衣/skip';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界裸衣',
-    description:
-      '摸牌阶段开始前,可亮出牌堆顶3张;可跳过摸牌阶段并获得其中的基本牌/武器牌/决斗,且直到你的下回合开始,杀/决斗伤害+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界裸衣',
+  description:
+    '摸牌阶段开始前,可亮出牌堆顶3张;可跳过摸牌阶段并获得其中的基本牌/武器牌/决斗,且直到你的下回合开始,杀/决斗伤害+1',
+});
 
 /** 界裸衣"可获得"判定:基本牌 / 武器牌(subtype=武器) / 决斗 */
 function isTakeable(
@@ -65,19 +62,13 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 activate 与 skip 两类 confirm 询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>) => {
-      return requireRequestType(st, ownerId, [ACTIVATE_RT, SKIP_RT], {
-        mismatchError: '当前不是界裸衣询问',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [ACTIVATE_RT, SKIP_RT],
+    checkOptions: {
+      mismatchError: '当前不是界裸衣询问',
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
-  );
+    validate: () => null,
+  });
 
   // ── 阶段开始(摸牌) before:亮牌+增伤+可选跳过摸牌获得匹配牌 ──
   registerPhaseStartHook(
@@ -93,11 +84,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (ctx.state.zones.deck.length < 3) return;
 
       // ── 询问①:是否发动界裸衣(亮牌+增伤,与是否跳过无关)──
-      const activated = await askConfirm(ctx.state, ACTIVATE_RT, ownerId, {
+      const activated = await askActivationConfirm(ctx.state, ACTIVATE_RT, ownerId, {
         title: '是否发动界裸衣?(亮出牌堆顶3张;直到你的下回合开始,你的杀/决斗伤害+1)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!activated) return; // 不发动 → 默认摸牌

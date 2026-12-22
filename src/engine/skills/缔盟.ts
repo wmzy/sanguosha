@@ -20,9 +20,17 @@ import type { FrontendAPI, GameView, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askMandatoryCardChoice, askResponse, requireRequestType, defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  registerSkillAction,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askMandatoryCardChoice,
+  askResponse,
+  defineConfirmAction,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 缔盟族差异参数。 */
@@ -99,23 +107,18 @@ export function createDimengSkill(opts: DimengOptions) {
   const TARGET_RT = `${opts.skillKey}/target`; // 鲁肃:选两名目标
   const DISCARD_RT = `${opts.skillKey}/discard`; // 鲁肃:选弃牌
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // ── use action:鲁肃主动发动缔盟 ──
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       'use',
       (st: GameState, _params: Record<string, Json>): string | null => {
         const playError = engineCanPlayNowReason(st, ownerId);
@@ -139,15 +142,15 @@ export function createDimengSkill(opts: DimengOptions) {
             title: opts.chooseTitle,
             min: 2,
             max: 2,
-            filter: (_view: GameView, t: number) =>
-              t !== ownerId && st.players[t]?.alive === true,
+            filter: (_view: GameView, t: number) => t !== ownerId && st.players[t]?.alive === true,
           },
           timeout: TIMEOUT_SEC.respondDefault,
         });
 
-        const targets = targetResult && Array.isArray(targetResult.targets)
-          ? (targetResult.targets as number[])
-          : undefined;
+        const targets =
+          targetResult && Array.isArray(targetResult.targets)
+            ? (targetResult.targets as number[])
+            : undefined;
         if (targets?.length !== 2) {
           await popFrame(st);
           return; // 未选或超时
@@ -167,16 +170,16 @@ export function createDimengSkill(opts: DimengOptions) {
     );
 
     // ── respond action:处理 target/discard 询问 ──
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (st: GameState, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(st, ownerId, [TARGET_RT, DISCARD_RT], {
-          mismatchError: opts.mismatchError,
-        });
-        if (check.error) return check.error;
+    registerSkillRespond(state, skill, {
+      requestTypes: [TARGET_RT, DISCARD_RT],
+      checkOptions: {
+        mismatchError: opts.mismatchError,
+      },
+      validate: (
+        st: GameState,
+        params: Record<string, Json>,
+        check: MatchedRequestTypeCheck,
+      ): string | null => {
         if (check.requestType === DISCARD_RT) {
           const ids = params.cardIds;
           if (!Array.isArray(ids)) return '弃牌回应形状不合法';
@@ -184,9 +187,8 @@ export function createDimengSkill(opts: DimengOptions) {
             // 校验:恰好 N 张且全部为 owner 手牌(弃置 atom 不校验归属,
             // 异常客户端提交任意 cardId 会把他人手中的牌复制进弃牌堆)
             const slot = st.pendingSlots.get(ownerId);
-            const need = (
-              slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined
-            )?.prompt?.cardFilter?.min;
+            const need = (slot?.atom as { prompt?: { cardFilter?: { min?: number } } } | undefined)
+              ?.prompt?.cardFilter?.min;
             if (
               typeof need !== 'number' ||
               ids.length !== need ||
@@ -198,8 +200,7 @@ export function createDimengSkill(opts: DimengOptions) {
         }
         return null;
       },
-      async () => {},
-    );
+    });
 
     opts.extraInit?.(state, skill.id, ownerId);
   }

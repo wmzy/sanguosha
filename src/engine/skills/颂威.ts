@@ -12,19 +12,20 @@ import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { frameCards } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '颂威/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '颂威',
-    description: '主公技:其他魏势力角色判定牌黑色且生效后,你可以摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '颂威',
+  description: '主公技:其他魏势力角色判定牌黑色且生效后,你可以摸一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

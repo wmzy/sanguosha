@@ -16,10 +16,16 @@
 // 橘标记读写复用 怀橘.ts 的 juCount/addJu/removeJu(跨技能共享协议)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { addJu, juCount, removeJu } from './怀橘';
 import type { SkillModule } from '../types';
-import { askConfirm, optionOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  optionOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '遗礼';
@@ -28,30 +34,25 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const COST_RT = `${SKILL_ID}/cost`;
 const TARGET_RT = `${SKILL_ID}/target`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '出牌阶段开始时,你可以失去1点体力或移除1枚橘,然后令一名其他角色获得1枚橘',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '出牌阶段开始时,你可以失去1点体力或移除1枚橘,然后令一名其他角色获得1枚橘',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm / cost / target 三种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, COST_RT, TARGET_RT], {
-        mismatchError: '当前不是遗礼询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, COST_RT, TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是遗礼询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) return null; // confirm:任意 choice 均可
 
@@ -64,15 +65,13 @@ export function onInit(skill: Skill, state: GameState) {
 
       // target:需提供一名其他存活角色
       const tgt =
-        (params.target as number | undefined) ??
-        (params.targets as number[] | undefined)?.[0];
+        (params.target as number | undefined) ?? (params.targets as number[] | undefined)?.[0];
       if (typeof tgt !== 'number') return '请选择一名其他角色';
       if (tgt === ownerId) return '不能选择自己';
       if (!st.players[tgt]?.alive) return '目标已死亡';
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(出牌) after-hook:遗礼主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx): Promise<void> => {
@@ -88,11 +87,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (others.length === 0) return;
 
     // 1. 询问是否发动
-    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
       title: '是否发动遗礼?(失去1点体力或移除1枚橘,令一名其他角色获得1枚橘)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.selectCardOrTarget,
     });
     if (!confirmed) {

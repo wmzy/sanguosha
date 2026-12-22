@@ -40,7 +40,12 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -50,15 +55,11 @@ const TRIGGER_RT = '界再起/trigger'; // 孟获确认是否发动
 const CHOOSE_TARGETS_RT = '界再起/chooseTargets'; // 孟获选目标(多选)
 const OPTION_RT_PREFIX = '界再起/option/'; // +targetIdx → 目标选选项(独立 requestType)
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界再起',
-    description:
-      '结束阶段,你可以令至多X名角色各选一项(X=本回合置入弃牌堆的红色牌数):1.摸一张牌;2.令你回复1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界再起',
+  description:
+    '结束阶段,你可以令至多X名角色各选一项(X=本回合置入弃牌堆的红色牌数):1.摸一张牌;2.令你回复1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -146,12 +147,9 @@ export function onInit(skill: Skill, state: GameState) {
       const maxTargets = Math.min(x, aliveCount);
 
       // 1) 询问孟获是否发动(描述"你可以"= 可选)
-      const confirmed = await askConfirm(st, TRIGGER_RT, ownerId, {
+      const confirmed = await askActivationConfirm(st, TRIGGER_RT, ownerId, {
         title: `界再起:本回合置入弃牌堆 ${x} 张红色牌。是否令至多 ${maxTargets} 名角色各选一项?`,
         description: '选项:1.摸一张牌;2.令孟获回复1点体力',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (!confirmed) return; // 不发动 / 超时

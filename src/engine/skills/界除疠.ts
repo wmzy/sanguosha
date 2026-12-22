@@ -28,22 +28,21 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { pickRandom } from '../util/rng';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 const SKILL_ID = '界除疠';
 const DISPLAY_NAME = '除疠';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次,选择任意名势力各不相同的其他角色,弃置你和这些角色的各一张牌,被弃置黑桃牌的角色各摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次,选择任意名势力各不相同的其他角色,弃置你和这些角色的各一张牌,被弃置黑桃牌的角色各摸一张牌',
+});
 
 /** 列出玩家区域内所有可弃置的 cardId(手牌 + 装备区)。
  *  不含判定区:弃置 atom 仅从手牌/装备区移除并推入弃牌堆,传入判定区牌会导致
@@ -67,10 +66,9 @@ function pickRandomCard(state: GameState, player: number): string | null {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);

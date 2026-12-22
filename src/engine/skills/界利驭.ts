@@ -50,7 +50,14 @@ import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { askChooseTarget, askConfirm, makeConfirmMount, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  askChooseTarget,
+  makeConfirmMount,
+  requireRequestType,
+  registerRespondForAllSeats,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界利驭';
@@ -60,15 +67,11 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const PICK_RT = `${SKILL_ID}/选牌`;
 const CHOOSE_DUEL_RT = `${SKILL_ID}/chooseDuelTarget`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '当你使用【杀】对其他角色造成伤害后,你可以获得其区域里的一张牌;获得的牌不为装备牌,其摸一张牌;为装备牌,你视为对由其指定的另一名角色使用一张【决斗】',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '当你使用【杀】对其他角色造成伤害后,你可以获得其区域里的一张牌;获得的牌不为装备牌,其摸一张牌;为装备牌,你视为对由其指定的另一名角色使用一张【决斗】',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -126,11 +129,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!hasCards) return;
 
     // 1. 询问是否发动利驭
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动利驭?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

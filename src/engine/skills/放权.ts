@@ -35,9 +35,19 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { startTurn } from '../flows/turn';
-import { registerAction, registerBeforeHook } from '../core/skill';
+import { registerBeforeHook } from '../core/skill';
 import { clearPerTurnStateProjected } from '../rules/turn-usage';
-import { askChooseTarget, askConfirm, askResponse, firstCardIdOf, makeConfirmMount, registerPhaseStartHook, requireRequestType } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askChooseTarget,
+  askResponse,
+  firstCardIdOf,
+  makeConfirmMount,
+  registerPhaseStartHook,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -70,14 +80,10 @@ export function createFangquanSkill(opts: FangquanOptions) {
   const DISCARD_RT = `${SKILL_ID}/discard`;
   const CHOOSE_TARGET_RT = `${SKILL_ID}/chooseTarget`;
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
@@ -85,17 +91,17 @@ export function createFangquanSkill(opts: FangquanOptions) {
     // respond:处理 trigger(confirm)、discard(useCard)、chooseTarget(choosePlayer) 三类询问。
     // 三个 requestType 共用一个注册键 `${skillId}:${ownerId}:respond`(后注册覆盖前注册),
     // 不能拆成 registerConfirmRespond 等单询问注册——拆分会丢掉 discard/chooseTarget 分支。
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (s: GameState, params: Record<string, Json>): string | null => {
-        const check = requireRequestType(s, ownerId, [TRIGGER_RT, DISCARD_RT, CHOOSE_TARGET_RT], {
-          wrongTypeError: '当前不需要回应',
-          mismatchError: '当前不是放权回应',
-        });
-        if (check.error) return check.error;
+    registerSkillRespond(state, skill, {
+      requestTypes: [TRIGGER_RT, DISCARD_RT, CHOOSE_TARGET_RT],
+      checkOptions: {
+        wrongTypeError: '当前不需要回应',
+        mismatchError: '当前不是放权回应',
+      },
+      validate: (
+        s: GameState,
+        params: Record<string, Json>,
+        check: MatchedRequestTypeCheck,
+      ): string | null => {
         const rt = check.requestType;
         if (rt === TRIGGER_RT) return null;
         if (rt === DISCARD_RT) {
@@ -113,8 +119,7 @@ export function createFangquanSkill(opts: FangquanOptions) {
         }
         return '当前不是放权回应';
       },
-      async () => {},
-    );
+    });
 
     // ── 阶段开始(出牌) before:询问是否放权(跳过出牌) ──
     registerPhaseStartHook(
@@ -127,11 +132,8 @@ export function createFangquanSkill(opts: FangquanOptions) {
         if (!self?.alive) return;
 
         // 询问是否发动放权(标/界标题逐字不同,经 opts.triggerTitle 注入)
-        const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
+        const triggered = await askActivationConfirm(ctx.state, TRIGGER_RT, ownerId, {
           title: opts.triggerTitle,
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
           timeout: TIMEOUT_SEC.triggerConfirm,
         });
         if (!triggered) return; // 不发动 → 出牌阶段正常进行

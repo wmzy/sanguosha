@@ -7,34 +7,30 @@
 //   不选/超时 → 贯石斧不发动(杀正常被闪抵消)
 import type { FrontendAPI, Skill, GameState } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction } from '../core/skill';
 import { setFrameCancelled } from '../core/frame';
-import { cardIdsOf, requireRequestType, registerOnOwnSlashDodged } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  cardIdsOf,
+  registerOnOwnSlashDodged,
+} from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '贯石斧',
-    description: '武器技:杀被闪抵消后,可弃两张牌令此杀依然造成伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '贯石斧',
+  description: '武器技:杀被闪抵消后,可弃两张牌令此杀依然造成伤害',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond action:玩家选 2 张牌弃置(不选/超时 → 不发动)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state, params) => {
-      const check = requireRequestType(state, ownerId, ['贯石斧/select'], {
-        mismatchError: '当前不是贯石斧询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: ['贯石斧/select'],
+    checkOptions: {
+      mismatchError: '当前不是贯石斧询问',
+    },
+    validate: (state, params) => {
       const cardIds = params.cardIds;
       if (!Array.isArray(cardIds) || cardIds.length !== 2) return '需要选择 2 张牌';
       const self = state.players[ownerId];
@@ -46,8 +42,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!allOwn) return '所选牌不在你的手牌或装备区';
       return null;
     },
-    async () => {},
-  );
+  });
 
   registerOnOwnSlashDodged(
     state,

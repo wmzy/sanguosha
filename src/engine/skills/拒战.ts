@@ -37,13 +37,19 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
 import { JUZHAN_FORBIDDEN_KEY, JUZHAN_STATE_VIEW_KEY } from '../rules/vars-keys';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import { createYinYangState, projectTurnUsage } from '../rules/turn-usage';
-import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { isSlashCardById } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -78,33 +84,24 @@ async function addForbidden(state: GameState, from: number, to: number): Promise
   await projectTurnUsage(state, from, FORBIDDEN_VAR, forbiddenTo);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '转换技。阳:成为其他角色杀的目标后,你可与其各摸一张牌,然后其本回合不能再对你使用牌。阴:使用杀指定目标后,你可获得其一张牌,然后你本回合不能再对其使用牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description:
+    '转换技。阳:成为其他角色杀的目标后,你可与其各摸一张牌,然后其本回合不能再对你使用牌。阴:使用杀指定目标后,你可获得其一张牌,然后你本回合不能再对其使用牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:阳确认 / 阴确认 / 阴选牌(单 action 按 requestType 分支) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [YANG_CONFIRM_RT, YIN_CONFIRM_RT, YIN_PICK_RT],
-        { mismatchError: '当前不是拒战回应' },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [YANG_CONFIRM_RT, YIN_CONFIRM_RT, YIN_PICK_RT],
+    checkOptions: { mismatchError: '当前不是拒战回应' },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === YANG_CONFIRM_RT || rt === YIN_CONFIRM_RT) {
         return null; // confirm:接受 choice/confirmed 布尔
@@ -115,8 +112,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 成为目标 before-hook:禁制对 → cancel(跳过该目标结算) ──
   // 永久注册,内部按 turn.vars[FORBIDDEN_VAR] 判定;随「回合结束」atom 自动清。
@@ -147,11 +143,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[source]?.alive) return;
 
     // 询问是否发动(超时/跳过/取消 → 不发动 → 不翻转)
-    const confirmed = await askConfirm(ctx.state, YANG_CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, YANG_CONFIRM_RT, ownerId, {
       title: '拒战(阳):是否与其各摸一张牌,然后其本回合不能再对你使用牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;
@@ -187,11 +180,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!hasCards) return;
 
     // 询问是否发动(超时/跳过/取消 → 不发动 → 不翻转)
-    const confirmed = await askConfirm(ctx.state, YIN_CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, YIN_CONFIRM_RT, ownerId, {
       title: '拒战(阴):是否获得其一张牌,然后你本回合不能再对其使用牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

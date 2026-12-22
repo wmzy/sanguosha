@@ -17,19 +17,16 @@ import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { LORD_SKILLS } from '../data/character-meta';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /** per-owner 已复制标记(防重入,整局一次)。 */
 const GRANTED_KEY = '伪帝/granted';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '伪帝',
-    description: '锁定技,你视为拥有主公的主公技',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '伪帝',
+  description: '锁定技,你视为拥有主公的主公技',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

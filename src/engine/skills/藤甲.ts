@@ -12,16 +12,13 @@
 // 火杀/雷杀对藤甲有效(属性杀穿透),火杀额外 +1。
 import type { HookResult, Skill, GameState } from '../types';
 import { registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '藤甲',
-    description: '锁定技,南蛮入侵/万箭齐发/普通杀对你无效;火焰伤害+1',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '藤甲',
+  description: '锁定技,南蛮入侵/万箭齐发/普通杀对你无效;火焰伤害+1',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

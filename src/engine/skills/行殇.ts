@@ -18,20 +18,21 @@ import type {
 import { applyAtom } from '../core/apply';
 import { obtainJudgeZoneCard } from '../core/judge-zone';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '行殇/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '行殇',
-    description: '当其他角色死亡时,你可以获得其所有牌(手牌/装备/判定区)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '行殇',
+  description: '当其他角色死亡时,你可以获得其所有牌(手牌/装备/判定区)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -63,11 +64,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (total === 0) return; // 无牌可拿,不触发
 
       // 询问是否发动(FAQ:行殇主动发动,可不发动)
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: `是否发动行殇?(从 ${ctx.state.players[deadIdx]?.name ?? `P${deadIdx}`} 获得 ${total} 张牌)`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;

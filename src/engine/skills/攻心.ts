@@ -19,13 +19,15 @@ import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import {
+  registerSkillAction,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askConfirm,
   askResponse,
   engineCanPlayNowReason,
   firstCardIdOf,
-  requireRequestType,
   toPromptCards,
 } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
@@ -34,24 +36,18 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const PICK_REQUEST = '攻心/选牌';
 const CHOOSE_RT = '攻心/选效果';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '攻心',
-    description:
-      '出牌阶段限一次,观看一名其他角色手牌,可展示其中一张♥牌,弃置之或将之置于牌堆顶',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '攻心',
+  description: '出牌阶段限一次,观看一名其他角色手牌,可展示其中一张♥牌,弃置之或将之置于牌堆顶',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:出牌阶段选一名有手牌的其他角色 ──────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -140,16 +136,12 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── respond:发起者选♥牌 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [PICK_REQUEST, CHOOSE_RT], {
-        mismatchError: '当前不是攻心回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [PICK_REQUEST, CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是攻心回应',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       if (rt === PICK_REQUEST) {
         const cardId = params.cardId as string | undefined;
@@ -168,8 +160,7 @@ export function onInit(skill: Skill, state: GameState) {
       // rt === CHOOSE_RT:弃置/置牌堆顶 二选一,无参数需校验
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

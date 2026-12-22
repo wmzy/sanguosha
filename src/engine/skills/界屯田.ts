@@ -13,7 +13,7 @@
 // 田的存储/距离修正等不变量见 屯田.ts 头注。
 import type { GameState, Skill, SkillModule } from '../types';
 import { registerAfterHook } from '../core/skill';
-import { makeConfirmMount } from '../util/skillRuntime';
+import { createSkillFactory, makeConfirmMount } from '../util/skillRuntime';
 import {
   askAndJudgeTunTian,
   registerTianJudgeAfterHook,
@@ -24,15 +24,10 @@ import {
 
 const CONFIRM_RT = '界屯田/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界屯田',
-    description:
-      '回合外失去牌或回合内弃置杀时判定,非红桃则置于武将牌上为田,每张田与其他角色距离 -1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界屯田',
+  description: '回合外失去牌或回合内弃置杀时判定,非红桃则置于武将牌上为田,每张田与其他角色距离 -1',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

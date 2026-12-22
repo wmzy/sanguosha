@@ -21,18 +21,14 @@
 //
 // 命名:文件/loader key/character skill name = '界激昂'(避开标激昂冲突);
 //   内部 Skill.name = '激昂'(OL 官方技能名,玩家可见)。
-import type {
-  GameState,
-  Json,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import {
-  askConfirm,
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
   makeConfirmMount,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { isJiangTrigger, registerJiangFirstStage } from './激昂';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -49,32 +45,23 @@ const RECYCLE_RT = `${SKILL_ID}/recycle`;
 /** 每回合限一次标记:后缀 /usedThisTurn 由「回合结束」atom 自动清空 */
 const RECYCLE_USED_KEY = `${SKILL_ID}/recycle/usedThisTurn`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '使用/被使用【决斗】或红色【杀】时可摸一张牌;每回合首次此类牌因弃置入弃牌堆时可失去1体力获得之',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '使用/被使用【决斗】或红色【杀】时可摸一张牌;每回合首次此类牌因弃置入弃牌堆时可失去1体力获得之',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界孙策回应是否发动激昂(第一段 confirm / 第二段 recycle confirm)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>) => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, RECYCLE_RT], {
-        mismatchError: '当前不是界激昂确认',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, RECYCLE_RT],
+    checkOptions: {
+      mismatchError: '当前不是界激昂确认',
     },
-    async () => {},
-  );
+    validate: () => null,
+  });
 
   // ── 第一段:成为目标 after-hook(覆盖使用/被使用全部情形;标激昂共享工厂)──
   registerJiangFirstStage(skill.id, state, ownerId, { keyPrefix: SKILL_ID });
@@ -103,11 +90,8 @@ export function onInit(skill: Skill, state: GameState) {
       ctx.state.players[ownerId].vars[RECYCLE_USED_KEY] = true;
 
       // 询问是否失去1点体力获得之
-      const recycle = await askConfirm(ctx.state, RECYCLE_RT, ownerId, {
+      const recycle = await askActivationConfirm(ctx.state, RECYCLE_RT, ownerId, {
         title: '是否发动激昂?(失去1点体力获得此牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!recycle) return;

@@ -206,6 +206,11 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
 - 使用 `pnpm lint --fix` 修复代码风格
 - 组件使用 named export（不用 default export）
 - 服务端状态管理使用 plain object + event emitter，不用状态管理库
+- **技能样板优先用 `util/skillRuntime`，禁止复制样板**：同一段不含业务语义的代码在 ≥2 个技能文件重复出现，就提取到 `src/engine/util/skillRuntime/`（经 `util/skillRuntime.ts` 桶导出）并配单测；技能文件只保留业务判据、错误文案与结算逻辑。现有标准 helper 必须优先复用：
+  - 技能声明/注册：`createSkillFactory({ name, description, isLocked? })`（`export const createSkill = createSkillFactory({...})`）；`registerSkillAction(state, skill, actionType, validate, execute, rollback?, paramsSchema?)`；`registerSkillRespond(state, skill, { requestTypes, checkOptions, validate(state, params, check), execute?, paramsSchema? })`（`validate` 内直接用 `check.requestType` 分支，缺省空 execute）；简单单 confirm/二选一用 `registerConfirmRespond` / `registerChoiceRespond`；全座次 respond 用 `registerRespondForAllSeats`。
+  - 询问/结果读取：`askConfirm` / `askActivationConfirm`（标准「发动/不发动/超时=不发动」）/ `askResponse` / `askChooseTarget` / `askMandatoryCardChoice`；`confirmResultOf` / `firstCardIdOf` / `cardIdsOf` / `firstTargetOf` / `targetsOf` / `optionOf` / `numberOptionOf`；params 归一 `normalizeCardIds` / `firstCardId` / `firstTarget`。
+  - UI/hook 守卫：`defineConfirmAction` / `makeConfirmMount`；`registerOnOwnSlashDodged` / `registerOnDamagedAsTarget` / `registerPhaseStartHook` / `registerDamageBonusHook` / `registerJudgeCardHook`；跨座次轮询 `pollSeats`。
+  - 不要为了去重把有真实差异的技能业务流程强抽成一个工厂；也不要新增第二套同义 helper。新增/扩展包装 `validate` 回调的 helper 时，同步更新 `tests/engine/vars-projection-contract.test.ts` 对 validate 回调的扫描入口（`registerAction` / `registerSkillAction` / 对象属性 `validate`）。
 - **引擎分层**：`src/engine/{core,atoms,flows,rules,skills,view,data,util,types,modes}/`——武将技能与装备技能统一在 `skills/`（装备技能在根、卡牌效果在 `skills/cards/`），角色声明在 `data/characters/`，规则包实现与开局组合根在 `modes/`。引擎入口是 `src/engine/index.ts`（纯门面 re-export `core/` 的 `create`/`dispatch`/`restore` 等与 `modes/bootstrap` 的 `bootstrap`/`checkGameOver` 等）。详细 ADR：`docs/decisions/0030-skill-character-decouple.md`。
 
 ## 关键架构决策

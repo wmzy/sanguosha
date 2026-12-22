@@ -21,25 +21,27 @@ import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { inAttackRange } from '../rules/distance';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { pickRandom } from '../util/rng';
-import { askResponse, firstTarget, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  firstTarget,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '掣政/选目标';
 const USED_KEY = '掣政/出牌数'; // turn.vars key
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '掣政',
-    description:
-      '锁定技:防止你出牌阶段对攻击范围内不含你的角色造成的伤害;出牌阶段结束时若用牌数少于这些角色数,弃置其中一名角色一张牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '掣政',
+  description:
+    '锁定技:防止你出牌阶段对攻击范围内不含你的角色造成的伤害;出牌阶段结束时若用牌数少于这些角色数,弃置其中一名角色一张牌',
+  isLocked: true,
+});
 
 /** 攻击范围内不包含 ownerId 的存活其他角色 */
 function outOfRangeChars(state: GameState, ownerId: number): number[] {
@@ -140,17 +142,13 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond action:处理 选目标(多名候选时) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CHOOSE_RT], {
-        wrongTypeError: '当前不是掣政窗口',
-        mismatchError: '当前不是掣政窗口',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CHOOSE_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是掣政窗口',
+      mismatchError: '当前不是掣政窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const t = firstTarget(params);
       if (typeof t !== 'number') return '请选择一名角色';
       if (t === ownerId) return '不能选择自己';
@@ -159,8 +157,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (inAttackRange(st, t, ownerId)) return '只能选择攻击范围内不包含你的角色';
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

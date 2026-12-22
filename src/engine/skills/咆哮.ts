@@ -11,10 +11,13 @@
 //   咆哮是武将锁定技(开局即生效,整局常驻)。机制本身完全相同。
 import type { Skill, GameState } from '../types';
 import { registerAlwaysUnlimitedWithProjection } from '../rules/slash-quota';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '咆哮', description: '锁定技:出牌阶段使用【杀】无次数限制', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '咆哮',
+  description: '锁定技:出牌阶段使用【杀】无次数限制',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   registerAlwaysUnlimitedWithProjection(state, skill.id, skill.ownerId);

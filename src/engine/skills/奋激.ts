@@ -23,16 +23,14 @@
 //   - 触发后立即询问(在 after-hook 内同步 await),按 atom 顺序处理。
 //
 // 防递归:本技能只触发 弃置/获得,自身"失去体力/摸牌"不触发本技能。
-import type {
-  AtomAfterContext,
-  FrontendAPI,
-  GameState,
-  Json,
-  Skill,
-} from '../types';
+import type { AtomAfterContext, FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
-import { askConfirm, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { FENJI_CONFIRM_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -43,36 +41,24 @@ const DISCARD_HAND_KEY = '奋激/弃置手牌快照';
 /** before-hook 快照键:获得 atom 中被获得的牌是否来自 from 手牌 */
 const OBTAIN_HAND_KEY = '奋激/获得手牌快照';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '奋激',
-    description: '当一名角色的手牌被弃置或获得后,你可以失去1点体力令其摸两张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '奋激',
+  description: '当一名角色的手牌被弃置或获得后,你可以失去1点体力令其摸两张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:周泰本人回应是否发动奋激 ──
   // 询问 target=ownerId(周泰本人),pending slot 落在 ownerId 座次。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [], {
-        requestTypePrefixes: [CONFIRM_RT_PREFIX],
-        mismatchError: '当前不是奋激询问',
-      });
-      if (check.error) return check.error;
-      return null;
+  registerSkillRespond(state, skill, {
+    requestTypes: [],
+    checkOptions: {
+      requestTypePrefixes: [CONFIRM_RT_PREFIX],
+      mismatchError: '当前不是奋激询问',
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
-  );
+    validate: () => null,
+  });
 
   // 触发目标 = atom.player;询问周泰是否失去1点体力令其摸2张牌
   async function tryFenji(ctx: AtomAfterContext, target: number): Promise<void> {
@@ -81,11 +67,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!st.players[target]?.alive) return;
 
     const rt = `${CONFIRM_RT_PREFIX}/${target}`;
-    const confirmed = await askConfirm(st, rt, ownerId, {
+    const confirmed = await askActivationConfirm(st, rt, ownerId, {
       title: `是否发动奋激?(失去1点体力令 ${st.players[target]?.name ?? `P${target}`} 摸两张牌)`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

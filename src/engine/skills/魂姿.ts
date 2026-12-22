@@ -22,16 +22,13 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { performYinghunPrepare } from './英魂';
 import { HUNZI_AWAKENED_KEY as AWAKENED_KEY, getHunziAwakened, markAwakened } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '魂姿',
-    description: '觉醒技:准备阶段且体力为1时,减1体力上限并永久获得"英姿"和"英魂"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '魂姿',
+  description: '觉醒技:准备阶段且体力为1时,减1体力上限并永久获得"英姿"和"英魂"',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

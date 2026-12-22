@@ -19,7 +19,7 @@ import { viewCanAttack } from '../rules/viewDistance';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { registerAttackRangeExemptor } from '../rules/distance';
 import {
-  registerTransformAction,
+  createSkillFactory, registerTransformAction,
   mountTransformAction,
   viewAskedKill,
   type TransformActionOptions,
@@ -92,9 +92,10 @@ export function createWushengSkill(opts: WushengOptions) {
     },
   };
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return { id, ownerId, name: opts.name, description: opts.description };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.name,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState): void {
     const ownerId = skill.ownerId;

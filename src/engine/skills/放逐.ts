@@ -24,19 +24,19 @@
 // 本文件同时导出 createFangzhuSkill 工厂(放逐族共享实现),界放逐 复用之,
 // 仅注入 技能名/描述/询问 requestType(界放逐/…)/文案/结算语序 差异;
 // 翻面标签 '放逐/翻面' 与标版共用——同一角色只会拥有一版放逐。
-import type {
-  FrontendAPI,
-  GameState,
-  GameView,
-  Json,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { FrontendAPI, GameState, GameView, Skill, SkillModule } from '../types';
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, askResponse, defineConfirmAction, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  createSkillFactory,
+  askActivationConfirm,
+  registerSkillRespond,
+  askResponse,
+  defineConfirmAction,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 // 翻面标签 '放逐/翻面' 与跳过标志 '放逐/skipAll' 由 face-down 通用版按 reason '放逐'
@@ -63,31 +63,22 @@ export interface FangzhuOptions {
 
 /** 放逐族共享实现:标放逐与界放逐机制同构,仅 文案/RT/语序 不同。 */
 export function createFangzhuSkill(opts: FangzhuOptions) {
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.name,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.name,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
 
     // ── respond:曹丕回应放逐的确认 + 目标选择 ──
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (st: GameState, _params: Record<string, Json>) => {
-        return requireRequestType(st, ownerId, [opts.confirmRt, opts.targetRt], {
-          mismatchError: '当前不是放逐询问',
-        }).error;
+    registerSkillRespond(state, skill, {
+      requestTypes: [opts.confirmRt, opts.targetRt],
+      checkOptions: {
+        mismatchError: '当前不是放逐询问',
       },
-      async () => {},
-    );
+      validate: () => null,
+    });
 
     // ── 受到伤害后 after:曹丕受伤后,选目标 → 摸 X 张 + 翻面(语序按版本注入)──
     registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
@@ -107,11 +98,8 @@ export function createFangzhuSkill(opts: FangzhuOptions) {
       if (!hasOtherAlive) return;
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, opts.confirmRt, ownerId, {
         title: opts.confirmTitle(lostHealth),
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) return;

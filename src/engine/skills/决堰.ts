@@ -32,14 +32,15 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
-import {
-  registerAction,
-  registerAfterHook,
-} from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
 import { registerDistanceExemptor } from '../rules/distance';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
 import { handLimitBonusKey, getHandLimitBonus, JUEYAN_MOUNT_VIEW_KEY } from '../rules/vars-keys';
@@ -75,15 +76,11 @@ const SLOT_GROUPS: Record<string, EquipSlot[]> = {
 /** 栏选项列表(onMount prompt / validate 校验共用) */
 const SLOT_CHOICES = ['武器', '防具', '坐骑', '宝物'] as const;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '出牌阶段限一次,废除一个装备栏并于本回合获得对应效果:武器栏杀次数+3;防具栏摸三张且手牌上限+3;坐骑栏使用牌无距离限制;宝物栏获得集智',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '出牌阶段限一次,废除一个装备栏并于本回合获得对应效果:武器栏杀次数+3;防具栏摸三张且手牌上限+3;坐骑栏使用牌无距离限制;宝物栏获得集智',
+});
 
 /** 检查玩家某栏是否还有未废除的槽(可被决堰废除)。传入玩家 tags:引擎 validate 与前端 activeWhen 共用。 */
 function canAbolishGroup(tags: readonly string[] | undefined, group: string): boolean {
@@ -97,10 +94,9 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:废除一个装备栏并获得本回合效果 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -108,7 +104,10 @@ export function onInit(skill: Skill, state: GameState) {
       if (usedThisTurn(st, ownerId, SKILL_NAME)) return '本回合已使用过决堰';
       // 栏名:前端 chooseOption 传 option,测试/直接 dispatch 传 slot
       const group = (params.slot as string) ?? (params.option as string);
-      if (typeof group !== 'string' || !SLOT_CHOICES.includes(group as (typeof SLOT_CHOICES)[number])) {
+      if (
+        typeof group !== 'string' ||
+        !SLOT_CHOICES.includes(group as (typeof SLOT_CHOICES)[number])
+      ) {
         return '请选择要废除的装备栏';
       }
       if (!canAbolishGroup(st.players[ownerId]?.tags, group)) return '该装备栏已全部废除';

@@ -17,10 +17,13 @@ import type { Skill, GameState } from '../types';
 
 import { registerAfterHook } from '../core/skill';
 import { stripTargetArmor, registerArmorRestoreHooks } from './_tempArmorStrip';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '青釭剑', description: '武器:杀无视目标防具', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '青釭剑',
+  description: '武器:杀无视目标防具',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

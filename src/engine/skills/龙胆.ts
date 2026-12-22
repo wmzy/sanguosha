@@ -25,7 +25,7 @@ import type {
 import { declareAlternativeResponse } from '../core/skill';
 import { viewCanSlash, defaultPlayActive } from '../rules/action-active';
 import {
-  mountTransformAction,
+  createSkillFactory, mountTransformAction,
   registerTransformAction,
   viewAskedDodge,
   viewAskedKill,
@@ -105,14 +105,10 @@ export function createLongdanSkill(opts: LongdanOptions) {
     },
   };
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState): void {
     const ownerId = skill.ownerId;

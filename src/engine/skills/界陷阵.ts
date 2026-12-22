@@ -60,6 +60,7 @@ import { registerDistanceExemptor } from '../rules/distance';
 import { defaultPlayActive } from '../rules/action-active';
 import type { SkillModule } from '../types';
 import { getHandLimitBonus, XIANZHEN_WIN_TARGET_VIEW_KEY } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const SKILL_ID = '界陷阵';
 const DISPLAY_NAME = '陷阵';
@@ -69,15 +70,11 @@ const WIN_VAR = XIANZHEN_WIN_TARGET_VIEW_KEY;
 /** 没赢效果标记:owner 本回合不能对 target 使用杀。值=目标座次。 */
 const LOST_VAR = '陷阵/lostTarget';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次,与一名角色拼点:赢则本回合对其使用牌无距离和次数限制且无视防具,可多指定其为目标;没赢则本回合不能对其使用杀,且你的杀不计入手牌上限',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次,与一名角色拼点:赢则本回合对其使用牌无距离和次数限制且无视防具,可多指定其为目标;没赢则本回合不能对其使用杀,且你的杀不计入手牌上限',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

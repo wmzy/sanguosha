@@ -36,9 +36,16 @@
 // (标准版 10 + 军争篇 火攻/铁索连环;旧实现手抄漏了火攻/铁索连环,已修)
 import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { handLimitBonusKey, getHandLimitBonus } from '../rules/vars-keys';
-import { askConfirm, confirmResultOf, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  askConfirm,
+  confirmResultOf,
+  currentRequestType,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import { NON_DELAY_TRICK_NAMES } from './cards/non-delay-tricks';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -50,24 +57,18 @@ function isTransformedCard(card: { shadowOf?: string; id: string }): boolean {
   return Boolean(card.shadowOf) || card.id.includes('#');
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界集智',
-    description:
-      '被动技:使用非转化锦囊牌时你可以摸一张牌;若此牌是基本牌,可弃之令本回合手牌上限+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界集智',
+  description: '被动技:使用非转化锦囊牌时你可以摸一张牌;若此牌是基本牌,可弃之令本回合手牌上限+1',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理界集智的两步询问(confirm / discard) ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState) => {
       const rt = currentRequestType(st, ownerId);

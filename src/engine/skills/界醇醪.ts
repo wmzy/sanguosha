@@ -31,8 +31,13 @@
 //   内部 Skill.name = '醇醪'(OL 官方技能名,玩家可见)。
 import type { GameState, Mark, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, declareAlternativeResponse } from '../core/skill';
-import { makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook, declareAlternativeResponse } from '../core/skill';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  makeConfirmMount,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 
 const DISPLAY_NAME = '醇醪';
@@ -41,15 +46,11 @@ export const CHUN_MARK_PREFIX = '醇醪/醇:';
 /** 本轮以此法用酒次数(单枚 mark,payload { round, used })。 */
 export const CHUN_USED_MARK_ID = '醇醪/本轮已用';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '你或相邻角色的【杀】因弃置置入弃牌堆后,将之置于你的武将牌上为"醇";濒死时你可移去X张"醇"视为一张【酒】(X为本轮以此法使用酒的次数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '你或相邻角色的【杀】因弃置置入弃牌堆后,将之置于你的武将牌上为"醇";濒死时你可移去X张"醇"视为一张【酒】(X为本轮以此法使用酒的次数)',
+});
 
 /** 数 marks 中的"醇"数量(引擎 validate 与 view activeWhen 共用)。 */
 export function chunCountOfMarks(marks: readonly Mark[]): number {
@@ -134,10 +135,9 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ─── respond:求桃循环中,owner 可移去 X 张醇视为一张酒 ──────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (s) => {
       // 必须有针对 owner 的 桃/求桃 pending(求桃循环轮到 owner 时)

@@ -33,17 +33,18 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerBeforeHook, hasBlockingPending } from '../core/skill';
+import { registerBeforeHook, hasBlockingPending } from '../core/skill';
 import { skipPhase } from '../rules/skip-phase';
 import { fieldCardIds, moveFieldCard } from '../flows/field-card';
 import { tuxiStealCards } from './突袭';
 import {
-  askConfirm,
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
   askResponse,
   firstCardIdOf,
   firstTargetOf,
   makeConfirmMount,
-  requireRequestType,
   targetsOf,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -53,15 +54,11 @@ const SKILL_NAME = '巧变';
 /** 巧变系可跳过的阶段(回合开始/回合结束除外) */
 export const SKIPPABLE_PHASES = ['判定', '摸牌', '出牌', '弃牌'] as const;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '弃一张手牌跳过阶段:摸牌阶段可从至多两名其他角色各获得一张手牌;出牌阶段可移动场上的一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '弃一张手牌跳过阶段:摸牌阶段可从至多两名其他角色各获得一张手牌;出牌阶段可移动场上的一张牌',
+});
 
 // ── 标/界巧变共享(界巧变.ts 导入复用) ─────────────────────────
 // 场上牌枚举/移动(fieldCardIds/moveFieldCard)上提至 flows/field-card.ts(与解围共用)。
@@ -94,11 +91,8 @@ export async function askConfirmToSkipPhase(
   skillName: string,
   title: string,
 ): Promise<boolean> {
-  return askConfirm(ctx.state, `${skillName}/confirm`, ownerId, {
+  return askActivationConfirm(ctx.state, `${skillName}/confirm`, ownerId, {
     title,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.triggerConfirm,
   });
 }
@@ -269,22 +263,15 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:张郃本人对巧变各询问的回应 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, qiaobianRequestTypes(SKILL_NAME), {
-        noSlotError: '当前不需要回应',
-        wrongTypeError: '当前不需要回应',
-        mismatchError: `当前不是${SKILL_NAME}询问`,
-      });
-      if (check.error) return check.error;
-      return null;
+  registerSkillRespond(state, skill, {
+    requestTypes: qiaobianRequestTypes(SKILL_NAME),
+    checkOptions: {
+      noSlotError: '当前不需要回应',
+      wrongTypeError: '当前不需要回应',
+      mismatchError: `当前不是${SKILL_NAME}询问`,
     },
-    async () => {},
-  );
+    validate: () => null,
+  });
 
   // ── 阶段开始 before hook:可跳过阶段的主逻辑 ──
   registerBeforeHook(

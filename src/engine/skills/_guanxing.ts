@@ -20,12 +20,13 @@
 //   - top 倒序后追加到末尾,使 top[0] 落到 deck[len-1]=最先摸。
 import type { GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import {
-  askConfirm,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
   askResponse,
   makeConfirmMount,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -78,15 +79,12 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
     if (drawCount === 0) return false;
 
     // 询问是否发动
-    const confirmed = await askConfirm(state, confirmRt, ownerId, {
+    const confirmed = await askActivationConfirm(state, confirmRt, ownerId, {
       title: `是否发动${opts.name}?`,
       description:
         typeof opts.confirmDescription === 'function'
           ? opts.confirmDescription(drawCount)
           : opts.confirmDescription,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return false;
@@ -171,16 +169,12 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
       // requestType 读取走 requireRequestType 返回值(带 requiredTop 的划分校验另行反射
       // pendingSlots 读 prompt.cardIds,见下);execute 为空操作——回应参数由 dispatch
       // 写入等待型 atom 的 result,等待方经 askConfirm/askResponse 读取。
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'respond',
-        (state, params) => {
-          const check = requireRequestType(state, ownerId, [confirmRt, arrangeRt], {
-            mismatchError: `当前不是${varsId}询问`,
-          });
-          if (check.error) return check.error;
+      registerSkillRespond(state, skill, {
+        requestTypes: [confirmRt, arrangeRt],
+        checkOptions: {
+          mismatchError: `当前不是${varsId}询问`,
+        },
+        validate: (state, params, check: MatchedRequestTypeCheck) => {
           if (check.requestType === arrangeRt) {
             // arrange 必须提供 top/bottom 划分
             if (!Array.isArray(params.top) || !Array.isArray(params.bottom)) {
@@ -211,8 +205,7 @@ export function createGuanxingSkill(opts: GuanxingOptions) {
           }
           return null;
         },
-        async () => {},
-      );
+      });
 
       // 阶段开始 after-hook:按 phase 分支(观星族 准备 / 恂恂 摸牌 = 主入口;
       // 界版 回合结束 = 再次发动)

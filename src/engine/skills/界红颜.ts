@@ -15,16 +15,13 @@
 import type { FrontendAPI, Skill, GameState, SkillModule } from '../types';
 import { registerHandLimitProvider } from '../rules/hand-limit';
 import { registerSpadeToHeartJudgeHook } from './红颜';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界红颜',
-    description: '锁定技:你的黑桃牌和黑桃判定牌视为红桃牌;装备区有红桃牌时手牌上限等于体力上限',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界红颜',
+  description: '锁定技:你的黑桃牌和黑桃判定牌视为红桃牌;装备区有红桃牌时手牌上限等于体力上限',
+  isLocked: true,
+});
 
 /** 装备区是否存在红桃牌 */
 function hasHeartInEquipment(state: GameState, player: number): boolean {

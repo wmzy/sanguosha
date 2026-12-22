@@ -26,19 +26,17 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
-import {
-  registerAction,
-  registerBeforeHook,
-  registerAfterHook,
-} from '../core/skill';
+import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askChooseTarget,
-  askConfirm,
   askMandatoryCardChoice,
   defineConfirmAction,
   isOwnDrawPhaseDraw,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -88,11 +86,8 @@ export function registerHaoshiDrawHooks(
       if (usedThisTurn(ctx.state, ownerId, prefix)) return; // 本回合已发动
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: '是否发动好施?(额外摸两张牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;
@@ -210,34 +205,29 @@ export function validateHaoshiDrawRespond(
   return null;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '好施',
-    description:
-      '摸牌阶段，你可以额外摸两张牌，若此时你的手牌数超过五张，你必须将一半（向下取整）的手牌交给除你外手牌数最少的一名角色',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '好施',
+  description:
+    '摸牌阶段，你可以额外摸两张牌，若此时你的手牌数超过五张，你必须将一半（向下取整）的手牌交给除你外手牌数最少的一名角色',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm/target/give 三种询问(给牌校验为标/界共享实现)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_TARGET_RT, GIVE_RT], {
-        mismatchError: '当前不是好施询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_TARGET_RT, GIVE_RT],
+    checkOptions: {
+      mismatchError: '当前不是好施询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       return validateHaoshiDrawRespond(st, ownerId, check.requestType ?? undefined, params, PREFIX);
     },
-    async () => {},
-  );
+  });
 
   // ── 摸牌 before/after hooks:发动 +2 摸、>5 分半给最少者(标/界共享实现)──
   // 标版历史行为:不持有 unloader(保持原卸载语义不变)。

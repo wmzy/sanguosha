@@ -30,10 +30,9 @@ import type {
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
 import { BINGLUE_TARGETS_KEY, getBinglueTargets } from '../rules/vars-keys';
-import {
+import { registerSkillAction, createSkillFactory,
   requireRequestType,
   engineCanPlayNowReason,
   firstTarget,
@@ -58,24 +57,19 @@ function equipCount(equipment: Partial<Record<EquipSlot, string>>): number {
   return Object.values(equipment).filter((id) => !!id).length;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '飞军',
-    description:
-      '出牌阶段限一次,弃置一张牌,令一名手牌数大于你的角色交给你一张牌,或令一名装备区里牌数大于你的角色弃置一张装备',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '飞军',
+  description:
+    '出牌阶段限一次,弃置一张牌,令一名手牌数大于你的角色交给你一张牌,或令一名装备区里牌数大于你的角色弃置一张装备',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:出牌阶段弃牌(代价)+ 后续分步询问 ──────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);

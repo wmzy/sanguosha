@@ -4,10 +4,13 @@
 import type { HookResult, Skill, GameState } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '白银狮子', description: '防具:每次受伤最多1点', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '白银狮子',
+  description: '防具:每次受伤最多1点',
+  isLocked: true,
+});
 
 /** ownerId 装备区的防具是否为白银狮子,返回其 cardId(否则 null)。
  *  动态校核装备仍在(陷阱8):装备可能同帧内被换下,触发时按当前装备区实时判定。 */

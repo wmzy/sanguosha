@@ -28,6 +28,7 @@
 import type { Card, GameState, Skill, SkillModule } from '../types';
 import { registerAfterHook } from '../core/skill';
 import { registerCardInvalidation } from '../core/card-invalidation';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const _SKILL_ID = '界智迟';
 const DISPLAY_NAME = '智迟';
@@ -65,15 +66,11 @@ function isActiveFor(state: GameState, ownerId: number): boolean {
   return state.turn.vars[ACTIVE_KEY] === ownerId;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '锁定技:回合外受到伤害后,本回合【杀】和普通锦囊牌对你无效',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '锁定技:回合外受到伤害后,本回合【杀】和普通锦囊牌对你无效',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;

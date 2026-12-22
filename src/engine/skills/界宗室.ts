@@ -34,22 +34,19 @@ import { registerHandLimitProvider } from '../rules/hand-limit';
 import type { SkillModule } from '../types';
 import { getHandLimitBonus } from '../rules/vars-keys';
 import { countFactions } from '../util/player-query';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const DISPLAY_NAME = '宗室';
 
 /** player.vars key 前缀:某势力已用过本技防伤。后接 faction 名。 */
 const USED_PREFIX = '宗室/防伤/';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技:手牌上限+X(X为全场势力数);其他角色对你造成伤害时,防止此伤害改为令其摸一张牌,每种势力限一次',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '锁定技:手牌上限+X(X为全场势力数);其他角色对你造成伤害时,防止此伤害改为令其摸一张牌,每种势力限一次',
+  isLocked: true,
+});
 
 /** 检查某势力是否已用过本技防伤。 */
 function factionUsed(state: GameState, ownerId: number, faction: string): boolean {

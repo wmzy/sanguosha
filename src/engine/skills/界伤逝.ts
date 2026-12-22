@@ -41,7 +41,12 @@ import { applyAtom } from '../core/apply';
 import { getCardEffect } from '../skills/cards';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -75,14 +80,10 @@ async function checkTrigger(state: GameState, ownerId: number): Promise<void> {
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '伤逝',
-    description: '当你的手牌数小于X后,你可以将手牌摸至X张(X为你已损失体力值)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '伤逝',
+  description: '当你的手牌数小于X后,你可以将手牌摸至X张(X为你已损失体力值)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

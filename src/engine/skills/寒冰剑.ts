@@ -2,40 +2,43 @@
 //   每当你使用【杀】对目标角色造成伤害时,若其有牌(手牌或装备区),你可以防止此伤害,
 //   改为依次弃置其两张牌(手牌或装备区,由你逐张选择)。
 import type { HookResult, Skill, GameState, SkillModule } from '../types';
-import { registerAction, registerBeforeHook } from '../core/skill';
+import { registerBeforeHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { equippedWeaponIs } from '../util/player-query';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '寒冰剑', description: '武器:杀造成伤害时可改为依次弃目标2张牌', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '寒冰剑',
+  description: '武器:杀造成伤害时可改为依次弃目标2张牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond:被询问时回应。按 requestType 分两步(结果均经等待型 atom 的 result 传递):
   //   '寒冰剑/confirm' → 接受 choice/confirmed 布尔
   //   '寒冰剑/选牌'    → 校验 zone + cardId/handIndex(同过河拆桥/顺手牵羊)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state, params) => {
-      const check = requireRequestType(state, ownerId, ['寒冰剑/confirm', '寒冰剑/选牌'], {
-        mismatchError: '当前不是寒冰剑回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: ['寒冰剑/confirm', '寒冰剑/选牌'],
+    checkOptions: {
+      mismatchError: '当前不是寒冰剑回应',
+    },
+    validate: (state, params, check: MatchedRequestTypeCheck) => {
       if (check.requestType === '寒冰剑/选牌') {
         const err = validatePickZoneParams(params, ['equipment', 'hand']);
         if (err) return err;
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   registerBeforeHook(
     state,

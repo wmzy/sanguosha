@@ -19,6 +19,7 @@ import type { Card, FrontendAPI, GameState, HookResult, Skill, SkillModule } fro
 import { registerBeforeHook } from '../core/skill';
 import { mutateCard } from '../core/card-map';
 import { peekTop } from '../core/deck';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /**
  * 注册红颜族判定 before hook:拥有者判定时,牌堆顶黑桃 → 红桃(在翻开前改花色)。
@@ -48,15 +49,11 @@ export function registerSpadeToHeartJudgeHook(
   }, { ownerIs: 'player' });
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '红颜',
-    description: '锁定技:你的黑桃牌均视为红桃牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '红颜',
+  description: '锁定技:你的黑桃牌均视为红桃牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   // 判定 before:小乔判定时,牌堆顶黑桃 → 红桃(共享工厂,界红颜复用)

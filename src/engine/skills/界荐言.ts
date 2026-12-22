@@ -27,11 +27,20 @@ import type { FrontendAPI, GameState, Json, Skill, Card } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame, frameCards } from '../core/frame';
 import { peekTop } from '../core/deck';
-import { registerAction } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import type { GameView } from '../types';
 import type { SkillModule } from '../types';
-import { requireRequestType, askResponse, engineCanPlayNowReason, firstTarget, firstTargetOf, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askResponse,
+  engineCanPlayNowReason,
+  firstTarget,
+  firstTargetOf,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import { isMaleAlive } from '../util/player-query';
@@ -48,15 +57,11 @@ const TARGET_RT = `${SKILL_ID}/target`;
 const VALID_DECLARATIONS = ['基本牌', '锦囊牌', '装备牌', '红', '黑'] as const;
 type Declaration = (typeof VALID_DECLARATIONS)[number];
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次:声明一种牌的类别或颜色,连续亮出牌堆顶的牌直到亮出符合声明的牌,选择一名男性角色获得此牌,其余置入弃牌堆',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次:声明一种牌的类别或颜色,连续亮出牌堆顶的牌直到亮出符合声明的牌,选择一名男性角色获得此牌,其余置入弃牌堆',
+});
 
 /** 是否为合法声明 */
 function isValidDeclaration(d: unknown): d is Declaration {
@@ -81,16 +86,16 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 declare + target 两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [DECLARE_RT, TARGET_RT], {
-        mismatchError: '当前不是荐言询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [DECLARE_RT, TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是荐言询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === DECLARE_RT) {
         const decl = params.option ?? params.declaration;
@@ -104,23 +109,19 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── use:主动发动荐言 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
       if (usedThisTurn(st, ownerId)) return '本回合已使用过荐言';
       // 必须有男性角色可选(包括自己——官方"选择一名男性角色"未限定"其他")
-      const hasCandidate = st.players.some(
-        (_p, i) => isMaleAlive(st, i),
-      );
+      const hasCandidate = st.players.some((_p, i) => isMaleAlive(st, i));
       if (!hasCandidate) return '无男性角色可选';
       if (st.zones.deck.length === 0 && st.zones.discardPile.length === 0) return '牌堆已空';
       return null;
@@ -146,9 +147,7 @@ export function onInit(skill: Skill, state: GameState) {
           defaultChoice: '基本牌',
           timeout: TIMEOUT_SEC.respondDefault,
         });
-        const rawDeclaration = declResult
-          ? (declResult.option ?? declResult.declaration)
-          : undefined;
+        const rawDeclaration = declResult ? (declResult.option ?? declResult.declaration) : undefined;
         const declaration: Declaration = isValidDeclaration(rawDeclaration)
           ? rawDeclaration
           : '基本牌'; // 超时/非法 → 默认基本牌(不放弃使用机会)
@@ -160,8 +159,7 @@ export function onInit(skill: Skill, state: GameState) {
             title: '荐言:选择一名男性角色获得匹配的牌',
             min: 1,
             max: 1,
-            filter: (_view: GameView, t: number) =>
-              isMaleAlive(st, t),
+            filter: (_view: GameView, t: number) => isMaleAlive(st, t),
           },
           timeout: TIMEOUT_SEC.selectCardOrTarget,
         });

@@ -12,25 +12,24 @@ import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNowReason, firstTarget } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+  firstTarget,
+} from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '青囊',
-    description: '出牌阶段限一次,弃一张手牌,令一名角色回复 1 点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '青囊',
+  description: '出牌阶段限一次,弃一张手牌,令一名角色回复 1 点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, params: Record<string, Json>) => {
       // 出牌阶段基本条件

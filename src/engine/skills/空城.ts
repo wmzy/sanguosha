@@ -12,16 +12,13 @@
 import type { HookResult, Skill, GameState } from '../types';
 import { topFrame } from '../core/frame';
 import { registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '空城',
-    description: '锁定技:若你没有手牌,你不是杀和决斗的合法目标',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '空城',
+  description: '锁定技:若你没有手牌,你不是杀和决斗的合法目标',
+  isLocked: true,
+});
 
 // 注册「无手牌时不是杀/决斗合法目标」before-hook,返回卸载函数。
 export function registerKongchengGuard(state: GameState, skillId: string, ownerId: number): () => void {

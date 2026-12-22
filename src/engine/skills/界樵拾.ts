@@ -21,7 +21,12 @@ import type { FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界樵拾';
@@ -32,15 +37,11 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 /** localVars key:owner 技能本轮失效的轮次号(number)。与 state.turn.round 比对。 */
 const DISABLED_KEY = (ownerId: number) => `${SKILL_ID}/disabledRound/${ownerId}`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '每个结束阶段,你可以与当前回合角色各摸一张牌;然后若其与你手牌数不相等,此技能本轮失效',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '每个结束阶段,你可以与当前回合角色各摸一张牌;然后若其与你手牌数不相等,此技能本轮失效',
+});
 
 /** 本轮是否已失效(同轮返回 true,新轮自动恢复)。 */
 function isDisabledThisRound(state: GameState, ownerId: number): boolean {
@@ -72,11 +73,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (isDisabledThisRound(st, ownerId)) return;
 
     // 询问是否发动(非锁定技,默认不发动)
-    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
       title: '是否发动樵拾?(你与当前回合角色各摸一张牌;若手牌数不相等,本轮失效)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

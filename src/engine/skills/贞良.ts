@@ -31,9 +31,19 @@ import { inAttackRange } from '../rules/distance';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { defaultPlayActive } from '../rules/action-active';
 import { viewCanAttack } from '../rules/viewDistance';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { REN_MARK_ID, getRenColor } from './明任';
-import { askConfirm, requireRequestType, defineConfirmAction, firstTarget, firstTargetOf, engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+  firstTarget,
+  firstTargetOf,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { createYinYangState } from '../rules/turn-usage';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -85,30 +95,26 @@ function recordUsedCard(state: GameState, cardId: string): void {
   state.localVars[USED_COLORS_KEY] = map;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '转换技。阳:出牌阶段限一次,选攻击范围内一名其他角色,弃一张与"任"同色的牌对其造成1点伤害。阴:回合外使用或打出的牌置入弃牌堆时,若与"任"同色,可令一名角色摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description:
+    '转换技。阳:出牌阶段限一次,选攻击范围内一名其他角色,弃一张与"任"同色的牌对其造成1点伤害。阴:回合外使用或打出的牌置入弃牌堆时,若与"任"同色,可令一名角色摸一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:阴确认 / 阴选目标(单 action 按 requestType 分支)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [YIN_CONFIRM_RT, YIN_TARGET_RT], {
-        mismatchError: '当前不是贞良回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [YIN_CONFIRM_RT, YIN_TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是贞良回应',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === YIN_CONFIRM_RT) {
         return null; // confirm:接受 choice/confirmed
@@ -121,15 +127,13 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 阳:主动 use(按声明颜色各一个 action:use:红 / use:黑)──
   for (const { color: declaredColor, actionType } of DECLARED_COLORS) {
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       actionType,
       (st: GameState, params: Record<string, Json>): string | null => {
         const playError = engineCanPlayNowReason(st, ownerId);
@@ -230,11 +234,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!renColor || usedColor !== renColor) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(st, YIN_CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, YIN_CONFIRM_RT, ownerId, {
       title: '贞良(阴):是否令一名角色摸一张牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return; // 不发动 → 不翻转

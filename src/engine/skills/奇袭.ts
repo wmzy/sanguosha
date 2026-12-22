@@ -19,7 +19,7 @@
 import type { Card, FrontendAPI, GameState, Skill } from '../types';
 import type { SkillModule } from '../types';
 import { defaultPlayActive } from '../rules/action-active';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   type TransformActionOptions,
@@ -59,14 +59,10 @@ const OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '奇袭',
-    description: '你可以将一张黑色牌当【过河拆桥】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '奇袭',
+  description: '你可以将一张黑色牌当【过河拆桥】使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   // transform action:把黑色牌(手牌/装备)转化为影子"过河拆桥"。

@@ -11,10 +11,13 @@
 //   无需 before hook 兜底,无需 onInstantiate/onDestroy 写状态——提供者存在即贡献。
 import type { Skill, GameState } from '../types';
 import { registerSlashUnlimitedProvider } from '../rules/slash-quota';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '诸葛连弩', description: '武器:出牌阶段使用【杀】无次数限制', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '诸葛连弩',
+  description: '武器:出牌阶段使用【杀】无次数限制',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

@@ -18,6 +18,7 @@
 //   被 cancel 的请求直接跳过该角色,这些 respond action 无从对该角色发起 → 完杀生效。
 import type { HookResult, Skill, GameState, AtomOfName, SkillModule } from '../types';
 import { registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /**
  * 完杀桃限制谓词(标版/界完杀共用):求桃问询 && 贾诩回合 && 被问询者非贾诩本人
@@ -39,15 +40,11 @@ export function peachAskShouldCancel(
   return !(askedPlayer?.alive && askedPlayer.health <= 0);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '完杀',
-    description: '锁定技:在你的回合,除你以外,只有处于濒死状态的角色才能使用【桃】',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '完杀',
+  description: '锁定技:在你的回合,除你以外,只有处于濒死状态的角色才能使用【桃】',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

@@ -13,16 +13,13 @@
 import type { GameState, Skill } from '../types';
 import { registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '寸目',
-    description: '锁定技:当你摸牌时,你改为从牌堆底摸牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '寸目',
+  description: '锁定技:当你摸牌时,你改为从牌堆底摸牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

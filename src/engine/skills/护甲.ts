@@ -1,16 +1,13 @@
 // 护甲(项目自定义锁定技):当你受到【杀】造成的伤害时,若此杀为黑色,伤害 -1。
 import type { HookResult, Skill, GameState } from '../types';
 import { registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '护甲',
-    description: '锁定技:受到【杀】造成的伤害时,若此牌为黑色,伤害 -1',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '护甲',
+  description: '锁定技:受到【杀】造成的伤害时,若此牌为黑色,伤害 -1',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

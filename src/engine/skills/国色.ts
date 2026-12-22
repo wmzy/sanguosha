@@ -28,8 +28,12 @@ import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNow, firstTarget } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNow,
+  firstTarget,
+} from '../util/skillRuntime';
 import { ownsCard } from '../util/player-query';
 import { GUOSE_LEBUSI_TRICK_TAG_PREFIX } from '../rules/vars-keys';
 
@@ -59,22 +63,17 @@ export function isGuoseCard(card: Card | undefined): boolean {
   return !!card && card.suit === '♦';
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '国色',
-    description: '你可以将一张方块牌当【乐不思蜀】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '国色',
+  description: '你可以将一张方块牌当【乐不思蜀】使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, params: Record<string, Json>): string | null => {
       const self = state.players[ownerId];

@@ -35,16 +35,18 @@
 //
 // 命名:文件名/loader key/character skill name 均为 '界旋风'(避开标旋风冲突);
 //   内部 Skill.name = '旋风'(OL 官方技能名,玩家可见)。
-import type {
-  GameState,
-  Json,
-  Skill,
-  GameView,
-} from '../types';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import type { GameState, Skill, GameView } from '../types';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
-import { askChooseTarget, askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+  askChooseTarget,
+  askConfirm,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import { equipmentCardIds, hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -62,15 +64,10 @@ const DISCARD_EQUIP_KEY = '界旋风/弃置equipLoss';
 const DISCARD_TOTAL_KEY = '界旋风/弃置totalLoss';
 const OBTAIN_EQUIP_KEY = '界旋风/获得equipLoss';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '失去装备区里的牌,或一次性失去至少两张牌后,可依次弃置至多两名其他角色共计至多两张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '失去装备区里的牌,或一次性失去至少两张牌后,可依次弃置至多两名其他角色共计至多两张牌',
+});
 
 /** 是否存在可被弃牌的其他角色(存活、非自己、有牌) */
 function hasValidTargets(state: GameState, ownerId: number): boolean {
@@ -113,11 +110,8 @@ async function triggerXuanfeng(state: GameState, ownerId: number): Promise<void>
   if (!hasValidTargets(state, ownerId)) return; // 无可弃目标 → 不触发
 
   // ── 1. confirm 询问 ──
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: '是否发动旋风?(依次弃至多 2 名角色至多 2 张牌)',
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;
@@ -146,21 +140,11 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:旋风本人对各询问的回应(选牌结果仍按 requestType 分支写 localVars)。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      return requireRequestType(
-        st,
-        ownerId,
-        [CONFIRM_RT, CONTINUE_RT, PICK_TARGET_RT, PICK_CARD_RT],
-        { mismatchError: '当前不是旋风询问', wrongTypeError: '当前不是请求回应' },
-      ).error;
-    },
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CONTINUE_RT, PICK_TARGET_RT, PICK_CARD_RT],
+    checkOptions: { mismatchError: '当前不是旋风询问', wrongTypeError: '当前不是请求回应' },
+    validate: () => null,
+  });
 
   // ── 路径 1:卸下(自己替换装备) ── 必失 1 件装备
   registerAfterHook(state, skill.id, ownerId, '卸下', async (ctx) => {

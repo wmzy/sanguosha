@@ -30,7 +30,13 @@ import type { FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, effectiveCardId, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  effectiveCardId,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { equipSlotOf } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -44,14 +50,10 @@ const EFFECTIVE_ID_KEY = '恃才/effectiveCardId';
 /** 询问 requestType(T1:前缀 = skillId)。 */
 const CONFIRM_RT = '恃才/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description: '当你每回合首次使用一种类型的牌后,你可以将之置于牌堆顶,然后摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '当你每回合首次使用一种类型的牌后,你可以将之置于牌堆顶,然后摸一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -99,11 +101,8 @@ export function onInit(skill: Skill, state: GameState) {
     ctx.state.turn.vars[PENDING_VAR] = pending.filter((id) => id !== effectiveId);
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动恃才?(将此牌置于牌堆顶,然后摸一张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (confirmed !== true) return;

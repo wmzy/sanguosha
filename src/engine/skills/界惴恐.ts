@@ -40,7 +40,14 @@ import type {
 import { applyAtom } from '../core/apply';
 import { setPlayerVarUsage } from '../rules/turn-usage';
 import { askRankCard, runRankCompareFlow } from '../flows/rank';
-import { askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  makeConfirmMount,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import {
   registerAction,
@@ -64,31 +71,27 @@ const TARGET_CARD_RT = `${SKILL_ID}/targetCard`;
 const RESTRICTED_KEY = `${SKILL_ID}/restricted/usedThisTurn`;
 
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '其他角色的回合开始时,若你已受伤,你可以与其拼点:赢则其本回合不能对除其以外的角色使用牌;没赢则你获得其拼点牌,然后其视为对你使用一张杀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '其他角色的回合开始时,若你已受伤,你可以与其拼点:赢则其本回合不能对除其以外的角色使用牌;没赢则你获得其拼点牌,然后其视为对你使用一张杀',
+});
 
 export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 处理 confirm + 自己的拼点牌 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, OWNER_CARD_RT], {
-        wrongTypeError: '当前不需要回应',
-        mismatchError: '当前不是惴恐询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, OWNER_CARD_RT],
+    checkOptions: {
+      wrongTypeError: '当前不需要回应',
+      mismatchError: '当前不是惴恐询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) return null;
       if (rt === OWNER_CARD_RT) {
@@ -99,8 +102,7 @@ export function onInit(skill: Skill, state: GameState): void {
       }
       return '当前不是惴恐询问';
     },
-    async () => {},
-  );
+  });
 
   // ── respond:目标拼点牌。为所有非 owner 座次注册(validate 严格校验 requestType) ──
   // registerRespondForAllSeats 无法表达跳过 owner 座次,故保留手写循环。
@@ -173,11 +175,8 @@ export function onInit(skill: Skill, state: GameState): void {
       if (target.hand.length === 0) return;
 
       // 1) confirm:是否发动惴恐
-      const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
         title: `惴恐:是否与 ${target.name} 拼点?`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;

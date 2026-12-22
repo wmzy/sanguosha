@@ -17,32 +17,33 @@ import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType, askConfirm, registerRespondForAllSeats, engineCanPlayNowReason, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  requireRequestType,
+  askConfirm,
+  registerRespondForAllSeats,
+  engineCanPlayNowReason,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 目标二选一请求类型。 */
 const CHOICE_REQUEST = '界反间/choice';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界反间',
-    description:
-      '出牌阶段限一次,展示并交给一名其他角色一张手牌,其选择:弃置同色牌或失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界反间',
+  description: '出牌阶段限一次,展示并交给一名其他角色一张手牌,其选择:弃置同色牌或失去1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:出牌阶段,周瑜自选一张手牌 + 指定一名其他存活角色(限一次/回合) ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);

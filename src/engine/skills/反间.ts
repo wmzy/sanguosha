@@ -20,33 +20,33 @@ import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
 import { pickRandom } from '../util/rng';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType, registerRespondForAllSeats, engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  requireRequestType,
+  registerRespondForAllSeats,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SUIT_REQUEST = '反间/选花色';
 const SUITS = ['♠', '♥', '♣', '♦'] as const;
 const TIMEOUT_DEFAULT_SUIT = '♠';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '反间',
-    description:
-      '出牌阶段限一次，你可以令一名其他角色选择一种花色，令其获得并展示你的一张手牌，若此牌花色与其选择的花色不同，你对其造成1点伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '反间',
+  description:
+    '出牌阶段限一次，你可以令一名其他角色选择一种花色，令其获得并展示你的一张手牌，若此牌花色与其选择的花色不同，你对其造成1点伤害',
+});
 
 export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── use action:出牌阶段对一名其他存活角色使用 ──────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);

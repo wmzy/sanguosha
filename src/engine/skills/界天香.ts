@@ -15,6 +15,7 @@
 import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { registerTianxiangWiring, mountTianxiangRespondAction, type TianxiangVariant } from './天香';
 import { ownsCard, ownedCardIds } from '../util/player-query';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /** 界天香差异配置(共享实现见 天香.ts)。 */
 const JIE_VARIANT: TianxiangVariant = {
@@ -35,15 +36,11 @@ const JIE_VARIANT: TianxiangVariant = {
   optionDamageAmount: () => 1,
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界天香',
-    description:
-      '受到伤害时,弃一张红桃牌防止之,令一名其他角色二选一:①受来源1伤害并摸X(X为已损失体力至多5);②失去1体力并获得弃置的牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界天香',
+  description:
+    '受到伤害时,弃一张红桃牌防止之,令一名其他角色二选一:①受来源1伤害并摸X(X为已损失体力至多5);②失去1体力并获得弃置的牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   registerTianxiangWiring(skill, state, JIE_VARIANT);

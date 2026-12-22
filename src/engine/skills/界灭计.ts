@@ -35,9 +35,19 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askResponse, confirmResultOf, defineConfirmAction, engineCanPlayNowReason, firstCardIdOf, firstTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  askResponse,
+  confirmResultOf,
+  defineConfirmAction,
+  engineCanPlayNowReason,
+  firstCardIdOf,
+  firstTarget,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界灭计';
@@ -53,24 +63,19 @@ function isTrickCard(card: Card | undefined): boolean {
   return !!card && card.type === '锦囊牌' && card.trickSubtype !== '响应锦囊';
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次:将一张锦囊牌置于牌堆顶,令一名有手牌的其他角色选择弃一张锦囊或依次弃两张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次:将一张锦囊牌置于牌堆顶,令一名有手牌的其他角色选择弃一张锦囊或依次弃两张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use(界李儒主动发动:选锦囊牌 + 目标)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -164,9 +169,7 @@ export function onInit(skill: Skill, state: GameState) {
         let trickId = picked;
         const tpTrick = st.players[target];
         if (
-          (!trickId ||
-            !tpTrick?.hand.includes(trickId) ||
-            !isTrickCard(st.cardMap[trickId])) &&
+          (!trickId || !tpTrick?.hand.includes(trickId) || !isTrickCard(st.cardMap[trickId])) &&
           tpTrick?.alive
         ) {
           trickId = tpTrick.hand.find((id) => isTrickCard(st.cardMap[id]));

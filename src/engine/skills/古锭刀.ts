@@ -10,16 +10,13 @@
 import type { HookResult, Skill, GameState, SkillModule } from '../types';
 import { registerBeforeHook } from '../core/skill';
 import { equippedWeaponIs } from '../util/player-query';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '古锭刀',
-    description: '锁定技,当你使用杀造成伤害时,若目标没有手牌,此伤害+1。',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '古锭刀',
+  description: '锁定技,当你使用杀造成伤害时,若目标没有手牌,此伤害+1。',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

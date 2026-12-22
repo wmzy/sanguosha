@@ -24,10 +24,17 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { getQizhiCount } from '../rules/vars-keys';
-import { currentRequestType, askConfirm, askMandatoryCardChoice, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  askActivationConfirm,
+  createSkillFactory,
+  currentRequestType,
+  askMandatoryCardChoice,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '进趋';
@@ -35,23 +42,18 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const DISCARD_RT = `${SKILL_ID}/弃牌`;
 
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description: '结束阶段可摸两张牌,然后将手牌弃至X张(X为本回合发动奇制的次数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '结束阶段可摸两张牌,然后将手牌弃至X张(X为本回合发动奇制的次数)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 confirm / 弃牌 两种询问 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState, params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
@@ -78,8 +80,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (cardIds.length !== excess) return `需要恰好弃置 ${excess} 张手牌`;
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {},
   );
 
   // ── 阶段开始(回合结束) after-hook ──
@@ -100,11 +101,8 @@ export function onInit(skill: Skill, state: GameState) {
       const x = getQizhiCount(ctx.state.turn.vars) ?? 0;
 
       // 1. 询问是否发动进趋
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: `是否发动进趋?(摸两张牌,然后将手牌弃至 ${x} 张)`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) {

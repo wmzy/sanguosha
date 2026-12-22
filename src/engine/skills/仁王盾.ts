@@ -8,10 +8,13 @@
 // 不再共用 询问闪 的 cancel。
 import type { HookResult, Skill, GameState } from '../types';
 import { registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '仁王盾', description: '防具:黑色杀对你无效', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '仁王盾',
+  description: '防具:黑色杀对你无效',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

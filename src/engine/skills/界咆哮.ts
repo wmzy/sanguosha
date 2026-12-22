@@ -14,18 +14,14 @@
 import type { Skill, GameState } from '../types';
 import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerOnOwnSlashDodged } from '../util/skillRuntime';
+import { createSkillFactory, registerOnOwnSlashDodged } from '../util/skillRuntime';
 import { registerAlwaysUnlimitedWithProjection } from '../rules/slash-quota';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界咆哮',
-    description: '锁定技:出牌阶段使用【杀】无次数限制;杀被【闪】抵消时摸一张牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界咆哮',
+  description: '锁定技:出牌阶段使用【杀】无次数限制;杀被【闪】抵消时摸一张牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

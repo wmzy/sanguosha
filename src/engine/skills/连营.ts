@@ -19,19 +19,13 @@
 // 本文件同时导出 createLianyingSkill 工厂(连营族共享实现),界连营 复用之,
 // 仅注入 触发结算(标:自己摸一张 / 界:令至多X名角色各摸一张)与 respond 分支差异;
 // 询问 requestType/localVars 键按版本前缀隔离('连营/…' / '界连营/…')。
-import type {
-  AtomAfterContext,
-  FrontendAPI,
-  GameState,
-  Json,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { AtomAfterContext, FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import {
-  askConfirm,
-  requireRequestType,
+  createSkillFactory,
+  askActivationConfirm,
+  registerSkillRespond,
   defineConfirmAction,
   type ConfirmActionOptions,
 } from '../util/skillRuntime';
@@ -63,14 +57,10 @@ export interface LianyingOptions {
 
 /** 连营族共享实现:六对手牌减少路径的 hook 骨架与 respond 逐字一致。 */
 export function createLianyingSkill(opts: LianyingOptions) {
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.skillName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.skillName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
@@ -95,19 +85,14 @@ export function createLianyingSkill(opts: LianyingOptions) {
     }
 
     // respond:回答连营询问
-    registerAction(
-      state,
-      skill.id,
-      ownerId,
-      'respond',
-      (st: GameState, _params: Record<string, Json>) => {
-        return requireRequestType(st, ownerId, opts.respondRts, {
-          wrongTypeError: '当前不是请求回应',
-          mismatchError: opts.mismatchError,
-        }).error;
+    registerSkillRespond(state, skill, {
+      requestTypes: opts.respondRts,
+      checkOptions: {
+        wrongTypeError: '当前不是请求回应',
+        mismatchError: opts.mismatchError,
       },
-      async () => {},
-    );
+      validate: () => null,
+    });
 
     // ── 移动牌 before+after:从自己手牌区移走牌(打出/使用/被拆等) ──
     registerBeforeHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
@@ -218,11 +203,8 @@ const OPTIONS: LianyingOptions = {
   respondRts: [CONFIRM_RT],
   mismatchError: '当前不是连营确认',
   trigger: async (state, ownerId, _lostCount) => {
-    const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
       title: '是否发动连营?(失去最后的手牌,摸一张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

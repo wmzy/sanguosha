@@ -25,6 +25,7 @@
 import type { Skill, GameState, SkillModule } from '../types';
 import { registerBeforeHook } from '../core/skill';
 import { QICAI_NO_DISTANCE_LIMIT_KEY } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /** 奇才横切标签:持有者使用锦囊牌时忽略距离限制(由 顺手牵羊 validate 消费) */
 export const QICAI_TAG = QICAI_NO_DISTANCE_LIMIT_KEY;
@@ -35,15 +36,11 @@ export const QICAI_ARMOR_TAG = '奇才/防具保护';
 /** 奇才横切标签:其他角色不能弃置持有者装备区的宝物(由 过河拆桥 选牌消费) */
 export const QICAI_TREASURE_TAG = '奇才/宝物保护';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界奇才',
-    description: '锁定技:你使用任何锦囊牌无距离限制;其他角色不能弃置你装备区的防具或宝物',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界奇才',
+  description: '锁定技:你使用任何锦囊牌无距离限制;其他角色不能弃置你装备区的防具或宝物',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState): (() => void) | void {
   const ownerId = skill.ownerId;

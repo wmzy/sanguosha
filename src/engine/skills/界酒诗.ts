@@ -35,14 +35,16 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { removeCard, upsertCard } from '../core/card-map';
-import {
-  registerAction,
-  registerAfterHook,
-  hasBlockingPending,
-} from '../core/skill';
+import { registerAfterHook, hasBlockingPending } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
-import { askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  registerSkillRespond,
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { JIEJIUSHI_FLIP_BACK_KEY } from '../rules/vars-keys';
 import { defaultPlayActive } from '../rules/action-active';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -57,15 +59,10 @@ const DAMAGE_FLIP_RT = '界酒诗/damageFlip';
 /** 共享给界落英 的翻回询问 requestType */
 export const FLIP_BACK_RT = JIEJIUSHI_FLIP_BACK_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '翻面视为使用酒;背面朝上时落英牌增强;受伤后或回合外累计获X张落英牌后可翻回正面',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '翻面视为使用酒;背面朝上时落英牌增强;受伤后或回合外累计获X张落英牌后可翻回正面',
+});
 
 /** 武将牌正面朝上(无任意 '/翻面' 后缀标签;引擎 validate 与 view activeWhen 共用)。 */
 export function isJiusiFaceUp(tags: readonly string[]): boolean {
@@ -102,10 +99,9 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动界酒诗(翻至背面 + 视为酒) ──────────────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>) => {
       const myTurn = st.currentPlayerIndex === ownerId;
@@ -135,17 +131,13 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── respond:玩家在 酒诗 各询问下的选择 ──
   // choice 字段统一用于:use 确认 / 受伤翻回 / 落英触发翻回
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (s: GameState, _params: Record<string, Json>): string | null =>
-      requireRequestType(s, ownerId, [USE_RT_CONFIRM, DAMAGE_FLIP_RT, FLIP_BACK_RT], {
-        mismatchError: '当前不是酒诗询问',
-      }).error,
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: [USE_RT_CONFIRM, DAMAGE_FLIP_RT, FLIP_BACK_RT],
+    checkOptions: {
+      mismatchError: '当前不是酒诗询问',
+    },
+    validate: () => null,
+  });
 
   // ── 造成伤害 after:曹植受伤后,若背面朝上 → 询问是否翻回正面 ──
   // 注:不用 registerOnDamagedAsTarget——酒诗不限伤害来源(无来源闪电/自伤也触发

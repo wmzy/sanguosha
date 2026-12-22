@@ -24,7 +24,8 @@ import { askRankCard, runRankCompareOrForfeit } from '../flows/rank';
 import { registerAfterHook } from '../core/skill';
 import { pickRandom } from '../util/rng';
 import {
-  askConfirm,
+  askActivationConfirm,
+  createSkillFactory,
   defineConfirmAction,
   registerRespondForAllSeats,
   requireRequestType,
@@ -35,14 +36,10 @@ const CONFIRM_RT = '烈刃/confirm';
 const OWNER_PD_RT = '烈刃/选牌';
 const VICTIM_PD_RT = '烈刃/拼点';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '烈刃',
-    description: '使用杀造成伤害后,可与受害者拼点,赢则获得对方一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '烈刃',
+  description: '使用杀造成伤害后,可与受害者拼点,赢则获得对方一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -105,11 +102,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (victimPlayer.hand.length === 0) return;
 
     // 1. 询问是否发动烈刃
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: `是否发动烈刃,与 ${victimPlayer.name} 拼点?`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

@@ -18,17 +18,13 @@ import { registerBeforeHook } from '../core/skill';
 import { isAbolished } from './决堰';
 import type { SkillModule } from '../types';
 import { slotOf } from '../util/equip-slot';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '谦节',
-    description:
-      '锁定技:当你进入连环状态时防止之;你不能成为延时锦囊牌和其他角色拼点的目标',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '谦节',
+  description: '锁定技:当你进入连环状态时防止之;你不能成为延时锦囊牌和其他角色拼点的目标',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

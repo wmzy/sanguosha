@@ -31,9 +31,6 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import {
-  registerAction,
-} from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { registerAttackRangeExemptor } from '../rules/distance';
@@ -43,12 +40,14 @@ import { usedThisTurn as usedOncePerTurn } from '../rules/once-per-turn';
 import type { SkillModule } from '../types';
 import { GONGQI_ACTIVE_VIEW_KEY, SLASH_EXEMPT_SUIT_KEY } from '../rules/vars-keys';
 import {
+  registerSkillAction,
+  registerSkillRespond,
+  createSkillFactory,
   askConfirm,
   askResponse,
   firstTargetOf,
   engineCanPlayNowReason,
   defineConfirmAction,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -68,15 +67,11 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`; // 是否弃他人牌
 const TARGET_RT = `${SKILL_ID}/选目标`; // 选他人
 const PICK_CARD_RT = `${SKILL_ID}/选牌`; // 选他人的牌
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次,弃一张牌使本回合攻击范围无限,且同花色杀无次数限制;弃装备可再弃一名其他角色一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次,弃一张牌使本回合攻击范围无限,且同花色杀无次数限制;弃装备可再弃一名其他角色一张牌',
+});
 
 /** 判断玩家本回合是否已发动过弓骑(rules/once-per-turn 共享版,键 = `${SKILL_ID}/usedThisTurn`) */
 function usedThisTurn(state: GameState, ownerId: number): boolean {
@@ -117,10 +112,9 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── use:主动发动弓骑 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -160,11 +154,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
 
       // 3. 若弃置的牌为装备牌,可弃一名其他角色一张牌
-      if (
-        discardedCard?.type === '装备牌' &&
-        self.alive &&
-        hasValidTargets(st, from)
-      ) {
+      if (discardedCard?.type === '装备牌' && self.alive && hasValidTargets(st, from)) {
         await maybeDiscardOthersCard(st, from);
       }
 
@@ -173,21 +163,14 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── respond:弓骑本人对各询问的回应 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, TARGET_RT, PICK_CARD_RT], {
-        mismatchError: '当前不是弓骑询问',
-        wrongTypeError: '当前不是请求回应',
-      });
-      if (check.error) return check.error;
-      return null;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, TARGET_RT, PICK_CARD_RT],
+    checkOptions: {
+      mismatchError: '当前不是弓骑询问',
+      wrongTypeError: '当前不是请求回应',
     },
-    async () => {},
-  );
+    validate: () => null,
+  });
 }
 
 /** 弃置代价牌为装备时,询问是否弃一名其他角色一张牌;确认则选目标+弃牌 */

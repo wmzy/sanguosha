@@ -42,6 +42,7 @@ import { registerTrickBlocker } from '../rules/trick-quota';
 import { registerSlashTargetProvider } from '../rules/slash-target';
 import type { SkillModule } from '../types';
 import { slashTargetKey, trickBlockedKey } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const SKILL_ID = '界巧说';
 const DISPLAY_NAME = '巧说';
@@ -55,15 +56,11 @@ const SLASH_TARGET_TU = slashTargetKey('界巧说');
 /** 没赢效果 view 投影 key:本回合不能使用普通锦囊牌(use-card 的 activeWhen 经 viewTrickBlocked 读)。 */
 const TRICK_BLOCKED_TU = trickBlockedKey('界巧说');
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次拼点:赢则本回合下一张牌可多/少指定一个目标;没赢则本回合不能使用锦囊牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次拼点:赢则本回合下一张牌可多/少指定一个目标;没赢则本回合不能使用锦囊牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

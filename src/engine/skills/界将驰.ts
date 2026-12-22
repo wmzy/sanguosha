@@ -42,7 +42,7 @@ import type { FrontendAPI, GameState, Skill } from '../types';
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { recastCard } from '../flows/recast';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerSlashQuotaProvider, registerSlashBlocker } from '../rules/slash-quota';
 import { registerHandLimitProvider } from '../rules/hand-limit';
 import { registerAttackRangeExemptor } from '../rules/distance';
@@ -50,7 +50,14 @@ import type { SkillModule } from '../types';
 import { getHandLimitBonus, JIANGCHI_CHOICE2_VIEW_KEY } from '../rules/vars-keys';
 import { projectSlashExtra, projectSlashBlocked } from '../rules/slash-quota';
 import { projectTurnUsage } from '../rules/turn-usage';
-import { askConfirm, askResponse, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  askActivationConfirm,
+  createSkillFactory,
+  askConfirm,
+  askResponse,
+  firstCardIdOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界将驰';
@@ -69,15 +76,11 @@ const CHOICE1_VAR = '将驰/choice1';
 /** turn.vars key:选项2激活(值=激活者 ownerId) */
 const CHOICE2_VAR = JIANGCHI_CHOICE2_VIEW_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '摸牌阶段结束时选择一项:①摸一张牌,本回合杀次数-1且杀不计入手牌上限;②重铸一张牌,本回合杀次数+1且杀无距离限制',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '摸牌阶段结束时选择一项:①摸一张牌,本回合杀次数-1且杀不计入手牌上限;②重铸一张牌,本回合杀次数+1且杀无距离限制',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -120,18 +123,14 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond:处理三段询问(ACTIVATE/CHOOSE/PICK) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (s) =>
-      requireRequestType(s, ownerId, [ACTIVATE_RT, CHOOSE_RT, PICK_RT], {
-        mismatchError: '当前不是将驰询问',
-      }).error,
     // execute 无效果:所选重铸牌由 dispatch 写入等待型 atom 的 result,阶段结束 hook 直接读
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: [ACTIVATE_RT, CHOOSE_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是将驰询问',
+    },
+    validate: () => null,
+  });
 
   // ── 阶段开始(摸牌) after-hook:标记正常开始的摸牌阶段 ──
   //   被跳过的摸牌阶段(兵粮寸断/神速/巧变/再起)在 before-hook cancel 阶段开始,
@@ -165,11 +164,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!self?.alive) return;
 
     // ── 询问①:是否发动将驰?(默认不发动,超时=不发动) ──
-    const activated = await askConfirm(ctx.state, ACTIVATE_RT, ownerId, {
+    const activated = await askActivationConfirm(ctx.state, ACTIVATE_RT, ownerId, {
       title: '将驰:是否发动?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!activated) return;

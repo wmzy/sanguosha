@@ -24,7 +24,13 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, registerConfirmRespond, registerPhaseStartHook } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+  registerConfirmRespond,
+  registerPhaseStartHook,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 克己族差异参数(标/界共享实现,差异全部显式注入)。 */
@@ -53,14 +59,10 @@ export function createKejiSkill(opts: KejiOptions) {
   /** 请求回应 requestType */
   const CONFIRM_REQUEST = `${SKILL_ID}/confirm`;
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;

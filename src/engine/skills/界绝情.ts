@@ -22,16 +22,13 @@ import type { FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '绝情',
-    description: '锁定技:你即将造成的伤害视为失去体力',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '绝情',
+  description: '锁定技:你即将造成的伤害视为失去体力',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

@@ -17,16 +17,13 @@
 import type { HookResult, Skill, GameState, SkillModule } from '../types';
 import { topFrame } from '../core/frame';
 import { registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '谦逊',
-    description: '锁定技:你不能成为顺手牵羊和乐不思蜀的目标',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '谦逊',
+  description: '锁定技:你不能成为顺手牵羊和乐不思蜀的目标',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

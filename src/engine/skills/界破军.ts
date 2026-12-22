@@ -49,9 +49,16 @@ import type {
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply'
 import { pushFrame, popFrame } from '../core/frame';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, optionOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+  optionOf,
+} from '../util/skillRuntime';
 import { totalCardCount, isSlashCardById, equipmentCardIds } from '../util/player-query';
 import { JIEPOJUN_REMOVED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -72,30 +79,26 @@ const RT_ASK_USE = `${SKILL_ID}/askUse`; // 发动?
 const RT_ASK_COUNT = `${SKILL_ID}/askCount`; // 选移出张数(1~X)
 const RT_ASK_CARDS = `${SKILL_ID}/askCards`; // 逐张盲选(手牌 handIndex / 装备 cardId)
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '当你使用【杀】指定目标后,你可以将其至多X张牌移出游戏直到回合结束(X为其体力值)。你使用的【杀】对手牌区与装备区内牌数皆不大于你的角色造成的伤害+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '当你使用【杀】指定目标后,你可以将其至多X张牌移出游戏直到回合结束(X为其体力值)。你使用的【杀】对手牌区与装备区内牌数皆不大于你的角色造成的伤害+1',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:统一处理三种询问(发动 / 选张数 / 逐张选牌) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [RT_ASK_USE, RT_ASK_COUNT, RT_ASK_CARDS], {
-        mismatchError: '当前不是界破军回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [RT_ASK_USE, RT_ASK_COUNT, RT_ASK_CARDS],
+    checkOptions: {
+      mismatchError: '当前不是界破军回应',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === RT_ASK_USE) {
@@ -103,7 +106,18 @@ export function onInit(skill: Skill, state: GameState) {
         return null;
       }
       const slot = st.pendingSlots.get(ownerId);
-      const prompt = (slot?.atom as { prompt?: { type?: string; options?: Array<{ value: string }>; equipment?: Array<{ cardId: string }>; handCount?: number } } | undefined)?.prompt;
+      const prompt = (
+        slot?.atom as
+          | {
+              prompt?: {
+                type?: string;
+                options?: Array<{ value: string }>;
+                equipment?: Array<{ cardId: string }>;
+                handCount?: number;
+              };
+            }
+          | undefined
+      )?.prompt;
 
       if (rt === RT_ASK_COUNT) {
         if (prompt?.type !== 'chooseOption') return '询问上下文异常';
@@ -131,8 +145,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '需要选择手牌或装备牌';
     },
-    async () => {},
-  );
+  });
 
   // ── 主效果:指定目标 after-hook ──
   registerAfterHook(state, skill.id, ownerId, '指定目标', async (ctx) => {
@@ -154,11 +167,8 @@ export function onInit(skill: Skill, state: GameState) {
     await pushFrame(ctx.state, SKILL_ID, ownerId, {});
     try {
       // ── 1. 询问发动 ──
-      const useConfirmed = await askConfirm(ctx.state, RT_ASK_USE, ownerId, {
+      const useConfirmed = await askActivationConfirm(ctx.state, RT_ASK_USE, ownerId, {
         title: `是否发动破军?(将 ${targetPlayer.name} 至多 ${X} 张牌移出游戏直到回合结束)`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (useConfirmed !== true) return;

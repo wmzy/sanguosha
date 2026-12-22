@@ -20,16 +20,18 @@
 //   同一锦囊只触发一次(cardId 去重标记 PROCESSED_PREFIX)。
 //
 // 限定技:player.vars['奋威/used'](整局一次,不被 回合结束 清理)。
-import type {
-  FrontendAPI,
-  GameState,
-  Json,
-  Skill,
-} from '../types';
+import type { FrontendAPI, GameState, Skill } from '../types';
 import { setFrameCancelled, topFrame } from '../core/frame';
-import { registerAction, registerBeforeHook } from '../core/skill';
+import { registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, askResponse, defineConfirmAction, requireRequestType, targetsOf } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  defineConfirmAction,
+  targetsOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const USED_KEY = '奋威/used';
@@ -60,11 +62,8 @@ async function runFenweiPanel(
   targets: number[],
 ): Promise<number[] | null> {
   // 1) 询问是否发动奋威
-  const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
     title: `是否发动奋威?(限定技:令${skillName}对任意个目标无效)`,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) return null; // 不发动
@@ -90,31 +89,22 @@ async function runFenweiPanel(
   return chosen;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '奋威',
-    description: '限定技,当一张锦囊牌指定多个目标后,你可以令此牌对任意个目标无效',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '奋威',
+  description: '限定技,当一张锦囊牌指定多个目标后,你可以令此牌对任意个目标无效',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm/choose 询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_RT], {
-        mismatchError: '当前不是奋威询问',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是奋威询问',
     },
-    async () => {},
-  );
+    validate: () => null,
+  });
 
   // ── 请求回应 before-hook:拦截无懈窗口,触发奋威 ──
   registerBeforeHook(

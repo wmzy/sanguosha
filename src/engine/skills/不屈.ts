@@ -28,21 +28,19 @@ import {
   BUQU_CREATED_KEY,
   BUQU_DUPLICATE_KEY,
 } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
 export const SURVIVE_KEY = BUQU_ALIVE_KEY;
 // 置创牌 atom 的 vars key(创牌列表存储键 + 重复判定结果键),与 atom 参数对齐
 export const WOUND_KEY = BUQU_CREATED_KEY;
 export const DUPLICATE_KEY = BUQU_DUPLICATE_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '不屈',
-    description: '锁定技:濒死时将牌堆顶一张牌作"创"牌置于武将牌上,点数与已有创牌均不同则回复至1体力,相同则移去此牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '不屈',
+  description:
+    '锁定技:濒死时将牌堆顶一张牌作"创"牌置于武将牌上,点数与已有创牌均不同则回复至1体力,相同则移去此牌',
+  isLocked: true,
+});
 
 /**
  * 注册不屈族「陷入濒死」after-hook:置创牌 → 点数不重复则回复至1体力并设存活标记

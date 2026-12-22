@@ -47,7 +47,7 @@ import { registerSlashUnlimitedProvider, projectSlashUnlimited } from '../rules/
 import { viewCanAttack } from '../rules/viewDistance';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { slashUnlimitedKey, SHAN_SUIT_LIMIT_KEY } from '../rules/vars-keys';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   engineCanPlayNow,
@@ -59,15 +59,11 @@ import {
 const GRANT_VAR = '父魂/granted';
 const COLOR_LIMIT_VAR = SHAN_SUIT_LIMIT_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '父魂',
-    description:
-      '转化技:两张牌当杀;转化杀目标只能用同色手牌响应;出牌阶段杀造成伤害后本回合获得武圣咆哮',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '父魂',
+  description:
+    '转化技:两张牌当杀;转化杀目标只能用同色手牌响应;出牌阶段杀造成伤害后本回合获得武圣咆哮',
+});
 
 // ─── A. 父魂 转化 action:2 张牌(手牌或装备区)→ 杀 ─────────────
 // 四件套由 skillRuntime 转化技工厂统一实现(cardCount=2 + includeEquipment 维度):

@@ -18,40 +18,32 @@
 //     实例化由其 loader 决定(未注册则跳过,不影响觉醒其余效果)
 import type { AtomAfterContext, FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
 import { RONG_PREFIX, rongCount } from './征荣';
-import { requireRequestType } from '../util/skillRuntime';
+import { registerSkillRespond, createSkillFactory } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const AWAKENED_KEY = '鸿举/awakened';
 const REPLACE_RT = '鸿举/换荣';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '鸿举',
-    description: '觉醒技:准备阶段若荣≥3,用任意手牌替换等量的荣,减1体力上限并获得"清侧"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '鸿举',
+  description: '觉醒技:准备阶段若荣≥3,用任意手牌替换等量的荣,减1体力上限并获得"清侧"',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理换荣的手牌选择(cardIds = 选中的手牌,可为空)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [REPLACE_RT], {
-        wrongTypeError: '当前不是鸿举换荣',
-        mismatchError: '当前不是鸿举换荣',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [REPLACE_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是鸿举换荣',
+      mismatchError: '当前不是鸿举换荣',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const cardIds = params.cardIds as string[] | undefined;
       if (Array.isArray(cardIds)) {
         const hand = new Set(st.players[ownerId].hand);
@@ -67,8 +59,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx: AtomAfterContext) => {
     const atom = ctx.atom as { type: string; player?: number; phase?: string };

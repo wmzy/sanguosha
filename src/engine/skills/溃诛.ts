@@ -24,9 +24,15 @@ import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { getHealthValue } from '../types';
-import { askResponse, currentRequestType, optionOf, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  currentRequestType,
+  optionOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const OPTION_RT = '溃诛/选择'; // chooseOption:摸牌/伤害/不发动
@@ -46,15 +52,11 @@ const OPT_DRAW = '摸牌';
 const OPT_DAMAGE = '伤害';
 const OPT_SKIP = '不发动';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '溃诛',
-    description:
-      '弃牌阶段结束时,选择一项:令至多X名角色各摸一张牌,或对体力值之和为X的角色各造成1点伤害(X为本阶段弃牌数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '溃诛',
+  description:
+    '弃牌阶段结束时,选择一项:令至多X名角色各摸一张牌,或对体力值之和为X的角色各造成1点伤害(X为本阶段弃牌数)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -151,19 +153,14 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond action:处理 选择 / 摸牌选目标 / 伤害选目标 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [OPTION_RT, DRAW_RT, DAMAGE_RT],
-        { wrongTypeError: '当前不是溃诛窗口', mismatchError: '当前不是溃诛窗口' },
-      );
-      if (check.error) return check.error;
+    // execute 无效果:选项 / 目标座次由 dispatch 写入等待型 atom 的 result,hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [OPTION_RT, DRAW_RT, DAMAGE_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是溃诛窗口',
+      mismatchError: '当前不是溃诛窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
       const X = (st.localVars[X_KEY] as number | undefined) ?? 0;
 
@@ -202,9 +199,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:选项 / 目标座次由 dispatch 写入等待型 atom 的 result,hook 直接读
-    async () => {},
-  );
+  });
 
 }
 

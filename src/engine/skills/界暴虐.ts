@@ -37,20 +37,15 @@ import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
-import { makeConfirmMount } from '../util/skillRuntime';
+import { createSkillFactory, makeConfirmMount } from '../util/skillRuntime';
 import { askTyrannyJudgeAfterDamage, registerTyrannyConfirmRespond } from './暴虐';
 
 const CONFIRM_RT = '界暴虐/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '暴虐',
-    description:
-      '主公技:其他群势力角色造成1点伤害后可判定,黑桃则回复1点体力并获得此判定牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '暴虐',
+  description: '主公技:其他群势力角色造成1点伤害后可判定,黑桃则回复1点体力并获得此判定牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

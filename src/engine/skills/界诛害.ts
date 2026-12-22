@@ -20,9 +20,15 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { runUseFlow } from '../flows/use-card';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, requireRequestType, defineConfirmAction } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界诛害';
@@ -39,15 +45,10 @@ function damageDealtKey(player: number): string {
   return `${SKILL_ID}/source/${player}`;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '其他角色的结束阶段,若其本回合造成过伤害,你可以对其使用一张【杀】',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '其他角色的结束阶段,若其本回合造成过伤害,你可以对其使用一张【杀】',
+});
 
 /** 检查 ownerId 手牌中是否有【杀】 */
 function hasKillInHand(state: GameState, ownerId: number): boolean {
@@ -79,16 +80,16 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 confirm + 选杀 两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [TRIGGER_RT, PICK_RT], {
-        mismatchError: '当前不是诛害询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [TRIGGER_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是诛害询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === PICK_RT) {
         const cardId = params.cardId as string | undefined;
@@ -99,8 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 造成伤害 after-hook:在 turn.vars 记录本回合造成过伤害的玩家 ──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
@@ -134,11 +134,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (!hasKillInHand(ctx.state, ownerId)) return;
 
       // 询问 1:是否发动诛害
-      const confirmed = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, TRIGGER_RT, ownerId, {
         title: `诛害:是否对 ${ctx.state.players[player]?.name ?? `P${player}`} 使用一张杀?`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) {

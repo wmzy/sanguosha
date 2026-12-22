@@ -24,11 +24,12 @@ import type {
   SkillModule,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import {
+  registerSkillRespond,
+  createSkillFactory,
   askMandatoryCardChoice,
   isOwnDrawPhaseDraw,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -46,15 +47,11 @@ function aliveFactionCount(state: GameState): number {
   return Math.max(1, factions.size);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '庸肆',
-    description: '锁定技,摸牌阶段你多摸X张牌;弃牌阶段开始时你弃置X张牌(X为全场势力数)',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '庸肆',
+  description: '锁定技,摸牌阶段你多摸X张牌;弃牌阶段开始时你弃置X张牌(X为全场势力数)',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -109,17 +106,13 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ── respond:校验玩家选择弃置的牌(结果经等待型 atom result 传递给 askMandatoryCardChoice;
   //    实际弃置由 after-hook 统一执行) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [DISCARD_RT], {
-        wrongTypeError: '当前不是庸肆弃牌窗口',
-        mismatchError: '当前不是庸肆弃牌窗口',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [DISCARD_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是庸肆弃牌窗口',
+      mismatchError: '当前不是庸肆弃牌窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const atom = st.pendingSlots.get(ownerId)!.atom as { target: number };
       if (atom.target !== ownerId) return '不是你的庸肆弃牌';
       const cardIds = params.cardIds;
@@ -133,9 +126,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
-  );
+  });
 }
 
 export function onMount(_skill: Skill, api: FrontendAPI) {

@@ -28,9 +28,15 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, requireRequestType, firstTargetOf } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界绝策';
@@ -40,29 +46,25 @@ const CONFIRM_RT = '界绝策/confirm';
 
 const CHOOSE_RT = '界绝策/choose';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '结束阶段:对一名手牌数小于等于你的其他角色造成1点伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '结束阶段:对一名手牌数小于等于你的其他角色造成1点伤害',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:李儒本人回应 confirm / 选目标 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_RT], {
-        mismatchError: '当前不是绝策询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是绝策询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) return null; // confirm:任意 params 均接受
       if (rt === CHOOSE_RT) {
@@ -79,8 +81,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 结束阶段开始 → 询问李儒是否发动 ──
   registerAfterHook(
@@ -105,11 +106,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (!hasLegalTarget) return;
 
       // 1) 询问是否发动绝策
-      const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
         title: '是否发动绝策?(对一名手牌数≤你的其他角色造成1点伤害)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) {

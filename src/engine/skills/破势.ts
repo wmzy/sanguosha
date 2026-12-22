@@ -28,18 +28,15 @@ import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
 import { isAbolished } from './决堰';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const AWAKENED_KEY = '破势/awakened';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '破势',
-    description:
-      '觉醒技:准备阶段,若装备栏均被废除或体力值为1,减少1点体力上限,将手牌摸至体力上限,失去决堰并获得怀柔',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '破势',
+  description:
+    '觉醒技:准备阶段,若装备栏均被废除或体力值为1,减少1点体力上限,将手牌摸至体力上限,失去决堰并获得怀柔',
+});
 
 /** 玩家的装备栏是否全部废除(5 个槽均带「决堰/废除:<槽>」标签) */
 export function allSlotsAbolished(state: GameState, player: number): boolean {

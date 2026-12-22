@@ -16,21 +16,24 @@ import type {
 import { applyAtom } from '../core/apply';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
-import { askConfirm, isOwnDrawPhaseDraw, makeConfirmMount, registerConfirmRespond, registerDamageBonusHook } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  isOwnDrawPhaseDraw,
+  makeConfirmMount,
+  registerConfirmRespond,
+  registerDamageBonusHook,
+} from '../util/skillRuntime';
 import { LUOYI_BONUS_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const BONUS_TAG = LUOYI_BONUS_KEY;
 const CONFIRM_REQUEST = '裸衣/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '裸衣',
-    description: '摸牌阶段少摸一张牌,本回合使用【杀】或【决斗】造成的伤害+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '裸衣',
+  description: '摸牌阶段少摸一张牌,本回合使用【杀】或【决斗】造成的伤害+1',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -53,11 +56,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (usedThisTurn(ctx.state, ownerId, '裸衣')) return; // 本回合已发动
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
         title: '是否发动裸衣?(少摸一张牌,杀/决斗伤害 +1)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;

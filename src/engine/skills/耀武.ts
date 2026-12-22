@@ -23,7 +23,7 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { optionOf, requireRequestType } from '../util/skillRuntime';
+import { createSkillFactory, optionOf, requireRequestType } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -31,15 +31,11 @@ const CHOICE_RT = '耀武/选择';
 const OPT_RECOVER = 'recover';
 const OPT_DRAW = 'draw';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '耀武',
-    description: '锁定技,当一名角色使用红色杀对你造成伤害时,其选择回复1点体力或摸一张牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '耀武',
+  description: '锁定技,当一名角色使用红色杀对你造成伤害时,其选择回复1点体力或摸一张牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;

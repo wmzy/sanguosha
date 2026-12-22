@@ -8,19 +8,20 @@ import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { currentJudgeCardId } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '天妒/choose';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '天妒',
-    description: '当你的判定牌生效后,你可以获得此判定牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '天妒',
+  description: '当你的判定牌生效后,你可以获得此判定牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

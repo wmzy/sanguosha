@@ -24,7 +24,7 @@
 import type { Card, FrontendAPI, GameState, Skill } from '../types';
 import type { SkillModule } from '../types';
 import { defaultPlayActive } from '../rules/action-active';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   type TransformActionOptions,
@@ -77,14 +77,10 @@ export const OPTIONS: TransformActionOptions & { mount: TransformMountOptions } 
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '乱击',
-    description: '你可以将两张同花色的手牌当【万箭齐发】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '乱击',
+  description: '你可以将两张同花色的手牌当【万箭齐发】使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

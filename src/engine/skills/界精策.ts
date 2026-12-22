@@ -40,7 +40,7 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { handLimitBonusKey } from '../rules/vars-keys';
-import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
+import { createSkillFactory, askConfirm, registerConfirmRespond } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界精策';
@@ -56,15 +56,11 @@ const CONFIRM_REQUEST = `${SKILL_ID}/confirm`;
 /** 三国杀的牌类型(基本牌/锦囊牌/装备牌) */
 type _CardType = '基本牌' | '锦囊牌' | '装备牌';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '本回合每使用一种新花色手牌,手牌上限+1;出牌阶段结束时,可以摸X张牌(X为本回合使用过牌的类型数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '本回合每使用一种新花色手牌,手牌上限+1;出牌阶段结束时,可以摸X张牌(X为本回合使用过牌的类型数)',
+});
 
 // ─── 状态读写工具 ──────────────────────────────────────────────
 

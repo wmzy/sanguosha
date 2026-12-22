@@ -29,8 +29,11 @@ import { popFrame, pushFrame } from '../core/frame';
 import { removeCard, upsertCard } from '../core/card-map';
 import { defaultPlayActive } from '../rules/action-active';
 import { setPlayerVarUsage } from '../rules/turn-usage';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
 
@@ -40,14 +43,10 @@ const DISPLAY_NAME = '势斩';
 const COUNT_KEY = `${SKILL_ID}/usedThisTurn`;
 const MAX_USES = 2;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '出牌阶段限两次,令一名其他角色视为对你使用一张决斗',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '出牌阶段限两次,令一名其他角色视为对你使用一张决斗',
+});
 
 /** 本回合已发动次数(0/1/2)。 */
 function usesThisTurn(state: GameState, ownerId: number): number {
@@ -58,10 +57,9 @@ function usesThisTurn(state: GameState, ownerId: number): number {
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -91,7 +89,14 @@ export function onInit(skill: Skill, state: GameState) {
         //   [from]=[华雄]=决斗目标(出杀先手)。虚拟使用模式(无实体牌)。
         if (st.players[from]?.alive && st.players[target]?.alive) {
           const virtualCardId = `${SKILL_ID}:决斗:${target}:${from}:${st.seq}`;
-          upsertCard(st, { id: virtualCardId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' });
+          upsertCard(st, {
+            id: virtualCardId,
+            name: '决斗',
+            suit: '',
+            color: '无色',
+            rank: 'A',
+            type: '锦囊牌',
+          });
           await runUseFlow(st, target, virtualCardId, [from], '决斗', { virtual: true });
           removeCard(st, virtualCardId);
         }

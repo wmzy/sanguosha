@@ -41,7 +41,13 @@ import {
 } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
 import { defaultPlayActive } from '../rules/action-active';
-import { defineConfirmAction, engineCanPlayNowReason, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  defineConfirmAction,
+  engineCanPlayNowReason,
+  requireRequestType,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -56,15 +62,11 @@ const RESET_ON_END_VAR = `${SKILL_ID}/resetOnEnd`;
 // 询问 requestType(每个受影响角色独立):`界解烦/choose/<seatId>`
 const CHOOSE_RT_PREFIX = `${SKILL_ID}/choose/`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '限定技,出牌阶段选择一名角色,令所有攻击范围内包含其的角色各选:弃一张武器牌 或 令该角色摸一张牌。第一轮发动后回合结束视为未发动',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '限定技,出牌阶段选择一名角色,令所有攻击范围内包含其的角色各选:弃一张武器牌 或 令该角色摸一张牌。第一轮发动后回合结束视为未发动',
+});
 
 /** 是否为武器牌 */
 function isWeaponCard(card: { type?: string; subtype?: string } | undefined): boolean {
@@ -100,16 +102,14 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动解烦(仅界韩当 owner 注册)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
       if (playError) return playError;
-      if (st.players[ownerId]?.tags.includes(USED_TAG))
-        return '解烦已发动过(限定技)';
+      if (st.players[ownerId]?.tags.includes(USED_TAG)) return '解烦已发动过(限定技)';
       const target = params.target as number | undefined;
       if (typeof target !== 'number') return '需要指定目标';
       if (!st.players[target]?.alive) return '目标不合法';

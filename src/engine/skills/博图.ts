@@ -28,7 +28,7 @@ import type {
 import { startTurn } from '../flows/turn';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, registerConfirmRespond } from '../util/skillRuntime';
+import { createSkillFactory, askConfirm, registerConfirmRespond } from '../util/skillRuntime';
 import { clearPerTurnStateProjected } from '../rules/turn-usage';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -42,15 +42,11 @@ function aliveCount(state: GameState): number {
   return state.players.filter((p) => p.alive).length;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '博图',
-    description:
-      '每轮限X次(X为存活角色数至多3),回合结束后若本回合弃牌堆含四种花色,可执行一个额外回合',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '博图',
+  description:
+    '每轮限X次(X为存活角色数至多3),回合结束后若本回合弃牌堆含四种花色,可执行一个额外回合',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

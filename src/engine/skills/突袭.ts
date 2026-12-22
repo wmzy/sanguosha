@@ -20,8 +20,9 @@ import { applyAtom } from '../core/apply';
 import { registerAction } from '../core/skill';
 import { pickRandom } from '../util/rng';
 import {
+  askActivationConfirm,
+  createSkillFactory,
   targetsOf,
-  askConfirm,
   requireRequestType,
   registerPhaseStartHook,
   makeConfirmMount,
@@ -106,14 +107,10 @@ export async function tuxiStealCards(
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '突袭',
-    description: '摸牌阶段,你可以改为获得至多两名角色的各一张手牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '突袭',
+  description: '摸牌阶段,你可以改为获得至多两名角色的各一张手牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -138,11 +135,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (!hasValidTarget) return; // 无目标 → 默认摸牌
 
       // 询问是否发动突袭
-      const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
+      const triggered = await askActivationConfirm(ctx.state, TRIGGER_RT, ownerId, {
         title: '是否发动突袭?(放弃摸牌,获得至多两名角色各一张手牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return; // 不发动 → 默认摸牌

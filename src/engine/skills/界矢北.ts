@@ -34,6 +34,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const SKILL_ID = '界矢北';
 const DISPLAY_NAME = '矢北';
@@ -45,16 +46,11 @@ const INIT_KEY = (ownerId: number) => `${SKILL_ID}/init/${ownerId}`;
 /** 本回合受伤计数(0=未受伤, 1=首次受伤后, ...);后缀 /usedThisTurn 由 回合结束 atom 自动清空 */
 const DAMAGE_COUNT_KEY = `${SKILL_ID}/damageCount/usedThisTurn`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技:游戏开始时获得3点护甲;每回合首次受到伤害后回1血,本回合再受到伤害后失1血',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '锁定技:游戏开始时获得3点护甲;每回合首次受到伤害后回1血,本回合再受到伤害后失1血',
+  isLocked: true,
+});
 
 /** 数当前玩家的护甲点数 */
 function armorCount(state: GameState, player: number): number {

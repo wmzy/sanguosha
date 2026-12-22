@@ -31,8 +31,18 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askChooseTarget, askConfirm, askResponse, defineConfirmAction, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askChooseTarget,
+  askConfirm,
+  askResponse,
+  defineConfirmAction,
+  firstCardIdOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界强识';
@@ -52,15 +62,11 @@ const DRAW_RT = `${SKILL_ID}/draw`; // 用同类牌后是否摸牌
 /** localVars key:hook → PICK_RT respond validate 的暂存目标(不是结果中继) */
 const TARGET_KEY = `${SKILL_ID}/targetChoice`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段开始时,你可观看一名其他角色的手牌并展示其中一张牌;本阶段你使用此类别的牌后可摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段开始时,你可观看一名其他角色的手牌并展示其中一张牌;本阶段你使用此类别的牌后可摸一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -81,19 +87,17 @@ export function onInit(skill: Skill, state: GameState) {
   };
 
   // ── respond:按当前 pending requestType 分支 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [CONFIRM_RT, TARGET_RT, PICK_RT, DRAW_RT],
-        { mismatchError: '当前不是强识询问' },
-      );
-      if (check.error) return check.error;
+    // execute 无效果:所选目标 / 展示牌由 dispatch 写入等待型 atom 的 result,阶段开始 hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, TARGET_RT, PICK_RT, DRAW_RT],
+    checkOptions: {
+      mismatchError: '当前不是强识询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === TARGET_RT) {
@@ -113,9 +117,7 @@ export function onInit(skill: Skill, state: GameState) {
       // confirm(CONFIRM_RT/DRAW_RT):接受任意 choice
       return null;
     },
-    // execute 无效果:所选目标 / 展示牌由 dispatch 写入等待型 atom 的 result,阶段开始 hook 直接读
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 询问发动 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
@@ -136,11 +138,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!hasTarget) return;
 
     // 1) 是否发动强识(非锁定技,默认不发动)
-    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
       title: '是否发动强识?(观看一名其他角色的手牌并展示其中一张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

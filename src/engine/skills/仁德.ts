@@ -8,8 +8,7 @@
 import type { GameState, FrontendAPI, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNow } from '../util/skillRuntime';
+import { createSkillFactory, registerSkillAction, engineCanPlayNow } from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 /** 给牌分配格式 */
@@ -72,21 +71,16 @@ export interface RendeOptions {
 
 /** 仁德族共享实现:给牌 use action 的校验/移动/计数逐字一致。 */
 export function createRendeSkill(opts: RendeOptions) {
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.skillName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.skillName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       'use',
       (state: GameState, params: Record<string, Json>) => {
         // 通用合法条件:自己回合 + 出牌阶段 + 无 pending + 存活(engineCanPlayNow 四合一)

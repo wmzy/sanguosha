@@ -24,16 +24,14 @@ import { registerAfterHook } from '../core/skill';
 import { isCancelled, setFrameCancelled } from '../core/frame';
 import { consumePlayedSlashes } from './cards/play-card';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '无双',
-    description: '锁定技:你使用【杀】的目标需连续出两张【闪】才能抵消;与你【决斗】的角色每次需连续打出两张【杀」',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '无双',
+  description:
+    '锁定技:你使用【杀】的目标需连续出两张【闪】才能抵消;与你【决斗】的角色每次需连续打出两张【杀」',
+  isLocked: true,
+});
 
 function dodgeCountKey(killCardId: string, target: number): string {
   return `无双/dodgeCount/${killCardId}/${target}`;

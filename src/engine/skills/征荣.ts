@@ -20,9 +20,17 @@
 import type { AtomAfterContext, FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { topFrame } from '../core/frame';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { askConfirm, askResponse, defineConfirmAction, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askResponse,
+  defineConfirmAction,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -37,14 +45,10 @@ export const RONG_PREFIX = '征荣/荣:';
 /** 伤害锦囊牌(造成伤害的锦囊):南蛮入侵/万箭齐发/火攻/决斗 */
 const DAMAGE_TRICKS = new Set(['南蛮入侵', '万箭齐发', '火攻', '决斗']);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '征荣',
-    description: '使用杀或伤害锦囊牌时,可将一名手牌数不小于你的目标角色的一张牌置于武将牌上为"荣"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '征荣',
+  description: '使用杀或伤害锦囊牌时,可将一名手牌数不小于你的目标角色的一张牌置于武将牌上为"荣"',
+});
 
 /** 数玩家当前的荣数量(鸿举 复用) */
 export function rongCount(state: GameState, player: number): number {
@@ -61,18 +65,18 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:按 requestType 分支(confirm / 选目标 / 选牌)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, PICK_TARGET_RT, PICK_CARD_RT], {
-        noSlotError: '当前不需要回应',
-        wrongTypeError: '当前不需要回应',
-        mismatchError: '当前不是征荣回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, PICK_TARGET_RT, PICK_CARD_RT],
+    checkOptions: {
+      noSlotError: '当前不需要回应',
+      wrongTypeError: '当前不需要回应',
+      mismatchError: '当前不是征荣回应',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) {
         return null; // confirm:接受 choice/confirmed 布尔
@@ -88,8 +92,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是征荣回应';
     },
-    async () => {},
-  );
+  });
 
   // 使用时 after-hook:source===ownerId 且为 杀/伤害锦囊 → 询问取荣
   registerAfterHook(state, skill.id, ownerId, '使用时', async (ctx: AtomAfterContext) => {
@@ -123,11 +126,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (eligible.length === 0) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动征荣?(将一名手牌数不小于你的目标的一张牌置为荣)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

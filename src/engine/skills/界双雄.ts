@@ -48,17 +48,25 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import {
-  registerAction,
-  registerAfterHook,
-  registerBeforeHook,
-} from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { JIESHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
-import { askConfirm, askResponse, defineConfirmAction, effectiveCardId, firstCardIdOf, mountTransformAction, registerTransformAction, requireRequestType, type TransformActionOptions } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askResponse,
+  defineConfirmAction,
+  effectiveCardId,
+  firstCardIdOf,
+  mountTransformAction,
+  registerTransformAction,
+  type TransformActionOptions,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界双雄';
@@ -77,15 +85,11 @@ const DAMAGE_KEY = '界双雄/damageCards';
 const ACTIVATE_RT = '界双雄/activate';
 const PICK_RT = '界双雄/pick';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '摸牌阶段结束时弃置一张牌,本回合可将与之颜色不同的牌当决斗使用;结束阶段获得本回合对你造成伤害的牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '摸牌阶段结束时弃置一张牌,本回合可将与之颜色不同的牌当决斗使用;结束阶段获得本回合对你造成伤害的牌',
+});
 
 /** 影子卡 id 由工厂统一构造:${原id}#界双雄('界双雄' 后缀 = 技能 id,避免与标版影子卡冲突)。
  *  每个声明色(原料牌颜色)一个 `transform:<红|黑>` action,与前端按钮一一对应。
@@ -137,16 +141,17 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理发动确认(ACTIVATE_RT)+ 选弃牌(PICK_RT)两类询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [ACTIVATE_RT, PICK_RT], {
-        mismatchError: '当前不是双雄询问',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:所选弃牌由 dispatch 写入等待型 atom 的 result,阶段结束 hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [ACTIVATE_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是双雄询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       // PICK_RT:必须提供合法手牌 cardId
       if (rt === PICK_RT) {
@@ -156,9 +161,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:所选弃牌由 dispatch 写入等待型 atom 的 result,阶段结束 hook 直接读
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(摸牌) after-hook:标记正常开始的摸牌阶段 ──
   //   skipPhase 在 before-hook cancel 阶段开始 → 本 after-hook 不执行 → 标记不设置
@@ -192,11 +195,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (self.hand.length === 0) return;
 
     // 询问是否发动双雄
-    const activated = await askConfirm(ctx.state, ACTIVATE_RT, ownerId, {
+    const activated = await askActivationConfirm(ctx.state, ACTIVATE_RT, ownerId, {
       title: '是否发动双雄?(弃置一张牌,本回合可将与之颜色不同的牌当决斗使用)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!activated) return;

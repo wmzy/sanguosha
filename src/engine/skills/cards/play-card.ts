@@ -22,15 +22,12 @@ import { registerAction } from '../../core/skill';
 import { optional, pObject, pString } from '../../util/paramSchema';
 import { getAllCardEffects } from '../../skills/cards';
 import { runUseFlow } from '../../flows/use-card';
+import { createSkillFactory } from '../../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '打出牌',
-    description: '统一的卡牌打出入口',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '打出牌',
+  description: '统一的卡牌打出入口',
+});
 
 /**
  * runPlayFlow：编排打出事件的结算流程（文档 play.md）。

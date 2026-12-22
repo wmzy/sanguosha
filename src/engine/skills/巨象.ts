@@ -23,16 +23,13 @@ import type { FrontendAPI, GameState, HookResult, Skill, SkillModule } from '../
 import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
 import { registerAfterHook, registerBeforeHook } from '../core/skill';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '巨象',
-    description: '锁定技:南蛮入侵对你无效;其他角色使用的南蛮入侵结算后进入弃牌堆时,你获得它',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '巨象',
+  description: '锁定技:南蛮入侵对你无效;其他角色使用的南蛮入侵结算后进入弃牌堆时,你获得它',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

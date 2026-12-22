@@ -24,7 +24,7 @@ import type { Card, FrontendAPI, GameState, Json, Skill } from '../types';
 import type { SkillModule } from '../types';
 import { registerAfterHook, hasBlockingPending, declareAlternativeResponse } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
-import {
+import { createSkillFactory,
   mountTransformAction,
   registerTransformAction,
   type TransformActionOptions,
@@ -39,15 +39,10 @@ const DISABLE_BENGHUAI_VAR = BENGHUAI_DISABLED_KEY;
 /** 豁免酒使用方法Ⅰ每回合限一次的 tag(本技能"无次数限制")。酒.ts 的 canUseWine/activeWhen 检查此 tag。 */
 const WINE_UNLIMITED_TAG = JIU_UNLIMITED_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界酒池',
-    description:
-      '转化技:黑桃手牌当酒使用,无次数限制;使用酒杀造成伤害后本回合崩坏失效',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界酒池',
+  description: '转化技:黑桃手牌当酒使用,无次数限制;使用酒杀造成伤害后本回合崩坏失效',
+});
 
 /** transform 五件套工厂配置(黑桃手牌 → 影子酒;影子 id 后缀=技能 id '界酒池',
  *  与标版酒池 `${原id}#酒池` 隔离)。 */

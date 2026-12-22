@@ -27,9 +27,15 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { isCancelled } from '../core/frame';
-import { askConfirm, askChooseTarget, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askConfirm,
+  askChooseTarget,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界雷击';
@@ -40,15 +46,11 @@ const JUDGE_RT = '界雷击/judge';
 /** 选择雷电伤害目标(或放弃) */
 const TARGET_RT = '界雷击/target';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '使用/打出【闪】或使用【闪电】时可判定;黑桃可对一名角色造成2点雷电伤害;梅花回复1点体力并可对一名角色造成1点雷电伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '使用/打出【闪】或使用【闪电】时可判定;黑桃可对一名角色造成2点雷电伤害;梅花回复1点体力并可对一名角色造成1点雷电伤害',
+});
 
 /** 询问界张角选择雷电伤害目标(或放弃)。返回目标座次,放弃返回 null。 */
 async function chooseDamageTarget(state: GameState, ownerId: number): Promise<number | null> {
@@ -113,16 +115,16 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── respond:处理两种询问(判定 yes/no + 选伤害目标) ───────
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [JUDGE_RT, TARGET_RT], {
-        mismatchError: '当前不是界雷击询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [JUDGE_RT, TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是界雷击询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === JUDGE_RT) {
@@ -140,9 +142,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
-  );
+  });
 
   // ─── 触发 A:询问闪 after hook(界张角打出闪后触发) ───────────
   registerAfterHook(state, skill.id, ownerId, '询问闪', async (ctx) => {

@@ -31,7 +31,15 @@ import { registerAfterHook } from '../core/skill';
 import { mutateCard } from '../core/card-map';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { equippedWeaponIs } from '../util/player-query';
-import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  mountTransformAction,
+  registerConfirmRespond,
+  registerTransformAction,
+  type TransformActionOptions,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 是否为普通杀(damageType 为空或 '普通',即非火杀/雷杀) */
@@ -104,14 +112,10 @@ function restoreOrigType(state: GameState, cardId: string): void {
   });
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '朱雀羽扇',
-    description: '你可将一张普通杀当火杀使用或打出。',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '朱雀羽扇',
+  description: '你可将一张普通杀当火杀使用或打出。',
+});
 
 export function onInit(skill: Skill, state: GameState): () => void {
   const ownerId = skill.ownerId;
@@ -139,11 +143,8 @@ export function onInit(skill: Skill, state: GameState): () => void {
     if (!equippedWeaponIs(ctx.state, ownerId, '朱雀羽扇')) return;
 
     // 询问是否发动(默认不发动;超时不回应 → 确认结果为 null → 不发动)
-    const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
       title: '朱雀羽扇:是否发动,将此【杀】改为火【杀】?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

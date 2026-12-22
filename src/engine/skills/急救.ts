@@ -14,8 +14,8 @@
 //   - 与 酒.respond 同构:移动牌 手牌→弃牌堆 + 设 localVars['求桃/已救']。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, declareAlternativeResponse } from '../core/skill';
-import { requireRequestType } from '../util/skillRuntime';
+import { declareAlternativeResponse } from '../core/skill';
+import { registerSkillAction, createSkillFactory, requireRequestType } from '../util/skillRuntime';
 import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
 
 /** 是否轮到回合外(急救唯一发动时机;引擎 validate 与 onMount activeWhen 共用同一判据)。 */
@@ -23,14 +23,10 @@ function isOutsideOwnTurn(currentPlayerIndex: number, ownerId: number): boolean 
   return currentPlayerIndex !== ownerId;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '急救',
-    description: '在你的回合外,你可以将一张红色牌当【桃】使用。',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '急救',
+  description: '在你的回合外,你可以将一张红色牌当【桃】使用。',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -40,10 +36,9 @@ export function onInit(skill: Skill, state: GameState) {
   declareAlternativeResponse(state, ownerId, '请求回应', '桃/求桃');
 
   // respond:濒死求桃时,将一张红色手牌当桃救援
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (state: GameState, params: Record<string, Json>) => {
       // 回合外:自己回合内不得用急救(应用真桃)

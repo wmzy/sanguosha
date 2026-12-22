@@ -18,7 +18,11 @@ import { applyAtom } from '../core/apply';
 import { upsertCard } from '../core/card-map';
 import { runJudgeFlow } from '../flows/judge';
 import { registerBeforeHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 八卦阵族(询问闪判定视为出闪)差异参数 */
@@ -66,11 +70,8 @@ export function createBaguaDodgeSkill(opts: BaguaDodgeOptions) {
           if (ctx.state.zones.deck.length === 0) return;
 
           // 询问是否发动
-          const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+          const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
             title: opts.confirmTitle,
-            confirmLabel: '发动',
-            cancelLabel: '不发动',
-            defaultChoice: false,
             timeout: TIMEOUT_SEC.triggerConfirm,
           });
           if (!confirmed) return;

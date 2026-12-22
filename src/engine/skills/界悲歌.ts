@@ -40,9 +40,11 @@ import type {
 import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { registerFlipSkipTurnHooks } from '../flows/face-down';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import {
-  requireRequestType,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askConfirm,
   askResponse,
   firstCardIdOf,
@@ -57,30 +59,25 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const START_RT = '界悲歌/chooseStart';
 const DISCARD_RT = '界悲歌/chooseDiscard';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '悲歌',
-    description:
-      '受杀伤害后令其判定,可弃一张牌按花色执行;花色同获判定牌,点数同获弃置牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '悲歌',
+  description: '受杀伤害后令其判定,可弃一张牌按花色执行;花色同获判定牌,点数同获弃置牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界蔡文姬在「发动确认」或「弃牌选择」两个询问下共用 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [START_RT, DISCARD_RT], {
-        mismatchError: '当前不是界悲歌询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [START_RT, DISCARD_RT],
+    checkOptions: {
+      mismatchError: '当前不是界悲歌询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       // 弃牌询问:若玩家选择弃,须提供合法手牌 cardId
       if (check.requestType === DISCARD_RT) {
         const cardId = params.cardId as string | undefined;
@@ -90,8 +87,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 判定牌生效后 after hook:捕获判定牌花色+点数+cardId(标/界共享,judgeType='界悲歌')──
   registerBeigeJudgeCaptureHook(state, skill.id, ownerId, '界悲歌');

@@ -29,7 +29,12 @@ import type {
 import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '激昂/confirm';
@@ -53,14 +58,10 @@ export function isJiangTrigger(
   return false;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '激昂',
-    description: '使用或被使用【决斗】或红色【杀】时,你可以摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '激昂',
+  description: '使用或被使用【决斗】或红色【杀】时,你可以摸一张牌',
+});
 
 /** 激昂族第一段(使用/被使用 决斗或红杀 → 询问摸一张牌)差异参数 */
 export interface JiangFirstStageOptions {
@@ -102,11 +103,8 @@ export function registerJiangFirstStage(
     }
 
     // 询问是否发动(可选)
-    const confirmed = await askConfirm(ctx.state, confirmRt, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, confirmRt, ownerId, {
       title: '是否发动激昂?(摸一张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

@@ -33,7 +33,14 @@ import { applyAtom } from '../core/apply';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { registerAction, registerAfterHook, declareAlternativeResponse } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  registerSkillAction,
+  askConfirm,
+  defineConfirmAction,
+  pollSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 护驾族差异参数(标/界共享实现,差异全部显式注入)。 */
@@ -64,14 +71,10 @@ export function createHujiaSkill(opts: HujiaOptions) {
   /** 每回合限一次标记:存 state.turn.vars(回合结束 atom 清空 turn.vars → 自动复位) */
   const PER_TURN_VAR = `${SKILL_ID}/triggered`;
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState): void {
     const ownerId = skill.ownerId;
@@ -81,10 +84,9 @@ export function createHujiaSkill(opts: HujiaOptions) {
     }
 
     // ── 主技 respond:曹操在询问闪时选择护驾 ──
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       'respond',
       (st: GameState, _params: Record<string, Json>): string | null => {
         // 主公技:界版仅曹操为主公(座次 0)时可用
@@ -98,11 +100,7 @@ export function createHujiaSkill(opts: HujiaOptions) {
 
         // 必须有其他魏势力存活角色(有手牌)
         const hasWeiAllies = st.players.some(
-          (p) =>
-            p.alive &&
-            p.index !== ownerId &&
-            p.faction === '魏' &&
-            p.hand.length > 0,
+          (p) => p.alive && p.index !== ownerId && p.faction === '魏' && p.hand.length > 0,
         );
         if (!hasWeiAllies) return '没有可出闪的魏势力角色';
         return null;
@@ -135,10 +133,7 @@ export function createHujiaSkill(opts: HujiaOptions) {
             });
 
             const dodgeCardId = response?.result?.cardId;
-            if (
-              typeof dodgeCardId === 'string' &&
-              st.players[allyIdx].hand.includes(dodgeCardId)
-            ) {
+            if (typeof dodgeCardId === 'string' && st.players[allyIdx].hand.includes(dodgeCardId)) {
               // 该角色出闪:移入处理区(视为曹操打出),护驾结束
               await applyAtom(st, {
                 type: '移动牌',

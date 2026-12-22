@@ -14,16 +14,13 @@
 //   skills/index.ts。兵略的存在使飞军 execute 中的摸两张效果有归属(而非硬编码)。
 import type { FrontendAPI, GameState, Skill } from '../types';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '兵略',
-    description: '锁定技,当你首次对一名角色发动"飞军"时,你摸两张牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '兵略',
+  description: '锁定技,当你首次对一名角色发动"飞军"时,你摸两张牌',
+  isLocked: true,
+});
 
 export function onInit(_skill: Skill, _state: GameState) {
   // 效果由飞军.ts execute 触发,此处无需注册 hook

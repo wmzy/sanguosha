@@ -29,7 +29,12 @@ import { registerDistanceExemptor } from '../rules/distance';
 import { WANGLIE_FIRST_VIEW_KEY, WANGLIE_PLAY_BLOCKED_KEY } from '../rules/vars-keys';
 import { projectTurnUsage } from '../rules/turn-usage';
 import type { SkillModule } from '../types';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** turn.vars:本回合首张牌是否已使用(首张牌无距离限制的开关)。 */
@@ -57,15 +62,11 @@ function isBasicOrNormalTrick(card: Card | undefined): boolean {
   );
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '往烈',
-    description:
-      '你出牌阶段使用的首张牌无距离限制;当你于出牌阶段使用基本牌或普通锦囊牌时,你可以令此牌不能被响应,然后你本阶段不能再使用牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '往烈',
+  description:
+    '你出牌阶段使用的首张牌无距离限制;当你于出牌阶段使用基本牌或普通锦囊牌时,你可以令此牌不能被响应,然后你本阶段不能再使用牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -116,11 +117,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!isBasicOrNormalTrick(card)) return;
 
     // 询问是否发动
-    const choice = await askConfirm(ctx.state, CHOOSE_RT, ownerId, {
+    const choice = await askActivationConfirm(ctx.state, CHOOSE_RT, ownerId, {
       title: '是否发动往烈,令此牌不能被响应,然后本阶段不能再使用牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
 

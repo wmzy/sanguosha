@@ -11,16 +11,13 @@
 //   询问杀/获得/弃置/设横置 由顶帧 frame.params.cardId 给出(由原语内部解析)。
 import type { Skill, GameState, Card, SkillModule } from '../types';
 import { registerCardInvalidation } from '../core/card-invalidation';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '帷幕',
-    description: '锁定技:你不能成为黑色锦囊的目标',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '帷幕',
+  description: '锁定技:你不能成为黑色锦囊的目标',
+  isLocked: true,
+});
 
 /** 判定一张卡是否为黑色锦囊牌(界帷幕 同判据复用) */
 export function isBlackTrick(card: Card | undefined): boolean {

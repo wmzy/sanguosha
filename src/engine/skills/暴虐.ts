@@ -18,19 +18,21 @@ import type { AtomAfterContext, AtomOfName, GameState, Skill, SkillModule } from
 import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond, registerJudgeCardHook } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+  registerConfirmRespond,
+  registerJudgeCardHook,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '暴虐/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '暴虐',
-    description: '主公技:其他群雄角色造成伤害后,可判定,黑桃则回复1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '暴虐',
+  description: '主公技:其他群雄角色造成伤害后,可判定,黑桃则回复1点体力',
+});
 
 // ── 标/界暴虐共享(界暴虐.ts 导入复用) ─────────────────────────
 

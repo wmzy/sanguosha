@@ -34,9 +34,9 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerSuppressionProvider } from '../core/skill-suppression';
-import {
+import { registerSkillAction, createSkillFactory,
   askConfirm,
   askResponse,
   engineCanPlayNowReason,
@@ -72,15 +72,11 @@ const CARD_PLAY_PROMPTS = new Set([
   'distribute',
 ]);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '义绝',
-    description:
-      '出牌阶段限一次,弃置一张牌并令一名其他角色展示一张手牌;黑色则其本回合非锁定技失效且不能使用或打出手牌,你对其红桃杀伤害+1;红色则你获得之,然后可令其回1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '义绝',
+  description:
+    '出牌阶段限一次,弃置一张牌并令一名其他角色展示一张手牌;黑色则其本回合非锁定技失效且不能使用或打出手牌,你对其红桃杀伤害+1;红色则你获得之,然后可令其回1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -94,10 +90,9 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ── use action:出牌阶段弃牌(代价) + 指定目标 ──────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);

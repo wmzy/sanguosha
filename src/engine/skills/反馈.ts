@@ -14,41 +14,34 @@
 //   - 选牌面板逻辑与过河拆桥/顺手牵羊共用(见 ../pick-card-panel.ts);反馈为 obtain 模式,
 //     includeJudge=false(经典规则仅手牌+装备)。
 import type { Skill, SkillModule } from '../types';
-import { registerAction } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import {
-  askConfirm,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   makeConfirmMount,
   registerOnDamagedAsTarget,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '反馈',
-    description: '受到伤害后,你可以获得伤害来源的一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '反馈',
+  description: '受到伤害后,你可以获得伤害来源的一张牌',
+});
 
 export function onInit(skill: Skill, state: import('../types').GameState) {
   const ownerId = skill.ownerId;
   // respond:被询问时回应。按 requestType 分两步(结果均经等待型 atom 的 result 传递):
   //   '反馈/confirm' → 接受 choice/confirmed 布尔
   //   '反馈/选牌'    → 校验 zone + cardId/handIndex(同过河拆桥/顺手牵羊)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state, params) => {
-      const check = requireRequestType(state, ownerId, ['反馈/confirm', '反馈/选牌'], {
-        mismatchError: '当前不是反馈回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: ['反馈/confirm', '反馈/选牌'],
+    checkOptions: {
+      mismatchError: '当前不是反馈回应',
+    },
+    validate: (state, params, check: MatchedRequestTypeCheck) => {
       if (check.requestType === '反馈/选牌') {
         // 选牌面板:校验 zone + cardId/handIndex(同过河拆桥/顺手牵羊)
         const err = validatePickZoneParams(params, ['equipment', 'hand']);
@@ -57,8 +50,7 @@ export function onInit(skill: Skill, state: import('../types').GameState) {
       // confirm:接受 choice/confirmed 布尔
       return null;
     },
-    async () => {},
-  );
+  });
 
   // 前导守卫(target===ownerId / amount>0 / 来源存在且非自己)经 registerOnDamagedAsTarget 统一封装
   registerOnDamagedAsTarget(state, skill.id, ownerId, async (ctx) => {
@@ -70,11 +62,8 @@ export function onInit(skill: Skill, state: import('../types').GameState) {
     if (!hasCards) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, '反馈/confirm', ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, '反馈/confirm', ownerId, {
       title: '是否发动反馈?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

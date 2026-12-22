@@ -33,9 +33,8 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { runUseFlow } from '../flows/use-card';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerAction } from '../core/skill';
 import { effectiveDistance } from '../rules/distance';
-import {
+import { registerSkillAction, createSkillFactory,
   askResponse,
   currentRequestType,
   defineConfirmAction,
@@ -51,14 +50,10 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const USED_TAG = LUANWU_USED_KEY;
 const REQUEST_TYPE = '乱武/出杀';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '乱武',
-    description: '限定技:出牌阶段令所有其他角色依次对距离最近者出杀,无法如此做者失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '乱武',
+  description: '限定技:出牌阶段令所有其他角色依次对距离最近者出杀,无法如此做者失去1点体力',
+});
 
 /** P 的"距离最近的另一名角色"集合(存活,含贾诩)。标/界共用。 */
 export function nearestOthers(state: GameState, p: number): number[] {
@@ -180,13 +175,11 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use(贾诩主动发动)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
-    (st: GameState, _params: Record<string, Json>): string | null =>
-      validateLuanwuUse(st, ownerId),
+    (st: GameState, _params: Record<string, Json>): string | null => validateLuanwuUse(st, ownerId),
     async (st: GameState, _params: Record<string, Json>) => {
       const from = ownerId;
       // 限定技标记:第一个 await 前打标签(「加标签」无 hook,同步生效并发布视图事件),防 dispatch 重入

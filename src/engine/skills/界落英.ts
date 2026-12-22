@@ -31,7 +31,7 @@ import { currentJudgeCardId } from '../flows/judge';
 import { frameCards } from '../core/frame';
 import { flipFaceUpAll } from '../flows/face-down';
 import { registerAfterHook } from '../core/skill';
-import {
+import { createSkillFactory,
   askConfirm,
   makeConfirmMount,
   registerConfirmRespond,
@@ -46,14 +46,10 @@ const CHOOSE_RT = '界落英/choose';
 /** 回合外累计获得的"落英"牌数(供界酒诗翻回正面触发器读取)。在曹植回合开始时清零。 */
 const OUTSIDE_GAIN_COUNT_KEY = '落英/外得计数';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '其他角色的梅花牌因弃置或判定而置入弃牌堆后,你可以获得其中任意张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '其他角色的梅花牌因弃置或判定而置入弃牌堆后,你可以获得其中任意张牌',
+});
 
 /** 当前回合外累计获得的"落英"牌数 */
 function outsideGainCount(state: GameState, ownerId: number): number {

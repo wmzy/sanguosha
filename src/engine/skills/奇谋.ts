@@ -28,7 +28,7 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
 import { defaultPlayActive } from '../rules/action-active';
 import {
@@ -36,9 +36,11 @@ import {
   getDistanceAttackMod,
 } from '../rules/vars-keys';
 import {
+  registerSkillAction,
+  registerSkillRespond,
+  createSkillFactory,
   askResponse,
   numberOptionOf,
-  requireRequestType,
   engineCanPlayNowReason,
   defineConfirmAction,
 } from '../util/skillRuntime';
@@ -55,24 +57,19 @@ const BOOST_KEY = '奇谋/距离加成';
 /** UI 可见的增益指示 mark;同时用作 view 距离同步的 bookend(界义从 同构) */
 const BOOST_MARK_ID = '奇谋/距离';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '奇谋',
-    description:
-      '限定技,出牌阶段,你可以失去任意点体力并摸等量的牌,然后本回合你计算与其他角色的距离-X且使用【杀】的限制次数+X(X为失去的体力值)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '奇谋',
+  description:
+    '限定技,出牌阶段,你可以失去任意点体力并摸等量的牌,然后本回合你计算与其他角色的距离-X且使用【杀】的限制次数+X(X为失去的体力值)',
+});
 
 export function onInit(skill: Skill, state: GameState): (() => void) | void {
   const ownerId = skill.ownerId;
 
   // ── use(魏延主动发动)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -137,24 +134,19 @@ export function onInit(skill: Skill, state: GameState): (() => void) | void {
   );
 
   // ── respond:选 X(注册到 ownerId 座次,respondInfo 按 requestType 前缀路由)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [X_REQUEST], {
-        wrongTypeError: '当前不是奇谋询问',
-        mismatchError: '当前不是奇谋询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [X_REQUEST],
+    checkOptions: {
+      wrongTypeError: '当前不是奇谋询问',
+      mismatchError: '当前不是奇谋询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const hp = st.players[ownerId]?.health ?? 0;
       const n = Number(params.option);
       if (!Number.isInteger(n) || n < 1 || n > hp) return `请选择 1-${hp} 之间的整数`;
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 额外出杀提供者:返回本回合奇谋加成(回合结束随 turn.vars 清零)──
   registerSlashExtraProvider(state, ownerId, (st, player) => {

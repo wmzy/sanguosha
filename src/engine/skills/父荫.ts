@@ -17,18 +17,15 @@ import type { FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { registerBeforeHook } from '../core/skill';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const SKILL_ID = '父荫';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description: '锁定技:每回合首次成为其他角色杀或决斗的目标后,若其手牌数不小于你,此牌对你无效',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '锁定技:每回合首次成为其他角色杀或决斗的目标后,若其手牌数不小于你,此牌对你无效',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

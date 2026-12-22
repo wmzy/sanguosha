@@ -28,14 +28,12 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import {
-  registerAction,
-  registerAfterHook,
-  registerBeforeHook,
-} from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import {
-  askConfirm,
+  registerSkillAction,
+  askActivationConfirm,
+  createSkillFactory,
   askMandatoryCardChoice,
   currentRequestType,
   defineConfirmAction,
@@ -56,24 +54,18 @@ const ACTIVE_VAR = '自守/active';
 /** turn.vars key:本回合 owner 是否对其他角色造成过伤害。回合结束自动清空。 */
 const DMG_VAR = '自守/damageDealt';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '摸牌阶段可多摸X张(X为全场势力数);若本回合对其他角色造成过伤害,结束阶段弃X张',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '摸牌阶段可多摸X张(X为全场势力数);若本回合对其他角色造成过伤害,结束阶段弃X张',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm / 弃牌 两种询问 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState, params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
@@ -95,8 +87,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {},
   );
 
   // ── 摸牌 before-hook:摸牌阶段询问,发动则多摸 X 张 ──
@@ -114,11 +105,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (x <= 0) return; // 无势力可计,不发动
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: `是否发动自守?(多摸 ${x} 张牌;若本回合对其他角色造成过伤害,结束阶段弃 ${x} 张)`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;

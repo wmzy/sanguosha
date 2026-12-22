@@ -27,19 +27,16 @@ import { registerSlashTargetProvider } from '../rules/slash-target';
 import { registerAttackRangeExemptor } from '../rules/distance';
 import { slashExtraKey, slashTargetKey, slashBlockedKey, TIANYI_WIN_VIEW_KEY } from '../rules/vars-keys';
 import { setTurnVarUsage, projectTurnUsage } from '../rules/turn-usage';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const WIN_VAR = TIANYI_WIN_VIEW_KEY;
 const LOST_VAR = '天义/lost';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '天义',
-    description:
-      '出牌阶段限一次,与一名角色拼点:赢则本回合攻击范围无限、可额外使用一张杀、杀可额外指定一个目标;没赢则本回合不能使用杀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '天义',
+  description:
+    '出牌阶段限一次,与一名角色拼点:赢则本回合攻击范围无限、可额外使用一张杀、杀可额外指定一个目标;没赢则本回合不能使用杀',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

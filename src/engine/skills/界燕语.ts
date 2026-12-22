@@ -27,12 +27,15 @@
 //   内部 Skill.name = '燕语'(OL 官方技能名,玩家可见)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import {
-  registerAction,
-  registerAfterHook,
-  registerBeforeHook,
-} from '../core/skill';
-import { askConfirm, askChooseTarget, defineConfirmAction, currentRequestType } from '../util/skillRuntime';
+  registerSkillAction,
+  askActivationConfirm,
+  createSkillFactory,
+  askChooseTarget,
+  defineConfirmAction,
+  currentRequestType,
+} from '../util/skillRuntime';
 import { isMaleAlive } from '../util/player-query';
 import { getGender } from '../data/character-meta';
 import { setPlayerVarUsage } from '../rules/turn-usage';
@@ -50,15 +53,11 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 /** 询问 requestType:选一名男性角色 */
 const TARGET_RT = `${SKILL_ID}/target`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段,你可以重铸【杀】;出牌阶段结束时,若你本阶段失去过至少两张【杀】,可令一名男性角色摸两张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段,你可以重铸【杀】;出牌阶段结束时,若你本阶段失去过至少两张【杀】,可令一名男性角色摸两张牌',
+});
 
 function getLostSha(state: GameState, ownerId: number): number {
   return (state.players[ownerId]?.vars[LOST_SHA_KEY] as number | undefined) ?? 0;
@@ -94,10 +93,9 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond:owner 在 confirm / target 询问下的回应 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState, params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
@@ -109,8 +107,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
+    async (_st: GameState, _params: Record<string, Json>) => {},
   );
 
   // ── 阶段开始(出牌) after-hook:owner 出牌阶段开始 → 重置 lostSha 计数 ──
@@ -161,11 +158,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!hasMaleAlive(st)) return; // 无男性存活 → 不询问
 
     // 1. 询问是否发动(非锁定技,默认不发动)
-    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
       title: '是否发动燕语?(令一名男性角色摸两张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

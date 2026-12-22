@@ -19,13 +19,15 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import type { Color, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askConfirm,
   askResponse,
   cardIdsOf,
   normalizeCardIds,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -80,30 +82,25 @@ async function placeRenFromHand(state: GameState, player: number): Promise<void>
   });
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '游戏开始时摸两张牌并将一张手牌置为"任";结束阶段可用手牌替换"任"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '游戏开始时摸两张牌并将一张手牌置为"任";结束阶段可用手牌替换"任"',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:选牌 / 替换确认(单 action 按 requestType 分支)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, PLACE_RT], {
-        mismatchError: '当前不是明任回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, PLACE_RT],
+    checkOptions: {
+      mismatchError: '当前不是明任回应',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) {
         return null; // confirm:接受 choice/confirmed
@@ -118,8 +115,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 游戏开始初始化:'回合开始' after-hook,首次触发 ──
   //   摸 2 张 → 选 1 张手牌置为任。

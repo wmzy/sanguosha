@@ -21,28 +21,26 @@ import { popFrame, pushFrame } from '../core/frame';
 import { removeCard, upsertCard } from '../core/card-map';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { getGender } from '../data/character-meta';
-import { registerAction } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { isMaleAlive } from '../util/player-query';
 import type { SkillModule } from '../types';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '离间',
-    description: '出牌阶段限一次,弃一张牌,令一名男性角色视为对另一名男性角色使用决斗',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '离间',
+  description: '出牌阶段限一次,弃一张牌,令一名男性角色视为对另一名男性角色使用决斗',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);

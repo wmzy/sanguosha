@@ -42,7 +42,7 @@ import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { registerDodgeBlockHook } from './铁骑';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import {
-  askConfirm,
+  askActivationConfirm,
   askResponse,
   defineConfirmAction,
   registerRespondForAllSeats,
@@ -168,11 +168,8 @@ export function createJianchuSkill(opts: JianchuOptions) {
         }
 
         // 询问庞德是否发动鞬出("你可以"——可选)
-        const confirmed = await askConfirm(ctx.state, opts.confirmRt, ownerId, {
+        const confirmed = await askActivationConfirm(ctx.state, opts.confirmRt, ownerId, {
           title: '鞬出:是否弃置目标一张牌?',
-          confirmLabel: '发动',
-          cancelLabel: '不发动',
-          defaultChoice: false,
           timeout: TIMEOUT_SEC.skillDecision,
         });
         if (!confirmed) return;

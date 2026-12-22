@@ -39,7 +39,17 @@ import { defaultPlayActive } from '../rules/action-active';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { SHUANGXIONG_COLOR_VIEW_KEY } from '../rules/vars-keys';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
-import { askConfirm, defineConfirmAction, mountTransformAction, registerConfirmRespond, registerJudgeCardHook, registerPhaseStartHook, registerTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  mountTransformAction,
+  registerConfirmRespond,
+  registerJudgeCardHook,
+  registerPhaseStartHook,
+  registerTransformAction,
+  type TransformActionOptions,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '双雄/confirm';
@@ -96,14 +106,10 @@ function transformOptionsFor(declaredColor: DeclaredColor): TransformActionOptio
   };
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '双雄',
-    description: '摸牌阶段,改为进行一次判定,获得判定牌,本回合可将与之颜色不同的手牌当决斗使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '双雄',
+  description: '摸牌阶段,改为进行一次判定,获得判定牌,本回合可将与之颜色不同的手牌当决斗使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -127,11 +133,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (ctx.state.zones.deck.length < 1) return;
 
       // 询问是否发动双雄
-      const triggered = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const triggered = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: '是否发动双雄?(放弃摸牌,进行判定,获得判定牌,本回合异色手牌当决斗)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return; // 不发动 → 默认摸牌

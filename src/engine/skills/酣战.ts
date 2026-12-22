@@ -21,18 +21,11 @@
 //   - 拼点发起者=太史慈:由 st.currentPlayerIndex===ownerId 且 requestType='天义/拼点' 判定。
 //   - 点数:A=1,2-10=面值,J=11,Q=12,K=13。
 //   - 随机手牌用 pickRandom(内部走 state.rngSeed),保证可复现。
-import type {
-  Card,
-  FrontendAPI,
-  GameState,
-  HookResult,
-  Json,
-  Skill,
-} from '../types';
+import type { Card, FrontendAPI, GameState, HookResult, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { pickRandom } from '../util/rng';
-import { askConfirm, requireRequestType } from '../util/skillRuntime';
+import { registerSkillRespond, createSkillFactory, askConfirm } from '../util/skillRuntime';
 import { getCardValue } from '../flows/rank';
 import { HANZHAN_RANDOM_RANK_CARD_KEY } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
@@ -43,35 +36,22 @@ const FORCE_CONFIRM_RT = '酣战/随机拼点';
 
 const GAIN_CONFIRM_RT = '酣战/获杀';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '酣战',
-    description:
-      '拼点前可令对方用随机手牌拼点;拼点后可获得两张拼点牌中点数最大的杀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '酣战',
+  description: '拼点前可令对方用随机手牌拼点;拼点后可获得两张拼点牌中点数最大的杀',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:太史慈确认(随机拼点 / 获杀)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [FORCE_CONFIRM_RT, GAIN_CONFIRM_RT], {
-        mismatchError: '当前不是酣战询问',
-      });
-      if (check.error) return check.error;
-      return null;
+  registerSkillRespond(state, skill, {
+    requestTypes: [FORCE_CONFIRM_RT, GAIN_CONFIRM_RT],
+    checkOptions: {
+      mismatchError: '当前不是酣战询问',
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
-  );
+    validate: () => null,
+  });
 
   // ── 拼点前·随机手牌拼点:before-hook 挂「请求回应」──
   registerBeforeHook(

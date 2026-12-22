@@ -11,21 +11,17 @@ import type { Card, GameState, Json, Skill, FrontendAPI } from '../types';
 import type { SkillModule } from '../types';
 import { hasBlockingPending, declareAlternativeResponse } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
-import {
+import { createSkillFactory,
   currentRequestType,
   mountTransformAction,
   registerTransformAction,
   type TransformActionOptions,
 } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '酒池',
-    description: '你可以将一张黑桃手牌当【酒】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '酒池',
+  description: '你可以将一张黑桃手牌当【酒】使用',
+});
 
 /** transform 五件套工厂配置(黑桃手牌 → 影子酒)。 */
 const TRANSFORM_OPTIONS: TransformActionOptions = {

@@ -26,9 +26,20 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askResponse, confirmResultOf, defineConfirmAction, engineCanPlayNowReason, firstCardIdOf, firstTarget, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  registerSkillAction,
+  createSkillFactory,
+  askResponse,
+  confirmResultOf,
+  defineConfirmAction,
+  engineCanPlayNowReason,
+  firstCardIdOf,
+  firstTarget,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { ownsCard, ownedCardIds } from '../util/player-query';
 import { hasLebusiInJudge, isGuoseCard, LEBUSI_TRICK_TAG_PREFIX } from './国色';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
@@ -55,24 +66,18 @@ function _anyLeOnField(state: GameState): boolean {
   return state.players.some(_hasLeOnPlayer);
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界国色',
-    description:
-      '出牌阶段限一次,选一项后摸一张牌:①方片牌当乐不思蜀使用;②弃方片牌和场上乐不思蜀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界国色',
+  description: '出牌阶段限一次,选一项后摸一张牌:①方片牌当乐不思蜀使用;②弃方片牌和场上乐不思蜀',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── use action:发动界国色 ──────────────────────────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -118,23 +123,19 @@ export function onInit(skill: Skill, state: GameState) {
   );
 
   // ─── respond:界国色各询问的回应 ──────────────────────────────
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [OPTION_RT, USE_RT, REMOVE_CARD_RT, REMOVE_TARGET_RT],
-        {
-          mismatchError: '当前不是界国色询问',
-          noSlotError: '当前不是界国色询问',
-          wrongTypeError: '当前不是界国色询问',
-        },
-      );
-      if (check.error) return check.error;
+    // execute 无效果:选项 / 方片牌 / 目标座次由 dispatch 写入等待型 atom 的 result,等待方直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [OPTION_RT, USE_RT, REMOVE_CARD_RT, REMOVE_TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是界国色询问',
+      noSlotError: '当前不是界国色询问',
+      wrongTypeError: '当前不是界国色询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === OPTION_RT) return null; // confirm:任意 choice
 
@@ -176,9 +177,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:选项 / 方片牌 / 目标座次由 dispatch 写入等待型 atom 的 result,等待方直接读
-    async () => {},
-  );
+  });
 
 }
 

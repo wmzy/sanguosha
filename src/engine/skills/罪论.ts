@@ -21,9 +21,17 @@
 //   避免多名罪论拥有者同回合互相污染(共享 turn.vars)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, firstTarget, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+  firstTarget,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '罪论';
@@ -101,15 +109,11 @@ function resolvePickPartition(
   return { gained, topOrder };
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description:
-      '结束阶段可观看牌堆顶三张牌,获得其中X张(X为满足项数:本回合造成过伤害/未弃置过牌/手牌数全场最少),余牌任意顺序置牌堆顶;均不满足则自己与一名其他角色各失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description:
+    '结束阶段可观看牌堆顶三张牌,获得其中X张(X为满足项数:本回合造成过伤害/未弃置过牌/手牌数全场最少),余牌任意顺序置牌堆顶;均不满足则自己与一名其他角色各失去1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -129,16 +133,16 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond:处理 confirm / pick / chooseTarget 三种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, PICK_RT, CHOOSE_TARGET_RT], {
-        mismatchError: '当前不是罪论询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, PICK_RT, CHOOSE_TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是罪论询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) return null; // confirm:任意 choice 均可
 
@@ -160,8 +164,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof partition === 'string') return partition;
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(回合结束) after-hook:罪论主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx): Promise<void> => {
@@ -215,11 +218,8 @@ export function onInit(skill: Skill, state: GameState) {
     const gainCount = Math.min(x, drawCount);
 
     // 1. 询问是否发动
-    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
       title: `是否发动罪论?(满足 ${x} 项,获得 ${gainCount} 张)`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) {

@@ -12,42 +12,41 @@
 //   获得的橘在本阶段即时生效——但因摸牌阶段已被跳过,怀橘的 摸牌 before-hook 不会触发
 //   (摸牌 atom 根本未发出),无冲突。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
-import { registerAction } from '../core/skill';
 import { skipPhase } from '../rules/skip-phase';
 import { addJu, juCount } from './怀橘';
 import type { SkillModule } from '../types';
-import { currentRequestType, askConfirm, registerPhaseStartHook } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  currentRequestType,
+  askConfirm,
+  registerPhaseStartHook,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '整论';
 
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description: '若你没有橘,你可以跳过摸牌阶段并获得1枚橘',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '若你没有橘,你可以跳过摸牌阶段并获得1枚橘',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond action:处理 confirm 询问 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
       if (rt !== CONFIRM_RT) return '当前不是整论询问';
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
+    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {},
   );
 
   // ── 阶段开始(摸牌) before-hook:无橘时可跳过摸牌 + 获得 1 枚橘 ──

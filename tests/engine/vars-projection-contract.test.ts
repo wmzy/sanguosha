@@ -17,7 +17,8 @@
 //        - rules/**、core/card-response-availability.ts、core/skill-suppression.ts、
 //          util/skillRuntime/** 内的全部 vars 读取(这些模块本身就是判据 helper);
 //        - 其它层里位于判据回调内的读取:属性回调 validate / extraValidate / activeWhen、
-//          registerAction 的第 5 个实参、名字族 can* / is* / has* / used* / uses*,以及它们
+//          registerAction 第 5 个实参 / registerSkillAction 第 4 个实参、
+//          名字族 can* / is* / has* / used* / uses*,以及它们
 //          经具名调用可达的函数(闭包,深度 ≤ 6)。
 //      键表达式符号求值:字面量 / 常量定义(含 import 的 vars-keys 注册表)/ 模板与 `+` 拼接 /
 //      返回字符串的工厂函数(usedThisTurnKey、slashExtraKey …)/ defineTurnScopedViewKey(a, b)。
@@ -762,7 +763,7 @@ function resolveCallee(call: ts.CallExpression): FnNode | undefined {
   return globals?.length === 1 ? globals[0] : undefined;
 }
 
-/** 标识符引用解析到函数定义(属性回调 validate: validateFoo / registerAction 第 5 参传名)。 */
+/** 标识符引用解析到函数定义(属性回调 validate: validateFoo / registerAction 第 5 参 / registerSkillAction 第 4 参传名)。 */
 function resolveIdentToFn(ident: ts.Identifier, file: FileInfo): FnNode | undefined {
   const found = lookupLocal(ident.text, ident);
   if (found?.kind === 'decl') {
@@ -1084,8 +1085,11 @@ function scanFile(info: FileInfo): void {
       for (const fn of chain) CALLS_BY_FN.set(fn, [...(CALLS_BY_FN.get(fn) ?? []), record]);
       const name = calleeName(node);
       // registerAction(…, validate, execute, …):第 5 个实参是 validate。
-      if (name === 'registerAction') {
-        const arg = node.arguments[4];
+      // registerSkillAction(state, skill, actionType, validate, execute, …):第 4 个实参是 validate。
+      const validateArgIndex =
+        name === 'registerAction' ? 4 : name === 'registerSkillAction' ? 3 : -1;
+      if (validateArgIndex >= 0) {
+        const arg = node.arguments[validateArgIndex];
         if (arg) {
           const inner = unwrap(arg);
           const fnDef = asFnDef(inner) ?? (ts.isIdentifier(inner) ? resolveIdentToFn(inner, info) : undefined);

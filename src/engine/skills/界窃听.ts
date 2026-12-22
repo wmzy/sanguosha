@@ -26,11 +26,18 @@
 //   内部 Skill.name = '窃听'(OL 官方技能名,玩家可见)。
 import type { FrontendAPI, GameState, HookResult, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { hasSkillModule } from './registry';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界窃听';
@@ -49,15 +56,11 @@ const PICK_EQUIP_RT = `${SKILL_ID}/pickEquip`;
 /** localVars:暂存 turnPlayer 座次(跨多步询问;respond validate 读) */
 const TURN_PLAYER_KEY = `${SKILL_ID}/turnPlayer`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '其他角色的回合结束后,若其本回合未对其他角色造成伤害可选一项;若未使用过牌可选两项:1.夺其一张装备;2.摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '其他角色的回合结束后,若其本回合未对其他角色造成伤害可选一项;若未使用过牌可选两项:1.夺其一张装备;2.摸一张牌',
+});
 
 /** 当前回合玩家是否对其他角色造成过伤害 */
 function damagedOtherThisTurn(state: GameState): boolean {
@@ -136,19 +139,14 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:owner 回应窃听各类询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [TRIGGER_RT, STEAL_OR_DRAW_RT, PICK_EQUIP_RT],
-        { mismatchError: '当前不是窃听询问' },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [TRIGGER_RT, STEAL_OR_DRAW_RT, PICK_EQUIP_RT],
+    checkOptions: { mismatchError: '当前不是窃听询问' },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === PICK_EQUIP_RT) {
         // 选 target 装备:zone='equipment' + cardId
@@ -164,8 +162,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 跟踪:造成伤害 after-hook(本回合 currentPlayer 是否对其他角色造过伤害)──
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {
@@ -223,12 +220,9 @@ export function onInit(skill: Skill, state: GameState) {
     ctx.state.localVars[TURN_PLAYER_KEY] = turnPlayer;
 
     // 询问:是否发动窃听?
-    const triggered = await askConfirm(ctx.state, TRIGGER_RT, ownerId, {
+    const triggered = await askActivationConfirm(ctx.state, TRIGGER_RT, ownerId, {
       title: `窃听:${ctx.state.players[turnPlayer]?.name ?? `P${turnPlayer}`} 本回合${noDamage ? '未' : '已'}对其他角色造成伤害,${noCardUse ? '未' : '已'}使用过牌。是否发动?`,
       description: choices === 2 ? '可选两项(夺装备+摸牌)' : '可选一项(夺装备或摸牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
 

@@ -34,10 +34,9 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { removeCard, upsertCard } from '../core/card-map';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
 import type { SkillModule } from '../types';
-import {
+import { registerSkillAction, createSkillFactory,
   currentRequestType,
   askConfirm,
   defineConfirmAction,
@@ -59,24 +58,19 @@ function colorFromChoice(v: unknown): Color {
   return v === true ? '红' : '黑';
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次:与一名其他角色各选一种颜色,各自弃置所选颜色的手牌,弃牌较多者视为对另一方使用决斗',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次:与一名其他角色各选一种颜色,各自弃置所选颜色的手牌,弃牌较多者视为对另一方使用决斗',
+});
 
 export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ─── use action:春华主动发动翦灭 ──────────────────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -141,7 +135,14 @@ export function onInit(skill: Skill, state: GameState): void {
           // 春华弃得多 → 春华 视为对 目标 使用决斗
           if (st.players[from]?.alive && st.players[target]?.alive) {
             const vId = `${SKILL}:决斗:${from}:${target}:${st.seq}`;
-            upsertCard(st, { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' });
+            upsertCard(st, {
+              id: vId,
+              name: '决斗',
+              suit: '',
+              color: '无色',
+              rank: 'A',
+              type: '锦囊牌',
+            });
             await runUseFlow(st, from, vId, [target], '决斗', { virtual: true });
             removeCard(st, vId);
           }
@@ -149,7 +150,14 @@ export function onInit(skill: Skill, state: GameState): void {
           // 目标弃得多 → 目标 视为对 春华 使用决斗
           if (st.players[from]?.alive && st.players[target]?.alive) {
             const vId = `${SKILL}:决斗:${target}:${from}:${st.seq}`;
-            upsertCard(st, { id: vId, name: '决斗', suit: '', color: '无色', rank: 'A', type: '锦囊牌' });
+            upsertCard(st, {
+              id: vId,
+              name: '决斗',
+              suit: '',
+              color: '无色',
+              rank: 'A',
+              type: '锦囊牌',
+            });
             await runUseFlow(st, target, vId, [from], '决斗', { virtual: true });
             removeCard(st, vId);
           }

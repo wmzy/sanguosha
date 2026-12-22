@@ -29,7 +29,7 @@ import { applyAtom } from '../core/apply';
 import { setTurnVarUsage } from '../rules/turn-usage';
 import { frameCards } from '../core/frame';
 import { registerAfterHook, declareAlternativeResponse } from '../core/skill';
-import { askConfirm } from '../util/skillRuntime';
+import { createSkillFactory, askConfirm } from '../util/skillRuntime';
 import {
   registerJijiangUseAction,
   registerJijiangRespondActions,
@@ -51,14 +51,10 @@ const USE_KILL_TARGET_VAR = '界激将/killTarget';
 // (询问杀 after-hook 读此键判定"替你打出"触发;代打出 execute 写,询问杀 hook 读后即删)
 const SUBSTITUTE_PLAYER_VAR = '界激将/代打出者';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界激将',
-    description: '主公技:蜀势力角色可代你使用或打出杀;每回合限一次,蜀角色回合外用杀时可令你摸1张',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界激将',
+  description: '主公技:蜀势力角色可代你使用或打出杀;每回合限一次,蜀角色回合外用杀时可令你摸1张',
+});
 
 /** 两条回合外摸牌 hook 共用的收尾:标记限一次(含 回合用量 投影) → 询问触发蜀角色 → 确认则主公摸 1。 */
 async function offerLordDraw(

@@ -27,16 +27,17 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
-import {
-  registerAction,
-  registerBeforeHook,
-} from '../core/skill';
+import { registerBeforeHook } from '../core/skill';
 import { registerSlashUnlimitedProvider, projectSlashUnlimited } from '../rules/slash-quota';
 import { projectTurnUsage } from '../rules/turn-usage';
 import { XIONGLUAN_TARGET_VIEW_KEY } from '../rules/vars-keys';
 import { registerDistanceExemptor } from '../rules/distance';
 import { defaultPlayActive } from '../rules/action-active';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { EQUIP_SLOTS, slotOf } from '../util/equip-slot';
 
@@ -51,15 +52,11 @@ const ABOLISH_PREFIX = '雄乱/废除:';
 /** 判定区废除标记 */
 const JUDGE_ABOLISHED = `${ABOLISH_PREFIX}判定`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '限定技,出牌阶段,指定一名其他角色并废除你的判定区和装备区,本回合对其使用牌无距离和次数限制,其本回合不能使用和打出手牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '限定技,出牌阶段,指定一名其他角色并废除你的判定区和装备区,本回合对其使用牌无距离和次数限制,其本回合不能使用和打出手牌',
+});
 
 /** 目标座次是否被本回合雄乱禁出牌(turn.vars['雄乱/目标'] 命中) */
 function isBannedFromPlaying(state: GameState, seat: number): boolean {
@@ -80,10 +77,9 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use action:发动雄乱 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);

@@ -26,10 +26,18 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { equipReplacingOld } from './_equipReplace';
 import type { SkillModule } from '../types';
-import { askChooseTarget, cardIdsOf, requireRequestType, askConfirm, normalizeCardIds } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askChooseTarget,
+  cardIdsOf,
+  normalizeCardIds,
+} from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -46,15 +54,11 @@ function kongshengCards(state: GameState, player: number): string[] {
   return (state.players[player].vars[KONGSHENG_KEY] as string[] | undefined) ?? [];
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '箜声',
-    description:
-      '准备阶段,你可以将任意张牌置于你的武将牌上;结束阶段,你获得其中的非装备牌,然后令一名角色使用剩余牌并失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '箜声',
+  description:
+    '准备阶段,你可以将任意张牌置于你的武将牌上;结束阶段,你获得其中的非装备牌,然后令一名角色使用剩余牌并失去1点体力',
+});
 
 /** 准备阶段:询问置牌 → 选牌 → 移出至暂存区(置于武将牌上)。 */
 async function performKongshengPrepare(
@@ -66,11 +70,8 @@ async function performKongshengPrepare(
   if (self.hand.length === 0) return; // 无牌可置
 
   // 1) 是否发动
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: '是否发动箜声?(将任意张牌置于武将牌上)',
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) {
@@ -182,16 +183,12 @@ export function onInit(skill: Skill, state: GameState) {
   }, {  });
 
   // respond:处理 confirm / select / target 三步回应(均由周妃本人回应)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, SELECT_RT, TARGET_RT], {
-        mismatchError: '当前不是箜声询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, SELECT_RT, TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是箜声询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) {
         return null;
@@ -209,8 +206,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是箜声询问';
     },
-    async () => {},
-  );
+  });
 
 }
 

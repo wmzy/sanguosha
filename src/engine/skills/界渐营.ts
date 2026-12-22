@@ -32,7 +32,7 @@ import { registerAfterHook } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import { TRANSFORM_ACTION_PREFIX } from '../util/declaredActionType';
 import type { SkillModule } from '../types';
-import {
+import { createSkillFactory,
   askConfirm,
   defineConfirmAction,
   engineCanPlayNowReason,
@@ -58,15 +58,11 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 /** 渐营第二段允许声明的目标牌名(基本牌) */
 const ALLOWED_NAMES: ReadonlySet<string> = new Set(['杀', '闪', '桃', '酒']);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段用牌若与上一张花色或点数相同,可摸一张;每阶段限一次,可将一张牌当任意基本牌使用(若有上一张花色则继承)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段用牌若与上一张花色或点数相同,可摸一张;每阶段限一次,可将一张牌当任意基本牌使用(若有上一张花色则继承)',
+});
 
 /** 上一张牌花色('' / '♠' / '♥' / '♣' / '♦') */
 function lastSuit(state: GameState): string {

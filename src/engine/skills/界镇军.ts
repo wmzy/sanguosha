@@ -44,9 +44,16 @@ import type {
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, defineConfirmAction, optionOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  defineConfirmAction,
+  optionOf,
+} from '../util/skillRuntime';
 import { totalCardCount, equipmentCardIds } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 import { askPickTargetCardMany } from '../flows/pick-card-panel';
@@ -85,15 +92,11 @@ interface ZhunPendingPrompt {
   maxTotal?: number;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '准备阶段,弃置一名角色X张牌(X为其手牌数减体力值且至少为1),然后选择:1.你弃置等量非装备牌数的牌;2.结束阶段其摸等量非装备牌数的牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '准备阶段,弃置一名角色X张牌(X为其手牌数减体力值且至少为1),然后选择:1.你弃置等量非装备牌数的牌;2.结束阶段其摸等量非装备牌数的牌',
+});
 
 /** 计算镇军 X 值:target.hand.length - target.health,最小 1 */
 function computeX(target: { hand: string[]; health: number }): number {
@@ -110,19 +113,14 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:统一处理四种询问(发动/选目标/选牌/选项/选自己牌) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [RT_ASK_USE, RT_ASK_TARGET, RT_ASK_CARDS, RT_ASK_OPTION, RT_ASK_OWN],
-        { mismatchError: '当前不是界镇军回应' },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [RT_ASK_USE, RT_ASK_TARGET, RT_ASK_CARDS, RT_ASK_OPTION, RT_ASK_OWN],
+    checkOptions: { mismatchError: '当前不是界镇军回应' },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === RT_ASK_USE) {
@@ -188,8 +186,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (new Set(cardIds).size !== cardIds.length) return '不能重复选牌';
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 准备阶段 after-hook:界镇军主流程 ──
   registerAfterHook(state, skill.id, ownerId, '阶段开始', async (ctx) => {
@@ -215,11 +212,8 @@ export function onInit(skill: Skill, state: GameState) {
 
     try {
       // ── 1. 询问发动 ──
-      const useConfirmed = await askConfirm(ctx.state, RT_ASK_USE, ownerId, {
+      const useConfirmed = await askActivationConfirm(ctx.state, RT_ASK_USE, ownerId, {
         title: '是否发动镇军?(弃置一名角色X张牌,X为其手牌数减体力值且至少为1)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (useConfirmed !== true) {

@@ -28,7 +28,14 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, askChooseTarget, askMandatoryCardChoice, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  askConfirm,
+  askChooseTarget,
+  askMandatoryCardChoice,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { KONGSHENG_CARDS_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -54,15 +61,11 @@ function kongshengCount(state: GameState, player: number): number {
   );
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '良姻',
-    description:
-      '每回合首次有牌移出/移入游戏后,你可以与一名其他角色各摸/弃置一张牌,然后可令其中一名手牌数为X的角色回复1点体力(X为箜声牌数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '良姻',
+  description:
+    '每回合首次有牌移出/移入游戏后,你可以与一名其他角色各摸/弃置一张牌,然后可令其中一名手牌数为X的角色回复1点体力(X为箜声牌数)',
+});
 
 /** 良姻触发主逻辑:询问发动 → 选目标 → 选摸弃 → 执行 → 选回血。 */
 async function performLiangyin(
@@ -76,11 +79,8 @@ async function performLiangyin(
   const x = kongshengCount(state, ownerId);
 
   // 1) 是否发动
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: `是否发动良姻?(与一名其他角色各摸/弃一张牌,X=${x})`,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.skillDecision,
   });
   if (!confirmed) {

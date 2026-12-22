@@ -19,18 +19,15 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { DEFAULT_SKILLS } from '../atoms/选将';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const DEFAULT_SKILLS_SET = new Set<string>(DEFAULT_SKILLS);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '断肠',
-    description: '杀死你的角色立即失去所有技能直到游戏结束(装备仍生效)',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '断肠',
+  description: '杀死你的角色立即失去所有技能直到游戏结束(装备仍生效)',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

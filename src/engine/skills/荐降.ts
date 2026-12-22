@@ -11,30 +11,26 @@
 // 关键点:
 //   - 一个 respond action 按 requestType 分支(confirm / choose),避免 actionKey 冲突。
 //   - 时序:成目标后(荐降)先于 生效前/询问闪,故 confirm 在闪之前回应。
-import type {
-  FrontendAPI,
-  GameView,
-  GameState,
-  Json,
-  Skill,
-} from '../types';
+import type { FrontendAPI, GameView, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType, askConfirm, defineConfirmAction, firstTargetOf } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+  defineConfirmAction,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '荐降/confirm';
 const CHOOSE_RT = '荐降/choose';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '荐降',
-    description: '当你成为其他角色使用牌的目标后，你可以令手牌数最少的一名角色摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '荐降',
+  description: '当你成为其他角色使用牌的目标后，你可以令手牌数最少的一名角色摸一张牌',
+});
 
 /** 全场存活角色中手牌数最少者(含自己);返回候选座次数组 */
 function minHandPlayers(state: GameState): number[] {
@@ -57,18 +53,13 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 confirm / choose 两种询问
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>): string | null => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_RT], {
-        mismatchError: '当前不是荐降询问',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是荐降询问',
     },
-    async () => {},
-  );
+    validate: () => null,
+  });
 
   // 成为目标后:自己成为其他角色使用牌的目标 → 可选令最少手牌者摸一张
   registerAfterHook(state, skill.id, ownerId, '成为目标后', async (ctx) => {
@@ -77,11 +68,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!ctx.state.players[ownerId]?.alive) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '荐降:是否令手牌数最少的一名角色摸一张牌?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

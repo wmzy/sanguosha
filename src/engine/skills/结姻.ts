@@ -16,19 +16,18 @@ import type { GameState, FrontendAPI, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { usedThisTurn, markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import { getGender } from '../data/character-meta';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '结姻',
-    description: '出牌阶段限一次,弃两张手牌,令你与一名已受伤的男性角色各回复1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '结姻',
+  description: '出牌阶段限一次,弃两张手牌,令你与一名已受伤的男性角色各回复1点体力',
+});
 
 /** 结姻目标合法性(引擎 validate 与 mount targetFilter 同源):存活 + 已受伤 + 男性。 */
 export function isJieyinTarget(
@@ -71,10 +70,9 @@ function resolveParams(
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, params: Record<string, Json>) => {
       // 通用合法条件:自己回合 + 出牌阶段 + 无阻塞 pending

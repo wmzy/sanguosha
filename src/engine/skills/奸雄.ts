@@ -17,7 +17,13 @@
 import type { FrontendAPI, GameState, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, effectiveCardId, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+  effectiveCardId,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const WANTCARD_KEY = '奸雄/wantCard';
@@ -37,14 +43,10 @@ export function createJianxiongSkill(opts: JianxiongOptions) {
   const SKILL_ID = opts.skillId;
   const { chooseRt, drawOne } = opts;
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: SKILL_ID,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: SKILL_ID,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;

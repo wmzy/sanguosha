@@ -25,8 +25,12 @@
 //   - 仅在仍位于弃牌堆的牌中选取(防御性:理论上不会有牌被中途移走)。
 //   - 自己不存活则不触发;目标(弃牌者)死亡仍可正常结算(牌已入弃牌堆)。
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+} from '../util/skillRuntime';
 import { runGuzhengFlow } from './固政';
 import type { SkillModule } from '../types';
 
@@ -49,15 +53,10 @@ function clearPhaseVars(state: GameState): void {
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '每阶段限一次,其他角色≥2张牌因弃置置入弃牌堆后,可将其中一张交给该角色,然后可获其余',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description: '每阶段限一次,其他角色≥2张牌因弃置置入弃牌堆后,可将其中一张交给该角色,然后可获其余',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -102,22 +101,13 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond action:处理 确认 / 选牌 / 获其余 三步回应(按当前 pending requestType 分支)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [CONFIRM_REQUEST, PICK_REQUEST, REST_REQUEST],
-        {
-          wrongTypeError: '当前不是界固政窗口',
-          mismatchError: '当前不是界固政窗口',
-        },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_REQUEST, PICK_REQUEST, REST_REQUEST],
+    checkOptions: {
+      wrongTypeError: '当前不是界固政窗口',
+      mismatchError: '当前不是界固政窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       if (rt === CONFIRM_REQUEST || rt === REST_REQUEST) {
         // 确认/不确认都接受
@@ -128,8 +118,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (typeof cardId !== 'string') return '需要选择一张牌';
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

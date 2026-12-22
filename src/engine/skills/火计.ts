@@ -7,7 +7,7 @@
 // 五件套由 skillRuntime 工厂统一实现(仅手牌来源 + 红牌谓词 + 默认出牌时机)。
 import type { Card, FrontendAPI, GameView, GameState, Skill, SkillModule } from '../types';
 import { defaultPlayActive } from '../rules/action-active';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   type TransformActionOptions,
@@ -41,14 +41,10 @@ const OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '火计',
-    description: '你可以将一张红色手牌当【火攻】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '火计',
+  description: '你可以将一张红色手牌当【火攻】使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   // transform action:把红色手牌转化为影子"火攻"。作为 preceding 在 火攻.use 之前执行。

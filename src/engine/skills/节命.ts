@@ -9,49 +9,38 @@
 //   - 补牌数 = X - 目标.hand.length,≤0 则不摸(但技能仍算发动)
 //   - 目标可选任意存活角色,包括自己
 //   - 每点伤害触发一次(官方"当你受到1点伤害后"):受到 N 点伤害 → N 次独立询问
-import type {
-  FrontendAPI,
-  GameState,
-  GameView,
-  Json,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { FrontendAPI, GameState, GameView, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { requireRequestType, askConfirm, askChooseTarget, defineConfirmAction } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  createSkillFactory,
+  askChooseTarget,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { JIEMING_TARGET_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '节命/confirm';
 const TARGET_RT = JIEMING_TARGET_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '节命',
-    description: '受到伤害后,令一名角色将手牌摸至其体力上限(最多5张)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '节命',
+  description: '受到伤害后,令一名角色将手牌摸至其体力上限(最多5张)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:荀彧回应节命的确认 + 目标选择 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>) => {
-      return requireRequestType(st, ownerId, [CONFIRM_RT, TARGET_RT], {
-        mismatchError: '当前不是节命询问',
-      }).error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, TARGET_RT],
+    checkOptions: {
+      mismatchError: '当前不是节命询问',
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
-  );
+    validate: () => null,
+  });
 
   // ── 伤害结算结束后(时机8):挂在濒死检查(时机7)之后。
   //     标版节命无"死亡时"条款,故荀彧因伤害死亡(无人救)时此处 alive=false → 不触发。
@@ -68,11 +57,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (!ctx.state.players[ownerId]?.alive) break;
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: '是否发动节命?(令一名角色将手牌摸至体力上限)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!confirmed) continue; // 本次不发动,继续下一次(每点独立可选)

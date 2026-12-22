@@ -31,8 +31,18 @@ import type {
   SkillModule,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askChooseTarget, askConfirm, askResponse, cardIdsOf, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askChooseTarget,
+  askConfirm,
+  askResponse,
+  cardIdsOf,
+  normalizeCardIds,
+} from '../util/skillRuntime';
 import { lostHealth } from '../util/player-query';
 import { mijiPendingKey, getMijiPending } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -48,33 +58,24 @@ const GIVE_CONFIRM_RT = '界秘计/giveConfirm'; // 是否分发
 const GIVE_TARGET_RT = '界秘计/giveTarget'; // 选目标
 const GIVE_CARDS_RT = '界秘计/giveCards'; // 选 0..X 张手牌
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '结束阶段,你可以摸X张牌(X为你已损失的体力值),然后你可以交给其他角色至多X张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '结束阶段,你可以摸X张牌(X为你已损失的体力值),然后你可以交给其他角色至多X张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:单一 action 按 requestType 分支(只 owner 触发,无需跨座次) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [CONFIRM_RT, GIVE_CONFIRM_RT, GIVE_TARGET_RT, GIVE_CARDS_RT],
-        { mismatchError: '当前不是秘计询问' },
-      );
-      if (check.error) return check.error;
+    // execute 无效果:选定的分发牌由 dispatch 写入等待型 atom 的 result,回合结束 hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, GIVE_CONFIRM_RT, GIVE_TARGET_RT, GIVE_CARDS_RT],
+    checkOptions: { mismatchError: '当前不是秘计询问' },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === CONFIRM_RT || rt === GIVE_CONFIRM_RT) {
@@ -102,9 +103,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return '当前不是秘计询问';
     },
-    // execute 无效果:选定的分发牌由 dispatch 写入等待型 atom 的 result,回合结束 hook 直接读
-    async () => {},
-  );
+  });
 
   // ── 阶段开始(回合结束) after-hook:秘计主逻辑 ───────────────
   registerAfterHook(
@@ -152,11 +151,8 @@ async function runMijiOnce(
 
   // 1) (可选)发动确认
   if (askActivate) {
-    const activated = await askConfirm(state, CONFIRM_RT, ownerId, {
+    const activated = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
       title: `秘计:是否摸 ${x} 张牌(X=已损失体力)?然后可交给其他角色至多 ${x} 张牌`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!activated) {

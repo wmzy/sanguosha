@@ -48,12 +48,19 @@ import type {
 import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
 import { registerCardInvalidation } from '../core/card-invalidation';
-import { registerAction, registerAfterHook, registerBeforeHook } from '../core/skill';
+import { registerAfterHook, registerBeforeHook } from '../core/skill';
 import { isDelayedTrick } from '../data/card-meta';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { mijiPendingKey } from '../rules/vars-keys';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { requireRequestType, askConfirm, confirmResultOf, defineConfirmAction } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  confirmResultOf,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const _SKILL_ID = '界贞烈';
@@ -129,11 +136,8 @@ async function runZhenlie(
   sourceId: number,
 ): Promise<void> {
   // 1) 发动确认
-  const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+  const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
     title: '是否发动贞烈?(失去1点体力令此牌对你无效,然后二选一)',
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.skillDecision,
   });
   if (confirmed !== true) return;
@@ -181,15 +185,11 @@ async function runZhenlie(
   }
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '成为其他角色杀或普通锦囊的目标后,可失1体力令此牌对你无效,然后二选一:获得使用者一张牌或本回合结束阶段发动一次秘计',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '成为其他角色杀或普通锦囊的目标后,可失1体力令此牌对你无效,然后二选一:获得使用者一张牌或本回合结束阶段发动一次秘计',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -198,16 +198,16 @@ export function onInit(skill: Skill, state: GameState) {
   //   CONFIRM_RT  → 结果经等待型 atom result 传递
   //   CHOOSE_RT   → 结果经等待型 atom result 传递
   //   PICK_RT     → 结果同样经等待型 atom result 传递
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, CHOOSE_RT, PICK_RT], {
-        mismatchError: '当前不是贞烈回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, CHOOSE_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是贞烈回应',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT || rt === CHOOSE_RT) {
         // confirm:接受 choice/confirmed 布尔
@@ -219,8 +219,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 成为目标 after:杀/决斗 触发点 ─────────────────────────
   registerAfterHook(state, skill.id, ownerId, '成为目标', async (ctx) => {

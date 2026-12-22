@@ -50,7 +50,7 @@ import type { ActionEntry } from '../types';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { viewCanAttack } from '../rules/viewDistance';
 import { mutateCard } from '../core/card-map';
-import {
+import { createSkillFactory,
   mountTransformAction,
   registerTransformAction,
   type TransformActionOptions,
@@ -61,16 +61,11 @@ const DISPLAY_NAME = '禁酒';
 /** 影子卡固定点数:K(界版官方逐字"视为点数K的【杀】")。 */
 const SHADOW_RANK = 'K';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技:你的【酒】视为点数K的【杀】;其他角色不能于你的回合使用【酒】',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '锁定技:你的【酒】视为点数K的【杀】;其他角色不能于你的回合使用【酒】',
+  isLocked: true,
+});
 
 /** 保存被 wrap 的原始 酒:pid:respond entry,供卸载时恢复。
  *  state-bound WeakMap,key=GameState,value=Map<pid, originalEntry>。 */

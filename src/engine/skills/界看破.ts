@@ -29,21 +29,17 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
 import { runUseFlow } from '../flows/use-card';
-import {
+import { createSkillFactory,
   mountTransformAction,
   registerTransformAction,
 } from '../util/skillRuntime';
 import { nullifyRespondValidate } from './cards/无懈可击';
 import { createKanpoOptions } from './看破';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界看破',
-    description: '你可以将一张黑色牌当【无懈可击】使用;你的【无懈可击】不能被响应',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界看破',
+  description: '你可以将一张黑色牌当【无懈可击】使用;你的【无懈可击】不能被响应',
+});
 
 // OPTIONS 由 看破.ts 的 createKanpoOptions 共享工厂生成(无懈窗口守卫/黑牌
 // cardFilter/activeWhen 前导与标版逐字共享);界版差异:黑色牌含装备区

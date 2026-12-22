@@ -26,13 +26,25 @@ import type {
   SkillModule,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { instantiateSkill } from './lifecycle';
 import { hasSkillModule } from './registry';
 import { validatePickZoneParams } from './cards/_pickPanel';
 import { fieldCardIds, moveFieldCard } from '../flows/field-card';
 import { askPickTargetCard } from '../flows/pick-card-panel';
-import { askConfirm, blockedByOtherPending, firstCardIdOf, firstTargetOf, defineConfirmAction, shadowCardId, hasNullifyWindow, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  blockedByOtherPending,
+  firstCardIdOf,
+  firstTargetOf,
+  defineConfirmAction,
+  shadowCardId,
+  hasNullifyWindow,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 // ── 效果①:装备→无懈可击 转化(影子 id/广播窗口判据走 skillRuntime 共享 helper) ──
@@ -50,15 +62,10 @@ const DEST_PLAYER_RT = '解围/dest-player';
 /** 重入保护:效果②交互进行中时设为 true,防止嵌套触发 */
 const MOVING_FLAG = '解围/moving';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '解围',
-    description:
-      '装备区的一张牌当无懈可击使用;武将牌从背面翻至正面时可弃置一张牌移动场上的一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '解围',
+  description: '装备区的一张牌当无懈可击使用;武将牌从背面翻至正面时可弃置一张牌移动场上的一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -66,80 +73,74 @@ export function onInit(skill: Skill, state: GameState) {
   // ════════════════════════════════════════════════════════════
   // 效果①:transform action — 装备区牌 → 影子无懈可击
   // ════════════════════════════════════════════════════════════
-  registerAction(state,
-  skill.id,
-  ownerId, 'transform', (state: GameState, params: Record<string, Json>) => {
-    // 解围不受自己回合限制(无懈可击任意时机可打)
-    const self = state.players[ownerId];
-    if (!self?.alive) return '玩家不存在或已死亡';
-    const cardId = params.cardId as string;
-    const cardIdOk = typeof cardId === 'string';
-    const card = cardIdOk ? state.cardMap[cardId] : undefined;
-    // 只接受装备区的牌(官方:「装备区里的牌当【无懈可击】使用」)
-    const isEquip = !!card && card.type === '装备牌';
-    const cardInEquip = cardIdOk && Object.values(self.equipment).some((id) => id === cardId);
-    // 必须存在无懈可击窗口
-    const hasWindow = hasNullifyWindow(state, ownerId);
-    // 无其他阻塞型 pending(无懈窗口本身允许)
-    const blockedByOther = blockedByOtherPending(state);
-    const ok = isEquip && cardInEquip && hasWindow && !blockedByOther;
-    return ok ? null : '现在不能使用解围';
-  },
-  async (state: GameState, params: Record<string, Json>) => {
-    const cardId = params.cardId as string;
-    const shadowId = shadowIdOf(cardId);
-    const self = state.players[ownerId];
-    // 装备区的装备牌:先移除装备技能(若有),再卸下到手牌(产生 ViewEvent),
-    // 再走「当作」(当作要求牌在手牌)。
-    const equipSlotEntry = Object.entries(self.equipment).find(([, id]) => id === cardId);
-    if (equipSlotEntry) {
-      const slot = equipSlotEntry[0] as EquipSlot;
-      // 移除装备自带技能(与 装备通用 一致,卸下 atom 不自动移除技能)
-      const card = state.cardMap[cardId];
-      if (card?.name && hasSkillModule(card.name)) {
-        await applyAtom(state, { type: '移除技能', player: ownerId, skillId: card.name });
+  registerSkillAction(
+    state,
+    skill,
+    'transform',
+    (state: GameState, params: Record<string, Json>) => {
+      // 解围不受自己回合限制(无懈可击任意时机可打)
+      const self = state.players[ownerId];
+      if (!self?.alive) return '玩家不存在或已死亡';
+      const cardId = params.cardId as string;
+      const cardIdOk = typeof cardId === 'string';
+      const card = cardIdOk ? state.cardMap[cardId] : undefined;
+      // 只接受装备区的牌(官方:「装备区里的牌当【无懈可击】使用」)
+      const isEquip = !!card && card.type === '装备牌';
+      const cardInEquip = cardIdOk && Object.values(self.equipment).some((id) => id === cardId);
+      // 必须存在无懈可击窗口
+      const hasWindow = hasNullifyWindow(state, ownerId);
+      // 无其他阻塞型 pending(无懈窗口本身允许)
+      const blockedByOther = blockedByOtherPending(state);
+      const ok = isEquip && cardInEquip && hasWindow && !blockedByOther;
+      return ok ? null : '现在不能使用解围';
+    },
+    async (state: GameState, params: Record<string, Json>) => {
+      const cardId = params.cardId as string;
+      const shadowId = shadowIdOf(cardId);
+      const self = state.players[ownerId];
+      // 装备区的装备牌:先移除装备技能(若有),再卸下到手牌(产生 ViewEvent),
+      // 再走「当作」(当作要求牌在手牌)。
+      const equipSlotEntry = Object.entries(self.equipment).find(([, id]) => id === cardId);
+      if (equipSlotEntry) {
+        const slot = equipSlotEntry[0] as EquipSlot;
+        // 移除装备自带技能(与 装备通用 一致,卸下 atom 不自动移除技能)
+        const card = state.cardMap[cardId];
+        if (card?.name && hasSkillModule(card.name)) {
+          await applyAtom(state, { type: '移除技能', player: ownerId, skillId: card.name });
+        }
+        await applyAtom(state, { type: '卸下', player: ownerId, slot });
       }
-      await applyAtom(state, { type: '卸下', player: ownerId, slot });
-    }
-    // 通过「当作」atom 走完整 pipeline(产生 ViewEvent,保证 processedView 同步)
-    await applyAtom(state, {
-      type: '当作',
-      player: ownerId,
-      cardIds: [cardId],
-      shadowId,
-      outputName: '无懈可击',
-    });
-  },
-  // rollback 只做快照覆盖不到的非 state 副作用:execute 的 移除技能 卸载了装备自带技能
-  // (注册表在 state 之外,快照还原不到),此处重新 instantiateSkill 挂回该装备技能。
-  // 状态恢复(影子卡/手牌/装备槽位/距离 vars/player.skills)全部交给 dispatch 的
-  // restoreState 快照(core/rollback.ts),本回调不改 state 字段。
-  async (state: GameState, params: Record<string, Json>): Promise<void> => {
-    const cardId = params.cardId as string;
-    const card = state.cardMap[cardId];
-    const self = state.players[ownerId];
-    // 仅当 execute 确实卸载过该装备技能(移除技能 让 skills 不再含 card.name)才重挂。
-    if (card?.name && hasSkillModule(card.name) && !self?.skills.includes(card.name)) {
-      await instantiateSkill(state, card.name, ownerId);
-    }
-  },);
+      // 通过「当作」atom 走完整 pipeline(产生 ViewEvent,保证 processedView 同步)
+      await applyAtom(state, {
+        type: '当作',
+        player: ownerId,
+        cardIds: [cardId],
+        shadowId,
+        outputName: '无懈可击',
+      });
+    },
+    // rollback 只做快照覆盖不到的非 state 副作用:execute 的 移除技能 卸载了装备自带技能
+    // (注册表在 state 之外,快照还原不到),此处重新 instantiateSkill 挂回该装备技能。
+    // 状态恢复(影子卡/手牌/装备槽位/距离 vars/player.skills)全部交给 dispatch 的
+    // restoreState 快照(core/rollback.ts),本回调不改 state 字段。
+    async (state: GameState, params: Record<string, Json>): Promise<void> => {
+      const cardId = params.cardId as string;
+      const card = state.cardMap[cardId];
+      const self = state.players[ownerId];
+      // 仅当 execute 确实卸载过该装备技能(移除技能 让 skills 不再含 card.name)才重挂。
+      if (card?.name && hasSkillModule(card.name) && !self?.skills.includes(card.name)) {
+        await instantiateSkill(state, card.name, ownerId);
+      }
+    },
+  );
 
   // ════════════════════════════════════════════════════════════
   // 效果②:respond — 翻回正面后多步交互的回应处理
   // ════════════════════════════════════════════════════════════
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [CONFIRM_RT, DISCARD_RT, SOURCE_PLAYER_RT, SOURCE_CARD_RT, DEST_PLAYER_RT],
-        { mismatchError: '当前不是解围询问' },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, DISCARD_RT, SOURCE_PLAYER_RT, SOURCE_CARD_RT, DEST_PLAYER_RT],
+    checkOptions: { mismatchError: '当前不是解围询问' },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       // 选源牌面板参数校验(同过河拆桥/顺手牵羊 respond;面板候选校验由
       // askPickTargetCard 的 equipment/judge/hand 解析兜底)
@@ -149,8 +150,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ═════════════════════════════════════════════════════════════
   // 效果②:翻面后 after-hook — 翻回正面触发(官方:「当你从背面翻至正面时」)
@@ -177,11 +177,8 @@ export function onInit(skill: Skill, state: GameState) {
     ctx.state.localVars[MOVING_FLAG] = true;
     try {
       // 步骤 1:确认是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: '解围:是否弃置一张牌移动场上的一张牌?',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;

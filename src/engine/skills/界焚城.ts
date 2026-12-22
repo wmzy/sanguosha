@@ -40,9 +40,16 @@ import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerAction } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType, engineCanPlayNowReason, registerRespondForAllSeats, defineConfirmAction, pollSeats } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  requireRequestType,
+  engineCanPlayNowReason,
+  registerRespondForAllSeats,
+  defineConfirmAction,
+  pollSeats,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界焚城';
@@ -56,15 +63,10 @@ const DISCARD_RT = '界焚城/弃牌';
 /** 当前"上家弃牌数"——放在 turn.vars 让所有目标共享读 */
 const LASTCOUNT_KEY = '界焚城/lastCount';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '限定技:选一名其他角色开始,所有其他角色依次弃比上家多的牌或受你造成的2点火焰伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '限定技:选一名其他角色开始,所有其他角色依次弃比上家多的牌或受你造成的2点火焰伤害',
+});
 
 /** 当前回合的上家弃牌数(默认 0) */
 function lastCount(st: GameState): number {
@@ -76,10 +78,9 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use(李儒主动发动)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, _params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);

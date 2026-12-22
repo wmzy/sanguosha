@@ -16,20 +16,21 @@
 import type { GameState, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { NON_DELAY_TRICK_NAMES } from './cards/non-delay-tricks';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '集智/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '集智',
-    description: '被动技:使用非延时锦囊牌时,你可以摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '集智',
+  description: '被动技:使用非延时锦囊牌时,你可以摸一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

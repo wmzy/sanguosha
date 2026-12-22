@@ -15,21 +15,22 @@ import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
-import { askConfirm, defineConfirmAction, registerChoiceRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+  registerChoiceRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '勤学/choose';
 const AWAKENED_KEY = '勤学/awakened';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '勤学',
-    description:
-      '觉醒技:准备或结束阶段,若手牌数比体力值多2或更多,减1体力上限,回复1体力或摸2牌,然后获得"攻心"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '勤学',
+  description:
+    '觉醒技:准备或结束阶段,若手牌数比体力值多2或更多,减1体力上限,回复1体力或摸2牌,然后获得"攻心"',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

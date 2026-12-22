@@ -6,16 +6,17 @@
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
-import { requireRequestType } from '../util/skillRuntime';
+import { createSkillFactory, requireRequestType } from '../util/skillRuntime';
 import { instantiateSkill, unloadSkillInstance } from './lifecycle';
 import { DEFAULT_SKILLS } from '../atoms/选将';
 import { hasSkillModule } from './registry';
 import { runDeathFlow, runDyingFlow } from '../flows/death';
 import { DEATH_KILLER_KEY } from '../rules/vars-keys';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '系统规则', description: '引擎级规则(判定清理/技能生命周期/濒死)' };
-}
+export const createSkill = createSkillFactory({
+  name: '系统规则',
+  description: '引擎级规则(判定清理/技能生命周期/濒死)',
+});
 
 // ── 选将/弃牌 respond action:注册到具体玩家座次 ──
 // 选将和弃牌 respond 是每个玩家的操作入口,注册到 (系统规则, 座次, actionType),

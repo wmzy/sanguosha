@@ -60,7 +60,7 @@ import type {
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { clearConcealedSource, setConcealedSource } from '../core/face-down';
-import { registerAction, declareAlternativeResponse } from '../core/skill';
+import { declareAlternativeResponse } from '../core/skill';
 import { canSlash } from '../rules/slash-quota';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import {
@@ -74,7 +74,16 @@ import {
 import { viewCanAttack } from '../rules/viewDistance';
 import { viewCanSlash } from '../rules/action-active';
 import { USE_ACTION_PREFIX } from '../util/declaredActionType';
-import { registerRespondForAllSeats, engineCanPlayNowReason, viewAskedDodge, defineConfirmAction, pollSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  registerRespondForAllSeats,
+  engineCanPlayNowReason,
+  viewAskedDodge,
+  defineConfirmAction,
+  pollSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
 import { canUseSlash } from './cards/杀';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -88,14 +97,10 @@ const ACTIVE_DECLARATIONS = ['杀', '桃', '酒'] as const;
 
 type ActiveDeclaration = (typeof ACTIVE_DECLARATIONS)[number];
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '蛊惑',
-    description: '每回合限一次,扣置一张手牌声明为基本牌(杀/闪/桃/酒)使用或打出;其他角色可质疑',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '蛊惑',
+  description: '每回合限一次,扣置一张手牌声明为基本牌(杀/闪/桃/酒)使用或打出;其他角色可质疑',
+});
 
 /** 蛊惑-杀 生效后的杀结算:复用 runVirtualSlash(时机 atom 序列与实体杀一致——
  *  指定目标/成为目标/检测有效性/询问闪(经 promptCancel 统一闪清理)/被抵消/
@@ -285,10 +290,9 @@ export function registerGuEntries(
   // params —— 旧实现要求 params.declaredName,而浏览器/无头客户端都构造不出它,整条主动
   // 使用路径在真实客户端不可达(按钮点了没反应 / AI 枚举不出)。
   const registerDeclaredUse = (declaredName: ActiveDeclaration): void => {
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       `${USE_ACTION_PREFIX}${declaredName}`,
       (st: GameState, params: Record<string, Json>): string | null => {
         const playError = engineCanPlayNowReason(st, ownerId);
@@ -355,10 +359,9 @@ export function registerGuEntries(
     declaredName: '闪' | '桃',
     onSuccess: (st: GameState, from: number, downCard: string) => Promise<void> | void,
   ): void => {
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       actionKind,
       (st: GameState, params: Record<string, Json>): string | null => {
         const slot = st.pendingSlots.get(ownerId);

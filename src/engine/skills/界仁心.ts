@@ -32,8 +32,16 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, askResponse, defineConfirmAction, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askResponse,
+  defineConfirmAction,
+  firstCardIdOf,
+} from '../util/skillRuntime';
 import { EQUIP_SLOTS } from '../util/equip-slot';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -61,29 +69,26 @@ function listEquipmentChoices(state: GameState, ownerId: number): string[] {
   return result;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '其他角色进入濒死时,可弃置一张装备牌并翻面,令其回复至1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '其他角色进入濒死时,可弃置一张装备牌并翻面,令其回复至1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 确认发动 + 选装备牌 两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, ['界仁心/confirm', '界仁心/selectCard'], {
-        mismatchError: '当前不是仁心询问',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:所选装备牌由 dispatch 写入等待型 atom 的 result,hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: ['界仁心/confirm', '界仁心/selectCard'],
+    checkOptions: {
+      mismatchError: '当前不是仁心询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === '界仁心/selectCard') {
@@ -94,9 +99,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:所选装备牌由 dispatch 写入等待型 atom 的 result,hook 直接读
-    async () => {},
-  );
+  });
 
   // ── 陷入濒死 after:其他角色濒死,询问是否发动仁心 ──
   registerAfterHook(state, skill.id, ownerId, '陷入濒死', async (ctx) => {
@@ -115,11 +118,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (choices.length === 0) return;
 
     // 询问是否发动
-    const confirmed = await askConfirm(ctx.state, '界仁心/confirm', ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, '界仁心/confirm', ownerId, {
       title: `仁心:是否弃置一张装备牌并翻面,令 ${targetPlayer.name} 回复至1点体力?`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

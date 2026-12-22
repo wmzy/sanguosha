@@ -39,7 +39,15 @@ import { applyAtom } from '../core/apply'
 import { pushFrame, popFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askConfirm, currentRequestType, defineConfirmAction, registerOnDamagedAsTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  currentRequestType,
+  defineConfirmAction,
+  registerOnDamagedAsTarget,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_ID = '界恩怨';
@@ -55,15 +63,10 @@ const RT_B_CONFIRM = `${SKILL_ID}/bConfirm`; // 法正 confirm B
 const RT_B_SOURCE = `${SKILL_ID}/bSource`; // 来源 confirm 选交牌/失体力
 const RT_B_CARD = `${SKILL_ID}/bCard`; // 来源 useCard 选红牌
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '获得一名其他角色≥2张牌后可令其摸1张;受到1点伤害后令来源选:交红色手牌或失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '获得一名其他角色≥2张牌后可令其摸1张;受到1点伤害后令来源选:交红色手牌或失去1点体力',
+});
 
 /** 获得计数 key(per source) */
 function gainCountKey(from: number): string {

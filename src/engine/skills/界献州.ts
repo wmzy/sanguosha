@@ -25,15 +25,12 @@ import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
-import {
-  registerAction,
-} from '../core/skill';
 import { hasSkillModule } from './registry';
 import { inAttackRange } from '../rules/distance';
 import { viewCanAttack } from '../rules/viewDistance';
 import { defaultPlayActive } from '../rules/action-active';
 import type { SkillModule } from '../types';
-import {
+import { registerSkillAction, createSkillFactory,
   askConfirm,
   askResponse,
   defineConfirmAction,
@@ -56,15 +53,11 @@ const TARGETS_RT = `${SKILL_ID}/targets`;
 /** localVars:X(交出牌数,供 TARGETS_RT validate 上限校验) */
 const COUNT_KEY = `${SKILL_ID}/X`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '限定技:出牌阶段将你装备区所有牌交给一名其他角色,其选择令你回复X点体力或对其攻击范围内至多X名角色各造成1点伤害(X为装备数)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '限定技:出牌阶段将你装备区所有牌交给一名其他角色,其选择令你回复X点体力或对其攻击范围内至多X名角色各造成1点伤害(X为装备数)',
+});
 
 /** 玩家装备区所有 cardId(已填充槽位)。 */
 function equippedCardIds(state: GameState, playerId: number): string[] {
@@ -81,10 +74,9 @@ export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── use action:owner 发动献州 ──────────────────────────
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -108,73 +100,73 @@ export function onInit(skill: Skill, state: GameState): void {
       await pushFrame(st, SKILL_ID, from, { ...params });
 
       try {
-      // ── 1. 把装备区所有牌交给 target ──
-      const cardIds = equippedCardIds(st, from);
-      const X = cardIds.length;
-      // 逐张:移除装备技能(若有)+ 卸下(回手)
-      for (const cardId of cardIds) {
-        const card = st.cardMap[cardId];
-        const slot = EQUIP_SLOTS.find((s) => st.players[from].equipment[s] === cardId);
-        if (!slot) continue;
-        if (card?.name && hasSkillModule(card.name)) {
-          await applyAtom(st, { type: '移除技能', player: from, skillId: card.name });
+        // ── 1. 把装备区所有牌交给 target ──
+        const cardIds = equippedCardIds(st, from);
+        const X = cardIds.length;
+        // 逐张:移除装备技能(若有)+ 卸下(回手)
+        for (const cardId of cardIds) {
+          const card = st.cardMap[cardId];
+          const slot = EQUIP_SLOTS.find((s) => st.players[from].equipment[s] === cardId);
+          if (!slot) continue;
+          if (card?.name && hasSkillModule(card.name)) {
+            await applyAtom(st, { type: '移除技能', player: from, skillId: card.name });
+          }
+          await applyAtom(st, { type: '卸下', player: from, slot });
         }
-        await applyAtom(st, { type: '卸下', player: from, slot });
-      }
-      // 此时所有装备都已到 owner 手牌;再 给予 到 target
-      for (const cardId of cardIds) {
-        await applyAtom(st, { type: '给予', cardId, from, to: target });
-      }
-
-      // ── 2. 询问 target 选择回血/造伤 ──
-      st.localVars[COUNT_KEY] = X;
-
-      const heal = await askConfirm(st, OPTION_RT, target, {
-        title: `献州:${st.players[from]?.name ?? `P${from}`} 将 ${X} 张装备交给你。选择一项`,
-        description: `确认 = 令其回复 ${X} 点体力;取消 = 对你攻击范围内至多 ${X} 名角色各造成 1 点伤害`,
-        confirmLabel: `令其回复 ${X} 点体力`,
-        cancelLabel: `对至多 ${X} 名角色造伤`,
-        defaultChoice: false,
-        timeout: TIMEOUT_SEC.selectCardOrTarget,
-      });
-
-      if (heal) {
-        // ── 选项 1:owner 回复 X 点体力 ──
-        if (st.players[from]?.alive && X > 0) {
-          await applyAtom(st, { type: '回复体力', target: from, amount: X, source: target });
+        // 此时所有装备都已到 owner 手牌;再 给予 到 target
+        for (const cardId of cardIds) {
+          await applyAtom(st, { type: '给予', cardId, from, to: target });
         }
-      } else {
-        // ── 选项 2:target 选至多 X 名攻击范围内角色,各造 1 伤 ──
-        const targetsResult = await askResponse(st, TARGETS_RT, target, {
-          prompt: {
-            type: 'selectTarget',
-            title: `献州:选择至多 ${X} 名你攻击范围内的角色(对其各造成 1 点伤害)`,
-            description: '可放弃(选 0 名);伤害来源为你',
-            targetFilter: {
-              min: 0,
-              max: X,
-              filter: (view, t) => {
-                if (t === target) return false;
-                const tp = view.players.find((pl) => pl.index === t);
-                if (!tp || tp.alive === false) return false;
-                return viewCanAttack(view.players, target, t, undefined, { strict: true });
+
+        // ── 2. 询问 target 选择回血/造伤 ──
+        st.localVars[COUNT_KEY] = X;
+
+        const heal = await askConfirm(st, OPTION_RT, target, {
+          title: `献州:${st.players[from]?.name ?? `P${from}`} 将 ${X} 张装备交给你。选择一项`,
+          description: `确认 = 令其回复 ${X} 点体力;取消 = 对你攻击范围内至多 ${X} 名角色各造成 1 点伤害`,
+          confirmLabel: `令其回复 ${X} 点体力`,
+          cancelLabel: `对至多 ${X} 名角色造伤`,
+          defaultChoice: false,
+          timeout: TIMEOUT_SEC.selectCardOrTarget,
+        });
+
+        if (heal) {
+          // ── 选项 1:owner 回复 X 点体力 ──
+          if (st.players[from]?.alive && X > 0) {
+            await applyAtom(st, { type: '回复体力', target: from, amount: X, source: target });
+          }
+        } else {
+          // ── 选项 2:target 选至多 X 名攻击范围内角色,各造 1 伤 ──
+          const targetsResult = await askResponse(st, TARGETS_RT, target, {
+            prompt: {
+              type: 'selectTarget',
+              title: `献州:选择至多 ${X} 名你攻击范围内的角色(对其各造成 1 点伤害)`,
+              description: '可放弃(选 0 名);伤害来源为你',
+              targetFilter: {
+                min: 0,
+                max: X,
+                filter: (view, t) => {
+                  if (t === target) return false;
+                  const tp = view.players.find((pl) => pl.index === t);
+                  if (!tp || tp.alive === false) return false;
+                  return viewCanAttack(view.players, target, t, undefined, { strict: true });
+                },
               },
             },
-          },
-          defaultChoice: [],
-          timeout: TIMEOUT_SEC.respondDefault,
-        });
-        const targetsRaw = targetsResult?.targets;
-        const dmgTargets = Array.isArray(targetsRaw) ? (targetsRaw as number[]) : [];
-        for (const t of dmgTargets) {
-          if (!st.players[t]?.alive) continue;
-          // 后端权威校验:必须在 target 攻击范围内
-          if (!inAttackRange(st, target, t)) continue;
-          await runDamageFlow(st, target, t, 1);
+            defaultChoice: [],
+            timeout: TIMEOUT_SEC.respondDefault,
+          });
+          const targetsRaw = targetsResult?.targets;
+          const dmgTargets = Array.isArray(targetsRaw) ? (targetsRaw as number[]) : [];
+          for (const t of dmgTargets) {
+            if (!st.players[t]?.alive) continue;
+            // 后端权威校验:必须在 target 攻击范围内
+            if (!inAttackRange(st, target, t)) continue;
+            await runDamageFlow(st, target, t, 1);
+          }
         }
-      }
 
-      delete st.localVars[COUNT_KEY];
+        delete st.localVars[COUNT_KEY];
       } finally {
         await popFrame(st);
       }

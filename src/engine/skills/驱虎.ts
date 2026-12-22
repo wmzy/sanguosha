@@ -19,17 +19,14 @@ import { registerRankUseAction, defineRankUseAction } from '../flows/rank';
 import { activeUnlessUsedThisTurn } from '../rules/once-per-turn';
 import { registerAction } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
-import { requireRequestType } from '../util/skillRuntime';
+import { createSkillFactory, requireRequestType } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '驱虎',
-    description: '出牌阶段限一次,与一名角色拼点:赢则该角色对其攻击范围内另一角色造成1伤害,没赢则其对你造成1伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '驱虎',
+  description:
+    '出牌阶段限一次,与一名角色拼点:赢则该角色对其攻击范围内另一角色造成1伤害,没赢则其对你造成1伤害',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

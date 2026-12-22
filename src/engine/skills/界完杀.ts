@@ -36,6 +36,7 @@ import { applyAtom } from '../core/apply';
 import { registerSuppressionProvider } from '../core/skill-suppression';
 import { peachAskShouldCancel } from './完杀';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const _SKILL_ID = '界完杀';
 const DISPLAY_NAME = '完杀';
@@ -43,16 +44,12 @@ const DISPLAY_NAME = '完杀';
 /** 非锁定技失效 tag(由 SUPPRESSION_TAGS 识别,见 index.ts) */
 const SUPPRESSION_TAG = '完杀/非锁定技失效';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技,在你的回合内,只有你和处于濒死状态的角色才能使用【桃】;任意濒死结算中,除你和濒死者外其他角色的非锁定技失效',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '锁定技,在你的回合内,只有你和处于濒死状态的角色才能使用【桃】;任意濒死结算中,除你和濒死者外其他角色的非锁定技失效',
+  isLocked: true,
+});
 
 /** 当前是否有任意存活玩家处于濒死(health<=0 且 alive) */
 function anyoneDying(state: GameState): boolean {

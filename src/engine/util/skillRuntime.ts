@@ -8,8 +8,10 @@
 // 分组(见各子文件头部注释):
 //   transform.ts — 转化技五件套工厂(registerTransformAction/mountTransformAction)+
 //                  影子卡 id 构造/还原(shadowCardId/effectiveCardId);
-//   respond.ts   — pending 询问与 respond 样板(requireRequestType/registerConfirmRespond/
-//                  registerChoiceRespond/askConfirm/askResponse/askMandatoryCardChoice/
+//   define.ts    — 技能声明/动作注册样板(createSkillFactory/registerSkillAction);
+//   respond.ts   — pending 询问与 respond 样板(requireRequestType/registerSkillRespond/
+//                  registerConfirmRespond/registerChoiceRespond/askConfirm/
+//                  askActivationConfirm/askResponse/askMandatoryCardChoice/
 //                  currentRequestType/hasNullifyWindow/registerRespondForAllSeats);
 //   hooks.ts     — hook 守卫工厂(registerOnOwnSlashDodged/registerOnDamagedAsTarget/
 //                  registerPhaseStartHook/registerDamageBonusHook);
@@ -20,6 +22,7 @@
 //                  defineAction(defineConfirmAction);
 //   poll.ts      — 逆时针轮询 helper(pollSeats:逐座次询问的等待型编排样板)。
 export * from './skillRuntime/transform';
+export * from './skillRuntime/define';
 export * from './skillRuntime/respond';
 export * from './skillRuntime/hooks';
 export * from './skillRuntime/misc';

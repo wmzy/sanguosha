@@ -21,9 +21,9 @@
 import type { EquipSlot, FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { frameCards } from '../core/frame';
-import { registerAction, registerJudgeModifier } from '../core/skill';
+import { registerJudgeModifier } from '../core/skill';
 import { replaceJudgeCard } from '../flows/judge';
-import { requireRequestType } from '../util/skillRuntime';
+import { registerSkillRespond } from '../util/skillRuntime';
 import { equipSlotOf } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -72,16 +72,12 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
       }
 
       // ─── respond:选替换牌(或拒绝) ──────────────────────
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'respond',
-        (st: GameState, params: Record<string, Json>): string | null => {
-          const check = requireRequestType(st, ownerId, [opts.replaceRequestType], {
-            mismatchError: `当前不是${opts.promptName}询问`,
-          });
-          if (check.error) return check.error;
+      registerSkillRespond(state, skill, {
+        requestTypes: [opts.replaceRequestType],
+        checkOptions: {
+          mismatchError: `当前不是${opts.promptName}询问`,
+        },
+        validate: (st: GameState, params: Record<string, Json>): string | null => {
           // 若选择替换:cardId 必须在合法区域(标:手牌;界:手牌或装备区);拒绝则无额外要求
           // 浏览器/Headless 客户端对 useCard 型 pending 只发 {cardId}(无 choice),
           // 故 cardId 出现即视为发动意图;{choice:false}/{} 仍视为不发动。
@@ -96,8 +92,7 @@ export function createGuicaiSkill(opts: GuicaiOptions) {
           }
           return null;
         },
-        async () => {},
-      );
+      });
 
       // ─── 判定改判钩子:翻开判定牌后询问是否替换 ────────────
       registerJudgeModifier(state, skill.id, ownerId, async (ctx) => {

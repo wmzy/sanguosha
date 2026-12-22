@@ -7,11 +7,12 @@
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { runDetached } from '../core/run-tracker';
-import { registerAction, registerAfterHook, hasBlockingPending } from '../core/skill';
+import { registerAfterHook, hasBlockingPending } from '../core/skill';
 import { handLimit } from '../rules/hand-limit';
 import { isFaceDown, flipFaceUpAll } from '../flows/face-down';
 import { findNextAlive } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
+import { registerSkillAction, createSkillFactory } from '../util/skillRuntime';
 
 const PHASE_ORDER = ['准备', '判定', '摸牌', '出牌', '弃牌', '回合结束'] as const;
 
@@ -47,9 +48,10 @@ async function beginTurn(state: GameState, player: number): Promise<void> {
   await applyAtom(state, { type: '阶段结束', player: cur, phase: '准备' });
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '回合管理', description: '监听上家回合结束,自动开始自己的回合' };
-}
+export const createSkill = createSkillFactory({
+  name: '回合管理',
+  description: '监听上家回合结束,自动开始自己的回合',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -182,10 +184,9 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── 主动结束回合 ───
   // 合法条件:自己的出牌或弃牌阶段,且无 pending 挂起(须先回应询问)
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'end',
     (state: GameState, _params: Record<string, Json>) => {
       const myTurn = state.currentPlayerIndex === ownerId;
@@ -206,10 +207,9 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── 首次开局(由主公位玩家触发)───
   // 合法条件:主公位(ownerId===0 且 currentPlayerIndex===0),处于初始准备阶段,且无 pending
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'start',
     (state: GameState, _params: Record<string, Json>) => {
       const isLordSeat = ownerId === 0 && state.currentPlayerIndex === 0;

@@ -21,12 +21,19 @@
 // "交给一名角色"含自己(FAQ 明确)。
 import type { GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { peekTop } from '../core/deck';
 import { inAttackRange } from '../rules/distance';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { askChooseTarget, askConfirm, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askChooseTarget,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 请求回应 requestTypes */
@@ -34,32 +41,24 @@ const CONFIRM_RT = '涯角/confirm';
 const TARGET_RT = '涯角/target';
 const DISCARD_RT = '涯角/discard';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '涯角',
-    description:
-      '每当你于回合外使用或打出手牌时,你可以展示牌堆顶的一张牌,若这两张牌的类别相同,你可以将牌堆顶的一张牌交给一名角色;若不同,你可以弃置攻击范围内包含你的一名角色区域里的一张牌。',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '涯角',
+  description:
+    '每当你于回合外使用或打出手牌时,你可以展示牌堆顶的一张牌,若这两张牌的类别相同,你可以将牌堆顶的一张牌交给一名角色;若不同,你可以弃置攻击范围内包含你的一名角色区域里的一张牌。',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理涯角的三步询问(confirm / target / discard) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, TARGET_RT, DISCARD_RT], {
-        noSlotError: '当前不是涯角询问',
-        wrongTypeError: '当前不是涯角询问',
-        mismatchError: '当前不是涯角询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, TARGET_RT, DISCARD_RT],
+    checkOptions: {
+      noSlotError: '当前不是涯角询问',
+      wrongTypeError: '当前不是涯角询问',
+      mismatchError: '当前不是涯角询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       // DISCARD_RT = pickTargetCard 选牌面板(由 runPickTargetCardPanel 发起):
       //   需 zone + 对应 cardId/handIndex(与界刚烈/过河拆桥选牌一致)
@@ -69,8 +68,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── after hook:回合外使用/打出手牌后 ──
   registerAfterHook(state, skill.id, ownerId, '移动牌', async (ctx) => {
@@ -87,11 +85,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (deck.length === 0) return;
 
     // ── 第一步:询问是否发动涯角 ──
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动涯角?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (!confirmed) return;

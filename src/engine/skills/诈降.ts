@@ -25,6 +25,7 @@ import { registerBeforeHook, registerAfterHook } from '../core/skill';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
 import { registerAttackRangeExemptor } from '../rules/distance';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /** 本回合诈降杀增益是否激活的 turn.vars key(值为激活者座次 number)。
  *  仅在 owner 出牌阶段失去体力后设置;杀技能/action-active/distance 据此分支红色杀增益。 */
@@ -35,15 +36,12 @@ function inOwnerPlayPhase(state: GameState, ownerId: number): boolean {
   return state.currentPlayerIndex === ownerId && state.phase === '出牌';
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '诈降',
-    description: '锁定技：当你失去1点体力后，你摸三张牌，若在你的出牌阶段，你本回合使用【杀】的限制次数+1、使用红色【杀】无距离限制且不能被抵消。',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '诈降',
+  description:
+    '锁定技：当你失去1点体力后，你摸三张牌，若在你的出牌阶段，你本回合使用【杀】的限制次数+1、使用红色【杀】无距离限制且不能被抵消。',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

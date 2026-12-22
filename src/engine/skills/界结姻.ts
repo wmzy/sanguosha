@@ -40,27 +40,26 @@ import type { GameView } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { markOncePerTurn, activeUnlessUsedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
 import { getGender } from '../data/character-meta';
 import { equipReplacingOld } from './_equipReplace';
 import { hasSkillModule } from './registry';
 import type { SkillModule } from '../types';
 import { slotOf } from '../util/equip-slot';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { isMaleAlive, equipSlotOf } from '../util/player-query';
 
 const SKILL_NAME = '界结姻';
 const USED_KEY = `${SKILL_NAME}/usedThisTurn`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '出牌阶段限一次:选一名男性角色,弃一张手牌或置一张装备牌入其装备区,体力大者摸1张,小者回1点',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '出牌阶段限一次:选一名男性角色,弃一张手牌或置一张装备牌入其装备区,体力大者摸1张,小者回1点',
+});
 
 /** 从 params 规范化出 { cardId, target }。
  *  支持三种格式:
@@ -95,10 +94,9 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use:主动发动界结姻(单步:直接提交 牌+目标)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);

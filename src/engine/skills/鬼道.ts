@@ -21,9 +21,9 @@
 import type { Card, FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { frameCards } from '../core/frame';
-import { registerAction, registerJudgeModifier } from '../core/skill';
+import { registerJudgeModifier } from '../core/skill';
 import { replaceJudgeCard } from '../flows/judge';
-import { requireRequestType } from '../util/skillRuntime';
+import { registerSkillRespond } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 /** 判定替换技(鬼道族)差异参数 */
@@ -62,24 +62,16 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
       const ownerId = skill.ownerId;
 
       // ─── respond:选替换牌(或拒绝) ──────────────────────
-      registerAction(
-        state,
-        skill.id,
-        ownerId,
-        'respond',
-        (st: GameState, params: Record<string, Json>): string | null => {
-          const check = requireRequestType(st, ownerId, [opts.replaceRequestType], {
-            mismatchError: `当前不是${opts.promptName}询问`,
-          });
-          if (check.error) return check.error;
+      registerSkillRespond(state, skill, {
+        requestTypes: [opts.replaceRequestType],
+        checkOptions: {
+          mismatchError: `当前不是${opts.promptName}询问`,
+        },
+        validate: (st: GameState, params: Record<string, Json>): string | null => {
           // 选择替换:cardId 必须是符合条件的黑色手牌;拒绝则无额外要求
           // 浏览器/Headless 客户端对 useCard 型 pending 只发 {cardId}(无 choice),
           // 故 cardId 出现即视为发动意图;{choice:false}/{} 仍视为不发动。
-          if (
-            params.choice === true ||
-            params.confirmed === true ||
-            typeof params.cardId === 'string'
-          ) {
+          if (params.choice === true || params.confirmed === true || typeof params.cardId === 'string') {
             const cardId = params.cardId as string | undefined;
             if (typeof cardId !== 'string') return '请选择一张替换牌';
             if (!st.players[ownerId].hand.includes(cardId)) return '替换牌不在手牌中';
@@ -87,8 +79,7 @@ export function createJudgeReplaceSkill(opts: JudgeReplaceOptions) {
           }
           return null;
         },
-        async () => {},
-      );
+      });
 
       // ─── 判定改判钩子:翻开判定牌后询问是否用黑色牌替换 ────────────
       registerJudgeModifier(state, skill.id, ownerId, async (ctx) => {

@@ -23,16 +23,13 @@ import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { QIUTAO_SAVED_KEY } from '../rules/vars-keys';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '救援',
-    description: '主公技,锁定技:其他吴势力角色对你使用【桃】的回复值+1',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '救援',
+  description: '主公技,锁定技:其他吴势力角色对你使用【桃】的回复值+1',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

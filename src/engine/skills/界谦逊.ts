@@ -30,7 +30,12 @@ import type {
 import { applyAtom } from '../core/apply'
 import { topFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { JIEQIANXUN_REMOVED_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -39,15 +44,11 @@ const CONFIRM_RT = '界谦逊/trigger';
 // 移出区 vars 键名(调用 移出至暂存区/归还暂存牌 atom 时传入)
 const EXILE_VARS_KEY = JIEQIANXUN_REMOVED_KEY;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界谦逊',
-    description:
-      '当延时锦囊或他人普通锦囊对你生效且你为唯一目标时,你可以将所有手牌移出游戏直到回合结束',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界谦逊',
+  description:
+    '当延时锦囊或他人普通锦囊对你生效且你为唯一目标时,你可以将所有手牌移出游戏直到回合结束',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -90,11 +91,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!self?.alive) return;
     if (self.hand.length === 0) return; // 无手牌可移出,跳过
 
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: `是否发动谦逊?(${reason};将所有手牌移出游戏直到回合结束)`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (confirmed !== true) return;

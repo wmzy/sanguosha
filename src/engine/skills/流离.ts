@@ -6,36 +6,34 @@
 // 时机:成为目标 after hook(结算阶段),修改杀帧的 resolvedTargets。
 import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { inAttackRange } from '../rules/distance';
-import { askConfirm, askResponse, firstCardIdOf, firstTargetOf, makeConfirmMount, normalizeCardIds, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askResponse,
+  firstCardIdOf,
+  firstTargetOf,
+  makeConfirmMount,
+  normalizeCardIds,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '流离',
-    description: '当你成为杀的目标时,可弃一张牌,将此杀转移给攻击范围内一名其他角色',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '流离',
+  description: '当你成为杀的目标时,可弃一张牌,将此杀转移给攻击范围内一名其他角色',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // respond:流离 confirm 和 chooseTarget
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state, _params) => {
-      const check = requireRequestType(
-        state,
-        ownerId,
-        ['流离/confirm', '流离/chooseTarget', '流离/pickDiscard'],
-        { mismatchError: '当前不是流离回应' },
-      );
-      if (check.error) return check.error;
+    // execute 无效果:转移目标 / 弃置牌由 dispatch 写入等待型 atom 的 result,hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: ['流离/confirm', '流离/chooseTarget', '流离/pickDiscard'],
+    checkOptions: { mismatchError: '当前不是流离回应' },
+    validate: (state, _params, check: MatchedRequestTypeCheck) => {
       const requestType = check.requestType;
       if (requestType === '流离/chooseTarget') {
         // 服务端兜底:candidates 仅约束前端展示,恶意提交仍须权威校验(与 prompt.filter 同源)。
@@ -60,9 +58,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:转移目标 / 弃置牌由 dispatch 写入等待型 atom 的 result,hook 直接读
-    async () => {},
-  );
+  });
 
   registerAfterHook(state, skill.id, ownerId, '成为目标', async (ctx) => {
     const atom = ctx.atom;
@@ -76,11 +72,8 @@ export function onInit(skill: Skill, state: GameState) {
 
     // 询问是否发动流离(先记杀来源:respond 兜底校验用,pending atom 无 source)
     ctx.state.localVars['流离/来源'] = atom.source;
-    const confirmed = await askConfirm(ctx.state, '流离/confirm', ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, '流离/confirm', ownerId, {
       title: '是否发动流离?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

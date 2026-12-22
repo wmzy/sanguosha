@@ -24,7 +24,7 @@
 //   - 牌堆+弃牌堆皆空 → 无法摸牌,跳过询问(工厂公共守卫)
 import type { GameView, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { askConfirm, askResponse } from '../util/skillRuntime';
+import { askActivationConfirm, askResponse } from '../util/skillRuntime';
 import { createLianyingSkill, type LianyingOptions } from './连营';
 import { JIELIANYING_TRIGGER_KEY } from '../rules/vars-keys';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -52,11 +52,8 @@ const OPTIONS: LianyingOptions = {
     if (maxTargets < 1) return;
 
     // ① 是否发动界连营
-    const confirmed = await askConfirm(state, TRIGGER_RT, ownerId, {
+    const confirmed = await askActivationConfirm(state, TRIGGER_RT, ownerId, {
       title: `是否发动界连营?(失去${X}张手牌,令至多${maxTargets}名角色各摸一张牌)`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (confirmed !== true) return;

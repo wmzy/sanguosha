@@ -29,16 +29,16 @@
 //       4) 跳过当前阶段(直接型:阶段结束 推进 + cancel)。
 //   - after hook 挂在「阶段开始」(phase='回合结束',即"结束阶段"):
 //       检查手牌数是否与历史均不相等,是则 +1 变 + 记录历史。
-import type {
-  GameState,
-  HookResult,
-  Json,
-  Skill,
-  SkillModule,
-} from '../types';
+import type { GameState, HookResult, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerBeforeHook, registerAfterHook } from '../core/skill';
-import { askResponse, confirmResultOf, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { registerBeforeHook, registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  confirmResultOf,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import {
   askConfirmToSkipPhase,
   askDiscardCardForSkip,
@@ -62,15 +62,11 @@ const BIAN_PREFIX = '界巧变/变:';
 /** 游戏开始初始化标记(localVars,per-owner,首次触发后置 true) */
 const INIT_KEY = (ownerId: number) => `界巧变/init/${ownerId}`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '游戏开始获得2枚"变"标记;弃一张牌或移除1枚"变"跳过阶段(摸牌:至多两名角色各获得一张手牌;出牌:移动场上的一张牌);结束阶段手牌数与历史均不相等则获得1枚"变"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '游戏开始获得2枚"变"标记;弃一张牌或移除1枚"变"跳过阶段(摸牌:至多两名角色各获得一张手牌;出牌:移动场上的一张牌);结束阶段手牌数与历史均不相等则获得1枚"变"',
+});
 
 // ── "变"标记读写辅助 ──
 
@@ -109,21 +105,11 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:界张郃本人对界巧变各询问的回应(标/界共用处理 + 界版 mode 询问) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, _params: Record<string, Json>) => {
-      return requireRequestType(
-        st,
-        ownerId,
-        [...qiaobianRequestTypes(SKILL_NAME), MODE_RT],
-        { mismatchError: `当前不是${SKILL_NAME}询问` },
-      ).error;
-    },
-    async () => {},
-  );
+  registerSkillRespond(state, skill, {
+    requestTypes: [...qiaobianRequestTypes(SKILL_NAME), MODE_RT],
+    checkOptions: { mismatchError: `当前不是${SKILL_NAME}询问` },
+    validate: () => null,
+  });
 
   // ── 游戏开始初始化(化身先例):'回合开始' after-hook,首次触发加 2 枚"变" ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {

@@ -59,17 +59,19 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { createRng } from '../util/rng';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { allCharacters } from '../data/characters';
 import { getCharacterMeta } from '../data/character-meta';
 import { isHuashenExcludedSkill } from '../data/skill-categories';
 import { HUASHEN_POOL_KEY as POOL_KEY, getHuashenPool } from '../rules/vars-keys';
 import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askConfirm,
   askResponse,
   defineConfirmAction,
   optionOf,
-  requireRequestType,
 } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -148,39 +150,35 @@ function getUsableSkills(characterName: string): string[] {
   return meta.skills.filter((s) => !isHuashenExcludedSkill(s));
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '化身',
-    description:
-      '游戏开始时随机获得未登场武将牌作为化身牌(左慈2张/界左慈3张),亮出一张并获得其一个技能(限定/觉醒/主公技除外);回合开始或结束时可更改/替换/移去化身牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '化身',
+  description:
+    '游戏开始时随机获得未登场武将牌作为化身牌(左慈2张/界左慈3张),亮出一张并获得其一个技能(限定/觉醒/主公技除外);回合开始或结束时可更改/替换/移去化身牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理"选技能"/"选化身牌"/标版"是否切换"/界版"选择行动"/"移除数量" ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(
-        st,
-        ownerId,
-        [ACTION_REQUEST, SWAP_COUNT_REQUEST, SWITCH_REQUEST, CHARACTER_REQUEST, SKILL_REQUEST],
-        { mismatchError: '当前不是化身询问' },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [
+      ACTION_REQUEST,
+      SWAP_COUNT_REQUEST,
+      SWITCH_REQUEST,
+      CHARACTER_REQUEST,
+      SKILL_REQUEST,
+    ],
+    checkOptions: { mismatchError: '当前不是化身询问' },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
 
       // ── 界版:选择行动(1=替换 2=移去 3=不操作) ──
       if (rt === ACTION_REQUEST) {
         const action = Number(params.option);
-        if (!Number.isInteger(action) || ![ACTION_REPLACE, ACTION_SWAP, ACTION_SKIP].includes(action)) {
+        if (
+          !Number.isInteger(action) ||
+          ![ACTION_REPLACE, ACTION_SWAP, ACTION_SKIP].includes(action)
+        ) {
           return '需要 option(1=替换, 2=移去, 3=不操作)';
         }
         const pool = getHuashenPool(st.players[ownerId]?.vars) ?? [];
@@ -220,8 +218,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 回合开始 after-hook:初始化(首次)/ 询问行动(自己回合) ──
   registerAfterHook(state, skill.id, ownerId, '回合开始', async (ctx) => {

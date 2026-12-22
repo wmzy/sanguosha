@@ -11,10 +11,13 @@
 import type { Skill, GameState } from '../types';
 import { registerSlashTargetProvider } from '../rules/slash-target';
 import { equippedWeaponIs } from '../util/player-query';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return { id, ownerId, name: '方天画戟', description: '武器:最后一张手牌为杀时可指定最多3个目标', isLocked: true };
-}
+export const createSkill = createSkillFactory({
+  name: '方天画戟',
+  description: '武器:最后一张手牌为杀时可指定最多3个目标',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

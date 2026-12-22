@@ -22,21 +22,17 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isAwakened, markAwakened } from '../rules/vars-keys';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const SKILL_ID = '界潜心';
 const DISPLAY_NAME = '潜心';
 const AWAKENED_KEY = `${SKILL_ID}/awakened`;
 const GRANT_SKILL_ID = '界荐言';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '觉醒技:造成伤害后,若你已受伤,你减少1点体力上限并获得"荐言"',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '觉醒技:造成伤害后,若你已受伤,你减少1点体力上限并获得"荐言"',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

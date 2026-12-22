@@ -25,8 +25,16 @@
 //   内部 Skill.name = '忘隙'(OL 官方技能名,玩家可见)。
 import type { GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askConfirm, askResponse, firstCardIdOf, makeConfirmMount, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askResponse,
+  firstCardIdOf,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -35,30 +43,26 @@ const DISPLAY_NAME = '忘隙';
 const CONFIRM_RT = '界忘隙/confirm';
 const PICK_RT = '界忘隙/pick';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '对其他角色造成1点伤害后,或受到其他角色1点伤害后,摸两张牌并交给该角色其中一张',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '对其他角色造成1点伤害后,或受到其他角色1点伤害后,摸两张牌并交给该角色其中一张',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // respond:处理 忘隙/confirm 与 忘隙/pick 两种询问
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, PICK_RT], {
-        mismatchError: '当前不是忘隙询问',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:所选牌由 dispatch 写入等待型 atom 的 result,忘隙主逻辑直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, PICK_RT],
+    checkOptions: {
+      mismatchError: '当前不是忘隙询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === PICK_RT) {
@@ -72,20 +76,15 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:所选牌由 dispatch 写入等待型 atom 的 result,忘隙主逻辑直接读
-    async () => {},
-  );
+  });
 
   // ── 忘隙主逻辑:摸 2 张 + 选 1 张交给 other(每点伤害一次)──
   async function forgetGapOnce(state: GameState, other: number): Promise<void> {
     if (!state.players[ownerId]?.alive) return;
     if (!state.players[other]?.alive) return;
 
-    const confirmed = await askConfirm(state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(state, CONFIRM_RT, ownerId, {
       title: `忘隙:是否摸两张牌并交给 P${other} 一张?`,
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) {

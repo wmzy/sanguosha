@@ -26,7 +26,7 @@ import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame, frameCards } from '../core/frame';
 import { runUseFlow } from '../flows/use-card';
 import { registerAction, declareAlternativeResponse } from '../core/skill';
-import {
+import { registerSkillAction, createSkillFactory,
   engineCanPlayNow,
   defineConfirmAction,
   currentRequestType,
@@ -42,14 +42,10 @@ import { TIMEOUT_SEC } from '../util/timeouts';
 const REQUEST_TYPE = '激将/出杀';
 const KILL_TARGET_VAR = '激将/killTarget';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '激将',
-    description: '主公技,其他蜀势力角色可以在你需要时代替你使用或打出【杀】(视为由你使用或打出)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '激将',
+  description: '主公技,其他蜀势力角色可以在你需要时代替你使用或打出【杀】(视为由你使用或打出)',
+});
 
 /** 主动代使用(use action)的标版/界版差异配置。 */
 export interface JijiangUseOptions {
@@ -70,10 +66,9 @@ export function registerJijiangUseAction(
   opts: JijiangUseOptions,
 ): void {
   const ownerId = skill.ownerId;
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, params: Record<string, Json>) => {
       // 通用合法条件:自己回合 + 出牌阶段 + 无 pending + 存活 → engineCanPlayNow(见下方 ok)

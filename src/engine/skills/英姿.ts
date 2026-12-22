@@ -13,19 +13,21 @@ import type {
 } from '../types';
 import { usedThisTurn, markOncePerTurn } from '../rules/once-per-turn';
 import { registerBeforeHook } from '../core/skill';
-import { askConfirm, isOwnDrawPhaseDraw, makeConfirmMount, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  isOwnDrawPhaseDraw,
+  makeConfirmMount,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '英姿/confirm';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '英姿',
-    description: '摸牌阶段，你可以额外摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '英姿',
+  description: '摸牌阶段，你可以额外摸一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -48,11 +50,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (usedThisTurn(ctx.state, ownerId, '英姿')) return; // 本回合已发动
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
         title: '是否发动英姿?(额外摸一张牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;

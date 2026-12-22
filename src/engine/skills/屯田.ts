@@ -34,21 +34,23 @@ import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { registerAfterHook } from '../core/skill';
 import { DISTANCE_ATTACK_MOD_KEY } from '../rules/vars-keys';
-import { askConfirm, makeConfirmMount, registerConfirmRespond, registerJudgeCardHook } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  makeConfirmMount,
+  registerConfirmRespond,
+  registerJudgeCardHook,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '屯田/confirm';
 const CONFIRMED_VAR = '屯田/判定确认';
 const TIAN_PREFIX = '屯田/田:';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '屯田',
-    description: '回合外失去牌时判定,非红桃则置于武将牌上为田,每张田与其他角色距离 -1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '屯田',
+  description: '回合外失去牌时判定,非红桃则置于武将牌上为田,每张田与其他角色距离 -1',
+});
 
 /** 数当前玩家的田数量(急袭.ts 消耗田时共用) */
 export function tianCount(state: GameState, player: number): number {
@@ -141,11 +143,8 @@ export async function askAndJudgeTunTian(
   if (ctx.state.zones.deck.length === 0) return;
 
   // 询问是否发动(确认结果经等待型 atom result 返回)
-  const confirmed = await askConfirm(ctx.state, confirmRt, ownerId, {
+  const confirmed = await askActivationConfirm(ctx.state, confirmRt, ownerId, {
     title,
-    confirmLabel: '发动',
-    cancelLabel: '不发动',
-    defaultChoice: false,
     timeout: TIMEOUT_SEC.triggerConfirm,
   });
   if (!confirmed) return;

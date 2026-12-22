@@ -19,17 +19,13 @@ import type {
 } from '../types';
 import { registerBeforeHook } from '../core/skill';
 import { registerHandLimitProvider } from '../rules/hand-limit';
-import { isOwnDrawPhaseDraw } from '../util/skillRuntime';
+import { createSkillFactory, isOwnDrawPhaseDraw } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界英姿',
-    description: '锁定技:摸牌阶段你多摸一张牌;你的手牌上限为你的体力上限',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界英姿',
+  description: '锁定技:摸牌阶段你多摸一张牌;你的手牌上限为你的体力上限',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

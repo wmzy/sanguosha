@@ -31,9 +31,16 @@ import type {
 } from '../types';
 import { popFrame, pushFrame } from '../core/frame';
 import { runUseFlow } from '../flows/use-card';
-import { registerAction, hasBlockingPending } from '../core/skill';
+import { hasBlockingPending } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
-import { askResponse, firstCardIdOf, firstTargetOf, requireRequestType, registerRespondForAllSeats } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  askResponse,
+  firstCardIdOf,
+  firstTargetOf,
+  requireRequestType,
+  registerRespondForAllSeats,
+} from '../util/skillRuntime';
 import { panelEquipmentAllowed, validatePickZoneParams } from './cards/_pickPanel';
 import { inAttackRange } from '../rules/distance';
 import { viewCanAttack } from '../rules/viewDistance';
@@ -120,10 +127,9 @@ export function createTiaoxinSkill(opts: TiaoxinOptions) {
       const ownerId = skill.ownerId;
 
       // ─── use action:姜维主动发动挑衅 ──────────────────────────
-      registerAction(
+      registerSkillAction(
         state,
-        skill.id,
-        ownerId,
+        skill,
         'use',
         (state: GameState, params: Record<string, Json>) => {
           if (state.currentPlayerIndex !== ownerId) return '不是你的回合';

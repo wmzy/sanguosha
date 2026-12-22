@@ -18,7 +18,7 @@ import type { Card, FrontendAPI, GameState, Json, Skill, SkillModule } from '../
 import { popFrame, pushFrame } from '../core/frame';
 import { recastCard } from '../flows/recast';
 import { registerAction } from '../core/skill';
-import {
+import { createSkillFactory,
   engineCanPlayNow,
   mountTransformAction,
   registerTransformAction,
@@ -26,14 +26,10 @@ import {
 } from '../util/skillRuntime';
 import { defaultPlayActive } from '../rules/action-active';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '连环',
-    description: '你可以将一张梅花手牌当【铁索连环】使用或重铸',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '连环',
+  description: '你可以将一张梅花手牌当【铁索连环】使用或重铸',
+});
 
 /** recycle(重铸)注册参数:三处同构注册(连环/界连环 的梅花、界燕语 的【杀】)
  *  的差异全部经此注入;validate 分支顺序与错误文案、pushFrame→recastCard→popFrame

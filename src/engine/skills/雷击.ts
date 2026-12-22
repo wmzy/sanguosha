@@ -20,36 +20,29 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { isCancelled } from '../core/frame';
-import { askChooseTarget, requireRequestType } from '../util/skillRuntime';
+import { registerSkillRespond, createSkillFactory, askChooseTarget } from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CHOOSE_RT = '雷击/chooseTarget';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '雷击',
-    description: '当你使用或打出【闪】时,可令一名其他角色判定,黑桃则造成2点雷电伤害;梅花则你回复1点体力并对其造成1点雷电伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '雷击',
+  description:
+    '当你使用或打出【闪】时,可令一名其他角色判定,黑桃则造成2点雷电伤害;梅花则你回复1点体力并对其造成1点雷电伤害',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ─── respond:张角选择雷击目标(或放弃) ──────────────────────
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CHOOSE_RT], {
-        mismatchError: '当前不是雷击选择',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CHOOSE_RT],
+    checkOptions: {
+      mismatchError: '当前不是雷击选择',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       // 选择目标时校验:存活的「其他角色」(雷击判定目标不可为自己)
       const target = params.target;
       if (typeof target === 'number') {
@@ -60,9 +53,7 @@ export function onInit(skill: Skill, state: GameState) {
       // target 为 undefined = 放弃发动(合法)
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>): Promise<void> => {
-    },
-  );
+  });
 
   // ─── 询问闪 after hook:张角打出闪后触发雷击 ────────────────────
   registerAfterHook(state, skill.id, ownerId, '询问闪', async (ctx) => { // 仅张角被询问闪时触发

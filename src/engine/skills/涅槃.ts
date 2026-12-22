@@ -24,7 +24,13 @@ import { applyAtom } from '../core/apply';
 import { setChain } from '../flows/face-down';
 import { locateCard } from '../core/judge-zone';
 import { registerAfterHook } from '../core/skill';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askActivationConfirm,
+  askConfirm,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { equipmentCardIds } from '../util/player-query';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -54,14 +60,10 @@ export function createNiepanSkill(opts: NiepanOptions) {
   const USED_KEY = `${SKILL_ID}/used`;
   const TARGET_HEALTH = 3;
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
@@ -82,11 +84,8 @@ export function createNiepanSkill(opts: NiepanOptions) {
       if (self.health > 0) return;
 
       // 询问是否发动
-      const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
         title: opts.confirmTitle,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.skillDecision,
       });
       if (!confirmed) return;

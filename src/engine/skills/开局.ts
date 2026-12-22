@@ -9,6 +9,7 @@ import { instantiateSkill } from './lifecycle';
 import { getCharacterBaseId, isLord } from '../data/character-meta';
 import { loadRuleset } from '../rules/registry';
 import { resolveGameMode } from '../core';
+import { createSkillFactory } from '../util/skillRuntime';
 
 /**
  * system 命名空间占位 ownerId(座次下标 -1,不对应任何玩家槽位)。
@@ -100,14 +101,10 @@ interface GameConfig {
   handSize?: number;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '开局',
-    description: '游戏开局:抽身份、选将、洗牌、发牌、启动第一回合',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '开局',
+  description: '游戏开局:抽身份、选将、洗牌、发牌、启动第一回合',
+});
 
 export function onInit(_skill: Skill, state: GameState) {
   const entry: ActionEntry = {

@@ -24,8 +24,11 @@ import { popFrame, pushFrame } from '../core/frame';
 import { runDamageFlow } from '../flows/damage';
 import { defaultPlayActive } from '../rules/action-active';
 import { setPlayerVarUsage } from '../rules/turn-usage';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  registerSkillAction,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
 const MAX_USES = 2;
@@ -75,21 +78,16 @@ export function createQiangxiSkill(opts: QiangxiOptions) {
     return Array.isArray(v) ? (v as number[]) : [];
   }
 
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.displayName,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.displayName,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       'use',
       (st: GameState, params: Record<string, Json>) => {
         const playError = engineCanPlayNowReason(st, ownerId);

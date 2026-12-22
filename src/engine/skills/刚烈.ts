@@ -15,20 +15,23 @@ import type { GameState, Json, Skill, SkillModule } from '../types';
 import { applyAtom } from '../core/apply'
 import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
-import { askConfirm, makeConfirmMount, registerOnDamagedAsTarget, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  makeConfirmMount,
+  registerOnDamagedAsTarget,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '刚烈/confirm';
 const CHOOSE_REQUEST = '刚烈/choose';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '刚烈',
-    description: '受到伤害后判定,非红桃则来源弃两张手牌或受 1 点伤害',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '刚烈',
+  description: '受到伤害后判定,非红桃则来源弃两张手牌或受 1 点伤害',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -70,11 +73,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (ctx.state.zones.deck.length === 0) return;
 
     // 询问是否发动刚烈(不是锁定技,可选择不发动)
-    const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
       title: '是否发动刚烈?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return; // 不发动

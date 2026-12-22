@@ -28,41 +28,29 @@
 // 青龙腰月刀是额外使用一张新杀(新杀进处理区,旧闪移走)。
 import type { Skill, GameState, SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction } from '../core/skill';
 import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
   askConfirm,
-  requireRequestType,
   registerOnOwnSlashDodged,
   makeConfirmMount,
 } from '../util/skillRuntime';
 import { runUseFlow, chargeOnSettle } from '../flows/use-card';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '青龙偃月刀',
-    description: '武器技:杀被闪抵消后,可对相同目标再使用一张杀',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '青龙偃月刀',
+  description: '武器技:杀被闪抵消后,可对相同目标再使用一张杀',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
   // 单一 respond action,按当前 pending 的 requestType 分流(confirm / useKill)
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state, params) => {
-      const check = requireRequestType(
-        state,
-        ownerId,
-        ['青龙偃月刀/confirm', '青龙偃月刀/useKill'],
-        { mismatchError: '当前不是青龙偃月刀询问' },
-      );
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: ['青龙偃月刀/confirm', '青龙偃月刀/useKill'],
+    checkOptions: { mismatchError: '当前不是青龙偃月刀询问' },
+    validate: (state, params, check: MatchedRequestTypeCheck) => {
       const requestType = check.requestType;
       // useKill 阶段:校验 cardId 是 owner 手牌中的一张杀
       if (requestType === '青龙偃月刀/useKill') {
@@ -76,8 +64,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
   registerOnOwnSlashDodged(
     state,

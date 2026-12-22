@@ -25,7 +25,7 @@ import { declareAlternativeResponse } from '../core/skill';
 import { viewCanAttack } from '../rules/viewDistance';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { equippedWeaponIs } from '../util/player-query';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   viewAskedKill,
@@ -73,14 +73,10 @@ const OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '丈八蛇矛',
-    description: '可将两张手牌当杀使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '丈八蛇矛',
+  description: '可将两张手牌当杀使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

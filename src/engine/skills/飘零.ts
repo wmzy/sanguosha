@@ -23,8 +23,15 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply';
 import { runJudgeFlow } from '../flows/judge';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askChooseTarget, askConfirm, currentRequestType, makeConfirmMount } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  askChooseTarget,
+  askConfirm,
+  currentRequestType,
+  makeConfirmMount,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_RT = '飘零/confirm';
@@ -32,33 +39,22 @@ const GIVE_RT = '飘零/give';
 const TARGET_RT = '飘零/chooseTarget';
 const DISCARD_RT = '飘零/discard';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '飘零',
-    description:
-      '结束阶段可判定,红桃则将判定牌置牌堆顶或交给一名角色(给自己则弃一张牌)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '飘零',
+  description: '结束阶段可判定,红桃则将判定牌置牌堆顶或交给一名角色(给自己则弃一张牌)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:飘零各询问的回应 ──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'respond',
     (st: GameState, params: Record<string, Json>): string | null => {
       const rt = currentRequestType(st, ownerId);
-      if (
-        rt !== CONFIRM_RT &&
-        rt !== GIVE_RT &&
-        rt !== TARGET_RT &&
-        rt !== DISCARD_RT
-      ) {
+      if (rt !== CONFIRM_RT && rt !== GIVE_RT && rt !== TARGET_RT && rt !== DISCARD_RT) {
         return '当前不是飘零询问';
       }
       if (rt === TARGET_RT) {

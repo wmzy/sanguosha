@@ -29,7 +29,12 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { getCardValue } from '../flows/rank';
-import { askConfirm, defineConfirmAction, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -39,15 +44,10 @@ const DISPLAY_NAME = '纵适';
 /** confirm 请求类型:owner 选择是否获得拼点牌。 */
 const CONFIRM_RT = `${SKILL_ID}/confirm`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '当你拼点赢时,你可以获得点数较小的拼点牌;当你没赢时,你可以获得你的拼点牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '当你拼点赢时,你可以获得点数较小的拼点牌;当你没赢时,你可以获得你的拼点牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

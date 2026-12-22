@@ -21,45 +21,42 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { runJudgeFlow } from '../flows/judge';
 import { runDamageFlow } from '../flows/damage';
-import { registerAction } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { askConfirm, registerJudgeCardHook, registerOnDamagedAsTarget, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  registerJudgeCardHook,
+  registerOnDamagedAsTarget,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '界刚烈/confirm';
 const PICK_REQUEST = '界刚烈/选牌';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界刚烈',
-    description: '受到伤害后判定,红色对其造成1点伤害,黑色弃置其一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界刚烈',
+  description: '受到伤害后判定,红色对其造成1点伤害,黑色弃置其一张牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── 选牌 respond:界夏侯惇从来源区域(手牌/装备/判定)选一张牌弃置 ──
   // 注册在界夏侯惇座次(弃牌发起方);dispatch 按 (skillId, ownerId, actionType) 查。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_REQUEST, PICK_REQUEST], {
-        mismatchError: '当前不是界刚烈回应',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_REQUEST, PICK_REQUEST],
+    checkOptions: {
+      mismatchError: '当前不是界刚烈回应',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       if (check.requestType === CONFIRM_REQUEST) return null; // 是否发动
       // 选牌:校验 zone + cardId/handIndex(同过河拆桥/反馈)
       return validatePickZoneParams(params, ['equipment', 'hand', 'judge']);
     },
-    async () => {},
-  );
+  });
 
   // ── 判定牌生效后 after hook:捕获判定牌颜色(仍在结算帧牌区顶,尚未入弃牌堆)──
   registerJudgeCardHook(state, skill.id, ownerId, '界刚烈', async () => {});
@@ -77,11 +74,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (ctx.state.zones.deck.length === 0) return;
 
     // 询问是否发动界刚烈(不是锁定技,可选择不发动)
-    const confirmed = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
       title: '是否发动界刚烈?',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return; // 不发动

@@ -27,9 +27,17 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { peekTopN } from '../core/deck';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { getCardValue } from '../flows/rank';
-import { askConfirm, askResponse, cardIdsOf, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  askActivationConfirm,
+  createSkillFactory,
+  askResponse,
+  cardIdsOf,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -50,30 +58,27 @@ function currentBonus(state: GameState, ownerId: number): number {
   return typeof v === 'number' ? v : 0;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '受到1点伤害后,亮出牌堆顶4张牌,获得其中点数和≤13的若干张;若点数和恰好为13,下次发动多亮出1张',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '受到1点伤害后,亮出牌堆顶4张牌,获得其中点数和≤13的若干张;若点数和恰好为13,下次发动多亮出1张',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:处理 确认发动 + 选牌 两种询问 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, ['界称象/confirm', '界称象/select'], {
-        mismatchError: '当前不是称象询问',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:所选亮出牌由 dispatch 写入等待型 atom 的 result,受到伤害 after-hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: ['界称象/confirm', '界称象/select'],
+    checkOptions: {
+      mismatchError: '当前不是称象询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
 
       if (rt === '界称象/select') {
@@ -95,9 +100,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    // execute 无效果:所选亮出牌由 dispatch 写入等待型 atom 的 result,受到伤害 after-hook 直接读
-    async () => {},
-  );
+  });
 
   // ── 造成伤害 after:每点伤害触发一次 ──
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {
@@ -120,11 +123,8 @@ export function onInit(skill: Skill, state: GameState) {
       const n = revealed.length;
 
       // 询问是否发动(可选)
-      const confirmed = await askConfirm(ctx.state, '界称象/confirm', ownerId, {
+      const confirmed = await askActivationConfirm(ctx.state, '界称象/confirm', ownerId, {
         title: `称象:是否亮出牌堆顶 ${n} 张牌并获取点数和≤13的若干张?`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.selectCardOrTarget,
       });
       if (!confirmed) {

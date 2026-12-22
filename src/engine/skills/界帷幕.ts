@@ -25,20 +25,17 @@ import { topFrame } from '../core/frame';
 import { registerBeforeHook } from '../core/skill';
 import { isBlackTrick } from './帷幕';
 import type { SkillModule } from '../types';
+import { createSkillFactory } from '../util/skillRuntime';
 
 const _SKILL_ID = '界帷幕';
 const DISPLAY_NAME = '帷幕';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '锁定技,你不能成为黑色锦囊牌的目标;你防止回合内受到的伤害并摸所防止伤害值两倍数量的牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '锁定技,你不能成为黑色锦囊牌的目标;你防止回合内受到的伤害并摸所防止伤害值两倍数量的牌',
+  isLocked: true,
+});
 
 /** 从顶帧 params 取锦囊卡 id(各锦囊 use execute pushFrame 时 params 携带 cardId) */
 function frameTrickCardId(state: GameState): string | undefined {

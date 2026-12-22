@@ -16,7 +16,7 @@
 //     弃牌询问 requestType 为 '界据守/弃牌',confirm 询问 requestType 为 '界据守/confirm'。
 import type { FrontendAPI, GameState, Skill, SkillModule } from '../types';
 import { registerFlipSkipTurnHooks } from '../flows/face-down';
-import { defineConfirmAction } from '../util/skillRuntime';
+import { createSkillFactory, defineConfirmAction } from '../util/skillRuntime';
 import { registerJushouFamily } from './据守';
 import { JIEJUSHOU_DISCARDED_KEY, JUSHOU_FLIPPED_KEY } from '../rules/vars-keys';
 
@@ -26,14 +26,10 @@ const CONFIRM_TITLE = '是否发动据守?(翻面摸四张,然后弃置一张手
 const DISCARD_RT = JIEJUSHOU_DISCARDED_KEY;
 const DISCARD_PROMPT_TITLE = '界据守:选择一张手牌弃置(装备牌将改为使用)';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '界据守',
-    description: '结束阶段:翻面并摸四张牌,然后弃置一张手牌(装备牌改为使用之)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '界据守',
+  description: '结束阶段:翻面并摸四张牌,然后弃置一张手牌(装备牌改为使用之)',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

@@ -8,7 +8,7 @@
 // 五件套由 skillRuntime 工厂统一实现(context='any':被询问闪时打出,不限自己回合)。
 import type { Card, GameState, Skill, FrontendAPI, SkillModule } from '../types';
 import { declareAlternativeResponse } from '../core/skill';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   type TransformActionOptions,
@@ -43,14 +43,10 @@ const OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '倾国',
-    description: '你可以将一张黑色手牌当【闪】使用或打出',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '倾国',
+  description: '你可以将一张黑色手牌当【闪】使用或打出',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;

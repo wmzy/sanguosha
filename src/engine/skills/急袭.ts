@@ -23,7 +23,7 @@ import type { Card, FrontendAPI, GameState, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { upsertCard } from '../core/card-map';
 import { defaultPlayActive } from '../rules/action-active';
-import {
+import { createSkillFactory,
   registerTransformAction,
   mountTransformAction,
   engineCanPlayNowReason,
@@ -124,14 +124,10 @@ const OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '急袭',
-    description: '将一张"田"当【顺手牵羊】使用',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '急袭',
+  description: '将一张"田"当【顺手牵羊】使用',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   // ─── transform action:田 → 影子顺手牵羊(作为 preceding) ───

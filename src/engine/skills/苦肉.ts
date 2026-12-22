@@ -5,25 +5,24 @@ import type { GameState, FrontendAPI, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerAction } from '../core/skill';
-import { defineConfirmAction, engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  defineConfirmAction,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import type { SkillModule } from '../types';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '苦肉',
-    description: '出牌阶段，你可以失去1点体力，然后摸两张牌。',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '苦肉',
+  description: '出牌阶段，你可以失去1点体力，然后摸两张牌。',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, _params: Record<string, Json>) => {
       // 出牌阶段主动技:自己回合、出牌阶段、无阻塞 pending(与 onMount 的 defaultPlayActive 同源;此前 validate 不查,

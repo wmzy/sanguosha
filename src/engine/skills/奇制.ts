@@ -25,12 +25,20 @@ import type {
   Skill,
 } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { runPickTargetCardPanel } from '../flows/pick-card-panel';
 import type { SkillModule } from '../types';
 import { QIZHI_COUNT_KEY as COUNT_VAR, getQizhiCount } from '../rules/vars-keys';
 import { validatePickZoneParams } from './cards/_pickPanel';
-import { askChooseTarget, askConfirm, defineConfirmAction, firstTarget, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askChooseTarget,
+  defineConfirmAction,
+  firstTarget,
+} from '../util/skillRuntime';
 import { hasDiscardableCards } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -39,14 +47,10 @@ const CONFIRM_RT = `${SKILL_ID}/confirm`;
 const TARGET_RT = `${SKILL_ID}/选目标`;
 const PICK_CARD_RT = `${SKILL_ID}/选牌`;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_ID,
-    description: '回合内使用非装备牌指定目标后,可弃置另一名角色一张牌并令其摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_ID,
+  description: '回合内使用非装备牌指定目标后,可弃置另一名角色一张牌并令其摸一张牌',
+});
 
 /** 是否存在可被弃牌的其他角色(存活、非自己、有牌) */
 function hasValidTargets(state: GameState, ownerId: number): boolean {
@@ -59,18 +63,18 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:奇制本人对各询问的回应(confirm/选目标/选牌) ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, TARGET_RT, PICK_CARD_RT], {
-        noSlotError: '当前不是奇制询问',
-        wrongTypeError: '当前不是奇制询问',
-        mismatchError: '当前不是奇制询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, TARGET_RT, PICK_CARD_RT],
+    checkOptions: {
+      noSlotError: '当前不是奇制询问',
+      wrongTypeError: '当前不是奇制询问',
+      mismatchError: '当前不是奇制询问',
+    },
+    validate: (
+      st: GameState,
+      params: Record<string, Json>,
+      check: MatchedRequestTypeCheck,
+    ): string | null => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT) return null; // confirm:任意 choice 均可
 
@@ -88,8 +92,7 @@ export function onInit(skill: Skill, state: GameState) {
       // PICK_CARD_RT:选牌面板(与过河拆桥/反馈共用 validatePickZoneParams;结果经 atom result 传递)
       return validatePickZoneParams(params, ['equipment', 'hand']);
     },
-    async () => {},
-  );
+  });
 
   // ── 主效果:指定目标后 after-hook ──
   registerAfterHook(state, skill.id, ownerId, '指定目标后', async (ctx) => {
@@ -105,11 +108,8 @@ export function onInit(skill: Skill, state: GameState) {
     if (!hasValidTargets(ctx.state, ownerId)) return;
 
     // 1. confirm 询问是否发动奇制(超时/跳过/取消 → 不发动)
-    const confirmed = await askConfirm(ctx.state, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(ctx.state, CONFIRM_RT, ownerId, {
       title: '是否发动奇制?(弃置另一名角色一张牌,然后令其摸一张牌)',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.triggerConfirm,
     });
     if (!confirmed) return;

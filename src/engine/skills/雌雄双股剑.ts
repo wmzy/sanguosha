@@ -17,7 +17,12 @@ import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types'
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import { equippedWeaponIs } from '../util/player-query';
-import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  defineConfirmAction,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { getGender } from '../data/character-meta';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -26,15 +31,11 @@ const CONFIRM_REQUEST = '雌雄双股剑/confirm';
 /** target 选择(弃牌/让对方摸牌)的询问 requestType */
 const CHOICE_REQUEST = '雌雄双股剑/choice';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '雌雄双股剑',
-    description: '武器:你使用杀指定异性角色为目标后,可令其弃1手牌或令你摸1牌',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '雌雄双股剑',
+  description: '武器:你使用杀指定异性角色为目标后,可令其弃1手牌或令你摸1牌',
+  isLocked: true,
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -99,11 +100,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (getGender(self.character) === getGender(target.character)) return;
 
       // owner 是否发动(你可以)
-      const activated = await askConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
+      const activated = await askActivationConfirm(ctx.state, CONFIRM_REQUEST, ownerId, {
         title: '雌雄双股剑:是否发动?(令目标弃1手牌,或你摸1张牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!activated) {

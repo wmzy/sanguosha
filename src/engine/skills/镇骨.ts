@@ -29,7 +29,12 @@ import type {
 import { applyAtom } from '../core/apply';
 import { registerAction, registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { askMandatoryCardChoice, currentRequestType, firstTargetOf } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askMandatoryCardChoice,
+  currentRequestType,
+  firstTargetOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const SKILL_NAME = '镇骨';
@@ -47,15 +52,11 @@ const DISCARD_RT = '镇骨/弃牌';
 /** 摸牌张数上限("至多摸至五张") */
 const MAX_DRAW = 5;
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: SKILL_NAME,
-    description:
-      '结束阶段,你可以选择一名其他角色,本回合结束时和其下回合结束时,其将手牌调整至与你手牌数相同(至多摸至五张)',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: SKILL_NAME,
+  description:
+    '结束阶段,你可以选择一名其他角色,本回合结束时和其下回合结束时,其将手牌调整至与你手牌数相同(至多摸至五张)',
+});
 
 /**
  * 将 target 手牌调整至与 owner 手牌数相同。

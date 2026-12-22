@@ -37,7 +37,17 @@ import type {
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { runUseFlow } from '../flows/use-card';
-import { askConfirm, askResponse, cardIdsOf, confirmResultOf, defineConfirmAction, firstCardIdOf, firstTargetOf, requireRequestType } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  createSkillFactory,
+  askResponse,
+  cardIdsOf,
+  confirmResultOf,
+  defineConfirmAction,
+  firstCardIdOf,
+  firstTargetOf,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { registerAction, registerBeforeHook } from '../core/skill';
 import type { SkillModule } from '../types';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -55,15 +65,11 @@ const RT_PICK1 = `${SKILL_ID}/pickHand1`; // 法正 pickTargetCard 第 2 张
 const RT_XCHOICE = `${SKILL_ID}/xchoice`; // X confirm 选 1/2
 const RT_SLASH = `${SKILL_ID}/pickSlash`; // X useCard 选杀
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '摸牌阶段结束时,交给一名其他角色两张牌,令其选:①对你指定的另一名角色出杀;②你观看其手牌并获得两张',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '摸牌阶段结束时,交给一名其他角色两张牌,令其选:①对你指定的另一名角色出杀;②你观看其手牌并获得两张',
+});
 
 /** X 手牌中是否有【杀】 */
 function hasKillInHand(state: GameState, player: number): boolean {
@@ -229,11 +235,8 @@ export function onInit(skill: Skill, state: GameState) {
       if (!hasOther) return;
 
       // 1. 询问是否发动
-      const triggered = await askConfirm(ctx.state, RT_TRIGGER, ownerId, {
+      const triggered = await askActivationConfirm(ctx.state, RT_TRIGGER, ownerId, {
         title: '是否发动眩惑?(交给一名其他角色两张牌)',
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.triggerConfirm,
       });
       if (!triggered) return;

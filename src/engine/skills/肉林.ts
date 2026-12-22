@@ -8,16 +8,13 @@ import { applyAtom } from '../core/apply';
 import { registerAfterHook } from '../core/skill';
 import { isCancelled, setFrameCancelled } from '../core/frame';
 import { getGender } from '../data/character-meta';
+import { createSkillFactory } from '../util/skillRuntime';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '肉林',
-    description: '锁定技:你对女性角色/女性角色对你使用【杀】时,目标需连续出两张闪才能抵消',
-    isLocked: true,
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '肉林',
+  description: '锁定技:你对女性角色/女性角色对你使用【杀】时,目标需连续出两张闪才能抵消',
+  isLocked: true,
+});
 
 function roulinApplies(state: GameState, source: number, target: number): boolean {
   const src = state.players[source];

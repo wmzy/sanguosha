@@ -34,20 +34,21 @@ import type {
 import { applyAtom } from '../core/apply'
 import { runJudgeFlow, currentJudgeCardId } from '../flows/judge';
 import { flipFaceDown, registerFlipSkipTurnHooks } from '../flows/face-down';
-import { registerAction, registerAfterHook } from '../core/skill';
-import { askResponse, firstCardIdOf, requireRequestType } from '../util/skillRuntime';
+import { registerAfterHook } from '../core/skill';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  firstCardIdOf,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISCARD_RT = '悲歌/discard';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '悲歌',
-    description: '一名角色受到杀伤害后,弃一张牌令其判定:♥回血/♦摸二/♣来源弃二/♠来源翻面',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '悲歌',
+  description: '一名角色受到杀伤害后,弃一张牌令其判定:♥回血/♦摸二/♣来源弃二/♠来源翻面',
+});
 
 /**
  * 悲歌族触发守卫(标/界逐字相同):【杀】造成的正伤害、受伤角色存活,
@@ -143,23 +144,18 @@ export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:蔡文姬选择弃置一张手牌发动悲歌 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>): string | null => {
-      const check = requireRequestType(st, ownerId, [DISCARD_RT], {
-        mismatchError: '当前不是悲歌询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [DISCARD_RT],
+    checkOptions: {
+      mismatchError: '当前不是悲歌询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>): string | null => {
       const cardId = params.cardId as string | undefined;
       if (typeof cardId !== 'string') return '请选择一张手牌弃置';
       if (!st.players[ownerId].hand.includes(cardId)) return '牌不在手牌中';
       return null;
     },
-    async () => {},
-  );
+  });
 
   // ── 判定牌生效后 after hook:捕获判定牌花色(标/界共享,judgeType='悲歌')──
   registerBeigeJudgeCaptureHook(state, skill.id, ownerId, '悲歌');

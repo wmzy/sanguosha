@@ -39,7 +39,17 @@
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
 import { registerAction } from '../core/skill';
 import { runUseFlow, chargeOnSettle } from '../flows/use-card';
-import { askResponse, requireRequestType, registerTransformAction, mountTransformAction, engineCanPlayNowReason, firstTarget, firstTargetOf, type TransformActionOptions } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  registerTransformAction,
+  mountTransformAction,
+  engineCanPlayNowReason,
+  firstTarget,
+  firstTargetOf,
+  type TransformActionOptions,
+} from '../util/skillRuntime';
 import { alivePlayersClockwiseFrom } from '../util/player-query';
 import { OPTIONS } from './乱击';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -64,14 +74,10 @@ const TRANSFORM_OPTIONS: TransformActionOptions = {
   },
 };
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '你可以将两张花色相同的手牌当【万箭齐发】使用;你使用【万箭齐发】可以少选一个目标',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '你可以将两张花色相同的手牌当【万箭齐发】使用;你使用【万箭齐发】可以少选一个目标',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -147,17 +153,13 @@ export function onInit(skill: Skill, state: GameState) {
 
   // ─── respond action:处理"少选一个目标"询问 ──────────────
   // requestType='界乱击/skipTarget' 路由到本技能。
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (state: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(state, ownerId, [SKIP_TARGET_RT], {
-        wrongTypeError: '当前不是界乱击询问',
-        mismatchError: '当前不是界乱击询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [SKIP_TARGET_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是界乱击询问',
+      mismatchError: '当前不是界乱击询问',
+    },
+    validate: (state: GameState, params: Record<string, Json>) => {
       // choosePlayer 契约:单选发 {target,targets:[t]};「不选择」发 {targets:[]}。
       // 未选(undefined/null)=不排除;选了 = 座次号(firstTarget 两形状归一读取)
       const target = firstTarget(params);
@@ -166,8 +168,7 @@ export function onInit(skill: Skill, state: GameState) {
       // target 必须在候选目标中(由 prompt.filter 限制,后端兜底)
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

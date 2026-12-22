@@ -25,7 +25,13 @@ import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { registerAfterHook } from '../core/skill';
 import { registerSlashExtraProvider, projectSlashExtra } from '../rules/slash-quota';
-import { askConfirm, effectiveCardId, registerRespondForAllSeats, requireRequestType } from '../util/skillRuntime';
+import {
+  createSkillFactory,
+  askConfirm,
+  effectiveCardId,
+  registerRespondForAllSeats,
+  requireRequestType,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const ALLY_CONFIRM_RT = '立军/盟友确认'; // 问盟友:是否把杀交给主公
@@ -42,15 +48,10 @@ function quotaKey(ally: number): string {
   return `立军/quota/${ally}`;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '立军',
-    description:
-      '主公技:其他吴势力角色用杀后可交给你获得,你可令其摸一张牌且本回合使用杀的限制次数+1',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '立军',
+  description: '主公技:其他吴势力角色用杀后可交给你获得,你可令其摸一张牌且本回合使用杀的限制次数+1',
+});
 
 export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;

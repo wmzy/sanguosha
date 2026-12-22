@@ -19,8 +19,7 @@ import { applyAtom } from '../core/apply';
 import { popFrame, pushFrame } from '../core/frame';
 import { placeDelayedTrickTransform } from './_delayedTrickTransform';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerAction } from '../core/skill';
-import { engineCanPlayNow } from '../util/skillRuntime';
+import { createSkillFactory, registerSkillAction, engineCanPlayNow } from '../util/skillRuntime';
 import { effectiveDistance } from '../rules/distance';
 import { viewEffectiveDistance, type ViewCardContext } from '../rules/viewDistance';
 import { DUANLIANG_TRICK_TAG_PREFIX as DUANLIANG_TRICK_TAG_PREFIX_KEY } from '../rules/vars-keys';
@@ -67,23 +66,18 @@ export interface DuanliangOptions {
 
 /** 断粮族共享实现:转化范围/校验/execute/onMount 逐字一致,仅距离放松判据不同。 */
 export function createDuanliangSkill(opts: DuanliangOptions) {
-  function createSkill(id: string, ownerId: number): Skill {
-    return {
-      id,
-      ownerId,
-      name: opts.skillId,
-      description: opts.description,
-    };
-  }
+  const createSkill = createSkillFactory({
+    name: opts.skillId,
+    description: opts.description,
+  });
 
   function onInit(skill: Skill, state: GameState) {
     const ownerId = skill.ownerId;
     opts.extraInit?.(state, skill.id, ownerId);
 
-    registerAction(
+    registerSkillAction(
       state,
-      skill.id,
-      ownerId,
+      skill,
       'use',
       (state: GameState, params: Record<string, Json>): string | null => {
         const self = state.players[ownerId];
@@ -91,8 +85,7 @@ export function createDuanliangSkill(opts: DuanliangOptions) {
         if (typeof params.cardId !== 'string') return '需要选择一张牌';
         if (typeof params.target !== 'number') return '需要选择目标';
         if (!self.hand.includes(params.cardId)) return '牌不在手牌中';
-        if (!isDuanliangCard(state.cardMap[params.cardId]))
-          return '需要黑色基本牌或装备牌';
+        if (!isDuanliangCard(state.cardMap[params.cardId])) return '需要黑色基本牌或装备牌';
         const target = params.target;
         if (target === ownerId) return '不能对自己使用';
         const targetPlayer = state.players[target];

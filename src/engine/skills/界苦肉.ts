@@ -19,8 +19,12 @@ import type { GameState, FrontendAPI, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { activeUnlessUsedThisTurn, markOncePerTurn, usedThisTurn } from '../rules/once-per-turn';
-import { registerAction } from '../core/skill';
-import { normalizeCardIds, engineCanPlayNowReason } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  normalizeCardIds,
+  engineCanPlayNowReason,
+} from '../util/skillRuntime';
 import { ownsCard } from '../util/player-query';
 import type { SkillModule } from '../types';
 
@@ -30,21 +34,16 @@ const SKILL_ID = '界苦肉';
 const DISPLAY_NAME = '苦肉';
 const activeCheck = activeUnlessUsedThisTurn(SKILL_ID);
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description: '出牌阶段限一次，你可以弃置一张牌，然后失去1点体力。',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description: '出牌阶段限一次，你可以弃置一张牌，然后失去1点体力。',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (state: GameState, params: Record<string, Json>) => {
       const playError = engineCanPlayNowReason(state, ownerId);

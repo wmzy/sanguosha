@@ -20,9 +20,15 @@
 import type { FrontendAPI, GameState, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import type { SkillModule } from '../types';
-import { requireRequestType, askConfirm } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askConfirm,
+} from '../util/skillRuntime';
 import { findNextAlive } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
@@ -43,15 +49,11 @@ function isUpstreamOf(state: GameState, candidate: number, target: number): bool
   return findNextAlive(state, candidate) === target;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '当你的牌因弃置置入弃牌堆后,或你上家每回合首次因弃置置入弃牌堆后,你可以将其中任意张牌置于牌堆顶',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '当你的牌因弃置置入弃牌堆后,或你上家每回合首次因弃置置入弃牌堆后,你可以将其中任意张牌置于牌堆顶',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -92,11 +94,8 @@ export function onInit(skill: Skill, state: GameState) {
     await pushFrame(st, SKILL_ID, ownerId, { cardIds: [...eligible] });
     try {
       // ── 第一步:是否发动纵玄 ──
-      const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+      const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
         title: `是否发动纵玄?(${isUpstream ? '上家' : '你'}弃置了 ${eligible.length} 张牌,可选若干置于牌堆顶)`,
-        confirmLabel: '发动',
-        cancelLabel: '不发动',
-        defaultChoice: false,
         timeout: TIMEOUT_SEC.respondDefault,
       });
       if (confirmed !== true) {
@@ -166,17 +165,13 @@ export function onInit(skill: Skill, state: GameState) {
   });
 
   // ── respond action:处理三步回应(confirm / pick / again)──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, AGAIN_RT, PICK_RT], {
-        wrongTypeError: '当前不是纵玄窗口',
-        mismatchError: '当前不是纵玄窗口',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, AGAIN_RT, PICK_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是纵玄窗口',
+      mismatchError: '当前不是纵玄窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       const rt = check.requestType;
       if (rt === CONFIRM_RT || rt === AGAIN_RT) {
         return null;
@@ -188,8 +183,7 @@ export function onInit(skill: Skill, state: GameState) {
       }
       return null;
     },
-    async () => {},
-  );
+  });
 
 }
 

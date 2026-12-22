@@ -37,9 +37,14 @@ import type {
 } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
-import { askConfirm, engineCanPlayNowReason, registerConfirmRespond } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  askConfirm,
+  engineCanPlayNowReason,
+  registerConfirmRespond,
+} from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
-import { registerAction } from '../core/skill';
 import { defaultPlayActive } from '../rules/action-active';
 import { activeUnlessUsedThisTurn, markOncePerTurn, usedThisTurn } from '../rules/once-per-turn';
 import { isSlashCard, ownsCard } from '../util/player-query';
@@ -51,15 +56,11 @@ const DISPLAY_NAME = '明策';
 /** target 选项询问 requestType */
 const CHOICE_RT = '界明策/choice';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '出牌阶段限一次:交给一名其他角色一张杀或装备牌,其选择一项:①视为对你指定的另一名角色出杀(若造成伤害,执行另一项);②你与其各摸一张牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '出牌阶段限一次:交给一名其他角色一张杀或装备牌,其选择一项:①视为对你指定的另一名角色出杀(若造成伤害,执行另一项);②你与其各摸一张牌',
+});
 
 /** 判定一张卡是否为装备牌 */
 function isEquipmentCard(card: Card | undefined): boolean {
@@ -80,10 +81,9 @@ export function onInit(skill: Skill, state: GameState): void {
   const ownerId = skill.ownerId;
 
   // ── use action(陈宫主动发动明策)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
     (st: GameState, params: Record<string, Json>): string | null => {
       const playError = engineCanPlayNowReason(st, ownerId);
@@ -132,7 +132,9 @@ export function onInit(skill: Skill, state: GameState): void {
         const inEquip = Object.values(st.players[from].equipment).includes(cardId);
         if (inEquip) {
           // 找到对应槽位并卸下
-          const slot = (Object.entries(st.players[from].equipment)).find(([, id]) => id === cardId)?.[0];
+          const slot = Object.entries(st.players[from].equipment).find(
+            ([, id]) => id === cardId,
+          )?.[0];
           if (slot) {
             await applyAtom(st, {
               type: '卸下',

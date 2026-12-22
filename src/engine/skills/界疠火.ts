@@ -35,24 +35,28 @@ import type {
 } from '../types';
 import type { SkillModule } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { defaultPlayActive, viewCanSlash } from '../rules/action-active';
 import { registerSlashTargetProvider } from '../rules/slash-target';
-import { askResponse, firstCardIdOf, requireRequestType, registerTransformAction, mountTransformAction, type TransformActionOptions } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askResponse,
+  firstCardIdOf,
+  registerTransformAction,
+  mountTransformAction,
+  type TransformActionOptions,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const DISPLAY_NAME = '疠火';
 const COST_RT = '界疠火/cost';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '你使用的非火【杀】可以改为火【杀】;此牌造成伤害后,你弃1牌或失去1体力;你使用的火【杀】可多指定一个目标',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '你使用的非火【杀】可以改为火【杀】;此牌造成伤害后,你弃1牌或失去1体力;你使用的火【杀】可多指定一个目标',
+});
 
 /** 标记某影子为疠火转化(在 localVars 里) */
 function convertedKey(shadowId: string): string {
@@ -128,25 +132,20 @@ export function onInit(skill: Skill, state: GameState): () => void {
   registerTransformAction(state, skill.id, ownerId, TRANSFORM_OPTIONS);
 
   // ─── respond:玩家在「疠火/cost」询问下选弃哪张牌;超时 = 失去1体力 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (s, params) => {
-      const check = requireRequestType(s, ownerId, [COST_RT], {
-        mismatchError: '当前不是疠火代价选择',
-      });
-      if (check.error) return check.error;
+    // execute 无效果:所选代价牌由 dispatch 写入等待型 atom 的 result,移动牌 hook 直接读
+  registerSkillRespond(state, skill, {
+    requestTypes: [COST_RT],
+    checkOptions: {
+      mismatchError: '当前不是疠火代价选择',
+    },
+    validate: (s, params) => {
       const cardId = params.cardId as string | undefined;
       if (typeof cardId !== 'string') return 'cardId required';
       const self = s.players[ownerId];
       if (!self.hand.includes(cardId)) return '牌不在手牌中';
       return null;
     },
-    // execute 无效果:所选代价牌由 dispatch 写入等待型 atom 的 result,移动牌 hook 直接读
-    async () => {},
-  );
+  });
 
   // ─── 造成伤害 after:记录疠火转化杀是否造成伤害 ──────────────────
   registerAfterHook(state, skill.id, ownerId, '造成伤害后', async (ctx) => {

@@ -34,10 +34,16 @@ import type {
 } from '../types';
 import { getHealthValue } from '../types';
 import { applyAtom } from '../core/apply';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { hasSkillModule } from './registry';
 import type { SkillModule } from '../types';
-import { askChooseTarget, requireRequestType, askConfirm } from '../util/skillRuntime';
+import {
+  askActivationConfirm,
+  registerSkillRespond,
+  type MatchedRequestTypeCheck,
+  createSkillFactory,
+  askChooseTarget,
+} from '../util/skillRuntime';
 import { slotOf } from '../util/equip-slot';
 import { findNextAlive } from '../util/player-query';
 import { TIMEOUT_SEC } from '../util/timeouts';
@@ -53,15 +59,11 @@ function isUpstreamOf(state: GameState, candidate: number, target: number): bool
   return findNextAlive(state, candidate) === target;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: DISPLAY_NAME,
-    description:
-      '你上家或你的结束阶段,你可令一名角色摸一张牌并展示之;装备牌:其使用之并回复1点体力;非装备且其体力不等于你:其失去1点体力',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: DISPLAY_NAME,
+  description:
+    '你上家或你的结束阶段,你可令一名角色摸一张牌并展示之;装备牌:其使用之并回复1点体力;非装备且其体力不等于你:其失去1点体力',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
@@ -82,13 +84,10 @@ export function onInit(skill: Skill, state: GameState) {
     if (!self?.alive) return; // 虞翻须存活
 
     // ── 第一步:是否发动直言 ──
-    const confirmed = await askConfirm(st, CONFIRM_RT, ownerId, {
+    const confirmed = await askActivationConfirm(st, CONFIRM_RT, ownerId, {
       title: `是否发动直言?(${isSelf ? '你的' : '上家的'}结束阶段)`,
       description:
         '令一名角色摸一张牌并展示之:装备牌→其使用之并回复1点体力;非装备牌且其体力不等于你→其失去1点体力',
-      confirmLabel: '发动',
-      cancelLabel: '不发动',
-      defaultChoice: false,
       timeout: TIMEOUT_SEC.skillDecision,
     });
     if (confirmed !== true) {
@@ -160,17 +159,13 @@ export function onInit(skill: Skill, state: GameState) {
   }, {  });
 
   // ── respond action:处理 confirm / target 两步回应 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_RT, TARGET_RT], {
-        wrongTypeError: '当前不是直言窗口',
-        mismatchError: '当前不是直言窗口',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_RT, TARGET_RT],
+    checkOptions: {
+      wrongTypeError: '当前不是直言窗口',
+      mismatchError: '当前不是直言窗口',
+    },
+    validate: (st: GameState, params: Record<string, Json>, check: MatchedRequestTypeCheck) => {
       if (check.requestType === CONFIRM_RT) {
         return null;
       }
@@ -180,9 +175,7 @@ export function onInit(skill: Skill, state: GameState) {
       if (!st.players[target]?.alive) return '目标不合法';
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
-  );
+  });
 
 }
 

@@ -21,11 +21,16 @@
 //
 // 通用机制:不涉及出杀次数/装备/横切规则。
 import type { FrontendAPI, GameState, Json, Skill, SkillModule } from '../types';
-import { registerAction, registerAfterHook } from '../core/skill';
+import { registerAfterHook } from '../core/skill';
 import { allCharacters } from '../data/characters';
 import { pickRandom } from '../util/rng';
 import { HUASHEN_POOL_KEY as POOL_KEY, getHuashenPool } from '../rules/vars-keys';
-import { askConfirm, defineConfirmAction, requireRequestType } from '../util/skillRuntime';
+import {
+  registerSkillRespond,
+  createSkillFactory,
+  askConfirm,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { TIMEOUT_SEC } from '../util/timeouts';
 
 const CONFIRM_REQUEST = '新生/confirm';
@@ -53,35 +58,25 @@ function drawNew化身Card(state: GameState, ownerId: number): string | null {
   return pickRandom(state, available) ?? null;
 }
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '新生',
-    description: '每当你受到 1 点伤害后,你可以获得一张新的化身牌',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '新生',
+  description: '每当你受到 1 点伤害后,你可以获得一张新的化身牌',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── respond:确认是否获得新化身牌 ──
-  registerAction(
-    state,
-    skill.id,
-    ownerId,
-    'respond',
-    (st: GameState, params: Record<string, Json>) => {
-      const check = requireRequestType(st, ownerId, [CONFIRM_REQUEST], {
-        mismatchError: '当前不是新生询问',
-      });
-      if (check.error) return check.error;
+  registerSkillRespond(state, skill, {
+    requestTypes: [CONFIRM_REQUEST],
+    checkOptions: {
+      mismatchError: '当前不是新生询问',
+    },
+    validate: (st: GameState, params: Record<string, Json>) => {
       if (typeof params.choice !== 'boolean') return '需要 choice(布尔)';
       return null;
     },
-    async (_st: GameState, _params: Record<string, Json>) => {
-    },
-  );
+  });
 
   // ── 造成伤害 after-hook:ownerId 受伤 → 询问 → 抽牌 ──
   registerAfterHook(state, skill.id, ownerId, '受到伤害后', async (ctx) => {

@@ -24,9 +24,15 @@ import type { FrontendAPI, GameState, GameView, Json, Skill } from '../types';
 import { applyAtom } from '../core/apply'
 import { popFrame, pushFrame } from '../core/frame';
 import { defaultPlayActive } from '../rules/action-active';
-import { registerRespondForAllSeats, currentRequestType, firstTarget, defineConfirmAction } from '../util/skillRuntime';
+import {
+  registerSkillAction,
+  createSkillFactory,
+  registerRespondForAllSeats,
+  currentRequestType,
+  firstTarget,
+  defineConfirmAction,
+} from '../util/skillRuntime';
 import { runVirtualSlash } from './cards/_virtualSlash';
-import { registerAction } from '../core/skill';
 import { canSlash } from '../rules/slash-quota';
 import type { SkillModule } from '../types';
 import {
@@ -46,27 +52,21 @@ const REQUEST_TYPE = JIELUANWU_SLASHED_KEY;
 const FINAL_TARGET_VAR = '界乱武/最终杀目标';
 const FINAL_TARGET_RT = '界乱武/最终杀目标';
 
-export function createSkill(id: string, ownerId: number): Skill {
-  return {
-    id,
-    ownerId,
-    name: '乱武',
-    description:
-      '限定技:出牌阶段令所有其他角色依次对距离最小者出杀,无法如此做者失去1点体力;结算后可视为使用一张无距离限制的【杀】',
-  };
-}
+export const createSkill = createSkillFactory({
+  name: '乱武',
+  description:
+    '限定技:出牌阶段令所有其他角色依次对距离最小者出杀,无法如此做者失去1点体力;结算后可视为使用一张无距离限制的【杀】',
+});
 
 export function onInit(skill: Skill, state: GameState) {
   const ownerId = skill.ownerId;
 
   // ── use(贾诩主动发动)──
-  registerAction(
+  registerSkillAction(
     state,
-    skill.id,
-    ownerId,
+    skill,
     'use',
-    (st: GameState, _params: Record<string, Json>): string | null =>
-      validateLuanwuUse(st, ownerId),
+    (st: GameState, _params: Record<string, Json>): string | null => validateLuanwuUse(st, ownerId),
     async (st: GameState, _params: Record<string, Json>) => {
       const from = ownerId;
       // 限定技标记:第一个 await 前打标签(「加标签」无 hook,同步生效并发布视图事件),防 dispatch 重入
@@ -91,8 +91,7 @@ export function onInit(skill: Skill, state: GameState) {
                 title: '界乱武:视为使用一张无距离限制的【杀】,选择目标(pass 则不使用)',
                 min: 1,
                 max: 1,
-                filter: (_view: GameView, t: number) =>
-                  t !== from && st.players[t]?.alive === true,
+                filter: (_view: GameView, t: number) => t !== from && st.players[t]?.alive === true,
               },
               timeout: TIMEOUT_SEC.selectCardOrTarget,
             });
