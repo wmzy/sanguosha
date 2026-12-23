@@ -107,6 +107,7 @@ function CenterActionBarImpl({
     handleRespond,
     handlePlayRespond,
     handleEndTurn,
+    endTurnArmed,
     handleConfirmDiscard,
     handleDiscardSelectAll,
     handleDiscardInvert,
@@ -300,8 +301,13 @@ function CenterActionBarImpl({
         <CancelButton label="取消选择" onClick={cancelSelection} hotkey="Esc" />
       )}
       {showEndTurn && (
-        <button className={styles.endTurnBtn} onClick={handleEndTurn} title="快捷键 E">
-          结束回合
+        <button
+          className={cx(styles.endTurnBtn, endTurnArmed && styles.endTurnBtnArmed)}
+          onClick={handleEndTurn}
+          title={endTurnArmed ? '再点一次结束回合' : '快捷键 E'}
+          aria-label={endTurnArmed ? '确认结束回合' : undefined}
+        >
+          {endTurnArmed ? '确认结束?' : '结束回合'}
           <span className={styles.keyHint} aria-hidden>
             E
           </span>
@@ -474,7 +480,8 @@ function centerActionBarPropsEqual(
     a.respondTargetName !== b.respondTargetName ||
     a.respondNeedsTarget !== b.respondNeedsTarget ||
     a.respondTargetReady !== b.respondTargetReady ||
-    a.isRespondTransformContext !== b.isRespondTransformContext
+    a.isRespondTransformContext !== b.isRespondTransformContext ||
+    a.endTurnArmed !== b.endTurnArmed
   ) {
     return false;
   }

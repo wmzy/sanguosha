@@ -5,11 +5,14 @@
 import { css, cx } from '@linaria/core';
 import { btnStyle, colors } from '../../theme';
 import { memberName } from '../../utils/memberNames';
+import { useConfirm } from '../../hooks/useConfirm';
 import { useMultiplayerRoomCtx } from './MultiplayerRoomCtx';
 import { btnVars, sectionTitle } from './multiplayerStyles';
 
 export function SeatMap() {
   const mp = useMultiplayerRoomCtx();
+  // 交换座位 / 踢出玩家的确认走应用内对话框(原生 confirm 会阻塞整个页面)
+  const { confirm, dialog } = useConfirm();
   const seats = mp.roomState?.seats ?? [];
   const mySeat = seats.indexOf(mp.playerId ?? '');
   const pendingSwaps = mp.roomState?.pendingSeatSwaps ?? {};
@@ -68,9 +71,15 @@ export function SeatMap() {
                       mp.moveSeat(i);
                     } else if (!isMe) {
                       // 请求交换座位
-                      if (window.confirm(`要与 ${memberName(seatPlayerId, mp.roomState?.playerNames)} 交换座位吗？`)) {
-                        mp.requestSeatSwap(i);
-                      }
+                      void (async () => {
+                        if (
+                          await confirm({
+                            title: `要与 ${memberName(seatPlayerId, mp.roomState?.playerNames)} 交换座位吗?`,
+                          })
+                        ) {
+                          mp.requestSeatSwap(i);
+                        }
+                      })();
                     }
                   }}
                   title={mp.isSpectator ? (isEmpty ? '加入游戏' : '旁观中') : isEmpty ? '移动到此座位' : isMe ? '你的座位' : `请求交换座位`}
@@ -94,9 +103,16 @@ export function SeatMap() {
                     title="踢出该玩家"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm(`确定将 ${memberName(seatPlayerId, mp.roomState?.playerNames)} 踢出房间吗？`)) {
-                        mp.kickPlayer(seatPlayerId);
-                      }
+                      void (async () => {
+                        if (
+                          await confirm({
+                            title: `确定将 ${memberName(seatPlayerId, mp.roomState?.playerNames)} 踢出房间吗?`,
+                            danger: true,
+                          })
+                        ) {
+                          mp.kickPlayer(seatPlayerId);
+                        }
+                      })();
                     }}
                   >
                     ✕
@@ -139,6 +155,7 @@ export function SeatMap() {
           </div>
         </div>
       )}
+      {dialog}
     </div>
   );
 }

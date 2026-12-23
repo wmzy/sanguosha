@@ -1,6 +1,7 @@
 // 手牌区样式:手牌列表/卡牌变体(选中/禁用/可回应/转化/distribute) + 翻牌动效 + 卡牌通用文案。
 
 import { css } from '@linaria/core';
+import { colors } from '../../theme';
 import {
   eventCardMetaFade,
   goldCandidateColors,
@@ -464,5 +465,17 @@ export const distExternalCard = css`
   &:hover {
     border-color: #888;
     transform: translateY(-2px);
+  }
+`;
+
+// ─── 键盘焦点 / 触控拖拽(追加)───
+// 焦点环只在 :focus-visible 出现:鼠标点击/指针按下聚焦不残留(键盘 Tab 进入才显示);
+// 颜色取 theme.ts colors。touch-action 只声明在牌面本身:横向移动交给 Pointer Events
+// 拖拽重排,竖向仍可由浏览器接管滚动/触发 pointercancel——不把整页滚动封死。
+export const handCardInteractive = css`
+  touch-action: pan-y;
+  &:focus-visible {
+    outline: 2px solid ${colors.accent.gold};
+    outline-offset: 2px;
   }
 `;

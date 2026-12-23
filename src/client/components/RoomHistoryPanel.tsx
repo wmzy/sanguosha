@@ -8,6 +8,7 @@ import { css, cx } from '@linaria/core';
 import { useNavigate } from 'react-router-dom';
 import { colors, btnStyle } from '../theme';
 import { IDENTITY_COLORS } from './gameViewConstants';
+import { useConfirm } from '../hooks/useConfirm';
 import type { RoomHistory } from '../hooks/useRoomHistory';
 import type { GameHistoryEntry } from '../../server/gameHistory';
 import type { ReplayFile } from '../../shared/replay';
@@ -149,6 +150,8 @@ interface RoomHistoryPanelProps {
 
 export function RoomHistoryPanel({ roomId, playerId, history, isHost }: RoomHistoryPanelProps) {
   const navigate = useNavigate();
+  // 删除 / 清空历史的确认走应用内对话框
+  const { confirm, dialog } = useConfirm();
   const [expanded, setExpanded] = useState(true);
   const [replaying, setReplaying] = useState<string | null>(null);
   const [replayError, setReplayError] = useState<string | null>(null);
@@ -184,16 +187,26 @@ export function RoomHistoryPanel({ roomId, playerId, history, isHost }: RoomHist
 
   const handleDelete = useCallback(
     async (entryId: string) => {
-      if (!window.confirm('确定删除这条对局记录吗?录像将一并删除。')) return;
+      const ok = await confirm({
+        title: '确定删除这条对局记录吗?',
+        message: '录像将一并删除。',
+        danger: true,
+      });
+      if (!ok) return;
       await history.deleteEntry(entryId);
     },
-    [history],
+    [confirm, history],
   );
 
   const handleClear = useCallback(async () => {
-    if (!window.confirm('确定清空全部对局历史吗?所有录像将一并删除。')) return;
+    const ok = await confirm({
+      title: '确定清空全部对局历史吗?',
+      message: '所有录像将一并删除。',
+      danger: true,
+    });
+    if (!ok) return;
     await history.clearAll();
-  }, [history]);
+  }, [confirm, history]);
 
   const { entries, loading, error } = history;
 
@@ -244,6 +257,7 @@ export function RoomHistoryPanel({ roomId, playerId, history, isHost }: RoomHist
           ))}
         </div>
       )}
+      {dialog}
     </div>
   );
 }

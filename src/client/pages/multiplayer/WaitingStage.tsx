@@ -8,6 +8,7 @@ import { OnboardingGuide } from '../../components/OnboardingGuide';
 import { RoomHistoryPanel } from '../../components/RoomHistoryPanel';
 import { ChatConfigSection } from '../../components/ChatConfigSection';
 import { useCopyFeedback } from '../../hooks/useCopyFeedback';
+import { useConfirm } from '../../hooks/useConfirm';
 import { memberName } from '../../utils/memberNames';
 import { btnStyle, colors } from '../../theme';
 import { useMultiplayerRoomCtx } from './MultiplayerRoomCtx';
@@ -47,6 +48,8 @@ interface WaitingStageProps {
 export function WaitingStage({ history }: WaitingStageProps) {
   const mp = useMultiplayerRoomCtx();
   const leaveAndGoHome = useLeaveAndNavigate();
+  // 踢出旁观者的确认走应用内对话框
+  const { confirm, dialog } = useConfirm();
 
   // 房间码/邀请链接复制反馈:成功后按钮短暂显示 ✓,2 秒后恢复(共享 hook,见 useCopyFeedback;
   // 单一 copiedKey 状态:连续点两个按钮时,后点的反馈覆盖先点的,旧计时器不残留)。
@@ -184,9 +187,16 @@ export function WaitingStage({ history }: WaitingStageProps) {
                         padding: 0,
                       }}
                       onClick={() => {
-                        if (window.confirm(`确定将旁观者 ${memberName(sid, mp.roomState?.playerNames)} 踢出房间吗？`)) {
-                          mp.kickPlayer(sid);
-                        }
+                        void (async () => {
+                          if (
+                            await confirm({
+                              title: `确定将旁观者 ${memberName(sid, mp.roomState?.playerNames)} 踢出房间吗?`,
+                              danger: true,
+                            })
+                          ) {
+                            mp.kickPlayer(sid);
+                          }
+                        })();
                       }}
                     >
                       ✕
@@ -281,6 +291,7 @@ export function WaitingStage({ history }: WaitingStageProps) {
           </div>
         </div>
       </div>
+      {dialog}
     </StageScaffold>
   );
 }

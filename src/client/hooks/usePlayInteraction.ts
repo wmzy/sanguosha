@@ -23,7 +23,7 @@
 //
 // 不管理:手牌拖拽重排(useHandReorder)、视角切换、WS 连接。
 
-import { useState, useCallback, useEffect, useMemo, type RefObject } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useEventCallback } from './useEventCallback';
 import type {
   ActionPrompt,
@@ -199,6 +199,10 @@ export interface PlayInteractionResult {
   /** useCard 类回应「打出」按钮:用选中的回应牌出牌 */
   handlePlayRespond: () => void;
   handleEndTurn: () => void;
+  /** 结束回合待确认态(防误触):本回合未出过任何牌、且仍有可出动作时,第一次触发
+   *  「结束回合」(按钮 / 快捷键 E)只置位本态,3 秒内再次触发才真正结束;
+   *  超时、出牌、阻塞型询问出现、回合切换都会自动解除。 */
+  endTurnArmed: boolean;
   handleConfirmDiscard: () => void;
   /** 弃牌阶段:全选(截断到 discardMax) */
   handleDiscardSelectAll: () => void;
@@ -264,6 +268,25 @@ export function usePlayInteraction(
   } = p;
 
   const isMyAwaiting = isPerspectiveAwaiting && canOperate;
+
+  // ─── 结束回合防误触 ───
+  // 「本回合没有提交过任何出牌/技能动作,且此刻仍有可出的动作」时,结束回合疑似误触:
+  // 第一次触发只进入待确认态(endTurnArmed),3 秒内再次触发才真正结束。
+  // 已出过牌、或没有任何可出动作时保持一键结束。
+  // 「已行动」按回合键(轮数 + 当前回合角色)记录:回合切换后自然失效。
+  const turnKey = `${view.turn.round}#${view.currentPlayerIndex}`;
+  const [actedTurnKey, setActedTurnKey] = useState<string | null>(null);
+  /** 出牌/技能动作的发送入口:与 send 同签名,额外记下「本回合已行动」 */
+  const sendPlay: PlayInteractionParams['send'] = useCallback(
+    (skillId, actionType, params, preceding) => {
+      setActedTurnKey(turnKey);
+      // 保持 send 的实参个数:preceding 缺省时不传 undefined(调用方与测试按 3 参断言)
+      if (preceding === undefined) send(skillId, actionType, params);
+      else send(skillId, actionType, params, preceding);
+    },
+    [turnKey, send],
+  );
+  const [endTurnArmed, setEndTurnArmed] = useState(false);
 
   // 回应窗口请求的牌名:询问X → X(询问杀/询问闪);请求回应 'R/...' → R(杀/respondKill、
   // 无懈可击、闪、桃/求桃…)。转化技(武圣/丈八蛇矛/龙胆/倾国/看破)在该窗口下可"当 R 打出"。
@@ -332,6 +355,18 @@ export function usePlayInteraction(
   const activeSkillKeys = useMemo(
     () => skillActivationKeysOf(actionIndex, skillActions),
     [actionIndex, skillActions],
+  );
+  /** 此刻是否有可出的动作:任一技能按钮激活,或任一手牌可点(与浏览器按钮同一判据) */
+  const hasPlayableNow = useMemo(
+    () =>
+      isMyTurn &&
+      canOperate &&
+      (activeSkillKeys.length > 0 ||
+        perspectiveHand.some((card) => {
+          const playability = cardPlayabilityOf(actionIndex, card);
+          return playability === 'playable' || playability === 'registering';
+        })),
+    [isMyTurn, canOperate, activeSkillKeys, perspectiveHand, actionIndex],
   );
   const canPlayHandCardImpl = useCallback(
     (card: Card) => {
@@ -434,7 +469,7 @@ export function usePlayInteraction(
     pending,
     isMyAwaiting,
     pendingRespondInfo,
-    send,
+    send: sendPlay,
     nameToIndex,
   });
   const { activeDistribute, isDistributeActive, setDistributeMode } = distribute;
@@ -656,7 +691,7 @@ export function usePlayInteraction(
     isDistributeActive,
     isRespondTransformContext,
     pendingRequestedName,
-    send,
+    send: sendPlay,
     nameToIndex,
     setSelectedCardId,
     setSelectedTarget,
@@ -704,12 +739,12 @@ export function usePlayInteraction(
         params.cardId = capturedCardId;
       }
       fillVariantCostCard(action.prompt, extra, params);
-      send(action.skillId, action.actionType, params);
+      sendPlay(action.skillId, action.actionType, params);
       setSelectedTarget(null);
       setSelectedCardId(null);
       setPendingSkillAction(null);
     },
-    [nameToIndex, send, fillVariantCostCard],
+    [nameToIndex, sendPlay, fillVariantCostCard],
   );
 
   const isTargetable = useCallback(
@@ -824,11 +859,11 @@ export function usePlayInteraction(
         `[data-card-id="${card.id}"]`,
       ) as HTMLElement | null;
       if (cardEl) createCardFlyAnimation(cardEl, card);
-      send(skillId, actionType, params);
+      sendPlay(skillId, actionType, params);
       setSelectedCardId(null);
       setSelectedTarget(null);
     },
-    [handListRef, send],
+    [handListRef, sendPlay],
   );
 
   const handlePlayCardImpl = useCallback(() => {
@@ -1089,7 +1124,7 @@ export function usePlayInteraction(
           break;
       }
 
-      send(skillId, actionType, params);
+      sendPlay(skillId, actionType, params);
       setSelectedCardId(null);
       setSelectedTarget(null);
     },
@@ -1101,7 +1136,7 @@ export function usePlayInteraction(
       perspectiveHand,
       perspectiveEquipment,
       view.cardMap,
-      send,
+      sendPlay,
       submitSkillTarget,
       fillVariantCostCard,
       setTransformMode,
@@ -1111,10 +1146,39 @@ export function usePlayInteraction(
   // 恒定引用:PlayerCardLarge / EquipColumn 的 comparator 比较 onSkillAction 引用。
   const handleSkillAction = useEventCallback(handleSkillActionImpl);
 
-  const handleEndTurn = useCallback(() => {
+  /** 待确认态的保持时长:超过后自动解除,按钮恢复「结束回合」 */
+  const END_TURN_CONFIRM_MS = 3000;
+  /** 进入待确认态时的回合键:回合切换后不再有效 */
+  const armedTurnKeyRef = useRef<string | null>(null);
+  // 结束回合:疑似误触时两步确认(见上方「结束回合防误触」);按钮与快捷键 E 共用本入口。
+  const handleEndTurnImpl = useCallback(() => {
     if (!isMyTurn) return;
+    if (!endTurnArmed && actedTurnKey !== turnKey && hasPlayableNow) {
+      armedTurnKeyRef.current = turnKey;
+      setEndTurnArmed(true);
+      return;
+    }
+    setEndTurnArmed(false);
     send('回合管理', 'end', {});
-  }, [isMyTurn, send]);
+  }, [isMyTurn, endTurnArmed, actedTurnKey, turnKey, hasPlayableNow, send]);
+  // 引用恒定 + 调用最新闭包:memo impl(CenterActionBar)按引用收下该回调。
+  const handleEndTurn = useEventCallback(handleEndTurnImpl);
+
+  // 待确认态的解除:3 秒超时 / 回合切换 / 本回合已出牌 / 阻塞型询问出现
+  useEffect(() => {
+    if (!endTurnArmed) return;
+    if (
+      !isMyTurn ||
+      actedTurnKey === turnKey ||
+      armedTurnKeyRef.current !== turnKey ||
+      !!pending?.isBlocking
+    ) {
+      setEndTurnArmed(false);
+      return;
+    }
+    const id = setTimeout(() => setEndTurnArmed(false), END_TURN_CONFIRM_MS);
+    return () => clearTimeout(id);
+  }, [endTurnArmed, isMyTurn, actedTurnKey, turnKey, pending]);
 
   // 双击手牌(快速提交);误触风险由「仅无目标牌即时提交」约束兜底:
   //   - 回应窗口:可回应牌双击直接打出;需目标的(借刀杀人出杀)退化为选中,仍需点目标+「打出」。
@@ -1277,6 +1341,7 @@ export function usePlayInteraction(
     handleRespond,
     handlePlayRespond,
     handleEndTurn,
+    endTurnArmed,
     handleConfirmDiscard,
     handleDiscardSelectAll,
     handleDiscardInvert,

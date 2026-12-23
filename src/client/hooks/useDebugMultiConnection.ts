@@ -50,10 +50,12 @@ export function useDebugMultiConnection(params: UseDebugMultiConnectionParams): 
   currentEvent: import('./useEventPlayback').QueuedEvent | null;
   /** 刚入队的事件批次:出牌历史条立即消费(不等播放队列) */
   ingestedEvents: import('./useEventPlayback').QueuedEvent[];
-  /** 待播事件队列积压数(>1 时 GameView 横幅显示「+N 排队中」角标) */
+  /** 待播事件队列积压数(≥1 时 GameView 横幅显示「+N 排队中」角标) */
   pendingCount: number;
-  /** 一键清空事件播放积压(横幅角标 ⏭,立即对齐到最新事件) */
-  skipEvents: () => void;
+  /** 跳过事件播放:无参 = 清空积压并打断 current(横幅角标 ⏭,立即对齐到最新事件);
+   *  { backlogOnly: true } = 只清积压、不打断 current(阻塞型询问出现时由 GameView 调用,
+   *  询问最多只等正在播的那一条)。 */
+  skipEvents: (options?: import('./useEventPlayback').SkipEventsOptions) => void;
   sendAction: (action: ActionMsg) => void;
   reorderHand: (order: string[]) => void;
   disconnectAll: () => void;

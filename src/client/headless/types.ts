@@ -53,6 +53,10 @@ export interface HeadlessCallbacks {
   onMessage?: (msg: ServerMessage) => void;
   /** 重连状态变化时调用。 */
   onReconnectStateChange?: (state: ReconnectState) => void;
+  /** 本轮断线以来的重连尝试次数变化时调用(0=已恢复/未断线)。
+   *  浏览器 EventSource 不暴露尝试次数,服务端也没有重连状态接口,这是 HGC 本地计数:
+   *  每次连接失败(onerror)与每次手动重试(retryConnect)各记一次。 */
+  onReconnectAttemptChange?: (attempt: number) => void;
   /** 收到聊天消息时调用。source 区分单条增量('chat')与全量历史('history')——
    *  历史批量必须整体替换本地状态,靠消息数量启发式会在「历史恰为 1 条」时
    *  被误判为增量,重连场景产生重复消息。 */

@@ -85,6 +85,10 @@ export class HeadlessGameClient {
 
   /** 当前重连状态 */
   private _reconnectState: ReconnectState = 'idle';
+  /** 本轮断线以来的重连尝试次数:EventSource 不暴露尝试次数(服务端也无重连状态接口),
+   *  只能本地计数——每次连接失败(onerror)与每次手动重试(retryConnect)各记一次;
+   *  重连成功或主动断开(回 idle)时清零。经 onReconnectAttemptChange 透出。 */
+  private _reconnectAttempt = 0;
   /** 是否为 debug 模式(影响连接方式) */
   private _debugMode = false;
   /** 是否为旁观者 */
@@ -166,8 +170,13 @@ export class HeadlessGameClient {
     return this._reconnectState;
   }
 
-  /** 是否处于重连中(EventSource 自动重连,不暴露尝试次数;状态变化经
-   *  onReconnectStateChange 回调通知)。 */
+  /** 本轮断线以来的重连尝试次数(0=未断线/已恢复)。 */
+  get reconnectAttempt(): number {
+    return this._reconnectAttempt;
+  }
+
+  /** 是否处于重连中(EventSource 自动重连或手动 retryConnect 进行中;状态变化经
+   *  onReconnectStateChange 回调通知,尝试次数经 onReconnectAttemptChange 回调通知)。 */
   get isReconnecting(): boolean {
     return this._reconnectState === 'reconnecting';
   }
@@ -498,6 +507,8 @@ export class HeadlessGameClient {
       this.sseConnected = false;
       // EventSource 自动重连——映射为 reconnecting 状态
       if (this.canReconnect) {
+        // 浏览器每次连接失败触发一次 onerror:据此本地累计尝试次数
+        this.setReconnectAttempt(this._reconnectAttempt + 1);
         this.setReconnectState('reconnecting');
         // EventSource 自带重连，但我们无法知道具体尝试次数
         // 通过轮询 readyState 来检测恢复
@@ -534,9 +545,18 @@ export class HeadlessGameClient {
   }
 
   private setReconnectState(state: ReconnectState): void {
+    // 回 idle(重连成功/主动断开)即结束本轮断线:尝试次数清零
+    if (state === 'idle') this.setReconnectAttempt(0);
     if (this._reconnectState !== state) {
       this._reconnectState = state;
       this.callbacks.onReconnectStateChange?.(state);
+    }
+  }
+
+  private setReconnectAttempt(attempt: number): void {
+    if (this._reconnectAttempt !== attempt) {
+      this._reconnectAttempt = attempt;
+      this.callbacks.onReconnectAttemptChange?.(attempt);
     }
   }
 
@@ -885,6 +905,23 @@ export class HeadlessGameClient {
   resumeStream() {
     if (this.intentionalDisconnect || !this._roomId || !this._playerId) return;
     if (this.eventSource) return;
+    this.openStream();
+  }
+
+  /** 手动重连(重连横幅「重试」):浏览器放弃自动重连(failed)后,重新走标准开流路径
+   *  (openStream:程序化客户端重新申请流票据 → 新建 EventSource),不另写连接代码。
+   *  只在 failed 态生效;重试期间为 reconnecting,新流 onopen(或收到任意消息)回 idle,
+   *  再次被浏览器放弃则回 failed,可继续重试。新流没有 Last-Event-ID,服务端回
+   *  initialView 全量快照,视图基线自动对齐。 */
+  retryConnect(): void {
+    if (this._reconnectState !== 'failed' || this.intentionalDisconnect || !this.canReconnect) return;
+    this.stopReconnectStatePolling();
+    // 被放弃的旧流:关闭并丢弃(openStream 会递增开流代数,作废其在途的异步创建)
+    this.eventSource?.close();
+    this.eventSource = null;
+    this.sseConnected = false;
+    this.setReconnectAttempt(this._reconnectAttempt + 1);
+    this.setReconnectState('reconnecting');
     this.openStream();
   }
 

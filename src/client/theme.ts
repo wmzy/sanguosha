@@ -85,16 +85,45 @@ export const inputStyle = css`
   font-size: 14px;
 `;
 
-/** 错误提示 toast(固定右上角,无参数)。 */
-export const errorToastStyle = css`
+// ─── 错误提示 toast ───
+// 锚点(单条与堆叠容器共用):视口右侧、距底 32vh。依据 GameView 布局:画面是等比缩放
+// 画布(设计高 900px),底部手牌/装备/大卡栏高 200px 设计高 + padding ≈ 24vh(常规宽高比
+// 下 scale=H/900),询问面板与动作栏贴在底栏上方中轴(宽 ≤560px);右侧日志/聊天栏
+// (设计宽 250px)所在竖列只有信息内容没有操作目标。因此距底 32vh 以上的右侧区域既不压
+// 手牌/询问面板/动作栏,又贴近底部操作区,只可能盖住日志/聊天中段。
+// z-index 10200:高于选将/结算遮罩(10100)与身份揭示(10110),低于应用内模态确认框(10300)。
+const errorToastAnchor = css`
   position: fixed;
-  top: 20px;
-  right: 20px;
-  background-color: #e74c3c;
-  padding: 15px 25px;
-  border-radius: 8px;
-  z-index: 1000;
+  right: 12px;
+  bottom: 32vh;
+  z-index: 10200;
 `;
+const errorToastLook = css`
+  max-width: min(300px, 19.5vw);
+  padding: 12px 18px;
+  border-radius: 8px;
+  background-color: #e74c3c;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+`;
+/** 单条错误提示 toast(固定定位;堆叠容器内的条目改用 errorToastStackItemStyle)。 */
+export const errorToastStyle = `${errorToastAnchor} ${errorToastLook}`;
+/** 多条错误的堆叠容器:与单条同锚点,自下而上纵向堆叠(新条目在最下)。 */
+const errorToastStackLayout = css`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+`;
+export const errorToastStackStyle = `${errorToastAnchor} ${errorToastStackLayout}`;
+/** 堆叠容器内的单条:固定定位交给容器,自身只保留外观。 */
+const errorToastStackItem = css`
+  position: static;
+`;
+export const errorToastStackItemStyle = `${errorToastLook} ${errorToastStackItem}`;
 
 // ─── 视觉升级 token:深色卡牌质感(只增不删,纯 CSS 离线可用) ───
 

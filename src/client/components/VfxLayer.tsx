@@ -17,6 +17,7 @@ import type { AnimationItem } from 'lottie-web';
 import type { GameView } from '../../engine/types';
 import type { VfxPlaybackItem } from '../hooks/useVfxPlayback';
 import { findSeatCenter } from '../../gameview/gameViewHelpers';
+import { prefersReducedMotion } from '../hooks/useEventPlayback';
 
 /** 单个特效的最大存活时长（ms），到期无论动画状态都从 DOM 移除。
  *  APNG 动效帧数较多(如 fire_slash 24帧@12fps=2s)，给足余量。 */
@@ -60,7 +61,10 @@ export function VfxLayer({ items, view }: VfxLayerProps) {
     return () => clearTimeout(timer);
   }, [active]);
 
-  if (active.length === 0) return null;
+  // 系统「减少动态效果」:特效内容(Lottie 的 rAF 帧动画 / APNG 逐帧)不是 CSS 动画,
+  // 全局 animations.css 的时长覆写管不到;槽位本身只做一次性定位、没有 JS 驱动的位移,
+  // 无位移可跳过,故 reduce 下整体不播放内容特效(等价于 CSS 块把动画压到 0 后的终态)。
+  if (active.length === 0 || prefersReducedMotion()) return null;
 
   // 通过 createPortal 挂到 document.body(与 useHoverTooltip/CardDescTooltip 同范式):
   // 本组件渲染在 GameViewScaler 的 transform 祖先内——transform 会让 position:fixed

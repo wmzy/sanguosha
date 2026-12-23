@@ -78,7 +78,12 @@ import { VfxLayer } from './VfxLayer';
 import { useAutoSkipPrefs } from '../hooks/useAutoSkipPrefs';
 import { useAutoSkip } from '../hooks/useAutoSkip';
 
-import type { QueuedEvent } from '../hooks/useEventPlayback';
+import {
+  hasBlockingPromptForPerspective,
+  shouldDropEventBacklog,
+  type QueuedEvent,
+  type SkipEventsOptions,
+} from '../hooks/useEventPlayback';
 
 import type { ActionMsg } from '../types';
 
@@ -104,11 +109,13 @@ interface Props {
   currentEvent?: QueuedEvent | null;
   /** 刚入队的事件批次:出牌历史在「使用时」立即入条,不等播放队列延时。 */
   ingestedEvents?: QueuedEvent[];
-  /** 待播事件队列积压数(来自 useEventPlayback;>1 时 EventBanner 显示「+N 排队中」角标)。
+  /** 待播事件队列积压数(来自 useEventPlayback;≥1 时 EventBanner 显示「+N 排队中」角标)。
    *  回放等无播放队列的场景不传。 */
   pendingCount?: number;
-  /** 一键清空事件播放积压(横幅角标上的 ⏭,走 useEventPlayback.skipAll 对齐最新事件)。 */
-  onSkipEvents?: () => void;
+  /** 跳过事件播放(横幅角标 ⏭ / 翻牌动画挡住询问时的「跳过 ⏭」):
+   *  无参 = 清空积压并打断 current(useEventPlayback.skipAll);
+   *  { backlogOnly: true } = 只清积压、不打断 current(useEventPlayback.dropBacklog)。 */
+  onSkipEvents?: (options?: SkipEventsOptions) => void;
   /** 只读模式(回放):禁用选将/身份揭示等阻塞性遮罩,避免遮挡游戏画面。
    *  正式/debug 模式不传(默认 false),保持原有选将流程。 */
   readOnly?: boolean;
@@ -539,6 +546,24 @@ export function GameViewComponentImpl({
       }
     })();
 
+  // ─── 阻塞型询问 × 动画队列 ───
+  // 横幅队列串行播放(每条 ≥400ms,翻牌约 1800ms),而服务端询问超时按真实时钟照走:
+  // 多人依次响应后轮到自己时,自己的询问会被前面一串事件挡住。阻塞型询问在场且队列
+  // 仍有积压 → 只清积压(backlogOnly:正在播的一条保留,询问最多只等它)。
+  // 判定与下方 AwaitingPrompt 的渲染条件同源(hasBlockingPromptForPerspective)。
+  const isBlockingPrompt = hasBlockingPromptForPerspective({
+    isPerspectiveAwaiting,
+    pending,
+    isDiscardPhase,
+  });
+  // 询问此刻正被 current 的翻牌动画挡住 → EventBanner 显示「跳过 ⏭」
+  const gatingPrompt = isBlockingPrompt && isPlayingFlipAnim;
+  // 询问存活期间又有新事件入队(pendingCount 增长)时再次清掉是预期行为(兜底)。
+  const shouldDropBacklog = shouldDropEventBacklog(isBlockingPrompt, pendingCount);
+  useEffect(() => {
+    if (shouldDropBacklog) onSkipEvents?.({ backlogOnly: true });
+  }, [shouldDropBacklog, onSkipEvents]);
+
   const showEndTurn = canShowEndTurnButton({
     canOperate,
     isMyTurn,
@@ -761,6 +786,7 @@ export function GameViewComponentImpl({
                 reveal={revealEvent}
                 pendingCount={pendingCount}
                 onSkip={onSkipEvents}
+                gatingPrompt={gatingPrompt}
               />
               {/* ─── 动作浮层+箭头(谁对谁用什么牌) ─── */}
               <ActionOverlay current={currentEvent ?? null} />
@@ -810,12 +836,9 @@ export function GameViewComponentImpl({
                     suppressCountdown={isPlayingFlipAnim}
                     bottomSlot={
                       <>
-                        {isPerspectiveAwaiting &&
+                        {isBlockingPrompt &&
                           pending &&
-                          !isDiscardPhase &&
-                          !isPlayingFlipAnim &&
-                          pending?.atom?.type !== '选将询问' &&
-                          pending.prompt.type !== 'distribute' && (
+                          !isPlayingFlipAnim && (
                             <AwaitingPrompt
                               pending={pending}
                               broadcastSkipped={broadcastSkipped}

@@ -440,3 +440,54 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   系统「减少动态效果」(prefers-reduced-motion: reduce)
+   ───────────────────────────────────────────────────────────
+   - 未显式选过动效档位时 useEventPlayback.getAnimSpeed() 同步返回 fast(队列时长减半);
+   - 这里把全部 CSS 动画/过渡压到近 0:位移/抖动/翻转/脉冲瞬达终态;
+   - 带 fill-mode both/forwards 且终态 opacity:0 的关键帧里,承载信息的三条
+     (判定结果牌 cardFlipIn、待判定牌 cardJudgePendingIn、体力变化数字 hpFloatUp)
+     在下方重定义为静止可见,否则会被锁死在不可见终态;
+     其余终态不可见的(flyToCenter/flyCardMove 飞牌、damageOverlay/healOverlay 红绿闪、
+     fade/flash 系统动效)按终态直接消失,信息由 PlayHistoryStrip/ActionOverlay 箭头/
+     座位 HP 数字等替代。
+   ═══════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* 判定结果牌(eventCardFlip 带 both):原终态 opacity:0;
+     reduce 下静止显示整段 --flip-duration,让玩家看清判定结果 */
+  @keyframes cardFlipIn {
+    0%,
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* 待判定牌(judgePendingWrap 带 both):同上,与判定结果同步静止显示 */
+  @keyframes cardJudgePendingIn {
+    0%,
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* 体力变化漂浮数字(hpFloatNumberBase 带 both):原上浮渐隐终态 opacity:0;
+     reduce 下居中静止显示(1s 后由 useAnimationState 按时清除) */
+  @keyframes hpFloatUp {
+    0%,
+    100% {
+      opacity: 1;
+      transform: translate(-50%, -12px) scale(1);
+    }
+  }
+}

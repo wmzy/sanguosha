@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { ViewEvent } from '../../engine/types';
 import { useEventPlayback } from './useEventPlayback';
-import type { QueuedEvent } from './useEventPlayback';
+import type { QueuedEvent, SkipEventsOptions } from './useEventPlayback';
 import { appendIngestedEvents } from '../utils/appendIngestedEvents';
 
 /** useEventPlayback 的实例类型(队列操作句柄) */
@@ -33,10 +33,11 @@ export interface HgcPlayback {
   resetPlayback: () => void;
   /** 当前播放的事件(供 GameViewComponent 中央动效展示) */
   currentEvent: QueuedEvent | null;
-  /** 待播事件队列积压数(>1 时 GameView 横幅显示「+N 排队中」角标) */
+  /** 待播事件队列积压数(≥1 时 GameView 横幅显示「+N 排队中」角标) */
   pendingCount: number;
-  /** 一键清空事件播放积压(横幅角标 ⏭,立即对齐到最新事件) */
-  skipEvents: () => void;
+  /** 跳过事件播放范围:无参 = 清空积压并打断 current(横幅角标 ⏭,立即对齐到最新事件);
+   *  { backlogOnly: true } = 只清待播积压、不打断 current(阻塞型询问出现时用)。 */
+  skipEvents: (options?: SkipEventsOptions) => void;
 }
 
 /**
@@ -68,6 +69,12 @@ export function useHgcPlayback(options: { compact?: boolean } = {}): HgcPlayback
     historySeqRef.current = 0;
     playbackRef.current.reset(0);
   }, []);
+  /** 跳过事件播放:无参清积压并打断 current(skipAll);backlogOnly 只清积压(dropBacklog)。
+   *  经 playbackRef 取最新实例,引用恒定(下游 effect 依赖不会抖动)。 */
+  const skipEvents = useCallback((options?: SkipEventsOptions) => {
+    if (options?.backlogOnly) playbackRef.current.dropBacklog();
+    else playbackRef.current.skipAll();
+  }, []);
   return {
     playbackRef,
     ingestedEvents,
@@ -76,7 +83,7 @@ export function useHgcPlayback(options: { compact?: boolean } = {}): HgcPlayback
     resetPlayback,
     currentEvent: playback.current,
     pendingCount: playback.pendingCount,
-    skipEvents: playback.skipAll,
+    skipEvents,
   };
 }
 

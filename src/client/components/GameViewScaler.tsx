@@ -30,6 +30,8 @@ const scalerOuter = css`
   position: relative;
   overflow: hidden;
   width: 100%;
+  /* 触屏:去掉双击缩放(画布上的快速连点是出牌/选目标,不是放大手势);捏合缩放不受影响 */
+  touch-action: manipulation;
 `;
 
 const scalerInner = css`

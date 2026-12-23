@@ -209,6 +209,30 @@ describe('CenterActionBar · 弃牌/结束回合/distribute/转化', () => {
     expect(screen.getByRole('button', { name: /结束回合/ })).toBeTruthy();
   });
 
+  it('结束回合待确认态渲染「确认结束?」,解除后恢复「结束回合」', () => {
+    const { rerender } = renderBar(makeProps({}, { showEndTurn: true }));
+    const ctx = makeCtx(true);
+    const props = (armed: boolean): BarProps =>
+      makeProps({ endTurnArmed: armed }, { showEndTurn: true });
+
+    rerender(
+      <GameViewProvider value={ctx}>
+        <CenterActionBar {...props(true)} />
+      </GameViewProvider>,
+    );
+    expect(screen.getByRole('button', { name: '确认结束回合' }).textContent).toContain(
+      '确认结束?',
+    );
+
+    rerender(
+      <GameViewProvider value={ctx}>
+        <CenterActionBar {...props(false)} />
+      </GameViewProvider>,
+    );
+    expect(screen.getByRole('button', { name: /结束回合/ }).textContent).toContain('结束回合');
+    expect(screen.queryByRole('button', { name: '确认结束回合' })).toBeNull();
+  });
+
   it('distribute select 模式渲染全选/反选/清空与确认', () => {
     renderBar(
       makePlayOver({

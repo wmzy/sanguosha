@@ -5,6 +5,7 @@ import { colors, pageBgStyle, glassPanelStyle, goldColors, shadows } from '../th
 import { loadReplay } from '../replay/replayFile';
 import type { ReplayFile } from '../../shared/replay';
 import { AuthPanel } from '../components/AuthPanel';
+import { useConfirm } from '../hooks/useConfirm';
 import { useAuth } from '../hooks/useAuth';
 import { apiFetch } from '../api/client';
 import type { RoomInfo } from '../../server/protocol';
@@ -214,6 +215,8 @@ export function HomePage() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const auth = useAuth();
+  // 录像加载失败的提示走应用内对话框(原生 alert 会阻塞整个页面)
+  const { alert, dialog } = useConfirm();
   // GitHub 回调 redirect 回 /?authError=xxx 时提示错误
   const [oauthError] = useState<string | null>(() => {
     const m = window.location.search.match(/[?&]authError=([\w-]+)/);
@@ -257,7 +260,10 @@ export function HomePage() {
       const replay: ReplayFile = await loadReplay(file);
       void navigate('/replay', { state: { file: replay } });
     } catch (err) {
-      alert(`加载录像失败: ${err instanceof Error ? err.message : String(err)}`);
+      void alert({
+        title: '加载录像失败',
+        message: err instanceof Error ? err.message : String(err),
+      });
     }
     // 清空 input,允许重复选同一文件
     e.target.value = '';
@@ -316,6 +322,7 @@ export function HomePage() {
           style={{ display: 'none' }}
         />
       </div>
+      {dialog}
     </div>
   );
 }

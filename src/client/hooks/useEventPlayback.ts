@@ -8,7 +8,7 @@
 // 过时事件处理:新批次 seq <= 已处理最大值时丢弃。
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { ViewEvent } from '../../engine/types';
+import type { PendingView, ViewEvent } from '../../engine/types';
 import { computeEventDuration, MIN_VISIBLE_MS } from '../utils/eventDuration';
 
 /** 事件动效播放速度档位(localStorage 持久化) */
@@ -17,16 +17,37 @@ export type AnimSpeed = 'normal' | 'fast';
 /** 速度档位存储 key */
 const ANIM_SPEED_KEY = 'sgs_anim_speed';
 
-/** 读取速度档位;无效/缺失值回退 'normal'(localStorage 抛异常如隐私模式也回退) */
-export function getAnimSpeed(): AnimSpeed {
+/** 系统「减少动态效果」偏好媒体查询 */
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/** 系统是否要求减少动态效果;matchMedia 不存在(旧环境/jsdom)或抛异常一律视为否 */
+export function prefersReducedMotion(): boolean {
   try {
-    return localStorage.getItem(ANIM_SPEED_KEY) === 'fast' ? 'fast' : 'normal';
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia(REDUCED_MOTION_QUERY).matches === true;
   } catch {
-    return 'normal';
+    return false;
   }
 }
 
-/** 写入速度档位(持久化,刷新后保持) */
+/**
+ * 读取速度档位:
+ *  1. 玩家显式选过档位(localStorage 存有 'fast'/'normal')→ 以显式选择为准;
+ *  2. 未显式选择且系统要求减少动态效果 → 'fast';
+ *  3. 其余情况(localStorage 不可用/隐私模式、matchMedia 不存在)→ 'normal'。
+ */
+export function getAnimSpeed(): AnimSpeed {
+  try {
+    const stored =
+      typeof localStorage !== 'undefined' ? localStorage.getItem(ANIM_SPEED_KEY) : null;
+    if (stored === 'fast' || stored === 'normal') return stored;
+  } catch {
+    // 读取失败按「未显式选择」处理,继续看系统偏好
+  }
+  return prefersReducedMotion() ? 'fast' : 'normal';
+}
+
+/** 写入速度档位(持久化,刷新后保持;显式选择优先于系统「减少动态效果」偏好) */
 export function setAnimSpeed(s: AnimSpeed): void {
   try {
     localStorage.setItem(ANIM_SPEED_KEY, s);
@@ -72,6 +93,39 @@ function isStructural(event: ViewEvent): boolean {
   return STRUCTURAL_TYPES.has(event.type);
 }
 
+/** 跳过事件播放的可选范围:
+ *  - 缺省(无参):清空积压并打断正在播放的 current(同 skipAll);
+ *  - backlogOnly:只清待播积压、不打断 current(同 dropBacklog)。 */
+export interface SkipEventsOptions {
+  backlogOnly?: boolean;
+}
+
+/**
+ * 本视角此刻是否存在「阻塞型询问」——与 GameView 渲染 AwaitingPrompt 的条件同源
+ * (去掉翻牌动画门控那一项):isPerspectiveAwaiting && pending && !isDiscardPhase
+ * && 非选将询问 && 非 distribute。
+ * 非阻塞 pending(出牌窗口,isBlocking=false)在上游 usePendingState 已不计入
+ * isPerspectiveAwaiting,因此出牌窗口不算阻塞型询问;弃牌窗口、选将询问、distribute
+ * 各有专用 UI,同样不算。
+ */
+export function hasBlockingPromptForPerspective(args: {
+  isPerspectiveAwaiting: boolean;
+  pending: PendingView | null;
+  isDiscardPhase: boolean;
+}): boolean {
+  const { isPerspectiveAwaiting, pending, isDiscardPhase } = args;
+  if (!isPerspectiveAwaiting || !pending || isDiscardPhase) return false;
+  return pending.atom?.type !== '选将询问' && pending.prompt.type !== 'distribute';
+}
+
+/** 阻塞型询问在场且横幅队列仍有积压 → 应立刻只清积压(询问最多只等正在播的那一条)。 */
+export function shouldDropEventBacklog(
+  isBlockingPrompt: boolean,
+  pendingCount: number | undefined,
+): boolean {
+  return isBlockingPrompt && (pendingCount ?? 0) > 0;
+}
+
 export interface QueuedEvent {
   seq: number;
   event: ViewEvent;
@@ -87,11 +141,12 @@ export interface EventPlaybackState {
 /**
  * 事件播放队列。
  *
- * @returns { current, ingested, enqueue, reset, skipAll, pendingCount }
+ * @returns { current, ingested, enqueue, reset, skipAll, dropBacklog, pendingCount }
  *   - current: 当前延时播放中的事件(箭头/判定翻牌等)
  *   - ingested: 最近一次入队的新鲜事件批次(出牌历史条应立即消费,不等播放队列)
  *   - pendingCount: 待播队列积压数(不含 current,供「+N 排队中」角标)
- *   - skipAll: 一键清空积压并按最新 seq 对齐(供横幅跳过按钮)
+ *   - skipAll: 一键清空积压与当前横幅并按最新 seq 对齐(供横幅跳过按钮)
+ *   - dropBacklog: 只丢弃待播积压、不打断正在播放的 current(阻塞型询问出现时用)
  */
 export interface EventPlaybackOptions {
   /** 观战/追赶模式：新批次只保留最后一条横幅事件，丢弃历史积压。
@@ -225,6 +280,20 @@ export function useEventPlayback(options: EventPlaybackOptions = {}) {
     reset(ingestedSeqRef.current);
   }, [reset]);
 
+  /**
+   * 只丢弃待播积压:清空 queueRef、pendingCount 归 0;正在播放的 current 不打断
+   * (阻塞型询问出现时用:询问最多只等「正在播的那一条」)。
+   * 被丢弃事件的 seq 不回写任何基线:
+   *   - ingestedSeqRef 在 enqueue 时已推进,enqueue 的去重只看它 → 丢弃不会重播,
+   *     之后 seq 更大的新事件照常入队播放;
+   *   - lastPlayedSeqRef 只随实际播完推进,skipAll 的对齐用的是 ingestedSeqRef,不受影响;
+   *   - ingested 即时批次(音效/历史条/飞牌)与队列解耦,不动。
+   */
+  const dropBacklog = useCallback(() => {
+    queueRef.current = [];
+    setPendingCount(0);
+  }, []);
+
   // 清理定时器
   useEffect(() => {
     return () => {
@@ -234,5 +303,5 @@ export function useEventPlayback(options: EventPlaybackOptions = {}) {
     };
   }, []);
 
-  return { current, ingested, enqueue, reset, skipAll, pendingCount };
+  return { current, ingested, enqueue, reset, skipAll, dropBacklog, pendingCount };
 }

@@ -2507,6 +2507,125 @@ describe('usePlayInteraction · 回合结束 / 选区清理', () => {
     expect(sentCalls(send)).toEqual([{ skillId: '回合管理', actionType: 'end', params: {} }]);
   });
 
+  // ─── 结束回合防误触:本回合未出牌且仍有可出动作 → 两步确认 ───
+
+  /** 有可出动作(无中生有,无目标)的出牌阶段参数 */
+  function playableParams(send: PlayInteractionParams['send']) {
+    return makePlayParams({
+      view: makePlayView(),
+      skillActions: [trickNoTargetAction()],
+      perspectiveHand: [TRICK_CARD],
+      send,
+    });
+  }
+
+  it('本回合未出牌且有可出动作:第一次不发送,只进入待确认;再点一次才结束', () => {
+    const send = vi.fn();
+    const { result } = renderPlay(playableParams(send));
+
+    act(() => result.current.handleEndTurn());
+    expect(send).not.toHaveBeenCalled();
+    expect(result.current.endTurnArmed).toBe(true);
+
+    act(() => result.current.handleEndTurn());
+    expect(sentCalls(send)).toEqual([{ skillId: '回合管理', actionType: 'end', params: {} }]);
+    expect(result.current.endTurnArmed).toBe(false);
+  });
+
+  it('待确认态 3 秒后自动解除,解除后再点重新进入待确认', () => {
+    vi.useFakeTimers();
+    try {
+      const send = vi.fn();
+      const { result } = renderPlay(playableParams(send));
+      act(() => result.current.handleEndTurn());
+      expect(result.current.endTurnArmed).toBe(true);
+
+      act(() => {
+        vi.advanceTimersByTime(2999);
+      });
+      expect(result.current.endTurnArmed).toBe(true);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(result.current.endTurnArmed).toBe(false);
+
+      act(() => result.current.handleEndTurn());
+      expect(result.current.endTurnArmed).toBe(true);
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('本回合已出过牌:一键结束,不再二次确认', () => {
+    const send = vi.fn();
+    const { result } = renderPlay(playableParams(send));
+
+    act(() => result.current.handleCardClick(TRICK_CARD));
+    act(() => result.current.handlePlayCard());
+    expect(sentCalls(send)).toHaveLength(1);
+
+    act(() => result.current.handleEndTurn());
+    expect(sentCalls(send)).toHaveLength(2);
+    expect(sentCalls(send)[1]).toEqual({ skillId: '回合管理', actionType: 'end', params: {} });
+    expect(result.current.endTurnArmed).toBe(false);
+  });
+
+  it('待确认态下提交出牌立即解除', () => {
+    const send = vi.fn();
+    const { result } = renderPlay(playableParams(send));
+
+    act(() => result.current.handleEndTurn());
+    expect(result.current.endTurnArmed).toBe(true);
+
+    act(() => result.current.handleCardClick(TRICK_CARD));
+    act(() => result.current.handlePlayCard());
+    expect(result.current.endTurnArmed).toBe(false);
+
+    act(() => result.current.handleEndTurn());
+    expect(sentCalls(send)[1]).toEqual({ skillId: '回合管理', actionType: 'end', params: {} });
+  });
+
+  it('回合切换后解除待确认', () => {
+    const send = vi.fn();
+    const { result, rerender } = renderPlay(playableParams(send));
+    act(() => result.current.handleEndTurn());
+    expect(result.current.endTurnArmed).toBe(true);
+
+    rerender(
+      makePlayParams({
+        view: makePlayView({ currentPlayerIndex: 1 }),
+        skillActions: [trickNoTargetAction()],
+        perspectiveHand: [TRICK_CARD],
+        send,
+      }),
+    );
+    expect(result.current.endTurnArmed).toBe(false);
+  });
+
+  it('阻塞型询问出现时解除待确认', () => {
+    const send = vi.fn();
+    const { result, rerender } = renderPlay(playableParams(send));
+    act(() => result.current.handleEndTurn());
+    expect(result.current.endTurnArmed).toBe(true);
+
+    rerender(
+      makePlayParams({
+        ...playableParams(send),
+        isPerspectiveAwaiting: true,
+        pendingTargetIdx: 0,
+        pending: {
+          type: 'awaits',
+          atom: { type: '重洗' },
+          prompt: { type: 'confirm', title: '是否发动' },
+          target: 0,
+          isBlocking: true,
+        },
+      }),
+    );
+    expect(result.current.endTurnArmed).toBe(false);
+  });
+
   it('handleEndTurn 非自己回合不发送', () => {
     const send = vi.fn();
     const { result } = renderPlay(

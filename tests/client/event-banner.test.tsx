@@ -6,8 +6,8 @@
 //   1. 投影用 `find(p => p.index === ...)` 代替下标访问 → 展示者名错位(规则 10:保留下标语义);
 //   2. 漏投影 → 展示卡标签陈旧或退化为「展示」;
 //   3. memo impl 内直接 useContext → memo 拦截失效(壳重渲染必然带动 impl 重渲染)。
-import { render, screen } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
 import { EventBanner } from '@/components/EventBanner';
 import { GameViewProvider, type GameViewCtxValue } from '@/components/GameViewCtx';
 import type { GameView, ViewEvent } from '@engine/types';
@@ -91,6 +91,7 @@ function renderBanner(
     reveal?: ViewEvent | null;
     pendingCount?: number;
     onSkip?: () => void;
+    gatingPrompt?: boolean;
   } = {},
 ) {
   return render(
@@ -100,6 +101,7 @@ function renderBanner(
         reveal={props.reveal ?? null}
         pendingCount={props.pendingCount ?? 0}
         onSkip={props.onSkip}
+        gatingPrompt={props.gatingPrompt}
       />
     </GameViewProvider>,
   );
@@ -151,14 +153,19 @@ describe('EventBanner · 判定翻牌横幅', () => {
   });
 });
 
-describe('EventBanner · 积压角标', () => {
-  it('待播 >1 且有 onSkip 时显示角标', () => {
+describe('EventBanner · 积压角标与跳过入口', () => {
+  it('待播 ≥1 且有 onSkip 时显示角标(1 条在播 + 1 条排队也必须有跳过手段)', () => {
+    const { unmount } = renderBanner(makeView(), { pendingCount: 1, onSkip: () => {} });
+    expect(screen.getByText('+1 排队中')).toBeTruthy();
+    expect(screen.getByLabelText('清空积压事件')).toBeTruthy();
+    unmount();
+
     renderBanner(makeView(), { pendingCount: 3, onSkip: () => {} });
     expect(screen.getByText('+3 排队中')).toBeTruthy();
   });
 
-  it('待播 ≤1 或无 onSkip 时不显示角标', () => {
-    const { rerender } = renderBanner(makeView(), { pendingCount: 1, onSkip: () => {} });
+  it('无 onSkip 时不显示角标(回放等无队列场景)', () => {
+    const { rerender } = renderBanner(makeView(), { pendingCount: 1 });
     expect(screen.queryByText('+1 排队中')).toBeNull();
     rerender(
       <GameViewProvider value={makeCtx(makeView())}>
@@ -166,5 +173,51 @@ describe('EventBanner · 积压角标', () => {
       </GameViewProvider>,
     );
     expect(screen.queryByText('+3 排队中')).toBeNull();
+  });
+
+  it('点击 ⏭ 调用 onSkip 清空积压', () => {
+    const onSkip = vi.fn();
+    renderBanner(makeView(), { current: judgeFlipEvent(), pendingCount: 2, onSkip });
+    fireEvent.click(screen.getByLabelText('清空积压事件'));
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    // 无参调用:不得把点击事件透传成 SkipEventsOptions(否则会绕过 skipAll 分支)
+    expect(onSkip.mock.calls[0]).toEqual([]);
+  });
+
+  it('gatingPrompt 且 current 非空 → 显示「跳过 ⏭」,点击调用 onSkip', () => {
+    const onSkip = vi.fn();
+    renderBanner(makeView(), { current: judgeFlipEvent(), gatingPrompt: true, onSkip });
+    const skipBtn = screen.getByRole('button', { name: '跳过当前动画' });
+    expect(skipBtn.textContent).toContain('跳过');
+    fireEvent.click(skipBtn);
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    // 无参调用:不得把点击事件透传成 SkipEventsOptions
+    expect(onSkip.mock.calls[0]).toEqual([]);
+  });
+
+  it('gatingPrompt 为真但 current 为空 / 未传 gatingPrompt → 不显示跳过按钮', () => {
+    const { unmount } = renderBanner(makeView(), {
+      current: null,
+      gatingPrompt: true,
+      onSkip: () => {},
+    });
+    expect(screen.queryByRole('button', { name: '跳过当前动画' })).toBeNull();
+    unmount();
+
+    renderBanner(makeView(), { current: judgeFlipEvent(), onSkip: () => {} });
+    expect(screen.queryByRole('button', { name: '跳过当前动画' })).toBeNull();
+  });
+
+  it('gatingPrompt 且仍有积压 → 角标与「跳过 ⏭」同现,均走 onSkip', () => {
+    const onSkip = vi.fn();
+    renderBanner(makeView(), {
+      current: judgeFlipEvent(),
+      pendingCount: 2,
+      gatingPrompt: true,
+      onSkip,
+    });
+    expect(screen.getByText('+2 排队中')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '跳过当前动画' }));
+    expect(onSkip).toHaveBeenCalledTimes(1);
   });
 });

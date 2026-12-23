@@ -6,7 +6,7 @@
 // 样式已迁至 gameViewStyles/seat.ts(座位卡段);本文件只留组件逻辑。
 // 视觉派生(势力/立绘/身份章)与体力漂浮数字为座位卡/大卡/选将遮罩共享,
 // 见 utils/characterVisuals 与 utils/HpFloatNumber。
-import { memo } from 'react';
+import { memo, useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { cx } from '@linaria/core';
 import type { EquipSlot, GameView } from '../../engine/types';
 import { shallowArrayEqual, playerVisibleEqual } from '../utils/memo';
@@ -61,8 +61,27 @@ export interface PlayerSeatProps {
   isDisconnected?: boolean;
   /** 选目标阶段:到我的实际距离(含马修正),非 null 时在座位卡上显示「距N」角标 */
   seatDistance?: number | null;
-  /** 选目标阶段:该座次不可选的原因(hover title,如「距离 3，超出攻击范围 1」) */
+  /** 选目标阶段:该座次不可选的原因(hover title / aria-describedby / 点按气泡,如「距离 3，超出攻击范围 1」) */
   untargetableReason?: string | null;
+  /** 键盘漫游(roving tabindex):该座位是否为整圈唯一的 Tab 停靠点(由 SeatArcLayout 壳管理)。
+   *  不传时默认 -1(不进 Tab 序列,仍可被点按/脚本聚焦)。 */
+  isTabStop?: boolean;
+  /** 座位获得焦点时通知布局把 Tab 停靠点移过来(布局用 useEventCallback 保持引用稳定) */
+  onSeatFocus?: (index: number) => void;
+}
+
+/** 不可选原因气泡显示时长(触屏点按不可选座位后的反馈窗口;再次点按可提前关闭) */
+export const SEAT_REASON_BUBBLE_MS = 4000;
+
+/** 选目标模式下在弧形座位间移动焦点:按 DOM 序取相邻座位并环绕。
+ *  ARC_PRESETS 中 i=0 为右侧下家、序号沿弧线向左递增 → ArrowLeft = 下一个座位,ArrowRight = 上一个。 */
+function moveSeatFocus(from: HTMLElement, dir: -1 | 1): void {
+  const arc = from.closest('[data-seat-arc]');
+  if (!arc) return;
+  const seats = Array.from(arc.querySelectorAll<HTMLElement>('[data-seat-arc-slot] > [data-seat-index]'));
+  const cur = seats.indexOf(from);
+  if (cur < 0 || seats.length === 0) return;
+  seats[(cur + dir + seats.length) % seats.length].focus();
 }
 
 /** 卡上方名牌:横向暗条(宽=卡宽)。左:身份小方章 + 座号 + 玩家名,右:徽章组(我/回合/⛓/离线)。 */
@@ -351,6 +370,8 @@ function PlayerSeatViewImpl({
   isDisconnected = false,
   seatDistance = null,
   untargetableReason = null,
+  isTabStop = false,
+  onSeatFocus,
 }: PlayerSeatProps) {
   useSkillDescReady(); // 技能模块加载后重渲染,确保 title 中 getSkillDescription 命中
   const isDead = isPlayerDead(player);
@@ -362,63 +383,142 @@ function PlayerSeatViewImpl({
   // 势力信息(与视角大卡/选将遮罩共享派生,见 utils/characterVisuals)
   const displayChar = player.character;
   const { faction, factionColor, charImg } = getCharacterCardVisuals(displayChar);
+  const isSelected = selectedTargetNames.includes(player.name);
 
   // 身份(debug 模式非视角/非主公/未死亡时隐藏,显示「暗」章)
   const showIdentity =
     !!player.identity &&
     (!hideIdentity || isPerspective || player.identity === '主公' || !player.alive);
 
+  // 不可选原因:读屏经 aria-describedby 始终可读;触屏/键盘点按座位时另以气泡显示(再次点按或数秒后消失)
+  const reasonId = useId();
+  const reasonText = isUntargetable ? (untargetableReason ?? '当前不可选择') : null;
+  // 气泡绑定「原因文本」:原因变化 / 退出选目标模式后旧气泡自动失效,无需 effect 重置
+  const [bubbleReason, setBubbleReason] = useState<string | null>(null);
+  const showBubble = reasonText !== null && bubbleReason === reasonText;
+  useEffect(() => {
+    if (bubbleReason === null) return;
+    const timer = setTimeout(() => setBubbleReason(null), SEAT_REASON_BUBBLE_MS);
+    return () => clearTimeout(timer);
+  }, [bubbleReason]);
+
+  // 单击 / 键盘 Enter·Space 共用:可选 → 选目标;不可选 → 显示原因气泡(不再毫无反馈)
+  const activate = () => {
+    if (isUntargetable) {
+      setBubbleReason((prev) => (prev === reasonText ? null : reasonText));
+      return;
+    }
+    if (bubbleReason !== null) setBubbleReason(null);
+    if (isClickable) onTargetClick(player.name);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // 座位内目前无其他可聚焦元素;守卫避免未来内嵌控件时误触发
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      if (e.repeat) return;
+      // Shift+Enter = 双击的键盘等价(查看详情 / 切换视角)
+      if (e.key === 'Enter' && e.shiftKey && onSeatDoubleClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        onSeatDoubleClick(index);
+        return;
+      }
+      // 非选目标模式座位没有单击行为:不吞键,Enter/Space 留给全局快捷键(出牌 / 不回应)
+      if (!needsTarget) return;
+      e.preventDefault();
+      e.stopPropagation(); // 选目标模式下焦点在座位上时座位优先于全局快捷键
+      activate();
+      return;
+    }
+    if (!needsTarget) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      moveSeatFocus(e.currentTarget, e.key === 'ArrowLeft' ? 1 : -1);
+    }
+  };
+
+  // 读屏名称(替代/补充原生 title):名字、体力/上限、手牌数、与本视角的距离(沿用角标 title 文案)
+  const seatLabel = [
+    player.name,
+    `体力 ${player.health}/${player.maxHealth}`,
+    `手牌: ${player.handCount}`,
+    isDead ? '已阵亡' : null,
+    needsTarget && seatDistance != null ? `与你的距离: ${seatDistance}` : null,
+  ]
+    .filter(Boolean)
+    .join('，');
+
   return (
-    <div
-      className={cx(
-        styles.seatRoot,
-        isUntargetable && styles.seatCardUntargetable,
-        isDisconnected && styles.seatCardDisconnected,
-        isDamaged && styles.seatShaking,
+    <>
+      <div
+        className={cx(
+          styles.seatRoot,
+          isUntargetable && styles.seatCardUntargetable,
+          isDisconnected && styles.seatCardDisconnected,
+          isDamaged && styles.seatShaking,
+        )}
+        role="button"
+        tabIndex={isTabStop ? 0 : -1}
+        aria-label={seatLabel}
+        aria-pressed={needsTarget ? isSelected : undefined}
+        aria-disabled={isUntargetable || undefined}
+        aria-describedby={reasonText !== null ? reasonId : undefined}
+        data-player-name={player.name}
+        data-seat-index={index}
+        key={damageVersion > 0 || healVersion > 0 ? `dmg-${damageVersion}-heal-${healVersion}` : undefined}
+        style={{ '--faction-color': factionColor } as React.CSSProperties}
+        onClick={activate}
+        onDoubleClick={() => onSeatDoubleClick?.(index)}
+        onKeyDown={handleKeyDown}
+        onFocus={(e) => {
+          if (e.target === e.currentTarget) onSeatFocus?.(index);
+        }}
+        // 选目标阶段不可选时给出原因(原生 title 悬停提示;读屏读 aria-describedby,触屏看气泡)
+        title={isUntargetable && untargetableReason ? `不可选择：${untargetableReason}` : undefined}
+      >
+        {/* 卡上方名牌:身份章 + 座号 + 玩家名 + 徽章组(我/回合/⛓/离线) */}
+        <SeatNamePlate
+          player={player}
+          index={index}
+          showIdentity={showIdentity}
+          isCurrentPlayer={isCurrentPlayer}
+          isPerspective={isPerspective}
+          isChained={isChained}
+          isDisconnected={isDisconnected}
+        />
+        {/* 竖版立绘卡本体 + 右缘体力珠列 + 漂浮数字 */}
+        <SeatCardBody
+          player={player}
+          displayChar={displayChar}
+          charImg={charImg}
+          faction={faction}
+          factionColor={factionColor}
+          isCurrentPlayer={isCurrentPlayer}
+          isPerspective={isPerspective}
+          isDead={isDead}
+          isClickable={isClickable}
+          isChained={isChained}
+          isTargeted={isSelected}
+          isTurnGlow={isTurnGlow}
+          isDamaged={isDamaged}
+          isHealed={isHealed}
+          needsTarget={needsTarget}
+          seatDistance={seatDistance}
+          untargetableReason={untargetableReason}
+          hpChange={hpChange}
+        />
+        {/* 卡下小标签行:装备 / 判定 / 技能 chips / 标记 */}
+        <SeatLabelRows player={player} cardMap={cardMap} />
+      </div>
+      {/* 不可选原因气泡:与座位根节点同为座位槽位子元素,避免被根节点的置灰(opacity/filter)一起压暗;
+          hidden 时读屏仍可经 aria-describedby 读到 */}
+      {reasonText !== null && (
+        <span id={reasonId} className={styles.seatReasonBubble} hidden={!showBubble}>
+          不可选择：{reasonText}
+        </span>
       )}
-      data-player-name={player.name}
-      data-seat-index={index}
-      key={damageVersion > 0 || healVersion > 0 ? `dmg-${damageVersion}-heal-${healVersion}` : undefined}
-      style={{ '--faction-color': factionColor } as React.CSSProperties}
-      onClick={() => isClickable && onTargetClick(player.name)}
-      onDoubleClick={() => onSeatDoubleClick?.(index)}
-      // 选目标阶段不可选时给出原因(原生 title):距离不足/不可选自己/阵亡等
-      title={isUntargetable && untargetableReason ? `不可选择：${untargetableReason}` : undefined}
-    >
-      {/* 卡上方名牌:身份章 + 座号 + 玩家名 + 徽章组(我/回合/⛓/离线) */}
-      <SeatNamePlate
-        player={player}
-        index={index}
-        showIdentity={showIdentity}
-        isCurrentPlayer={isCurrentPlayer}
-        isPerspective={isPerspective}
-        isChained={isChained}
-        isDisconnected={isDisconnected}
-      />
-      {/* 竖版立绘卡本体 + 右缘体力珠列 + 漂浮数字 */}
-      <SeatCardBody
-        player={player}
-        displayChar={displayChar}
-        charImg={charImg}
-        faction={faction}
-        factionColor={factionColor}
-        isCurrentPlayer={isCurrentPlayer}
-        isPerspective={isPerspective}
-        isDead={isDead}
-        isClickable={isClickable}
-        isChained={isChained}
-        isTargeted={selectedTargetNames.includes(player.name)}
-        isTurnGlow={isTurnGlow}
-        isDamaged={isDamaged}
-        isHealed={isHealed}
-        needsTarget={needsTarget}
-        seatDistance={seatDistance}
-        untargetableReason={untargetableReason}
-        hpChange={hpChange}
-      />
-      {/* 卡下小标签行:装备 / 判定 / 技能 chips / 标记 */}
-      <SeatLabelRows player={player} cardMap={cardMap} />
-    </div>
+    </>
   );
 }
 /**
@@ -448,9 +548,11 @@ function playerSeatPropsEqual(prev: PlayerSeatProps, next: PlayerSeatProps): boo
     prev.isDisconnected === next.isDisconnected &&
     prev.seatDistance === next.seatDistance &&
     prev.untargetableReason === next.untargetableReason &&
-    // 函数 props（引用相等，依赖父组件 useCallback）
+    prev.isTabStop === next.isTabStop &&
+    // 函数 props（引用相等，依赖父组件 useCallback / useEventCallback）
     prev.onTargetClick === next.onTargetClick &&
     prev.onSeatDoubleClick === next.onSeatDoubleClick &&
+    prev.onSeatFocus === next.onSeatFocus &&
     // selectedTargetNames: string[]
     shallowArrayEqual(prev.selectedTargetNames ?? [], next.selectedTargetNames ?? []) &&
     // player 可见字段（view.cardMap 查找确定性，无需比较 view）

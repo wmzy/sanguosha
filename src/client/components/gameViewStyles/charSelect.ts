@@ -4,6 +4,7 @@
 // CharSelectOverlay.tsx 逐字迁移(属性未改动),linaria 禁止 css`` 插值组合。
 
 import { css } from '@linaria/core';
+import { colors } from '../../theme';
 import { cornerBracket, ornamentTitle } from './tokens';
 
 /* 选将面板四角金色 L 角饰(8 层角件,与暗皮革底渐变叠层) */
@@ -227,6 +228,12 @@ export const searchInput = css`
 
   &:focus {
     border-color: #c4a254;
+  }
+
+  /* outline: none 后键盘焦点只剩 1px 边色变化,补可见焦点环 */
+  &:focus-visible {
+    outline: 2px solid ${colors.accent.gold};
+    outline-offset: 1px;
   }
 `;
 

@@ -60,6 +60,7 @@ export function makePlay(over: Partial<PlayInteractionResult> = {}): PlayInterac
     handleRespond: noop,
     handlePlayRespond: noop,
     handleEndTurn: noop,
+    endTurnArmed: false,
     handleConfirmDiscard: noop,
     handleDiscardSelectAll: noop,
     handleDiscardInvert: noop,

@@ -43,6 +43,18 @@ export interface PasswordPrompt {
   error?: string | null;
 };
 
+/** 一条错误提示 toast。persistent=不自动消失(需用户手动关闭:加入/创建失败、被移出房间等)。 */
+export interface RoomErrorToast {
+  id: number;
+  message: string;
+  persistent: boolean;
+}
+
+/** 单条错误 toast 自动消失时长(毫秒)。 */
+const ERROR_TOAST_MS = 5000;
+/** 错误 toast 同时最多保留条数(超出淘汰最旧一条)。 */
+const MAX_ERROR_TOASTS = 3;
+
 export interface MultiplayerRoom {
   stage: MultiplayerStage;
   roomId: string | null;
@@ -50,9 +62,10 @@ export interface MultiplayerRoom {
   roomState: RoomState | null;
   view: GameView | null;
   gameOver: { winner: string } | null;
-  error: string | null;
-  /** 手动关闭错误 toast(点击 toast 关闭) */
-  clearError: () => void;
+  /** 错误提示堆叠(旧→新):多条错误排队展示互不覆盖,每条独立计时自动消失。 */
+  errors: RoomErrorToast[];
+  /** 关闭指定一条错误提示(点击该 toast)。 */
+  dismissError: (id: number) => void;
   /** 房间不存在(URL 直达不存在的 roomId) */
   notFound: boolean;
   /** 是否房主 */
@@ -63,6 +76,8 @@ export interface MultiplayerRoom {
   ready: boolean;
   /** 创建房间请求进行中(供创建表单禁用防重复提交) */
   isCreating: boolean;
+  /** 加入/旁观请求在途态('join' | 'spectate';null=空闲):按钮禁用显示进行中,重复触发只发一次请求 */
+  joiningMode: 'join' | 'spectate' | null;
   createRoom: (name: string, maxPlayers: number, config?: RoomConfig, roomType?: 'normal' | 'quick', password?: string) => void;
   joinRoom: (roomId: string, password?: string) => void;
   joinAsSpectator: (roomId: string, password?: string) => void;
@@ -113,12 +128,18 @@ export interface MultiplayerRoom {
   currentEvent: import('./useEventPlayback').QueuedEvent | null;
   /** 刚入队的事件批次:出牌历史条立即消费(不等播放队列) */
   ingestedEvents: import('./useEventPlayback').QueuedEvent[];
-  /** 待播事件队列积压数(>1 时 GameView 横幅显示「+N 排队中」角标) */
+  /** 待播事件队列积压数(≥1 时 GameView 横幅显示「+N 排队中」角标) */
   pendingCount: number;
-  /** 一键清空事件播放积压(横幅角标 ⏭,立即对齐到最新事件) */
-  skipEvents: () => void;
-  /** 当前重连尝试次数(0=未在重连) */
+  /** 跳过事件播放:无参 = 清空积压并打断 current(横幅角标 ⏭,立即对齐到最新事件);
+   *  { backlogOnly: true } = 只清积压、不打断 current(阻塞型询问出现时由 GameView 调用,
+   *  询问最多只等正在播的那一条)。 */
+  skipEvents: (options?: import('./useEventPlayback').SkipEventsOptions) => void;
+  /** 当前重连尝试次数(0=未在重连;每次连接失败/手动重试 +1,恢复或断开清零) */
   reconnectAttempt: number;
+  /** 本轮断线开始时间戳(ms);未断线为 null(重连横幅据此显示已重连时长) */
+  reconnectSince: number | null;
+  /** 重连失败后手动重试(横幅「重试」):HGC 重新申请票据并开流 */
+  retryConnect: () => void;
 }
 
 export interface MultiplayerRoomOpts {
@@ -157,42 +178,61 @@ export function useMultiplayerRoom(
   const setSpectatorFlag = useCallback(setHgcIsSpectator, [setHgcIsSpectator]);
   const [view, setView] = useState<GameView | null>(null);
   const [gameOver, setGameOver] = useState<{ winner: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // 错误 toast 的自动消失计时器:必须可清除——连发错误时若沿用旧的 setTimeout,
-  // 前一个计时器会提前清掉后一个 toast;卸载时也要清理避免泄漏。
-  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** 清除待执行的自动消失计时器(不改变当前已显示的 error 内容)。 */
-  const clearErrorTimer = useCallback(() => {
-    if (errorTimerRef.current !== null) {
-      clearTimeout(errorTimerRef.current);
-      errorTimerRef.current = null;
+  /** 错误提示堆叠(旧→新):多条错误排队堆叠展示,互不覆盖;每条独立计时自动消失。
+   *  persistent=不自动消失(加入/创建失败、被房主移出等需用户确认的提示)。 */
+  const [errors, setErrors] = useState<RoomErrorToast[]>([]);
+  /** 各条 toast 的自动消失计时器(id → timer):按条独立,卸载时统一清理避免泄漏。 */
+  const errorTimersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const nextErrorIdRef = useRef(0);
+  /** 移除一条错误 toast(点击关闭或到期自动消失)。 */
+  const dismissError = useCallback((id: number) => {
+    const timer = errorTimersRef.current.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      errorTimersRef.current.delete(id);
     }
+    setErrors((prev) => (prev.some((t) => t.id === id) ? prev.filter((t) => t.id !== id) : prev));
   }, []);
-  /** 显示错误 toast,3 秒后自动消失;新错误到来先取消旧计时器,保证每条都展示完整时长。 */
-  const showError = useCallback(
-    (msg: string) => {
-      clearErrorTimer();
-      setError(msg);
-      errorTimerRef.current = setTimeout(() => {
-        errorTimerRef.current = null;
-        setError(null);
-      }, 3000);
-    },
-    [clearErrorTimer],
-  );
-  /** 手动关闭错误 toast(供 UI 点击关闭)。 */
-  const clearError = useCallback(() => {
-    clearErrorTimer();
-    setError(null);
-  }, [clearErrorTimer]);
+  /** 追加一条错误 toast:瞬时项 ERROR_TOAST_MS 后自动消失;持久项留到手动关闭/下一次加入
+   *  (同一时间只留最新一条持久提示,与原先单槽语义一致);超出堆叠上限淘汰最旧一条。 */
+  const pushError = useCallback((message: string, persistent: boolean) => {
+    const id = ++nextErrorIdRef.current;
+    setErrors((prev) => {
+      const kept = persistent ? prev.filter((t) => !t.persistent) : prev;
+      return [...kept.slice(-(MAX_ERROR_TOASTS - 1)), { id, message, persistent }];
+    });
+    if (!persistent) {
+      errorTimersRef.current.set(id, setTimeout(() => dismissError(id), ERROR_TOAST_MS));
+    }
+  }, [dismissError]);
+  /** 清空全部错误 toast 与计时器(发起新的加入/创建时调用)。 */
+  const clearErrors = useCallback(() => {
+    for (const timer of errorTimersRef.current.values()) clearTimeout(timer);
+    errorTimersRef.current.clear();
+    setErrors((prev) => (prev.length === 0 ? prev : []));
+  }, []);
+  /** 显示瞬时错误 toast(操作失败/规则拒绝/服务端 error 消息)。 */
+  const showError = useCallback((msg: string) => pushError(msg, false), [pushError]);
+  /** 显示持久错误 toast(需用户确认:加入/创建失败回大厅、被房主移出)。 */
+  const showPersistentError = useCallback((msg: string) => pushError(msg, true), [pushError]);
   // 卸载清理:防止计时器回调对已卸载组件 setState。
-  useEffect(() => clearErrorTimer, [clearErrorTimer]);
+  useEffect(() => () => {
+    for (const timer of errorTimersRef.current.values()) clearTimeout(timer);
+    errorTimersRef.current.clear();
+  }, []);
   /** 房间不存在(URL 直达 /play/:roomId 但房间已销毁) */
   const [notFound, setNotFound] = useState(false);
   /** 创建房间请求进行中(createRoom 发起 → create 命令 settle) */
   const [isCreating, setIsCreating] = useState(false);
+  /** 建房在途:ref 做同步守卫(表单回车/点击重复触发只发一次),isCreating 供按钮禁用。 */
+  const createInFlightRef = useRef(false);
+  /** 加入/旁观在途:ref 做同步守卫(连点/按住 Enter 重复触发只发一次),state 供按钮显示进行中。 */
+  const joinInFlightRef = useRef(false);
+  const [joiningMode, setJoiningMode] = useState<'join' | 'spectate' | null>(null);
   const [connectionState, setConnectionState] = useState<ConnectionState>('connecting');
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  /** 本轮断线开始时间戳(ms);未断线为 null。 */
+  const [reconnectSince, setReconnectSince] = useState<number | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   /** 收到的座位交换请求 */
   const [incomingSeatSwap, setIncomingSeatSwap] = useState<
@@ -235,7 +275,7 @@ export function useMultiplayerRoom(
     setGameOver(null);
     switch (opts.kind) {
       case 'join':
-        setError(null);
+        clearErrors();
         setPasswordPrompt(null);
         setRoomState(null);
         if (!opts.asSpectator) setHgcIsSpectator(false);
@@ -257,7 +297,14 @@ export function useMultiplayerRoom(
         setDisconnectedSeats(new Set());
         break;
     }
-  }, [resetPlayback, playbackRef]);
+  }, [resetPlayback, playbackRef, clearErrors]);
+
+  /** 加入/旁观命令结束(成功、失败或被其他命令取代)后解除在途态。 */
+  const settleJoin = useCallback(() => {
+    if (!joinInFlightRef.current) return;
+    joinInFlightRef.current = false;
+    setJoiningMode(null);
+  }, []);
 
   const serverUrl = window.location.origin;
 
@@ -275,6 +322,9 @@ export function useMultiplayerRoom(
   useEffect(() => {
     if (command.type === 'idle') {
       hgcRef.current = null;
+      // 离开/被移出取消了在途命令:解除在途态,允许再次发起
+      createInFlightRef.current = false;
+      settleJoin();
       return;
     }
 
@@ -312,11 +362,17 @@ export function useMultiplayerRoom(
       },
       onReconnectStateChange: (state: ReconnectState) => {
         if (hgcRef.current !== hgc) return;
-        // EventSource 自动重连不暴露尝试次数;ReconnectBanner 的「第 N 次」文案用 1/0 映射
-        setReconnectAttempt(state === 'reconnecting' ? 1 : 0);
+        // 本轮断线起点:首次进入 reconnecting 时记下(failed→重试 视同同一次断线,计时延续);
+        // 回到 idle 清空。尝试次数走 onReconnectAttemptChange(由 HGC 本地计数)。
+        if (state === 'reconnecting') setReconnectSince((prev) => prev ?? Date.now());
+        else if (state === 'idle') setReconnectSince(null);
         if (state === 'idle') setConnectionState('connected');
         else if (state === 'reconnecting') setConnectionState('reconnecting');
         else if (state === 'failed') setConnectionState('failed');
+      },
+      onReconnectAttemptChange: (attempt) => {
+        if (hgcRef.current !== hgc) return;
+        setReconnectAttempt(attempt);
       },
       onChat: (messages: ChatMessage[], source: 'chat' | 'history') => {
         if (hgcRef.current !== hgc) return;
@@ -372,9 +428,8 @@ export function useMultiplayerRoom(
           hgc.disconnect();
           setCommand({ type: 'idle' });
           resetRoomState({ kind: 'leave' });
-          // 持久提示(不自动消失):先清掉可能在途的自动消失计时器,避免旧 timer 提前清掉它
-          clearErrorTimer();
-          setError('你已被房主移出房间');
+          // 持久提示(不自动消失,需用户手动关闭)
+          showPersistentError('你已被房主移出房间');
         }
         // 玩家断线/重连:维护离线座次集合,供座位卡显示离线角标
         if (msg.type === 'player_disconnected' && msg.seatIndex >= 0) {
@@ -408,10 +463,9 @@ export function useMultiplayerRoom(
 
     hgcRef.current = hgc;
 
-    /** 错误 toast + 回大厅(join/create 失败的公共收尾)。 */
+    /** 持久错误 toast + 回大厅(join/create 失败的公共收尾)。 */
     const errorToLobby = (msg: string) => {
-      clearErrorTimer();
-      setError(msg);
+      showPersistentError(msg);
       setStage('lobby');
     };
     /**
@@ -424,6 +478,7 @@ export function useMultiplayerRoom(
       onFailure: (err: unknown, msg: string) => void,
     ) => {
       if (hgcRef.current !== hgc) return;
+      settleJoin();
       const status = (err as { status?: number })?.status;
       const msg = normalizeHgcError(err);
       log.error(join.label, { status, error: msg });
@@ -441,6 +496,8 @@ export function useMultiplayerRoom(
     // 按命令执行(连接命令在 HGC 内部排队,open 后 flush)
     // playerId 不再本地传:服务端从会话(Cookie)解析 userId,body.playerId 已被忽略
     if (command.type === 'create') {
+      // 建房命令取代了在途的加入:解除加入在途态(旧连接已在 cleanup 断开,其迟到 settle 会被忽略)
+      settleJoin();
       void hgc.createRoom(command.name, command.maxPlayers, command.config, undefined, command.roomType, command.password)
         .then(() => {
           if (hgcRef.current !== hgc) return;
@@ -453,38 +510,49 @@ export function useMultiplayerRoom(
           errorToLobby(msg);
         })
         .finally(() => {
-          // 创建 settle(成功进入 waiting / 失败回 lobby)后解除按钮禁用。
+          // 创建 settle(成功进入 waiting / 失败回 lobby)后解除按钮禁用与在途守卫。
           // cleanup 后的迟到 settle 不再触碰当前状态。
-          if (hgcRef.current === hgc) setIsCreating(false);
+          if (hgcRef.current === hgc) {
+            createInFlightRef.current = false;
+            setIsCreating(false);
+          }
         });
       setStage('waiting');
     } else if (command.type === 'join' || command.type === 'autoJoin') {
-      hgc.joinRoom(command.roomId, undefined, command.password).catch((err) =>
-        handleJoinError(
-          err,
-          { label: 'joinRoom failed', roomId: command.roomId, mode: 'join', password: command.password },
-          command.type === 'autoJoin'
-            ? // URL 直达(/play/:roomId)时:
-              // 房间不存在(404) → notFound。
-              // 其他失败(游戏已开始/房间已满)→ 自动降级为旁观者加入。
-              // 理由:URL 直达的核心诉求是"进入房间";无法以玩家身份进入时,旁观是
-              // 唯一可行的进入方式。这也修复了"先旁观再刷新反复回到错误页"的死循环
-              // (刷新只触发 autoJoin 玩家加入,旁观状态不会被 URL 记住)。
-              // 旁观加入无人数上限,不会因容量失败(仅 404)。
-              (e) => (isRoomNotFound(e) ? setNotFound(true) : setCommand({ type: 'spectate', roomId: command.roomId }))
-            : (_, msg) => errorToLobby(msg),
-        ),
-      );
+      hgc.joinRoom(command.roomId, undefined, command.password)
+        .then(() => {
+          if (hgcRef.current === hgc) settleJoin();
+        })
+        .catch((err) =>
+          handleJoinError(
+            err,
+            { label: 'joinRoom failed', roomId: command.roomId, mode: 'join', password: command.password },
+            command.type === 'autoJoin'
+              ? // URL 直达(/play/:roomId)时:
+                // 房间不存在(404) → notFound。
+                // 其他失败(游戏已开始/房间已满)→ 自动降级为旁观者加入。
+                // 理由:URL 直达的核心诉求是"进入房间";无法以玩家身份进入时,旁观是
+                // 唯一可行的进入方式。这也修复了"先旁观再刷新反复回到错误页"的死循环
+                // (刷新只触发 autoJoin 玩家加入,旁观状态不会被 URL 记住)。
+                // 旁观加入无人数上限,不会因容量失败(仅 404)。
+                (e) => (isRoomNotFound(e) ? setNotFound(true) : setCommand({ type: 'spectate', roomId: command.roomId }))
+              : (_, msg) => errorToLobby(msg),
+          ),
+        );
       setStage('waiting');
     } else if (command.type === 'spectate') {
       setSpectatorFlag(true);
-      hgc.joinAsSpectator(command.roomId, undefined, command.password).catch((err) =>
-        handleJoinError(
-          err,
-          { label: 'joinAsSpectator failed', roomId: command.roomId, mode: 'spectate', password: command.password },
-          (e, msg) => (isRoomNotFound(e) ? setNotFound(true) : errorToLobby(msg)),
-        ),
-      );
+      hgc.joinAsSpectator(command.roomId, undefined, command.password)
+        .then(() => {
+          if (hgcRef.current === hgc) settleJoin();
+        })
+        .catch((err) =>
+          handleJoinError(
+            err,
+            { label: 'joinAsSpectator failed', roomId: command.roomId, mode: 'spectate', password: command.password },
+            (e, msg) => (isRoomNotFound(e) ? setNotFound(true) : errorToLobby(msg)),
+          ),
+        );
       setStage('spectating');
     }
 
@@ -503,6 +571,9 @@ export function useMultiplayerRoom(
   }, [command, serverUrl, resetRoomState]);
 
   const createRoom = useCallback((name: string, maxPlayers: number, config?: RoomConfig, roomType?: 'normal' | 'quick', password?: string) => {
+    // 在途去重:建房请求返回前重复触发(点击 / 回车重复提交)只发一次请求
+    if (createInFlightRef.current) return;
+    createInFlightRef.current = true;
     resetRoomState({ kind: 'join' });
     setIsCreating(true);
     setCommand({
@@ -517,6 +588,11 @@ export function useMultiplayerRoom(
   }, [resetRoomState]);
 
   const joinRoom = useCallback((targetRoomId: string, password?: string) => {
+    // 在途去重:请求返回前重复触发(连点 / 按住 Enter 重复提交)只发一次请求
+    if (joinInFlightRef.current) return;
+    joinInFlightRef.current = true;
+    createInFlightRef.current = false;
+    setJoiningMode('join');
     resetRoomState({ kind: 'join' });
     setCommand({ type: 'join', roomId: targetRoomId, password });
     log.info('joinRoom', { roomId: targetRoomId });
@@ -549,10 +625,34 @@ export function useMultiplayerRoom(
   const leaveRoom = useCallback(() => {
     setCommand({ type: 'idle' });
     setNotFound(false);
+    createInFlightRef.current = false;
     setIsCreating(false);
+    settleJoin();
     setPasswordPrompt(null);
     resetRoomState({ kind: 'leave' });
-  }, [resetRoomState]);
+  }, [resetRoomState, settleJoin]);
+
+  /** 重连失败后手动重试(横幅「重试」):先确认房间还在,再让 HGC 重新申请流票据并开流。
+   *  等待 / 已结束阶段的快速房在 SSE 断开时会立即走 leaveRoom,全员离开即被服务端销毁;而
+   *  EventSource 对 404 永久失败且不暴露状态码——不先确认的话,重试只会永远停在
+   *  「重连失败」。房间已不存在 → 回到「房间不存在」页面;其它失败(网络不通等)照常重试开流。 */
+  const retryConnect = useCallback(() => {
+    const hgc = hgcRef.current;
+    if (!hgc || !roomId) return;
+    void (async () => {
+      try {
+        await apiFetch(`/api/rooms/${roomId}`);
+      } catch (err) {
+        if (hgcRef.current !== hgc) return;
+        if (isRoomNotFound(err)) {
+          leaveRoom();
+          setNotFound(true);
+          return;
+        }
+      }
+      if (hgcRef.current === hgc) hgc.retryConnect();
+    })();
+  }, [roomId, leaveRoom]);
 
   const sendAction = useCallback((action: ActionMsg) => {
     const hgc = hgcRef.current;
@@ -582,6 +682,11 @@ export function useMultiplayerRoom(
   // ── 旁观者方法 ──
 
   const joinAsSpectator = useCallback((targetRoomId: string, password?: string) => {
+    // 在途去重:请求返回前重复触发(连点 / 按住 Enter 重复提交)只发一次请求
+    if (joinInFlightRef.current) return;
+    joinInFlightRef.current = true;
+    createInFlightRef.current = false;
+    setJoiningMode('spectate');
     resetRoomState({ kind: 'join', asSpectator: true });
     setCommand({ type: 'spectate', roomId: targetRoomId, password });
     log.info('joinAsSpectator', { roomId: targetRoomId });
@@ -693,13 +798,14 @@ export function useMultiplayerRoom(
     roomState,
     view,
     gameOver,
-    error,
-    clearError,
+    errors,
+    dismissError,
     notFound,
     isHost,
     isSpectator,
     ready,
     isCreating,
+    joiningMode,
     createRoom,
     joinRoom,
     joinAsSpectator,
@@ -728,6 +834,8 @@ export function useMultiplayerRoom(
     connectionState,
     disconnectedSeats,
     reconnectAttempt,
+    reconnectSince,
+    retryConnect,
     currentEvent,
     ingestedEvents,
     pendingCount,

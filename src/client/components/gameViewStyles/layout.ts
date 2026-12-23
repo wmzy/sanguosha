@@ -300,3 +300,64 @@ export const phaseStripBadge = css`
   letter-spacing: 1px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 `;
+
+// ─── 快捷键说明(HotkeyHelp):顶栏 ⌨ 按钮的点按式说明面板 ───
+/** 锚点:相对 ⌨ 按钮定位(面板右缘与按钮右缘对齐) */
+export const hotkeyHelp = css`
+  position: relative;
+  display: inline-flex;
+`;
+export const hotkeyHelpPanel = css`
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 1000;
+  width: max-content;
+  min-width: 260px;
+  max-width: 340px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: rgba(14, 13, 20, 0.96);
+  border: 1px solid rgba(196, 162, 84, 0.45);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: ${colors.text.primary};
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+  cursor: default;
+`;
+export const hotkeyHelpSection = css`
+  &:not(:first-child) {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(196, 162, 84, 0.22);
+  }
+`;
+export const hotkeyHelpSectionTitle = css`
+  margin-bottom: 2px;
+  color: ${colors.accent.gold};
+  font-weight: bold;
+`;
+export const hotkeyHelpRow = css`
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+`;
+export const hotkeyHelpKey = css`
+  flex-shrink: 0;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: ${colors.accent.gold};
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+`;
+export const hotkeyHelpFoot = css`
+  margin-top: 8px;
+  color: ${colors.text.muted};
+  font-size: 11px;
+  text-align: right;
+`;

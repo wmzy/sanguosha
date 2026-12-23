@@ -13,9 +13,12 @@
 // 非 effect.animation='flip' 的事件不渲染(无卡牌动效需求)。
 // pointer-events: none —— 不拦截玩家交互。
 //
-// 队列积压指示:待播事件 >1 条时顶部中央渲染「+N 排队中」角标 + ⏭ 一键清空
-// (调用 useEventPlayback.skipAll,走 reset 按最新 seq 对齐;仅按钮开启命中)。
-// 共享数据(view)来自 GameViewCtx,专属数据(current/reveal/pendingCount/onSkip)仍走 props。
+// 队列控制(顶部中央):
+//   - 积压角标:待播 ≥1 条时渲染「+N 排队中」+ ⏭ 一键清空(无参调用 onSkip =
+//     useEventPlayback.skipAll,走 reset 按最新 seq 对齐;仅按钮开启命中);
+//   - 跳过当前:gatingPrompt(本视角询问被 current 的翻牌动画挡住)且 current 非空时
+//     渲染「跳过 ⏭」(调用 onSkip 整段跳过,询问立即出现;1 条在播 + 0 条排队时唯一入口)。
+// 共享数据(view)来自 GameViewCtx,专属数据(current/reveal/pendingCount/onSkip/gatingPrompt)仍走 props。
 
 import { memo } from 'react';
 import * as styles from './gameViewStyles';
@@ -36,11 +39,14 @@ export interface EventBannerProps {
    *  顶部中央翻入后停住(不淡出),不门控任何交互。 */
   reveal?: ViewEvent | null;
   /** 待播队列积压数(useEventPlayback.pendingCount,不含当前播放中事件)。
-   *  >1 时显示「+N 排队中」角标(积压感知:串行播放每条 ≥400ms,箭头 1200ms)。 */
+   *  ≥1 时显示「+N 排队中」角标(积压感知:串行播放每条 ≥400ms,箭头 1200ms)。 */
   pendingCount?: number;
-  /** 一键清空积压:清空播放队列并按最新 seq 对齐,后续新事件照常播放。
-   *  不提供则不显示角标(回放等无队列场景)。 */
+  /** 一键跳过事件播放(无参调用):清空积压/当前横幅并按最新 seq 对齐,后续新事件照常播放。
+   *  不提供则不显示角标与跳过按钮(回放等无队列场景)。 */
   onSkip?: () => void;
+  /** 本视角的询问此刻正被 current 的翻牌动画挡住(GameView 传入):
+   *  为真且 current 非空时显示「跳过 ⏭」(服务端询问超时按真实时钟走,不能让玩家干等动画)。 */
+  gatingPrompt?: boolean;
 }
 
 /** 内部 memo impl 的 props:原有 props + 壳投影的展示者名。 */
@@ -55,6 +61,7 @@ function EventBannerImpl({
   reveal = null,
   pendingCount = 0,
   onSkip,
+  gatingPrompt = false,
   revealOwnerName,
 }: EventBannerImplProps) {
   // 粘性展示卡:独立于定时队列渲染(即使队列空闲也常驻,不门控任何交互)
@@ -62,7 +69,7 @@ function EventBannerImpl({
   return (
     <>
       {revealNode}
-      {renderBacklogBadge(pendingCount, onSkip, !!revealNode)}
+      {renderBacklogControls(pendingCount, onSkip, !!revealNode, gatingPrompt, !!current)}
       {renderBanner(current)}
     </>
   );
@@ -83,15 +90,22 @@ export function EventBanner(props: EventBannerProps) {
   return <EventBannerMemo {...props} revealOwnerName={revealOwnerName} />;
 }
 
-/** 队列积压指示:待播 >1 条时顶部中央显示「+N 排队中」+ ⏭ 清空按钮。
+/** 队列控制行:待播积压角标(≥1 条)与「跳过当前」入口。
+ *  两个按钮都无参调用 onSkip(整段跳过:清空积压/当前横幅并按最新 seq 对齐;不得把
+ *  点击事件对象透传成 SkipEventsOptions);服务端询问超时按真实时钟走,不能让玩家干等动画。
  *  粘性展示卡在场时下移避让(同占 top:8 中央位)。
  *  容器 pointer-events:none,仅按钮可点(不挡座位/手牌交互)。 */
-function renderBacklogBadge(
+function renderBacklogControls(
   pendingCount: number,
   onSkip: (() => void) | undefined,
   hasReveal: boolean,
+  gatingPrompt: boolean,
+  hasCurrent: boolean,
 ) {
-  if (pendingCount <= 1 || !onSkip) return null;
+  if (!onSkip) return null;
+  const showBadge = pendingCount >= 1;
+  const showSkipCurrent = gatingPrompt && hasCurrent;
+  if (!showBadge && !showSkipCurrent) return null;
   return (
     <div
       className={
@@ -100,16 +114,28 @@ function renderBacklogBadge(
           : styles.eventBacklogLayer
       }
     >
-      <span className={styles.eventBacklogBadge}>+{pendingCount} 排队中</span>
-      <button
-        type="button"
-        className={styles.eventBacklogSkipBtn}
-        onClick={onSkip}
-        title="清空积压事件，立即对齐到最新"
-        aria-label="清空积压事件"
-      >
-        ⏭
-      </button>
+      {showBadge && <span className={styles.eventBacklogBadge}>+{pendingCount} 排队中</span>}
+      {showSkipCurrent ? (
+        <button
+          type="button"
+          className={styles.eventBacklogSkipBtn}
+          onClick={() => onSkip()}
+          title="跳过当前动画，立即显示询问"
+          aria-label="跳过当前动画"
+        >
+          跳过 ⏭
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={styles.eventBacklogSkipBtn}
+          onClick={() => onSkip()}
+          title="清空积压事件，立即对齐到最新"
+          aria-label="清空积压事件"
+        >
+          ⏭
+        </button>
+      )}
     </div>
   );
 }

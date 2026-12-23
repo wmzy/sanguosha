@@ -4,7 +4,7 @@
 // 使用 MockEventSource + MockFetch 控制 SSE 事件流 + REST 响应。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { HeadlessGameClient } from '../../src/client/headless/HeadlessGameClient';
-import type { ReconnectState } from '../../src/client/headless/types';
+import type { HeadlessCallbacks, ReconnectState } from '../../src/client/headless/types';
 
 // ── Mock EventSource ──
 let createdES: MockEventSource[];
@@ -252,5 +252,161 @@ describe('HeadlessGameClient 重连机制 (SSE)', () => {
     expect(hgc.view!.viewer).toBe(0);
     expect(hgc.lastSeq).toBe(42);
     expect(hgc.reconnectState).toBe('idle');
+  });
+
+  // ── 重连次数(EventSource 不暴露尝试次数,HGC 按每次连接失败本地计数) ──
+
+  it('重连次数随每次连接失败(onerror)递增,恢复后清零并重新计数', async () => {
+    vi.useFakeTimers();
+    const attempts: number[] = [];
+    const hgc = new HeadlessGameClient('http://test', {
+      onReconnectAttemptChange: (attempt) => attempts.push(attempt),
+    });
+    await hgc.joinRoom('ROOM', 'P1');
+    createdES[0].fireOpen();
+    createdES[0].fireMessage(makeRoomJoined('ROOM', 'P1'));
+
+    createdES[0].fireError();
+    createdES[0].fireError();
+    createdES[0].fireError();
+    expect(hgc.reconnectAttempt).toBe(3);
+    expect(attempts).toEqual([1, 2, 3]);
+
+    // 浏览器内部重连成功 → idle,次数清零
+    createdES[0].fireReconnect();
+    vi.advanceTimersByTime(600);
+    expect(hgc.reconnectState).toBe('idle');
+    expect(hgc.reconnectAttempt).toBe(0);
+    expect(attempts).toEqual([1, 2, 3, 0]);
+
+    // 再次断线从第 1 次重新计数
+    createdES[0].fireError();
+    expect(hgc.reconnectAttempt).toBe(1);
+  });
+
+  // ── 手动重试(重连横幅「重试」按钮 → retryConnect) ──
+
+  /** 刷新 join → 票据 → EventSource 的异步链(每轮让出一个宏任务),直到谓词成立。 */
+  async function flushUntil(predicate: () => boolean): Promise<void> {
+    for (let i = 0; i < 20 && !predicate(); i++) {
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(predicate()).toBe(true);
+  }
+
+  /** 带会话 token 的客户端(openStream 前申请一次性票据)+ 记录票据申请的 fetch 桩。 */
+  function makeTicketClient(callbacks: HeadlessCallbacks = {}) {
+    const ticketCalls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/auth/stream-ticket')) {
+        ticketCalls.push(url);
+        return Promise.resolve(new Response(JSON.stringify({ ticket: `t${ticketCalls.length}` }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }));
+      }
+      return mockFetchJoin(url);
+    }));
+    const hgc = new HeadlessGameClient('http://test', callbacks, { token: 'session-token' });
+    return { hgc, ticketCalls };
+  }
+
+  /** 连接建立 → 断线 → 浏览器放弃(readyState=CLOSED)→ failed;返回被放弃的旧流。 */
+  async function driveToFailed(hgc: HeadlessGameClient): Promise<MockEventSource> {
+    await hgc.joinRoom('ROOM', 'P1');
+    await flushUntil(() => createdES.length === 1);
+    const es = createdES[0];
+    es.fireOpen();
+    es.fireMessage(makeRoomJoined('ROOM', 'P1'));
+    es.fireError();
+    es.fireGiveUp();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(hgc.reconnectState).toBe('failed');
+    return es;
+  }
+
+  it('retryConnect 重新申请流票据并新建 EventSource;新流建立后回 idle 且视图基线对齐', async () => {
+    vi.useFakeTimers();
+    const states: ReconnectState[] = [];
+    const attempts: number[] = [];
+    const { hgc, ticketCalls } = makeTicketClient({
+      onReconnectStateChange: (state) => states.push(state),
+      onReconnectAttemptChange: (attempt) => attempts.push(attempt),
+    });
+    const old = await driveToFailed(hgc);
+    expect(hgc.reconnectAttempt).toBe(1);
+    expect(ticketCalls).toHaveLength(1);
+
+    hgc.retryConnect();
+
+    // 重试期间为 reconnecting,计为第 2 次
+    expect(hgc.reconnectState).toBe('reconnecting');
+    expect(hgc.reconnectAttempt).toBe(2);
+    await flushUntil(() => createdES.length === 2);
+    expect(ticketCalls).toHaveLength(2);
+    expect(createdES[1].url).toContain('sgs_ticket=t2');
+    // 被放弃的旧流已关闭,不会与重试的新流并存
+    expect(old.readyState).toBe(MockEventSource.CLOSED);
+
+    // 新流建立 → idle;新流没有 Last-Event-ID,服务端回 initialView 全量快照对齐基线
+    createdES[1].fireOpen();
+    expect(hgc.reconnectState).toBe('idle');
+    createdES[1].fireMessage(JSON.stringify({
+      type: 'initialView',
+      state: { viewer: 0, currentPlayerIndex: 0, phase: '出牌', turn: { round: 2, phase: '出牌', vars: {} }, players: [], cardMap: {}, pending: null, deadline: null, deadlineTotalMs: 0, log: [], settlementStack: [] },
+      lastSeq: 42,
+    }));
+    expect(hgc.lastSeq).toBe(42);
+    expect(states).toEqual(['reconnecting', 'failed', 'reconnecting', 'idle']);
+    expect(attempts).toEqual([1, 2, 0]);
+  });
+
+  it('重试的新流再次被放弃后回到 failed,可再次重试', async () => {
+    vi.useFakeTimers();
+    const { hgc, ticketCalls } = makeTicketClient();
+    await driveToFailed(hgc);
+
+    hgc.retryConnect();
+    await flushUntil(() => createdES.length === 2);
+    createdES[1].fireError();
+    expect(hgc.reconnectAttempt).toBe(3);
+    createdES[1].fireGiveUp();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(hgc.reconnectState).toBe('failed');
+
+    hgc.retryConnect();
+    await flushUntil(() => createdES.length === 3);
+    expect(ticketCalls).toHaveLength(3);
+    expect(hgc.reconnectState).toBe('reconnecting');
+    expect(hgc.reconnectAttempt).toBe(4);
+  });
+
+  it('disconnect 后回到 idle 并关闭流:之后的 retryConnect 为 no-op', async () => {
+    vi.useFakeTimers();
+    const { hgc } = makeTicketClient();
+    const old = await driveToFailed(hgc);
+
+    hgc.disconnect();
+
+    expect(hgc.reconnectState).toBe('idle');
+    expect(hgc.reconnectAttempt).toBe(0);
+    expect(old.readyState).toBe(MockEventSource.CLOSED);
+    hgc.retryConnect();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(hgc.reconnectState).toBe('idle');
+    expect(createdES).toHaveLength(1);
+  });
+
+  it('非 failed 态调用 retryConnect 不建新流', async () => {
+    vi.useFakeTimers();
+    const { hgc } = makeTicketClient();
+    await hgc.joinRoom('ROOM', 'P1');
+    await flushUntil(() => createdES.length === 1);
+    createdES[0].fireOpen();
+
+    hgc.retryConnect();
+
+    expect(hgc.reconnectState).toBe('idle');
+    expect(createdES).toHaveLength(1);
   });
 });

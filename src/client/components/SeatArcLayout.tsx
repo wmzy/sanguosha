@@ -11,7 +11,7 @@
 //   impl(memo)—— 只渲染弧形座位,按投影值渲染,不再读 view。
 // DOM 结构与拆分前完全一致(操作坞仍是 seatArcContainer 的最后一个子节点)。
 
-import { memo, type ReactNode } from 'react';
+import { memo, useCallback, useState, type ReactNode } from 'react';
 import type { GameView } from '../../engine/types';
 import * as styles from './gameViewStyles';
 import { arcLayout } from '../../gameview/gameViewHelpers';
@@ -21,6 +21,7 @@ import { CountdownBar } from './CountdownBar';
 import { useGameView } from './GameViewCtx';
 import type { HpChangeNumber } from '../hooks/useAnimationState';
 import { DEFAULT_COUNTDOWN_TOTAL_MS } from '../hooks/useCountdown';
+import { useEventCallback } from '../hooks/useEventCallback';
 
 /** 座次的距离/不可选原因(壳按当前 view 算好后投影) */
 interface SeatTargetInfo {
@@ -104,6 +105,11 @@ interface SeatArcLayoutImplProps
   perspectiveName: string;
   /** 卡牌表(投影自 view.cardMap;牌内容按 id 不可变,内容不变不需比) */
   cardMap: GameView['cardMap'];
+  /** 键盘漫游(Tab 停靠点)所在座次(realIdx):整圈唯一 tabIndex=0 的座位。
+   *  壳按「获焦座次 + 模式」派生(选目标模式默认落在第一个可选目标,否则首个座位)→ 比值。 */
+  tabStopIdx: number;
+  /** 座位获得焦点时把停靠点移过去(壳的 useEventCallback,引用稳定)→ 比引用。 */
+  onSeatFocus: (realIdx: number) => void;
 }
 
 function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
@@ -130,6 +136,8 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
     perspectiveIdx,
     perspectiveName,
     cardMap,
+    tabStopIdx,
+    onSeatFocus,
   } = props;
 
   return (
@@ -153,6 +161,7 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
             <div
               key={player.name}
               className={styles.seatArcSlot}
+              data-seat-arc-slot
               style={
                 { '--seat-left': `${leftPct}%`, '--seat-top': `${topPct}%` } as React.CSSProperties
               }
@@ -168,6 +177,8 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
                 selectedTargetNames={selectedTargetNames}
                 onTargetClick={onTargetClick}
                 onSeatDoubleClick={onSeatDoubleClick}
+                isTabStop={realIdx === tabStopIdx}
+                onSeatFocus={onSeatFocus}
                 isDamaged={damageFlashIndices.has(realIdx)}
                 damageVersion={damageFlashIndices.get(realIdx) ?? 0}
                 isHealed={healFlashIndices.has(realIdx)}
@@ -202,6 +213,7 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
 //     派生值比内容才能既稳定又不陈旧。)
 //   · playerNames:座次名数组 → 比内容。
 //   · pendingTarget / pendingDeadline / pendingTotalMs:pending 投影 → 比值。
+//   · tabStopIdx(键盘 Tab 停靠点座次)→ 比值;onSeatFocus(壳的 useEventCallback)→ 比引用。
 //   · 动画 Map(damageFlashIndices 等):useAnimationState 的 useState 值,引用稳定 → 比引用。
 //   · disconnectedSeats:集合 → 比成员。
 //   · cardMap:**不比**。牌内容按 cardId 不可变(见 CLAUDE.md:cardMap 预填全部标准牌),
@@ -236,13 +248,16 @@ function seatArcLayoutPropsEqual(
     prev.pendingTarget !== next.pendingTarget ||
     prev.pendingDeadline !== next.pendingDeadline ||
     prev.pendingTotalMs !== next.pendingTotalMs ||
+    // 键盘漫游(Tab 停靠点):座次下标 → 比值
+    prev.tabStopIdx !== next.tabStopIdx ||
     // 动画 Map:useAnimationState 的 state 值,引用稳定
     prev.damageFlashIndices !== next.damageFlashIndices ||
     prev.healFlashIndices !== next.healFlashIndices ||
     prev.hpChangeNumbers !== next.hpChangeNumbers ||
     // handler
     prev.onTargetClick !== next.onTargetClick ||
-    prev.onSeatDoubleClick !== next.onSeatDoubleClick
+    prev.onSeatDoubleClick !== next.onSeatDoubleClick ||
+    prev.onSeatFocus !== next.onSeatFocus
   ) {
     return false;
   }
@@ -278,8 +293,31 @@ export function SeatArcLayout(props: SeatArcLayoutProps) {
     ? view.players.map((_, i) => seatTargetInfo?.(i) ?? { distance: null, reason: null })
     : [];
 
+  // 键盘漫游(Tab 停靠点):整圈只有一个座位 tabIndex=0。state 记「获焦座次 + 当时的模式」,
+  // 模式切换 / 座次离场时自动回退到默认停靠点(选目标模式优先落在第一个可选目标,否则首个座位),
+  // 纯派生,不需要 effect 重置。
+  const [roving, setRoving] = useState<{ realIdx: number; needsTarget: boolean } | null>(null);
+  const handleSeatFocusImpl = useCallback(
+    (realIdx: number) => setRoving({ realIdx, needsTarget: selectedNeedsTarget }),
+    [selectedNeedsTarget],
+  );
+  const handleSeatFocus = useEventCallback(handleSeatFocusImpl);
+
+  const arcRealIdxs = orderedPlayers
+    .slice(1)
+    .map((p) => playerNames.indexOf(p.name))
+    .filter((i) => i >= 0);
+  const firstTargetableIdx = selectedNeedsTarget
+    ? arcRealIdxs.find((i) => seatTargetable[i])
+    : undefined;
+  const defaultTabStopIdx = firstTargetableIdx ?? arcRealIdxs[0] ?? -1;
+  const tabStopIdx =
+    roving?.needsTarget === selectedNeedsTarget && arcRealIdxs.includes(roving.realIdx)
+      ? roving.realIdx
+      : defaultTabStopIdx;
+
   return (
-    <div className={styles.seatArcContainer}>
+    <div className={styles.seatArcContainer} data-seat-arc>
       <SeatArcLayoutMemo
         orderedPlayers={orderedPlayers}
         currentPlayerName={props.currentPlayerName}
@@ -303,6 +341,8 @@ export function SeatArcLayout(props: SeatArcLayoutProps) {
         perspectiveIdx={perspectiveIdx}
         perspectiveName={perspectiveName}
         cardMap={view.cardMap}
+        tabStopIdx={tabStopIdx}
+        onSeatFocus={handleSeatFocus}
       />
       {bottomSlot != null && <div className={styles.seatBottomDock}>{bottomSlot}</div>}
     </div>

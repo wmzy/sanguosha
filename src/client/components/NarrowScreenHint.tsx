@@ -1,18 +1,42 @@
 // src/client/components/NarrowScreenHint.tsx
-// 窄屏提示条:视口宽度 ≤900px 时,在页面顶部显示不阻断的提示「当前窗口较窄,建议桌面浏览器游玩」。
-// 游戏画布已改为等比缩放(GameViewScaler),窄窗口下整体缩小仍可玩,但过小屏幕可读性差,故保留提示。
-//   - 不阻断交互:整条 pointer-events: none,点击穿透到下方 UI,仅关闭按钮可点。
-//   - 不参与滚动:position: fixed 固定于视口顶部,滚动不带走。
-//   - 宽屏零影响:matchMedia 驱动条件渲染,宽屏完全不挂载(非 CSS 隐藏)。
-//   - 可手动关闭:关闭后本次会话不再出现(组件常驻 App 不随路由卸载,会话级 state,不持久化)。
+// 小屏适配提示(全局,常驻 App):
+//   1. 触屏手机竖屏 → 全屏「请横屏游玩」遮罩。游戏画布按 1280–2240 × 900 的设计尺寸整体等比
+//      缩放(GameViewScaler),竖屏手机上按宽度缩到约 0.3 倍,牌面与文字都无法辨认且容易误触;
+//      遮罩挡住对局画面,只留一个次要的「仍然继续」入口。横屏是手机端唯一有意义的方向。
+//   2. 窄窗口(桌面浏览器拖窄 / 分屏,≤900px 且非触屏)→ 顶部不阻断的提示条「建议桌面浏览器游玩」。
+//   宽屏零影响:matchMedia 驱动条件渲染,条件不满足时完全不挂载(非 CSS 隐藏)。
 import { useEffect, useState } from 'react';
 import { css } from '@linaria/core';
-import { colors } from '../theme';
+import { btnStyle, colors } from '../theme';
 
-/** 独立阈值:视口 ≤900px 时画布等比缩放(GameViewScaler)的 scale 偏小、可读性差,
- *  提示改用桌面浏览器。原 gameViewStyles 的 @media 断点已随缩放容器改造移除,
- *  此值不再与任何样式断点对齐,仅作提示条件。 */
-const NARROW_QUERY = '(max-width: 900px)';
+/** 触屏手机竖屏:粗指针 + 竖屏 + 短边 ≤600px(平板竖屏 768px 宽不拦,画布缩到约 0.6 倍仍可读) */
+const PORTRAIT_PHONE_QUERY =
+  '(pointer: coarse) and (orientation: portrait) and (max-width: 600px)';
+/** 窄窗口提示条:视口宽度 ≤900px 的非触屏环境(手机 / 平板由缩放与横屏引导承担,不再提示换设备)。
+ *  原 gameViewStyles 的 @media 断点已随缩放容器改造移除,此值不与任何样式断点对齐,仅作提示条件。 */
+const NARROW_QUERY = '(max-width: 900px) and (pointer: fine)';
+
+/** 当前是否匹配媒体查询;matchMedia 不存在(jsdom / 旧环境)或抛异常一律视为不匹配。 */
+function matchesNow(query: string): boolean {
+  try {
+    return typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
+  } catch {
+    return false;
+  }
+}
+
+/** 媒体查询订阅(横竖屏切换 / 窗口拖拽实时响应)。初始值按当前视口求值,避免首帧闪烁。 */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchesNow(query));
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia(query);
+    const onChange = (e: MediaQueryListEvent) => setMatches(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
+}
 
 const bar = css`
   position: fixed;
@@ -51,20 +75,83 @@ const closeBtn = css`
   }
 `;
 
+/* 横屏引导遮罩:高于游戏内遮罩(10110)与错误提示(10200),低于应用内确认对话框(10300) */
+const rotateOverlay = css`
+  position: fixed;
+  inset: 0;
+  z-index: 10250;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(13, 18, 32, 0.97);
+  color: ${colors.text.primary};
+  font-family: 'Noto Sans SC', 'PingFang SC', sans-serif;
+`;
+
+const rotateIcon = css`
+  font-size: 72px;
+  line-height: 1;
+  transform: rotate(90deg); /* 手机图标横过来:提示旋转方向 */
+`;
+
+const rotateTitle = css`
+  margin: 0;
+  font-size: 24px;
+  font-weight: bold;
+  letter-spacing: 2px;
+`;
+
+const rotateDesc = css`
+  margin: 0;
+  max-width: 300px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: ${colors.text.secondary};
+`;
+
 export function NarrowScreenHint() {
-  // 初始值按当前视口求值,避免首帧闪烁;本项目为纯浏览器 SPA(vite),无 SSR 顾虑。
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW_QUERY).matches);
-  const [dismissed, setDismissed] = useState(false);
+  const portraitPhone = useMediaQuery(PORTRAIT_PHONE_QUERY);
+  const narrow = useMediaQuery(NARROW_QUERY);
+  /** 竖屏遮罩被「仍然继续」关掉:本次竖屏期间不再出现;转回横屏后复位,下次竖屏重新提示 */
+  const [dismissedRotate, setDismissedRotate] = useState(false);
+  /** 窄窗口提示条关闭后本次会话不再出现(组件常驻 App 不随路由卸载,会话级 state,不持久化) */
+  const [dismissedBar, setDismissedBar] = useState(false);
 
   useEffect(() => {
-    const mql = window.matchMedia(NARROW_QUERY);
-    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
+    if (!portraitPhone) setDismissedRotate(false);
+  }, [portraitPhone]);
+
+  if (portraitPhone && !dismissedRotate) {
+    return (
+      <div className={rotateOverlay} role="dialog" aria-modal="true" aria-labelledby="rotate-hint-title">
+        <div className={rotateIcon} aria-hidden>
+          📱
+        </div>
+        <h2 id="rotate-hint-title" className={rotateTitle}>
+          请横屏游玩
+        </h2>
+        <p className={rotateDesc}>
+          竖屏下牌面和文字会缩得太小。把手机横过来,就能看到完整的对局画面。
+        </p>
+        <button
+          type="button"
+          className={btnStyle}
+          style={{ '--btn-bg': colors.bg.input } as React.CSSProperties}
+          autoFocus
+          onClick={() => setDismissedRotate(true)}
+        >
+          仍然继续
+        </button>
+      </div>
+    );
+  }
 
   // 关闭后本次会话内不再显示:dismissed 优先于后续的窄屏变化。
-  if (!narrow || dismissed) return null;
+  if (!narrow || dismissedBar) return null;
   return (
     <div className={bar} role="status">
       当前窗口较窄,建议桌面浏览器游玩
@@ -72,7 +159,7 @@ export function NarrowScreenHint() {
         type="button"
         className={closeBtn}
         aria-label="关闭提示"
-        onClick={() => setDismissed(true)}
+        onClick={() => setDismissedBar(true)}
       >
         ×
       </button>

@@ -2,6 +2,7 @@
 // lobby 阶段:顶栏 + 创建/加入/旁观三表单 + 房间列表(RoomListPanel)。
 // 表单 state、房间列表拉取/删除、创建/加入/旁观 handler 全部收在本组件;房间数据走 MultiplayerRoomCtx。
 import { useState } from 'react';
+import type { KeyboardEvent, SubmitEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { css, cx } from '@linaria/core';
 import { RoomListPanel } from '../../components/RoomListPanel';
@@ -71,6 +72,26 @@ const formBtnGhost = css`
   }
 `;
 
+/** 表单提交包装:阻止默认导航后执行动作(Enter 隐式提交 / 按钮点击共用一条路径)。 */
+function submitWith(run: () => void) {
+  return (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    run();
+  };
+}
+
+/** 输入框内回车提交所在表单:走 requestSubmit(与点击提交按钮同一条 submit 事件路径),
+ *  并 preventDefault 抑制原生隐式提交,避免浏览器里触发两次;按住 Enter 的重复事件忽略。
+ *  jsdom 不做隐式提交但实现了 requestSubmit;更老的环境缺失 requestSubmit 时不拦截,
+ *  回落原生隐式提交。 */
+function submitOnEnter(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key !== 'Enter' || e.repeat) return;
+  const form = e.currentTarget.form;
+  if (!form || typeof form.requestSubmit !== 'function') return;
+  e.preventDefault();
+  form.requestSubmit();
+}
+
 export function LobbyStage() {
   const mp = useMultiplayerRoomCtx();
   const navigate = useNavigate();
@@ -92,6 +113,8 @@ export function LobbyStage() {
   });
 
   const handleCreate = () => {
+    // 建房在途时忽略重复提交(回车/请求提交路径不经过禁用按钮的点击拦截)
+    if (mp.isCreating) return;
     // 1v1 固定两人;身份局沿用所选人数。config 传部分字段,服务端 normalizeRoomConfig 补全。
     const max = createGameMode === '1v1' ? 2 : createMax;
     const password = createPassword.trim();
@@ -99,16 +122,21 @@ export function LobbyStage() {
   };
 
   const handleJoin = () => {
+    if (mp.joiningMode !== null) return;
     const code = joinCode.trim().toUpperCase();
     if (code.length < 1) return;
     mp.joinRoom(code);
   };
 
   const handleSpectate = () => {
+    if (mp.joiningMode !== null) return;
     const code = spectateCode.trim().toUpperCase();
     if (code.length < 1) return;
     mp.joinAsSpectator(code);
   };
+
+  // 加入/旁观共用同一在途态:任一在途时两个按钮都禁用,按钮文案标明进行中的动作
+  const joining = mp.joiningMode !== null;
 
   return (
     <div className={lobbyPage}>
@@ -125,16 +153,19 @@ export function LobbyStage() {
           <p className={subtitle}>创建房间或选择房间加入</p>
           <div className={card}>
           <div className={sectionTitle}>创建房间</div>
-          <div className={formRow}>
-            <label className={label}>房间名（可选）</label>
+          <form className={formRow} onSubmit={submitWith(handleCreate)}>
+            <label className={label} htmlFor="lobby-create-name">房间名（可选）</label>
             <input
+              id="lobby-create-name"
               className={inputStyle}
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
+              onKeyDown={submitOnEnter}
               placeholder="自动生成房间名"
             />
-            <label className={label}>房间类型</label>
+            <label className={label} htmlFor="lobby-create-type">房间类型</label>
             <select
+              id="lobby-create-type"
               className={inputStyle}
               value={createRoomType}
               onChange={(e) => setCreateRoomType(e.target.value as 'quick' | 'normal')}
@@ -142,8 +173,9 @@ export function LobbyStage() {
               <option value="quick">快速房间（人走自动销毁）</option>
               <option value="normal">普通房间（持久保留）</option>
             </select>
-            <label className={label}>游戏模式</label>
+            <label className={label} htmlFor="lobby-create-mode">游戏模式</label>
             <select
+              id="lobby-create-mode"
               className={inputStyle}
               value={createGameMode}
               onChange={(e) => setCreateGameMode(e.target.value as GameMode)}
@@ -156,8 +188,9 @@ export function LobbyStage() {
             </select>
             {createGameMode === '身份局' && (
               <>
-                <label className={label}>玩家人数（2-8）</label>
+                <label className={label} htmlFor="lobby-create-max">玩家人数（2-8）</label>
                 <input
+                  id="lobby-create-max"
                   className={inputStyle}
                   type="number"
                   min={2}
@@ -165,58 +198,59 @@ export function LobbyStage() {
                   value={createMax}
                   onChange={(e) => setCreateMax(Number(e.target.value) || 0)}
                   onBlur={() => setCreateMax(Math.min(Math.max(createMax || 2, 2), 8))}
+                  onKeyDown={submitOnEnter}
                 />
               </>
             )}
-            <label className={label}>房间密码（可选，留空不设密码）</label>
+            <label className={label} htmlFor="lobby-create-password">房间密码（可选，留空不设密码）</label>
             <input
+              id="lobby-create-password"
               className={inputStyle}
               type="password"
               value={createPassword}
               onChange={(e) => setCreatePassword(e.target.value)}
+              onKeyDown={submitOnEnter}
               placeholder="最多 32 位"
               maxLength={32}
             />
-            <button className={formBtn} onClick={handleCreate} disabled={mp.isCreating}>
+            <button type="submit" className={formBtn} disabled={mp.isCreating}>
               {mp.isCreating ? '创建中…' : '创建房间'}
             </button>
-          </div>
+          </form>
           <div className={divider} />
           <div className={sectionTitle}>加入房间</div>
-          <div className={formRow}>
-            <label className={label}>房间码</label>
+          <form className={formRow} onSubmit={submitWith(handleJoin)}>
+            <label className={label} htmlFor="lobby-join-code">房间码</label>
             <input
+              id="lobby-join-code"
               className={inputStyle}
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+              onKeyDown={submitOnEnter}
               placeholder="输入6位房间码"
               maxLength={8}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleJoin();
-              }}
             />
-            <button className={cx(formBtn, formBtnGhost)} onClick={handleJoin}>
-              加入房间
+            <button type="submit" className={cx(formBtn, formBtnGhost)} disabled={joining}>
+              {mp.joiningMode === 'join' ? '加入中…' : '加入房间'}
             </button>
-          </div>
+          </form>
           <div className={divider} />
           <div className={sectionTitle}>旁观房间</div>
-          <div className={formRow}>
-            <label className={label}>房间码（以旁观者身份加入）</label>
+          <form className={formRow} onSubmit={submitWith(handleSpectate)}>
+            <label className={label} htmlFor="lobby-spectate-code">房间码（以旁观者身份加入）</label>
             <input
+              id="lobby-spectate-code"
               className={inputStyle}
               value={spectateCode}
               onChange={(e) => setSpectateCode(e.target.value.toUpperCase())}
+              onKeyDown={submitOnEnter}
               placeholder="输入6位房间码"
               maxLength={8}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSpectate();
-              }}
             />
-            <button className={cx(formBtn, formBtnGhost)} onClick={handleSpectate}>
-              👁 旁观加入
+            <button type="submit" className={cx(formBtn, formBtnGhost)} disabled={joining}>
+              {mp.joiningMode === 'spectate' ? '旁观中…' : '👁 旁观加入'}
             </button>
-          </div>
+          </form>
           </div>
         </div>
         <aside className={lobbySide}>

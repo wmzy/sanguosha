@@ -458,6 +458,28 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   一次微任务 flush（`queueFlush` → `flushStateChanges`）。execute 链推进中途不广播（客户端只能稳定点后行动，
   中间帧本就不可操作）；`viewBuffering` 期间排到的 flush 挂起，由 `runAction` 在 dispatch 返回后补排。
   `await handleAction()` 返回时该批已广播（dispatch 的 `settle` 比 flush 晚两个微任务）。
+- **动作失败的两条反馈通道互斥**：SSE `actionRejected`（协议 code 或引擎 validate 的中文文案）每条必报，
+  走 `onActionRejected`；HTTP 失败只走 `onError`（HGC `reportRequestError` 不再同时进拒绝通道）。浏览器对两条
+  通道都弹提示，所以一次失败只能进一条；不要重新加「只提示协议 code」的门控（规则拒绝曾因此在客户端完全静默）。
+  `HGC.sendAction` 对同一条 action（含 baseSeq/pendingSeq）做 5 秒在途去重；`useHotkeys` 忽略按键自动重复。
+- **应用内对话框**：确认 / 提示一律用 `src/client/hooks/useConfirm.tsx`（`confirm()` / `alert()` + 渲染 `dialog`），
+  禁止 `window.confirm` / `alert`（阻塞整页、无法自动化）。焦点在关闭时回到触发元素（不要放进卸载清理：
+  StrictMode 开发态会模拟一次卸载）。层级：对话框 10300 > 错误 toast 10200 > 游戏遮罩 ≤10110。
+- **动效队列不得挡住阻塞型询问**：本视角出现阻塞型询问且横幅队列有积压时，`GameView` 调
+  `onSkipEvents({ backlogOnly: true })` 只清积压（在播的一条保留），询问最多等这一条；被翻牌动画挡住时横幅给
+  「跳过 ⏭」。判定用 `useEventPlayback.ts` 的 `hasBlockingPromptForPerspective`（与 `AwaitingPrompt` 渲染条件同源，
+  出牌窗口不算）。`animations.css` 末尾的 `prefers-reduced-motion` 块把 CSS 动效压到近 0：新增「终态不可见且承载
+  信息」的 keyframes 必须在该块里重定义为静止可见。
+- **键盘与触屏可达**：手牌（`HandArea`/`HandCard`）与座位（`SeatArcLayout`/`PlayerSeatView`）是 `role="button"` +
+  漫游 tabIndex（整组只有一个 Tab 停靠点），Enter/Space = 单击、方向键移焦点、Shift+Enter = 双击座位；手牌重排用
+  Pointer Events（HTML5 DnD 触屏无效）。新增可点元素照此办理，状态写进 `aria-label`（不要只放原生 `title`）。
+  结束回合在「本回合未出过牌且仍有可出动作」时两步确认（`usePlayInteraction.endTurnArmed`，按钮与快捷键 E 共用）。
+- **小屏**：手机端只支持横屏——触屏竖屏由 `NarrowScreenHint` 的全屏遮罩引导（`(pointer: coarse) and
+  (orientation: portrait) and (max-width: 600px)`）。不要为矮视口降低 `GameViewScaler` 的设计高度 900（8 人局在
+  820 时两侧座位已重叠）；手机横屏的可读布局需要另做紧凑布局。
+- **重连重试先确认房间还在**：横幅「重试」走 `useMultiplayerRoom.retryConnect`——先 `GET /api/rooms/:id`，
+  不存在则回「房间不存在」页；仍在才 `HGC.retryConnect()` 重新开流。等待阶段的快速房在 SSE 断开时即被服务端销毁，
+  而 EventSource 对 404 永久失败且不暴露状态码，直接重试只会停在「重连失败」。
 
 ## 测试
 

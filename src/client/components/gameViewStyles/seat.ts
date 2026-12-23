@@ -9,6 +9,7 @@
 // actionBar 别名复用,参数有差的族共享本文件 base + 大卡侧变体(见各段注释)。
 
 import { css } from '@linaria/core';
+import { colors } from '../../theme';
 import { identityStampPalette, seatDeadPortraitFilter } from './tokens';
 
 // ─── Seating — arc layout ───
@@ -262,12 +263,19 @@ export const turnGlowing = css`
 // hpFlash/seatShaking/hpHealFlash/turnGlowing 与上方动画类完全一致,直接复用。
 
 // 座位根:名牌(上) + 武将卡本体(中) + 小标签行(下) 的纵向组合
+// (键盘可聚焦 role=button:漫游 tabindex + Enter/Space 选目标 + 方向键切换座位)
 export const seatRoot = css`
   position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  /* 键盘焦点环(仅 :focus-visible,鼠标点按不显示;与卡本体层的目标/视角 outline 分层) */
+  &:focus-visible {
+    outline: 2px solid ${colors.accent.gold};
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
 `;
 // 卡上方名牌:横向暗条,宽=卡宽。左:身份小方章 + 座号 + 玩家名,右:徽章组
 export const seatNamePlate = css`
@@ -786,4 +794,26 @@ export const seatCardHealOverlay = css`
     animation: healOverlay 0.6s ease-out both;
   }
   position: relative;
+`;
+// 不可选原因气泡(选目标模式下点按不可选座位的可见反馈,见 PlayerSeatView):
+// 挂在座位槽位(seatArcSlot)内、座位根节点之外,不受根节点置灰(opacity/filter)影响;
+// hidden 时 display:none,读屏仍可经 aria-describedby 读到。pointer-events:none 让再次点按落在座位上(切换关闭)。
+export const seatReasonBubble = css`
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: max-content;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid ${colors.accent.red};
+  background: rgba(20, 12, 10, 0.95);
+  color: ${colors.text.primary};
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
 `;

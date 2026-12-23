@@ -334,15 +334,19 @@ describe('useMultiplayerRoom', () => {
 
   // ─── 错误处理 ───
 
-  it('收到 error 消息后 setError,3 秒后自动清除', async () => {
+  it('收到 error 消息后进入错误 toast 堆叠,5 秒后自动清除', async () => {
     const { result, es } = await openRoom();
     emitAndSync(es, { type: 'room_joined', roomId: 'R', playerId: 'pid-0', seatIndex: 0 });
     act(() => es.emit({ type: 'error', message: '房间已满' }));
-    expect(result.current.error).toBe('房间已满');
+    expect(result.current.errors.map((t) => t.message)).toEqual(['房间已满']);
     act(() => {
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(4999);
     });
-    expect(result.current.error).toBeNull();
+    expect(result.current.errors.map((t) => t.message)).toEqual(['房间已满']);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current.errors).toEqual([]);
   });
 
   it('gameOver 消息设置 gameOver.winner', async () => {
@@ -412,7 +416,7 @@ describe('useMultiplayerRoom', () => {
 
     act(() => es.emit({ type: 'actionRejected', reason: '目标不在攻击范围内' }));
 
-    expect(result.current.error).toBe('目标不在攻击范围内');
+    expect(result.current.errors.map((t) => t.message)).toEqual(['目标不在攻击范围内']);
   });
 
   it('action HTTP 失败经错误通道提示', async () => {
@@ -427,7 +431,7 @@ describe('useMultiplayerRoom', () => {
     );
     await flushConnect();
 
-    expect(result.current.error).toBe('操作过于频繁');
+    expect(result.current.errors.map((t) => t.message)).toEqual(['操作过于频繁']);
   });
 
   // ─── 房间不存在的 404 处理 ───
@@ -443,7 +447,7 @@ describe('useMultiplayerRoom', () => {
     await flushConnect();
     expect(result.current.notFound).toBe(true);
     // autoJoin 404 不设 error（由 404 页面接管 UI）
-    expect(result.current.error).toBeNull();
+    expect(result.current.errors).toEqual([]);
   });
 
   it('joinAsSpectator 后 roomId 同步到 React state(用于 URL 同步)', async () => {
@@ -528,7 +532,7 @@ describe('useMultiplayerRoom', () => {
     expect(result.current.view).toBeNull();
     expect(result.current.gameOver).toBeNull();
     expect(result.current.chatMessages).toEqual([]);
-    expect(result.current.error).toBeNull();
+    expect(result.current.errors).toEqual([]);
     expect(result.current.stage).toBe('lobby');
   });
 
@@ -621,7 +625,12 @@ describe('useMultiplayerRoom', () => {
     await flushConnect();
     expect(result.current.notFound).toBe(false);
     expect(result.current.stage).toBe('lobby');
-    expect(result.current.error).toBe('房间不存在');
+    expect(result.current.errors.map((t) => t.message)).toEqual(['房间不存在']);
+    // 加入失败是需用户确认的持久提示:不自动消失
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(result.current.errors.map((t) => t.message)).toEqual(['房间不存在']);
   });
 
   it('createRoom 期间 isCreating 为 true,创建 settle 后复位(防重复提交)', async () => {
@@ -669,7 +678,7 @@ describe('useMultiplayerRoom', () => {
     await flushConnect();
     expect(result.current.isCreating).toBe(false);
     expect(result.current.stage).toBe('lobby');
-    expect(result.current.error).toBe('创建失败');
+    expect(result.current.errors.map((t) => t.message)).toEqual(['创建失败']);
   });
 
   it('autoJoin 房间不存在(文案命中,无 status 属性)时也设置 notFound(isRoomNotFound 文案兜底)', async () => {
@@ -748,5 +757,259 @@ describe('useMultiplayerRoom', () => {
 
     expect(ok).toBe(false);
     expect(fetchedUrls.length).toBe(5);
+  });
+
+  // ─── 重连横幅数据:尝试次数 / 断线计时 / 手动重试 ───
+
+  it('重连次数随每次连接失败递增,failed 后 retryConnect 回到 reconnecting 并新建流,成功后清零', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    expect(result.current.reconnectSince).toBeNull();
+    expect(result.current.reconnectAttempt).toBe(0);
+
+    act(() => es.onerror?.());
+    expect(result.current.connectionState).toBe('reconnecting');
+    expect(result.current.reconnectAttempt).toBe(1);
+    const since = result.current.reconnectSince;
+    expect(since).not.toBeNull();
+
+    // 第二次连接失败继续累加(不再恒定 1)
+    act(() => es.onerror?.());
+    expect(result.current.reconnectAttempt).toBe(2);
+
+    // 浏览器放弃自动重连(readyState=CLOSED),500ms 轮询发现 → failed
+    act(() => {
+      es.readyState = MockEventSource.CLOSED;
+      vi.advanceTimersByTime(600);
+    });
+    expect(result.current.connectionState).toBe('failed');
+    expect(result.current.reconnectAttempt).toBe(2);
+
+    // 手动重试:先确认房间仍在(GET /api/rooms/:id),再回到 reconnecting、计为第 3 次,
+    // 同一次断线计时延续,新建 EventSource
+    const before = MockEventSource.instances.length;
+    act(() => result.current.retryConnect());
+    await flushConnect();
+    expect(result.current.connectionState).toBe('reconnecting');
+    expect(result.current.reconnectAttempt).toBe(3);
+    expect(result.current.reconnectSince).toBe(since);
+    expect(MockEventSource.instances.length).toBe(before + 1);
+    const retried = MockEventSource.last!;
+    expect(retried).not.toBe(es);
+    expect(es.readyState).toBe(MockEventSource.CLOSED);
+
+    // 新流建立 → 恢复 connected:尝试次数清零、断线计时清空
+    act(() => retried.fireOpen());
+    expect(result.current.connectionState).toBe('connected');
+    expect(result.current.reconnectAttempt).toBe(0);
+    expect(result.current.reconnectSince).toBeNull();
+  });
+
+  it('重试的新流再次失败后回到 failed,可继续 retryConnect', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    act(() => es.onerror?.());
+    act(() => {
+      es.readyState = MockEventSource.CLOSED;
+      vi.advanceTimersByTime(600);
+    });
+    expect(result.current.connectionState).toBe('failed');
+
+    act(() => result.current.retryConnect());
+    await flushConnect();
+    const retried = MockEventSource.last!;
+    act(() => retried.onerror?.());
+    expect(result.current.reconnectAttempt).toBe(3);
+    act(() => {
+      retried.readyState = MockEventSource.CLOSED;
+      vi.advanceTimersByTime(600);
+    });
+    expect(result.current.connectionState).toBe('failed');
+
+    const before = MockEventSource.instances.length;
+    act(() => result.current.retryConnect());
+    await flushConnect();
+    expect(result.current.connectionState).toBe('reconnecting');
+    expect(result.current.reconnectAttempt).toBe(4);
+    expect(MockEventSource.instances.length).toBe(before + 1);
+  });
+
+  it('重试前发现房间已被销毁:回到「房间不存在」页面,不再新建流', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    act(() => es.onerror?.());
+    act(() => {
+      es.readyState = MockEventSource.CLOSED;
+      vi.advanceTimersByTime(600);
+    });
+    expect(result.current.connectionState).toBe('failed');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: '房间不存在' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+    const before = MockEventSource.instances.length;
+    act(() => result.current.retryConnect());
+    await flushConnect();
+
+    expect(result.current.notFound).toBe(true);
+    expect(MockEventSource.instances.length).toBe(before);
+  });
+
+  // ─── 加入在途去重 ───
+
+  it('加入请求在途时重复触发 joinRoom/joinAsSpectator 只发一次请求,结束后解除', async () => {
+    const joinUrls: string[] = [];
+    let resolveJoin: (r: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/join')) {
+        joinUrls.push(url);
+        return new Promise<Response>((res) => {
+          resolveJoin = res;
+        });
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }));
+    const { result } = renderHook(() => useMultiplayerRoom());
+
+    act(() => {
+      result.current.joinRoom('ROOM1');
+      result.current.joinRoom('ROOM1');
+      result.current.joinAsSpectator('ROOM2');
+    });
+    expect(result.current.joiningMode).toBe('join');
+    await flushConnect();
+    expect(joinUrls).toHaveLength(1);
+    expect(joinUrls[0]).toContain('/rooms/ROOM1/join');
+    expect(MockEventSource.instances).toHaveLength(0);
+
+    // 请求返回(join → openStream)后解除在途态
+    await act(async () => {
+      resolveJoin(
+        new Response(JSON.stringify({ roomId: 'ROOM1', playerId: 'pid-0' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.joiningMode).toBeNull();
+    expect(MockEventSource.instances).toHaveLength(1);
+
+    // 解除后可再次发起
+    act(() => result.current.joinAsSpectator('ROOM2'));
+    expect(result.current.joiningMode).toBe('spectate');
+    await flushConnect();
+    expect(joinUrls).toHaveLength(2);
+    expect(joinUrls[1]).toContain('/rooms/ROOM2/join-spectator');
+  });
+
+  it('建房请求在途时重复触发 createRoom 只发一次请求(回车/连点去重)', async () => {
+    const createUrls: string[] = [];
+    let resolveCreate: (r: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((url: string, opts?: RequestInit) => {
+      if (url.endsWith('/api/rooms') && opts?.method === 'POST') {
+        createUrls.push(url);
+        return new Promise<Response>((res) => {
+          resolveCreate = res;
+        });
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }));
+    const { result } = renderHook(() => useMultiplayerRoom());
+    act(() => {
+      result.current.createRoom('房', 2);
+      result.current.createRoom('房', 2);
+      result.current.createRoom('另一间', 2);
+    });
+    expect(result.current.isCreating).toBe(true);
+    await flushConnect();
+    expect(createUrls).toHaveLength(1);
+
+    await act(async () => {
+      resolveCreate(
+        new Response(JSON.stringify({ roomId: 'ROOM1', playerId: 'pid-0' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.isCreating).toBe(false);
+  });
+
+  it('加入在途时 leaveRoom 解除在途态(可重新发起加入)', async () => {
+    const joinUrls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('/join')) {
+        joinUrls.push(url);
+        return new Promise<Response>(() => {});
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }));
+    const { result } = renderHook(() => useMultiplayerRoom());
+    act(() => result.current.joinRoom('ROOM1'));
+    await flushConnect();
+    expect(result.current.joiningMode).toBe('join');
+
+    act(() => result.current.leaveRoom());
+    expect(result.current.joiningMode).toBeNull();
+
+    act(() => result.current.joinRoom('ROOM2'));
+    await flushConnect();
+    expect(joinUrls).toHaveLength(2);
+    expect(joinUrls[1]).toContain('/rooms/ROOM2/join');
+  });
+
+  // ─── 错误 toast 堆叠 ───
+
+  it('多条错误同时可见互不覆盖,可单条关闭,各自独立到期', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+
+    act(() => {
+      es.emit({ type: 'error', message: '第一条错误' });
+      es.emit({ type: 'error', message: '第二条错误' });
+    });
+    expect(result.current.errors.map((t) => t.message)).toEqual(['第一条错误', '第二条错误']);
+
+    const firstId = result.current.errors[0].id;
+    act(() => result.current.dismissError(firstId));
+    expect(result.current.errors.map((t) => t.message)).toEqual(['第二条错误']);
+
+    // 剩余一条仍按自己的计时到期
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.errors).toEqual([]);
+  });
+
+  it('错误 toast 堆叠超出上限时淘汰最旧一条', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    act(() => {
+      for (const message of ['一', '二', '三', '四']) es.emit({ type: 'error', message });
+    });
+    expect(result.current.errors.map((t) => t.message)).toEqual(['二', '三', '四']);
+  });
+
+  it('被房主移出房间的提示为持久 toast(不自动消失)', async () => {
+    const { result, es } = await openRoom();
+    emitAndSync(es, { type: 'room_joined', roomId: 'ROOM1', playerId: 'pid-0', seatIndex: 0 });
+    act(() => es.emit({ type: 'player_kicked', playerId: 'pid-0', hostId: 'host' }));
+    expect(result.current.stage).toBe('lobby');
+    expect(result.current.errors.map((t) => t.message)).toEqual(['你已被房主移出房间']);
+    act(() => {
+      vi.advanceTimersByTime(60000);
+    });
+    expect(result.current.errors.map((t) => t.message)).toEqual(['你已被房主移出房间']);
   });
 });

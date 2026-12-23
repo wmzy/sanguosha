@@ -7,8 +7,7 @@ import { cardTouchGuard, useCardDescOverlay } from './CardDescTooltip';
 import type { Card } from '../../engine/types';
 
 /**
- * hover 抬升补强:transform 位移 + 阴影加深(纯视觉,不改事件处理,
- * 不影响 HTML5 拖拽重排——draggable/落点由 GameView 的 DnD 事件驱动)。
+ * hover 抬升补强:transform 位移 + 阴影加深(纯视觉,不改事件处理)。
  * 用 :hover:hover 提升一档优先级,确定性覆盖 gameViewStyles/hand.ts 中
  * handCard:hover 的 margin-bottom 抬升(margin 布局回流换成 GPU transform);
  * rotate(var(--fan-angle)) 必须保留,否则破坏扇形手牌排布。
@@ -25,10 +24,35 @@ const handCardHoverLift = css`
   }
 `;
 
+/**
+ * 指针拖拽重排进行中(已越过阈值):抬升 + 金边。
+ * 与 hover 抬升同特异性(`:hover:hover` 在鼠标拖拽时仍命中被捕获的牌)且定义在后,
+ * 覆盖 hover 的位移/阴影;触控没有 hover,同样由本规则给出抬升反馈。
+ */
+const handCardDragging = css`
+  &,
+  &:hover:hover {
+    z-index: 100;
+    margin-bottom: 0;
+    transform: rotate(var(--fan-angle, 0deg)) translateY(-14px) scale(1.06);
+    box-shadow:
+      0 16px 30px rgba(0, 0, 0, 0.7),
+      0 0 0 2px rgba(241, 196, 15, 0.9);
+    border-color: #f1c40f;
+    filter: brightness(1.08);
+  }
+`;
+
 export interface HandCardProps {
   card: Card;
   index: number;
   totalHand: number;
+  /** 键盘漫游 tabIndex:焦点牌 / 首个选中牌为 0,其余 -1(由 HandArea 计算) */
+  tabIndex: number;
+  /** 方向键在相邻手牌间移动焦点(HandArea 实现;index 为当前牌下标,delta = ±1) */
+  onArrowKey?: (index: number, delta: 1 | -1) => void;
+  /** 正在被指针拖拽重排(抬升高亮 + 置顶) */
+  isDragging?: boolean;
   isSelected: boolean;
   isDiscardSelected: boolean;
   /** useCard 类回应:该牌已被选中(待点「打出」出牌) */
@@ -63,6 +87,9 @@ export function HandCardImpl(props: HandCardProps) {
     card,
     index,
     totalHand,
+    tabIndex,
+    onArrowKey,
+    isDragging = false,
     isSelected,
     isDiscardSelected,
     isRespondSelected,
@@ -106,14 +133,62 @@ export function HandCardImpl(props: HandCardProps) {
     hint,
   });
 
+  // 无障碍标签:牌名 + 花色点数 + 状态(与视觉高亮同源;沿用浮层 hint 文案:置灰原因/超时预告)
+  const selectedLabels: string[] = [];
+  if (isSelected) selectedLabels.push('出牌已选中');
+  if (isDiscardSelected) selectedLabels.push('弃牌已选中');
+  if (isRespondSelected) selectedLabels.push('回应已选中');
+  if (isDistributeSelected) selectedLabels.push('分配已选中');
+  const actionLabels: string[] = [];
+  if (canPlay) actionLabels.push('可出');
+  if (isAwaiting) actionLabels.push('可回应');
+  if (canDiscardClick) actionLabels.push('可弃置');
+  if (isTransformActive && isTransformMatch) actionLabels.push('可用于转化');
+  if (isDistributeActive && isDistributeCandidate) actionLabels.push('可分配');
+  let status: string;
+  if (selectedLabels.length > 0) status = selectedLabels.join('、');
+  else if (actionLabels.length > 0) status = actionLabels.join('、');
+  else if (isTransformDisabled || isDistributeDisabled) status = '当前不可选';
+  else status = '当前不可出';
+  if (hint) status += ` · ${hint}`;
+  const ariaLabel = `${displayName} ${card.suit}${card.rank},${status}`;
+  const isPressed =
+    isSelected || isDiscardSelected || isRespondSelected || isDistributeSelected;
+
+  // 单击 / Enter / Space 同一激活逻辑(置灰与转化/分配禁用判定保持一致)
+  const activate = () => {
+    // 长按触发后抬起的 click / 浮层开着时点卡关闭:均被浮层吞掉,不选牌
+    if (tip.consumeClick()) return;
+    if (canClick && !isTransformDisabled && !isDistributeDisabled) onCardClick(card);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); // 空格默认滚页
+      if (!e.repeat) activate(); // 长按不连续触发选中
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault(); // 方向键默认滚动可滚动容器
+      onArrowKey?.(index, e.key === 'ArrowRight' ? 1 : -1);
+    }
+  };
+
   return (
     <div
       ref={tip.bind.ref}
       data-card-id={card.id}
+      data-hand-index={index}
+      role="button"
+      tabIndex={tabIndex}
+      aria-label={ariaLabel}
+      aria-pressed={isPressed}
       className={cx(
         styles.handCard,
         handCardHoverLift,
         cardTouchGuard,
+        styles.handCardInteractive,
+        isDragging && handCardDragging,
         isSelected && styles.handCardSelected,
         !canPlay &&
           !isAwaiting &&
@@ -148,11 +223,8 @@ export function HandCardImpl(props: HandCardProps) {
           '--suit-color': suitColor,
         } as React.CSSProperties
       }
-      onClick={() => {
-        // 长按触发后抬起的 click / 浮层开着时点卡关闭:均被浮层吞掉,不选牌
-        if (tip.consumeClick()) return;
-        if (canClick && !isTransformDisabled && !isDistributeDisabled) onCardClick(card);
-      }}
+      onClick={activate}
+      onKeyDown={handleKeyDown}
       onDoubleClick={() => {
         if (tip.consumeClick()) return;
         if (canClick && !isTransformDisabled && !isDistributeDisabled)
@@ -191,6 +263,9 @@ function handCardPropsEqual(prev: HandCardProps, next: HandCardProps): boolean {
     prev.card.id === next.card.id &&
     prev.index === next.index &&
     prev.totalHand === next.totalHand &&
+    prev.tabIndex === next.tabIndex &&
+    prev.onArrowKey === next.onArrowKey &&
+    prev.isDragging === next.isDragging &&
     prev.isSelected === next.isSelected &&
     prev.isDiscardSelected === next.isDiscardSelected &&
     prev.isRespondSelected === next.isRespondSelected &&

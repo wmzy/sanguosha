@@ -18,6 +18,7 @@ import * as styles from './gameViewStyles';
 import { SoundControl } from './SoundControl';
 import { AutoSkipManager } from './AutoSkipManager';
 import { PackManagerPanel } from './PackManagerPanel';
+import { HotkeyHelp } from './HotkeyHelp';
 import { useResourcePacks } from '../hooks/useResourcePacks';
 import { getAnimSpeed, setAnimSpeed, type AnimSpeed } from '../hooks/useEventPlayback';
 import type { AutoSkipPrefs } from '../utils/autoSkip';
@@ -72,23 +73,8 @@ export function HeaderToolbar({ children, prefs, onToggle }: Props) {
         >
           {animSpeed === 'fast' ? '🐇' : '🐢'}
         </button>
-        {/* 快捷键说明:纯 title 悬停提示,无交互(不做弹窗) */}
-        <button
-          type="button"
-          className={styles.toolbarBtn}
-          title={
-            '键盘快捷键：\n' +
-            'Enter — 出牌 / 打出回应牌 / 确认弃牌 / 转化·分配提交\n' +
-            'Esc — 取消转化 / 撤销回应选牌 / 取消选择\n' +
-            'Space — 不回应\n' +
-            'E — 结束回合\n' +
-            '1-9, 0 — 选中第 n 张手牌（0=第 10 张；自由出牌 / 回应 / 弃牌时）\n' +
-            '双击手牌 — 回应时直接打出；无目标牌直接出'
-          }
-          aria-label="键盘快捷键说明"
-        >
-          ⌨
-        </button>
+        {/* 快捷键说明:点按式说明面板(触屏也能看);打开时收起资源包浮层避免重叠 */}
+        <HotkeyHelp onOpen={() => setShowPacks(false)} />
         {showPacks && (
           <div className={styles.packDropdown}>
             <PackManagerPanel packs={packs} onToggle={togglePack} onRefresh={refresh} />

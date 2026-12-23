@@ -55,6 +55,8 @@ export const playBtn = css`
 export const endTurnBtn = css`
   border: none;
   border-radius: 8px;
+  /* 与待确认文案「确认结束?」等宽:进入 / 退出待确认态时按钮不跳宽 */
+  min-width: 148px;
   padding: 8px 22px;
   cursor: pointer;
   background: linear-gradient(rgba(240, 82, 60, 0.96), rgba(196, 54, 38, 0.96));
@@ -77,6 +79,14 @@ export const endTurnBtn = css`
     filter: brightness(0.95);
     animation: none;
   }
+`;
+/** 结束回合待确认态:疑似误触,再点一次才结束。深色实底 + 白描边,停掉呼吸动画 */
+export const endTurnBtnArmed = css`
+  background: linear-gradient(rgba(112, 16, 12, 0.98), rgba(74, 10, 8, 0.98));
+  box-shadow:
+    0 0 0 2px #fff,
+    0 3px 12px rgba(0, 0, 0, 0.45);
+  animation: none;
 `;
 export const targetHint = css`
   font-size: 13px;
