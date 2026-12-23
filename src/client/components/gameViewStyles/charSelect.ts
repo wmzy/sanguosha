@@ -26,6 +26,13 @@ export const overlayRoot = css`
   background:
     radial-gradient(120% 90% at 50% 42%, rgba(24, 17, 10, 0) 38%, rgba(0, 0, 0, 0.6) 100%),
     rgba(10, 7, 4, 0.94);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 面板贴底铺满:顶上让出右上角插槽(退出 / 下一个待选者)的高度 */
+    justify-content: flex-end;
+    padding: 36px 4px 4px;
+  }
 `;
 
 export const overlaySlotWrap = css`
@@ -33,6 +40,12 @@ export const overlaySlotWrap = css`
   top: 12px;
   right: 16px;
   z-index: 10000;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    top: 4px;
+    right: 6px;
+  }
 `;
 
 /* 金边双线面板:暗皮革底 + 双线边框 + 四角金色 L 角饰(多层 linear-gradient 角件,
@@ -58,6 +71,15 @@ export const panel = css`
   background:
     ${panelCornerBracket},
     linear-gradient(#1a150f, #120d08);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 100%;
+    max-width: none;
+    max-height: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+  }
 `;
 
 /* 候选网格滚动容器:占据面板剩余高度,网格超高时仅此区滚动 */
@@ -94,6 +116,20 @@ export const selectTitle = css`
   &::after {
     transform: scaleX(-1);
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 8px;
+    font-size: 15px;
+    letter-spacing: 3px;
+    margin-bottom: 2px;
+
+    &::before,
+    &::after {
+      flex: 0 1 60px;
+      height: 4px;
+    }
+  }
 `;
 
 export const subHint = css`
@@ -102,6 +138,13 @@ export const subHint = css`
   letter-spacing: 2px;
   margin-bottom: 6px;
   text-align: center;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
 `;
 
 export const countdownWrap = css`
@@ -109,6 +152,12 @@ export const countdownWrap = css`
   max-width: 100%;
   margin: 0 auto 10px;
   flex-shrink: 0;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 100%;
+    margin: 0 0 4px;
+  }
 `;
 
 export const selfInfoRow = css`
@@ -118,6 +167,12 @@ export const selfInfoRow = css`
   gap: 12px;
   margin: 6px 0 8px;
   flex-shrink: 0;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 8px;
+    margin: 2px 0 4px;
+  }
 `;
 
 /* 身份印章:身份色底 + 金边,竖排两行(标签 + 值) */
@@ -134,6 +189,15 @@ export const identityBadge = css`
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
   min-width: 92px;
   box-sizing: border-box;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 身份 / 座次印章:竖排两行改横排一行,省高度 */
+    flex-direction: row;
+    gap: 6px;
+    padding: 2px 8px;
+    min-width: 0;
+  }
 `;
 
 /* 座次印章:暗铜底 + 铜边 */
@@ -149,18 +213,38 @@ export const seatBadge = css`
   color: #e8d9a8;
   min-width: 92px;
   box-sizing: border-box;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 身份 / 座次印章:竖排两行改横排一行,省高度 */
+    flex-direction: row;
+    gap: 6px;
+    padding: 2px 8px;
+    min-width: 0;
+  }
 `;
 
 export const badgeLabel = css`
   font-size: 11px;
   opacity: 0.8;
   letter-spacing: 3px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
 `;
 
 export const badgeValue = css`
   font-size: 18px;
   font-weight: bold;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 13px;
+  }
 `;
 
 /* ── 筛选工具行(势力 chips + 搜索框):方角暗铜 chips,选中金底 ── */
@@ -173,12 +257,24 @@ export const filterToolbar = css`
   margin-bottom: 10px;
   width: 100%;
   flex-shrink: 0;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    justify-content: space-between;
+    gap: 4px 8px;
+    margin-bottom: 6px;
+  }
 `;
 
 export const factionChips = css`
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 4px;
+  }
 `;
 
 export const factionChip = css`
@@ -195,6 +291,13 @@ export const factionChip = css`
   &:hover {
     color: #e8c47a;
     border-color: #8a7448;
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 2px 8px;
+    font-size: 11px;
+    letter-spacing: 1px;
   }
 `;
 
@@ -235,6 +338,13 @@ export const searchInput = css`
     outline: 2px solid ${colors.accent.gold};
     outline-offset: 1px;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 110px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
 `;
 
 export const noMatchHint = css`
@@ -243,6 +353,12 @@ export const noMatchHint = css`
   color: #8a7448;
   letter-spacing: 2px;
   text-align: center;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin-top: 10px;
+    font-size: 13px;
+  }
 `;
 
 /* 候选网格:固定 5 列,行高 300px,间距 14px(面板自身滚动,网格不限高) */
@@ -252,6 +368,14 @@ export const candidateGrid = css`
   grid-auto-rows: 230px;
   gap: 12px;
   width: 100%;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 400px 高的画布放不下 230px 的卡:收到 150px、一排 6 张,候选多时网格区内部滚动 */
+    grid-template-columns: repeat(6, 1fr);
+    grid-auto-rows: 150px;
+    gap: 6px;
+  }
 `;
 
 export const candidateGroupExpanded = css`
@@ -318,6 +442,15 @@ export const factionSeal = css`
   border: 1px solid rgba(232, 196, 122, 0.85);
   border-radius: 3px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    top: 4px;
+    left: 4px;
+    width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
 `;
 
 // 右上体力点:小圆点一排,红 #c0392b,数量 = maxHealth(多点时自动换行)
@@ -331,6 +464,13 @@ export const hpDots = css`
   justify-content: flex-end;
   gap: 3px;
   max-width: 48px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    top: 7px;
+    right: 4px;
+    gap: 2px;
+  }
 `;
 
 export const hpDot = css`
@@ -341,6 +481,12 @@ export const hpDot = css`
   box-shadow:
     0 0 3px rgba(192, 57, 43, 0.8),
     inset 0 -1px 1px rgba(0, 0, 0, 0.4);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 6px;
+    height: 6px;
+  }
 `;
 
 // 左缘竖排武将名:白字粗体 + 深描边,背后自上而下渐变黑条
@@ -367,6 +513,14 @@ export const candidateName = css`
     0 1px 2px #000;
   max-height: calc(100% - 44px);
   overflow: hidden;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    top: 30px;
+    font-size: 13px;
+    letter-spacing: 3px;
+    padding: 8px 4px 6px 3px;
+  }
 `;
 
 // 底部技能 chips 层:渐变蒙版上排布暗底金字小 chip
@@ -388,6 +542,11 @@ export const candidateMeta = css`
     rgba(0, 0, 0, 0.45) 55%,
     transparent
   );
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 14px 4px 4px;
+  }
 `;
 
 // 技能 chip:10px 暗底金字小圆角(SkillTag 承担 hover 描述)
@@ -400,6 +559,12 @@ export const skillChip = css`
   border-radius: 3px;
   padding: 3px 6px;
   white-space: nowrap;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 9px;
+    padding: 2px 4px;
+  }
 `;
 
 /* 选中态:2px 金框 + 外发光 + 卡正下方金色 ▼ 箭头(CSS border 三角) */
@@ -451,6 +616,12 @@ export const variantBadge = css`
   z-index: 2;
   display: flex;
   gap: 4px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    top: 4px;
+    right: 4px;
+  }
 `;
 
 export const variantTag = css`
@@ -461,6 +632,12 @@ export const variantTag = css`
   background: rgba(0, 0, 0, 0.6);
   border-radius: 4px;
   border: 1px solid #5a4a30;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 10px;
+    padding: 0 4px;
+  }
 `;
 
 export const variantTagActive = css`
@@ -481,6 +658,14 @@ export const confirmBtn = css`
   border: 1px solid #d4a048;
   flex-shrink: 0;
   transition: all 0.2s;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin: 6px auto 2px;
+    padding: 6px 36px;
+    font-size: 14px;
+    letter-spacing: 4px;
+  }
 `;
 
 export const confirmBtnIdle = css`
@@ -517,4 +702,10 @@ export const waitingHint = css`
   color: #b9a77f;
   letter-spacing: 4px;
   text-align: center;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin: 24px auto;
+    font-size: 14px;
+  }
 `;

@@ -138,6 +138,16 @@ describe('HandArea · 手牌列表', () => {
     expect(cardIds(container)).toEqual(['c-1', 'c-2']);
   });
 
+  it('手牌是 handList 的直接子元素并带 --hand-n(重叠步距的前提)', () => {
+    // 负外边距重叠与按容器宽度求值的百分比外边距,都以「牌是 handList 的直接 flex 子项」为前提;
+    // 中间多包一层 div 会让每张牌都成为各自包裹层的 :first-of-type,重叠整体失效
+    const { container } = renderArea(makeProps());
+    const cards = container.querySelectorAll<HTMLElement>('[data-hand-index]');
+    const list = cards[0].parentElement;
+    expect(list?.style.getPropertyValue('--hand-n')).toBe('2');
+    expect([cards[0].parentElement, cards[1].parentElement]).toEqual([list, list]);
+  });
+
   it('orderedHand 变化后牌列表更新', () => {
     const { container, rerender } = renderArea(makeProps());
     expect(cardIds(container)).toEqual(['c-1', 'c-2']);

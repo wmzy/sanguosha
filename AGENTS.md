@@ -474,9 +474,19 @@ vars['unlimitedKills']  // 应改为 '诸葛连弩/active'
   漫游 tabIndex（整组只有一个 Tab 停靠点），Enter/Space = 单击、方向键移焦点、Shift+Enter = 双击座位；手牌重排用
   Pointer Events（HTML5 DnD 触屏无效）。新增可点元素照此办理，状态写进 `aria-label`（不要只放原生 `title`）。
   结束回合在「本回合未出过牌且仍有可出动作」时两步确认（`usePlayInteraction.endTurnArmed`，按钮与快捷键 E 共用）。
-- **小屏**：手机端只支持横屏——触屏竖屏由 `NarrowScreenHint` 的全屏遮罩引导（`(pointer: coarse) and
-  (orientation: portrait) and (max-width: 600px)`）。不要为矮视口降低 `GameViewScaler` 的设计高度 900（8 人局在
-  820 时两侧座位已重叠）；手机横屏的可读布局需要另做紧凑布局。
+- **手机横屏走紧凑档（`src/client/components/layoutTier.ts`）**：视口高 < 560 进入 phone 档——画布设计高 400、
+  宽 700–1000、缩放≈1，布局参照官方《三国杀》移动版横屏对局（一圈头像位围着牌桌、手牌压在最下、自己的
+  武将位在底栏一端、技能按钮贴在旁边）。桌面档设计高 900 不变，不要为矮视口降低它（8 人局在 820 时两侧
+  座位已重叠）。触屏竖屏仍由 `NarrowScreenHint` 的全屏遮罩引导横屏。
+  - 分档的唯一入口：`GameView` 的 `useLayoutTier()` → `GameViewScaler`（画布尺寸 + 画布根节点 `data-tier`）与
+    `GameViewCtx.layoutTier`（需要不同 DOM 的组件分支）。纯样式差异写在被覆盖的同一个 `css` 块末尾的
+    `[data-tier='phone'] & { … }` 里，不另起一套组件；本仓库 wyw 构建下不能内插类名，覆盖块不能写在别的 `css` 块里。
+  - 紧凑档座位是头像位（`PlayerSeatView compact`，148×60：小立绘 + 身份/玩家名 / 武将名·座号 / 体力·手牌数 /
+    判定区·装备槽），位表是 `phoneSeatLayout`（顶排 ≤3、两侧各 ≤2，与桌面 `ARC_PRESETS` 同环序）。装备牌名、
+    技能描述、判定牌等明细点按头像位进 `SeatInspectPopover`（左侧复用桌面完整座位卡 + 右侧文字明细；Esc /
+    遮罩 / ✕ 关闭，焦点回到座位）。日志/聊天在紧凑档收进顶栏「📜」抽屉。
+  - 手牌重叠靠相邻牌的负外边距与按 `handList` 宽度求值的百分比外边距：`HandCard` 必须是 `handList` 的直接
+    flex 子项（不要包 div，否则每张牌都是各自包裹层的 `:first-of-type`），张数经 `--hand-n` 写在 `handList` 上。
 - **重连重试先确认房间还在**：横幅「重试」走 `useMultiplayerRoom.retryConnect`——先 `GET /api/rooms/:id`，
   不存在则回「房间不存在」页；仍在才 `HGC.retryConnect()` 重新开流。等待阶段的快速房在 SSE 断开时即被服务端销毁，
   而 EventSource 对 404 永久失败且不暴露状态码，直接重试只会停在「重连失败」。

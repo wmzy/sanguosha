@@ -37,6 +37,11 @@ export const pageRoot = css`
      其渲染高度 = bottomLayout 内容高度(content-box)。座位卡(PlayerSeatView)
      与之共用此值,保证两者像素级一致。宽高比 15:19 由各处 aspect-ratio 推导宽度。 */
   --hero-card-h: 200px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    --hero-card-h: 104px;
+  }
 `;
 
 // ─── Header(顶部栏,固定高度) ───
@@ -49,12 +54,23 @@ export const headerBar = css`
   background: linear-gradient(rgba(10, 10, 18, 0.72), rgba(6, 6, 12, 0.66));
   border-bottom: 1px solid rgba(196, 162, 84, 0.3);
   box-shadow: 0 1px 0 rgba(255, 232, 170, 0.04);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 2px 6px;
+  }
 `;
 /* ── 顶栏按钮体系:统一幽灵药丸(ghost pill,基类与色相变体见 components/pillStyles) ──
    形状/字号/高度一致,仅以色相区分语义:中性(退出/查看)/蓝(视角)/绿(自动切换/快照)。 */
 const headerPillSize = css`
   padding: 3px 12px;
   font-size: 12px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 8px;
+    font-size: 11px;
+  }
 `;
 export const backBtn = `${ghostPill} ${headerPillSize}`;
 export const headerCenter = css`
@@ -62,6 +78,13 @@ export const headerCenter = css`
   align-items: center;
   gap: 10px;
   font-size: 13px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
 `;
 export const roundBadge = css`
   background: rgba(20, 34, 62, 0.85);
@@ -70,6 +93,12 @@ export const roundBadge = css`
   padding: 2px 10px;
   font-size: 11px;
   color: #8fa8c8;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 7px;
+    font-size: 10px;
+  }
 `;
 export const phaseBadge = css`
   background: linear-gradient(rgba(214, 118, 26, 0.9), rgba(180, 92, 16, 0.9));
@@ -79,11 +108,27 @@ export const phaseBadge = css`
   color: #fff;
   font-weight: bold;
   box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.25);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 7px;
+    font-size: 10px;
+  }
 `;
 export const currentPlayerText = css`
   color: #f0d78a;
   font-size: 12px;
   letter-spacing: 0.5px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
 `;
 export const headerRight = css`
   display: flex;
@@ -103,6 +148,12 @@ export const perspectiveBtn = css`
   &:hover {
     border-color: rgba(120, 180, 240, 0.8);
     background: rgba(52, 120, 200, 0.22);
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 8px;
+    font-size: 11px;
   }
 `;
 /** 「查看/跳转」类按钮:同 backBtn 尺寸,文字更暗(次要操作)。
@@ -125,6 +176,12 @@ const toolbarPillSize = css`
   padding: 3px 9px;
   font-size: 14px;
   line-height: 1;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 7px;
+    font-size: 13px;
+  }
 `;
 export const toolbarBtn = `${ghostPill} ${toolbarPillSize}`;
 
@@ -184,6 +241,13 @@ export const centerTable = css`
   & > * {
     pointer-events: auto;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 上移到顶排头像位之下;宽度让开左右两侧的头像位(各 148px + 边距) */
+    top: 66px;
+    width: min(520px, calc(100% - 312px));
+  }
 `;
 
 /** 左下角区域 HUD:牌堆/弃牌堆计数(官方 p0 弃牌区位置)。
@@ -198,6 +262,16 @@ export const zoneCornerHud = css`
   align-items: flex-start;
   gap: 4px;
   pointer-events: none;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    left: 4px;
+    bottom: 4px;
+    /* 牌堆 / 弃牌堆两枚药丸横排一行,让出左侧头像位下方的空间 */
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
 `;
 
 /** 牌桌中心装饰:低透明度同心圆纹样,营造「桌面」氛围并填补中央空旷感。
@@ -246,6 +320,13 @@ export const seatBottomDock = css`
   & > * {
     pointer-events: auto;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    bottom: 4px;
+    width: min(560px, calc(100% - 312px));
+    gap: 3px;
+  }
 `;
 
 // 右侧边栏:固定宽 250px,承载日志+聊天(InfoDock 内嵌于此而非浮窗)
@@ -257,6 +338,12 @@ export const rightSidebar = css`
   border-left: 1px solid #534629;
   min-height: 0;
   overflow: hidden;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 日志/聊天改由顶栏按钮打开抽屉(见 phoneLogDrawer) */
+    display: none;
+  }
 `;
 
 // ─── 底部手牌区(固定高度):装备 | 手牌 | 我方武将 ───
@@ -272,6 +359,12 @@ export const bottomLayout = css`
   background: rgba(0, 0, 0, 0.5);
   position: relative;
   overflow: hidden;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 4px 6px;
+    gap: 6px;
+  }
 `;
 export const handColumn = css`
   flex: 1 1 auto;
@@ -281,6 +374,11 @@ export const handColumn = css`
   gap: 4px;
   justify-content: flex-end;
   height: 100%;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 2px;
+  }
 `;
 
 /** 手牌区左侧阶段条(出牌/弃牌等) */
@@ -299,6 +397,12 @@ export const phaseStripBadge = css`
   border-radius: 2px 8px 8px 2px;
   letter-spacing: 1px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 10px;
+    padding: 1px 6px;
+  }
 `;
 
 // ─── 快捷键说明(HotkeyHelp):顶栏 ⌨ 按钮的点按式说明面板 ───
@@ -360,4 +464,41 @@ export const hotkeyHelpFoot = css`
   color: ${colors.text.muted};
   font-size: 11px;
   text-align: right;
+`;
+
+// ─── 紧凑档(手机横屏):对局日志抽屉 ───
+// 桌面档的右侧边栏(日志 + 聊天)在手机横屏放不下:紧凑档隐藏边栏,由顶栏「📜」按钮
+// 打开本抽屉。铺在画布内(scale 容器内的 fixed 相对画布定位),低于座位详情弹层(10050)。
+export const phoneLogDrawer = css`
+  position: fixed;
+  top: 34px;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  z-index: 10040;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid #7a6335;
+  background: rgba(12, 10, 7, 0.98);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+`;
+export const phoneLogClose = css`
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(12, 10, 7, 0.9);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 16px;
+  cursor: pointer;
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
 `;

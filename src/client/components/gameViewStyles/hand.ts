@@ -20,11 +20,22 @@ export const handHeader = css`
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin-bottom: 0;
+    min-height: 18px;
+  }
 `;
 export const handTitle = css`
   font-size: 14px;
   color: #aaa;
   font-weight: bold;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+  }
 `;
 export const debugHint = css`
   color: #666;
@@ -236,6 +247,13 @@ export const handList = css`
   margin-bottom: 8px;
   min-height: 142px;
   padding: 8px 0 0;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    min-height: 92px;
+    padding: 0;
+    margin-bottom: 0;
+  }
 `;
 export const handCard = css`
   position: relative;
@@ -257,8 +275,15 @@ export const handCard = css`
   box-shadow:
     -1px 2px 6px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(255, 232, 170, 0.07);
-  margin-left: -18px;
+  /* 重叠步距:容器放得下时相邻牌露 74px(−18px);牌多放不下时按剩余宽度均分,最多压到露 22px。
+     百分比相对 handList 的内容宽(HandCard 须是其直接 flex 子项);--hand-n = 手牌张数(HandArea 写入);
+     张数为 1 时除零使整条声明失效,外边距回落为 0 */
+  margin-left: max(
+    -70px,
+    min(-18px, calc((100% - 92px) / (var(--hand-n, 2) - 1) - 92px))
+  );
   overflow: hidden;
+
   &:first-of-type {
     margin-left: 0;
   }
@@ -269,6 +294,19 @@ export const handCard = css`
       0 6px 18px rgba(0, 0, 0, 0.55),
       0 0 14px rgba(217, 180, 92, 0.25);
     border-color: #d9b45c;
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 62px;
+    min-width: 62px;
+    height: 90px;
+    margin-left: max(
+      -44px,
+      min(-22px, calc((100% - 62px) / (var(--hand-n, 2) - 1) - 62px))
+    );
+    /* 扇形倾角减半:窄屏上两端牌旋转后的命中区更贴牌面 */
+    transform: rotate(calc(var(--fan-angle, 0deg) * 0.4));
   }
 `;
 // 手牌牌面插画作背景:绝对定位填满卡牌,失败隐藏保留文字回退

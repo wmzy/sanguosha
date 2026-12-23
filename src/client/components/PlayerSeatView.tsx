@@ -14,9 +14,9 @@ import { getSkillDescription } from '../../engine/skills/lifecycle';
 import { useSkillDescReady } from '../hooks/useSkillDescReady';
 import type { HpChangeNumber } from '../hooks/useAnimationState';
 import { SkillTag } from './SkillTooltip';
-import { SUIT_COLOR, EQUIP_SLOT_ICON } from './gameViewConstants';
+import { SUIT_COLOR, EQUIP_SLOT_ICON, EQUIP_SLOT_ORDER } from './gameViewConstants';
 import * as styles from './gameViewStyles';
-import { HpBeadColumn } from './HpBeadColumn';
+import { HpBeadColumn, hpBeadHue } from './HpBeadColumn';
 import { displaySkillName, groupDisplayMarks, visibleSkillsOf } from '../utils/skillDisplay';
 import {
   getCharacterCardVisuals,
@@ -68,6 +68,12 @@ export interface PlayerSeatProps {
   isTabStop?: boolean;
   /** 座位获得焦点时通知布局把 Tab 停靠点移过来(布局用 useEventCallback 保持引用稳定) */
   onSeatFocus?: (index: number) => void;
+  /** 紧凑档(手机横屏):渲染为头像位(小立绘 + 身份/玩家名/武将名/体力·手牌数/装备槽·判定区),
+   *  装备牌名、技能描述等明细不在头像位上展开。 */
+  compact?: boolean;
+  /** 查看座位详情(紧凑档下点按「不在选目标模式 / 不可选」的头像位;对应官方手机版
+   *  「点一下武将牌查看信息」)。未提供时点按无动作。 */
+  onSeatInspect?: (index: number) => void;
 }
 
 /** 不可选原因气泡显示时长(触屏点按不可选座位后的反馈窗口;再次点按可提前关闭) */
@@ -349,6 +355,174 @@ function SeatLabelRows({
   );
 }
 
+/** 头像位装备槽小图标:EQUIP_SLOT_ICON 的马是「🐎-」「🐎+」三字,头像位一行放不下
+ *  五个槽,这里改用「−马」「+马」。 */
+const SEAT_CHIP_EQUIP_ICON: Record<EquipSlot, string> = {
+  武器: EQUIP_SLOT_ICON.武器,
+  防具: EQUIP_SLOT_ICON.防具,
+  进攻马: '−马',
+  防御马: '+马',
+  宝物: EQUIP_SLOT_ICON.宝物,
+};
+
+/** 紧凑档头像位(手机横屏)的视觉子块:小立绘 + 四行信息(身份章·玩家名 / 武将名·座号 /
+ *  体力·手牌数·徽章·距离 / 判定区·装备槽)。交互(点按/键盘/原因气泡)在 PlayerSeatView
+ *  根节点,与桌面座位卡共用同一套 activate;状态类(回合金边/已选目标/阵亡…)也挂在根节点。 */
+interface SeatChipProps {
+  player: PlayerSeatProps['player'];
+  index: number;
+  cardMap: PlayerSeatProps['cardMap'];
+  showIdentity: boolean;
+  isCurrentPlayer: boolean;
+  isChained: boolean;
+  isDisconnected: boolean;
+  isDead: boolean;
+  /** 刚受到伤害 / 刚回复体力:体力数字红 / 绿闪烁(与桌面座位卡体力数字同款) */
+  isDamaged: boolean;
+  isHealed: boolean;
+  displayChar: string | undefined;
+  charImg: string | null;
+  factionColor: string;
+  needsTarget: boolean;
+  seatDistance: number | null;
+}
+
+function SeatChip({
+  player,
+  index,
+  cardMap,
+  showIdentity,
+  isCurrentPlayer,
+  isChained,
+  isDisconnected,
+  isDead,
+  isDamaged,
+  isHealed,
+  displayChar,
+  charImg,
+  factionColor,
+  needsTarget,
+  seatDistance,
+}: SeatChipProps) {
+  const identity = player.identity;
+  // 体力色档与体力珠同判据(>50% 绿 / >25% 黄 / ≤25% 红)
+  const hpHue = hpBeadHue(player.health, player.maxHealth);
+  // 判定区小章:取牌名首字(乐 / 兵 / 电),完整牌名进详情弹层
+  const judgeTags = (player.pendingTricks ?? []).map((cardId) => ({
+    cardId,
+    label: (cardMap[cardId]?.name ?? cardId).slice(0, 1),
+  }));
+  return (
+    <>
+      <div
+        className={cx(styles.seatChipPortrait, !charImg && styles.seatCharImgWrapEmpty)}
+        aria-hidden
+      >
+        {charImg && (
+          <img
+            className={cx(
+              styles.seatChipPortraitImg,
+              isDead && styles.seatCharImgDead,
+              isChained && styles.seatCharImgChained,
+            )}
+            src={charImg}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={hideImgOnError}
+          />
+        )}
+        {isDead && <span className={styles.seatChipDeadStamp}>阵亡</span>}
+      </div>
+      <div className={styles.seatChipInfo}>
+        <div className={styles.seatChipRow}>
+          {showIdentity && identity ? (
+            <span
+              className={cx(
+                styles.seatIdentityStamp,
+                identityStampClass(identity, {
+                  lord: styles.seatIdentityLord,
+                  loyalist: styles.seatIdentityLoyalist,
+                  rebel: styles.seatIdentityRebel,
+                  renegade: styles.seatIdentityRenegade,
+                  hidden: styles.seatIdentityHidden,
+                }),
+              )}
+            >
+              {identity}
+            </span>
+          ) : (
+            !showIdentity &&
+            player.identityHidden !== false && (
+              <span className={cx(styles.seatIdentityStamp, styles.seatIdentityHidden)}>暗</span>
+            )
+          )}
+          <span className={styles.seatChipName}>{player.name.slice(0, 8)}</span>
+        </div>
+        <div className={styles.seatChipRow}>
+          <span className={styles.seatChipChar} style={{ color: factionColor }}>
+            {displayChar ?? '未知'}
+          </span>
+          <span className={styles.seatChipIndex}>#{index + 1}</span>
+        </div>
+        <div className={styles.seatChipRow}>
+          <span
+            className={cx(
+              hpHue === 'green'
+                ? styles.seatChipHpGreen
+                : hpHue === 'yellow'
+                  ? styles.seatChipHpYellow
+                  : styles.seatChipHpRed,
+              isDamaged && styles.hpFlash,
+              isHealed && styles.hpHealFlash,
+            )}
+          >
+            {player.health}
+            <i>/{player.maxHealth}</i>
+          </span>
+          <HandCountChip className={styles.seatChipHand} count={player.handCount} />
+          <BadgeGroup
+            classes={{
+              group: styles.seatChipBadgeGroup,
+              you: styles.youBadge,
+              turn: styles.turnBadge,
+              chain: styles.chainBadge,
+              offline: styles.offlineBadge,
+            }}
+            isYou={false}
+            isTurn={isCurrentPlayer}
+            isChained={isChained}
+            isOffline={isDisconnected}
+          />
+          {needsTarget && seatDistance != null && (
+            <span className={styles.seatChipDistance}>距 {seatDistance}</span>
+          )}
+        </div>
+        {/* 判定区排在装备槽之前:选目标时乐不思蜀/兵粮寸断比宝物更要紧(行尾溢出的只会是宝物) */}
+        <div className={cx(styles.seatChipRow, styles.seatChipGearRow)}>
+          {judgeTags.map((tag) => (
+            <span key={tag.cardId} className={styles.seatChipJudge}>
+              {tag.label}
+            </span>
+          ))}
+          {EQUIP_SLOT_ORDER.map((slot) => {
+            const cardId = player.equipment[slot];
+            return (
+              <span
+                key={slot}
+                className={cx(styles.seatChipEquip, !cardId && styles.seatChipEquipEmpty)}
+                title={cardId ? `${cardMap[cardId]?.name ?? cardId}（${slot}）` : `${slot}:无`}
+              >
+                {SEAT_CHIP_EQUIP_ICON[slot]}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function PlayerSeatViewImpl({
   player,
   index,
@@ -372,6 +546,8 @@ function PlayerSeatViewImpl({
   untargetableReason = null,
   isTabStop = false,
   onSeatFocus,
+  compact = false,
+  onSeatInspect,
 }: PlayerSeatProps) {
   useSkillDescReady(); // 技能模块加载后重渲染,确保 title 中 getSkillDescription 命中
   const isDead = isPlayerDead(player);
@@ -402,7 +578,8 @@ function PlayerSeatViewImpl({
     return () => clearTimeout(timer);
   }, [bubbleReason]);
 
-  // 单击 / 键盘 Enter·Space 共用:可选 → 选目标;不可选 → 显示原因气泡(不再毫无反馈)
+  // 单击 / 键盘 Enter·Space 共用:可选 → 选目标;不可选 → 显示原因气泡(不再毫无反馈);
+  // 紧凑档下不在选目标模式时 → 查看详情(头像位上没有装备牌名/技能描述)
   const activate = () => {
     if (isUntargetable) {
       setBubbleReason((prev) => (prev === reasonText ? null : reasonText));
@@ -410,6 +587,7 @@ function PlayerSeatViewImpl({
     }
     if (bubbleReason !== null) setBubbleReason(null);
     if (isClickable) onTargetClick(player.name);
+    else if (compact) onSeatInspect?.(index);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -424,8 +602,9 @@ function PlayerSeatViewImpl({
         onSeatDoubleClick(index);
         return;
       }
-      // 非选目标模式座位没有单击行为:不吞键,Enter/Space 留给全局快捷键(出牌 / 不回应)
-      if (!needsTarget) return;
+      // 非选目标模式的座位:桌面档没有单击行为——不吞键,Enter/Space 留给全局快捷键
+      // (出牌 / 不回应);紧凑档可查看详情,吞键
+      if (!needsTarget && !compact) return;
       e.preventDefault();
       e.stopPropagation(); // 选目标模式下焦点在座位上时座位优先于全局快捷键
       activate();
@@ -440,7 +619,8 @@ function PlayerSeatViewImpl({
 
   // 读屏名称(替代/补充原生 title):名字、体力/上限、手牌数、与本视角的距离(沿用角标 title 文案)
   const seatLabel = [
-    player.name,
+    // 紧凑档头像位上武将名与玩家名并列可见,读屏名称一并给出
+    compact && displayChar ? `${displayChar}(${player.name})` : player.name,
     `体力 ${player.health}/${player.maxHealth}`,
     `手牌: ${player.handCount}`,
     isDead ? '已阵亡' : null,
@@ -453,10 +633,20 @@ function PlayerSeatViewImpl({
     <>
       <div
         className={cx(
-          styles.seatRoot,
+          compact ? styles.seatChip : styles.seatRoot,
+          // ── 以下为座位卡 / 头像位共用的状态类 ──
           isUntargetable && styles.seatCardUntargetable,
           isDisconnected && styles.seatCardDisconnected,
           isDamaged && styles.seatShaking,
+          // ── 头像位:桌面档挂在卡本体(seatCard)上的状态类改挂根节点 ──
+          compact && isCurrentPlayer && styles.seatChipActive,
+          compact && isClickable && styles.seatChipTargetable,
+          compact && isSelected && styles.seatChipTargeted,
+          compact && isDead && styles.seatCardDead,
+          compact && isChained && styles.seatCardChained,
+          compact && isTurnGlow && styles.turnGlowing,
+          compact && isDamaged && styles.seatCardDamageOverlay,
+          compact && isHealed && styles.seatCardHealOverlay,
         )}
         role="button"
         tabIndex={isTabStop ? 0 : -1}
@@ -477,6 +667,29 @@ function PlayerSeatViewImpl({
         // 选目标阶段不可选时给出原因(原生 title 悬停提示;读屏读 aria-describedby,触屏看气泡)
         title={isUntargetable && untargetableReason ? `不可选择：${untargetableReason}` : undefined}
       >
+        {compact ? (
+          <>
+            <SeatChip
+              player={player}
+              index={index}
+              cardMap={cardMap}
+              showIdentity={showIdentity}
+              isCurrentPlayer={isCurrentPlayer}
+              isChained={isChained}
+              isDisconnected={isDisconnected}
+              isDead={isDead}
+              isDamaged={isDamaged}
+              isHealed={isHealed}
+              displayChar={displayChar}
+              charImg={charImg}
+              factionColor={factionColor}
+              needsTarget={needsTarget}
+              seatDistance={seatDistance}
+            />
+            {hpChange && <HpFloatNumber hpChange={hpChange} variant="seat" />}
+          </>
+        ) : (
+          <>
         {/* 卡上方名牌:身份章 + 座号 + 玩家名 + 徽章组(我/回合/⛓/离线) */}
         <SeatNamePlate
           player={player}
@@ -510,6 +723,8 @@ function PlayerSeatViewImpl({
         />
         {/* 卡下小标签行:装备 / 判定 / 技能 chips / 标记 */}
         <SeatLabelRows player={player} cardMap={cardMap} />
+          </>
+        )}
       </div>
       {/* 不可选原因气泡:与座位根节点同为座位槽位子元素,避免被根节点的置灰(opacity/filter)一起压暗;
           hidden 时读屏仍可经 aria-describedby 读到 */}
@@ -549,10 +764,12 @@ function playerSeatPropsEqual(prev: PlayerSeatProps, next: PlayerSeatProps): boo
     prev.seatDistance === next.seatDistance &&
     prev.untargetableReason === next.untargetableReason &&
     prev.isTabStop === next.isTabStop &&
+    prev.compact === next.compact &&
     // 函数 props（引用相等，依赖父组件 useCallback / useEventCallback）
     prev.onTargetClick === next.onTargetClick &&
     prev.onSeatDoubleClick === next.onSeatDoubleClick &&
     prev.onSeatFocus === next.onSeatFocus &&
+    prev.onSeatInspect === next.onSeatInspect &&
     // selectedTargetNames: string[]
     shallowArrayEqual(prev.selectedTargetNames ?? [], next.selectedTargetNames ?? []) &&
     // player 可见字段（view.cardMap 查找确定性，无需比较 view）

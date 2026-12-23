@@ -28,6 +28,12 @@ export const actionBar = css`
   &:empty {
     display: none;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 3px 8px;
+    gap: 6px;
+  }
 `;
 export const playBtn = css`
   border: none;
@@ -50,6 +56,12 @@ export const playBtn = css`
   &:active {
     transform: translateY(0);
     filter: brightness(0.95);
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 5px 16px;
+    font-size: 13px;
   }
 `;
 export const endTurnBtn = css`
@@ -79,6 +91,13 @@ export const endTurnBtn = css`
     filter: brightness(0.95);
     animation: none;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    min-width: 112px;
+    padding: 5px 14px;
+    font-size: 13px;
+  }
 `;
 /** 结束回合待确认态:疑似误触,再点一次才结束。深色实底 + 白描边,停掉呼吸动画 */
 export const endTurnBtnArmed = css`
@@ -93,6 +112,11 @@ export const targetHint = css`
   color: #ffd700;
   width: 100%;
   text-align: center;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 12px;
+  }
 `;
 
 // Skill buttons (技能在角色卡上显示，这里只保留按钮本体样式)
@@ -117,6 +141,13 @@ export const skillBtn = css`
     box-shadow:
       0 0 8px rgba(212, 160, 72, 0.4),
       inset 0 1px 0 rgba(255, 235, 180, 0.07);
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+    padding: 3px 8px;
+    margin-right: 0;
   }
 `;
 // 技能按钮禁用态:自己回合出牌阶段内,技能存在但当前不可发动(限一次已用/activeWhen 不满足)。
@@ -203,6 +234,15 @@ export const equipTransformSelected = css`
 export const equipSkillBadge = css`
   margin-left: auto;
   font-size: 11px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    margin-left: 0;
+    font-size: 10px;
+  }
 `;
 
 // ─── 装备区纵向列(最左侧) ───
@@ -218,6 +258,12 @@ export const equipColumn = css`
   flex-direction: column;
   overflow: hidden;
   align-self: stretch;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    flex-basis: 64px;
+    border-radius: 8px;
+  }
 `;
 export const equipColumnTitle = css`
   font-size: 11px;
@@ -226,6 +272,11 @@ export const equipColumnTitle = css`
   padding: 8px 12px 6px;
   letter-spacing: 2px;
   border-bottom: 1px solid rgba(196, 162, 84, 0.18);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    display: none;
+  }
 `;
 export const equipColumnList = css`
   display: flex;
@@ -235,6 +286,16 @@ export const equipColumnList = css`
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 五个槽位收成 2×3 的小图标格 */
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    padding: 3px;
+    overflow: visible;
+  }
 `;
 /** 进攻马 + 防御马并排一行 */
 export const equipHorseRow = css`
@@ -243,6 +304,11 @@ export const equipHorseRow = css`
   & > * {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    grid-column: 1 / -1;
   }
 `;
 export const equipColumnItem = css`
@@ -259,6 +325,14 @@ export const equipColumnItem = css`
   /* 固定槽位高度:小图作为缩略图不撑高 */
   height: 48px;
   box-sizing: border-box;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    height: 31px;
+    padding: 0;
+    justify-content: center;
+    position: relative;
+  }
 `;
 export const equipColumnIcon = css`
   font-size: 13px;
@@ -273,6 +347,12 @@ export const equipCardArt = css`
   flex-shrink: 0;
   border-radius: 3px;
   display: block;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 100%;
+    height: 100%;
+  }
 `;
 // 空装备槽占位卡框:与 equipColumnItem 同尺寸,虚线边框 + 半透明,保证 5 槽布局固定
 export const equipSlotEmpty = css`
@@ -285,12 +365,22 @@ export const equipSlotEmptyLabel = css`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    display: none;
+  }
 `;
 export const equipItemName = css`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    display: none;
+  }
 `;
 
 // ─── 角色大卡 (底栏右侧,官方 OL 竖版武将卡) ───
@@ -313,6 +403,14 @@ export const playerCardLarge = css`
   display: flex;
   flex-direction: column;
   align-self: stretch;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 头像位式自机位(参照官方手机版:自己的武将位在底栏一端,技能按钮贴在旁边):
+    盒子放宽到 184px,立绘层只盖左侧 82px,右侧 102px 给技能按钮 */
+    width: 184px;
+    aspect-ratio: auto;
+  }
 `;
 // 自己处于回合时:金绿双层辉光边框(谁的回合一目了然)
 export const playerCardTurn = css`
@@ -330,6 +428,11 @@ export const playerCardHeader = css`
   gap: 2px;
   background: linear-gradient(rgba(20, 16, 10, 0.9), rgba(13, 10, 7, 0.74));
   border-bottom: 1px solid rgba(138, 116, 72, 0.5);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 2px 6px;
+  }
 `;
 export const playerCardHeaderTop = css`
   display: flex;
@@ -348,6 +451,11 @@ export const playerCardName = css`
   font-size: 13px;
   color: rgba(255, 255, 255, 0.94);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+  }
 `;
 // 名牌右侧徽章组 + 身份小方章:与座位卡名牌逐字同语言,别名复用 seat.ts 单一定义
 // (连环徽章大卡版无 text-shadow,取 chainBadgeBase;色板见 tokens.identityStampPalette)。
@@ -387,17 +495,36 @@ export const playerCardSideBand = css`
     rgba(0, 0, 0, 0.42) 60%,
     rgba(0, 0, 0, 0.08) 100%
   );
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    top: 22px;
+    width: 22px;
+    gap: 3px;
+    padding: 3px 0 4px;
+  }
 `;
 // 竖带底部体力数字(当前体力):共享 seat.hpNumberBase,大卡 17px(座位卡 16px);
 // 伤害/回复红/绿闪烁挂在此处
 const playerCardHpNumberSize = css`
   font-size: 17px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 13px;
+  }
 `;
 export const playerCardHpNumber = `${hpNumberBase} ${playerCardHpNumberSize}`;
 // 右缘体力珠列:共享 seat.hpBeadColBase(与座位卡同款水滴珠,尺寸由内联按 maxHealth
 // 缩放);大卡 z-index 5,高于座位卡的 4,与大卡文字层(z-index 2)分层
 const playerCardHpBeadColZ = css`
   z-index: 5;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    left: 77px;
+    right: auto;
+  }
 `;
 export const playerCardHpBeadCol = `${hpBeadColBase} ${playerCardHpBeadColZ}`;
 // 满珠水滴珠(单类):三档分色经 --bead-c1/--bead-c2/--bead-border/--bead-glow CSS 变量
@@ -445,6 +572,13 @@ export const playerCardDeadStamp = css`
   letter-spacing: 6px;
   text-shadow: 0 0 10px rgba(180, 30, 24, 0.6);
   pointer-events: none;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 18px;
+    letter-spacing: 2px;
+    padding: 0 4px 0 6px;
+  }
 `;
 // 武将大卡立绘:整个卡牌的背景层(自身圆角裁剪),文字内容在其上
 export const playerCardPortrait = css`
@@ -454,6 +588,11 @@ export const playerCardPortrait = css`
   overflow: hidden;
   border-radius: 5px;
   background: var(--faction-color, rgba(0, 0, 0, 0.45));
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    right: 102px;
+  }
 `;
 export const playerCardPortraitImg = css`
   position: absolute;
@@ -492,6 +631,14 @@ export const playerCardBottom = css`
   flex-direction: column;
   gap: 3px;
   background: ${playerCardBottomFade};
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin-left: 84px;
+    margin-right: 2px;
+    padding: 24px 0 2px;
+    overflow-y: auto;
+  }
 `;
 export const playerCardSkillRow = css`
   display: flex;
@@ -504,6 +651,11 @@ export const playerCardSkillRow = css`
 // 手牌数角标:共享 seat.handBadgeBase,底部紧凑区内右对齐(座位卡为卡内右下角绝对定位)
 const playerCardHandChipAlign = css`
   align-self: flex-end;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    display: none;
+  }
 `;
 export const playerCardHandChip = `${handBadgeBase} ${playerCardHandChipAlign}`;
 export const playerCardEquip = css`

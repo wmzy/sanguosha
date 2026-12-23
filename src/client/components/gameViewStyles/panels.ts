@@ -54,6 +54,13 @@ export const charSelectWaitingOverlay = css`
   color: #f1c40f;
   font-size: 18px;
   gap: 12px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 14px;
+    gap: 6px;
+  }
 `;
 export const charSelectWaitingSub = css`
   font-size: 13px;
@@ -95,6 +102,15 @@ export const selectedCharCard = css`
   height: 300px;
   overflow: hidden;
   background: var(--faction-color, #8e44ad);
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 150px;
+    min-width: 150px;
+    height: 200px;
+    border-radius: 8px;
+  }
 `;
 // 立绘背景:绝对填满卡牌
 export const selectedCharPortrait = css`
@@ -130,6 +146,13 @@ export const selectedCharMeta = css`
     rgba(0, 0, 0, 0.55) 60%,
     rgba(0, 0, 0, 0) 100%
   );
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 4px;
+    padding: 20px 10px 10px;
+  }
 `;
 export const selectedCharLabel = css`
   font-size: 12px;
@@ -141,6 +164,12 @@ export const selectedCharName = css`
   font-weight: bold;
   color: #fff;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 18px;
+  }
 `;
 export const selectedCharFaction = css`
   font-size: 13px;
@@ -167,6 +196,13 @@ export const selectedCharHpDot = css`
   border-radius: 50%;
   background: #e74c3c;
   box-shadow: 0 0 4px rgba(231, 76, 60, 0.5);
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 10px;
+    height: 10px;
+  }
 `;
 
 // ─── Debug 快照 ───
@@ -235,4 +271,99 @@ export const snapshotErrorToast = css`
   border: 1px solid #8a4a4a;
   font-size: 13px;
   z-index: 9999;
+`;
+
+// ─── 座位详情弹层(SeatInspectPopover)───
+// 紧凑档点按头像位打开:左侧完整座位卡 + 右侧明细列表。铺满画布(scale 容器内的 fixed
+// 相对画布定位),层级高于中央牌桌(10000)与动作浮层,低于选将/结算遮罩(10100)。
+export const inspectBackdrop = css`
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 5, 10, 0.72);
+`;
+export const inspectPanel = css`
+  position: relative;
+  display: flex;
+  gap: 14px;
+  box-sizing: border-box;
+  width: min(560px, 92%);
+  max-height: 94%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid #8a7448;
+  background: linear-gradient(rgba(22, 18, 12, 0.98), rgba(14, 11, 8, 0.98));
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  outline: none;
+`;
+export const inspectClose = css`
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 16px;
+  cursor: pointer;
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+  }
+`;
+/* 完整座位卡固定按桌面档尺寸渲染:紧凑档把 --hero-card-h 压到 104px(底栏大卡用),
+   弹层里的座位卡不受影响 */
+export const inspectCard = css`
+  flex: 0 0 auto;
+  --hero-card-h: 200px;
+`;
+export const inspectDetails = css`
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding-right: 20px;
+`;
+export const inspectTitle = css`
+  margin: 0 0 8px;
+  font-size: 17px;
+  color: #f0d78a;
+`;
+export const inspectSubtitle = css`
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: normal;
+  color: rgba(255, 255, 255, 0.6);
+`;
+export const inspectList = css`
+  margin: 0 0 10px;
+`;
+export const inspectItem = css`
+  margin-bottom: 8px;
+`;
+export const inspectItemName = css`
+  font-size: 13px;
+  font-weight: bold;
+  color: #e8d9a8;
+`;
+/** 明细项后的槽位标签(武器 / 防具 / 判定区 …) */
+export const inspectItemTag = css`
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid rgba(196, 162, 84, 0.35);
+  font-size: 11px;
+  font-weight: normal;
+  color: rgba(255, 255, 255, 0.55);
+`;
+export const inspectItemDesc = css`
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.78);
 `;

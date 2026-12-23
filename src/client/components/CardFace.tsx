@@ -143,6 +143,13 @@ const nameNormal = css`
     font-size: 16px;
     padding: 14px 4px 6px;
   }
+
+  /* 紧凑档(手机横屏 62×90 的手牌) */
+  [data-tier='phone'] & > div:last-child {
+    font-size: 12px;
+    padding: 8px 2px 3px;
+    letter-spacing: 0;
+  }
 `;
 const cornerNormal = css``;
 

@@ -58,6 +58,14 @@ const strip = css`
   border: 1px solid rgba(201, 162, 39, 0.35);
   scrollbar-width: thin;
   pointer-events: none;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    /* 中央牌桌只有约 60px 高:出牌展示收到 34×46 的小牌 */
+    min-height: 0;
+    padding: 2px 4px;
+    gap: 3px;
+  }
 `;
 
 const slot = css`
@@ -82,6 +90,14 @@ const cardFace = css`
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
   text-align: center;
   overflow: hidden;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    min-width: 34px;
+    width: 34px;
+    height: 46px;
+    border-width: 1px;
+  }
 `;
 
 const caption = css`
@@ -93,4 +109,9 @@ const caption = css`
   overflow: hidden;
   text-overflow: ellipsis;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    display: none;
+  }
 `;

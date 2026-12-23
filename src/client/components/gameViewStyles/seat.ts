@@ -56,6 +56,12 @@ const zonePillRowBase = css`
   font-size: 12px;
   border-radius: 999px;
   letter-spacing: 0.5px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 4px;
+    font-size: 10px;
+  }
 `;
 /** 牌堆侧(金):暗金渐变底 + 金字 + 金描边/内高光 */
 const zonePillRowGold = css`
@@ -66,6 +72,11 @@ const zonePillRowGold = css`
   box-shadow:
     inset 0 1px 0 rgba(255, 235, 180, 0.07),
     0 2px 10px rgba(0, 0, 0, 0.45);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 6px;
+  }
 `;
 /** 弃牌堆侧(红):暗红渐变底 + 红字/描边;更紧凑内边距,顶部 2px 与牌堆行错开 */
 const zonePillRowRed = css`
@@ -77,6 +88,15 @@ const zonePillRowRed = css`
   box-shadow:
     inset 0 1px 0 rgba(255, 200, 180, 0.05),
     0 2px 10px rgba(0, 0, 0, 0.45);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin-top: 0;
+  }
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 1px 6px;
+  }
 `;
 /** 牌堆区块行 */
 export const metaText = `${zonePillRowBase} ${zonePillRowGold}`;
@@ -90,6 +110,12 @@ const zoneIconBase = css`
   line-height: 1;
   border-radius: 3px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 12px;
+    height: 16px;
+  }
 `;
 /** 牌堆侧(金):紫底金字小卡背 */
 const zoneIconGold = css`
@@ -97,6 +123,11 @@ const zoneIconGold = css`
   color: #d8c48a;
   background: linear-gradient(160deg, #3a2f52, #241d38);
   border: 1px solid rgba(200, 164, 78, 0.5);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 10px;
+  }
 `;
 /** 弃牌堆侧(红):暗红底小一号字号 */
 const zoneIconRed = css`
@@ -104,6 +135,11 @@ const zoneIconRed = css`
   color: #e8a08f;
   background: linear-gradient(160deg, #4a2622, #301815);
   border: 1px solid rgba(231, 76, 60, 0.5);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 9px;
+  }
 `;
 /** 牌堆/弃牌堆图标:小卡背 */
 export const zoneIcon = `${zoneIconBase} ${zoneIconGold}`;
@@ -142,6 +178,15 @@ export const processingRow = css`
   font-size: 12px;
   justify-content: center;
   box-shadow: 0 2px 12px rgba(230, 126, 34, 0.2);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin: 0;
+    padding: 2px 6px;
+    font-size: 10px;
+    max-width: 100%;
+    gap: 3px;
+  }
 `;
 export const processingLabel = css`
   color: #e67e22;
@@ -592,6 +637,12 @@ export const seatCharName = css`
     -1px 0 2px rgba(0, 0, 0, 0.9),
     0 1px 2px rgba(0, 0, 0, 0.9),
     0 -1px 2px rgba(0, 0, 0, 0.9);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
 `;
 /** 竖带底部体力数字 base(当前体力):红色粗体,伤害/回复红/绿闪烁挂在此处。
  *  座位卡/大卡共用排版;字号按卡型:座位卡 16px(seatHpNumber)/大卡 17px
@@ -816,4 +867,217 @@ export const seatReasonBubble = css`
   line-height: 1.5;
   text-align: center;
   pointer-events: none;
+`;
+
+// ─── 紧凑档座位头像位(手机横屏;PlayerSeatView compact)───
+// 参照官方《三国杀》移动版横屏对局「一圈头像位围着牌桌」:每个对手收成 148×60 的头像位——
+// 左侧小立绘,右侧四行(身份章 + 玩家名 / 武将名 + 座号 / 体力 · 手牌数 / 装备槽 · 判定区)。
+// 装备、判定、技能的明细不在头像位上展开:点按头像位打开详情弹层(SeatInspectPopover)。
+// 尺寸为紧凑档设计 px(画布缩放≈1,见 layoutTier.ts)。
+
+/** 头像位槽位(叠加在 seatArcSlot 上):宽度从武将卡宽改为头像位宽 */
+export const seatSlotChip = css`
+  width: 148px;
+  gap: 2px;
+`;
+/** 贴左缘(沿逆时针环序的后半段:下家在右、上家在左) */
+export const seatSlotAnchorLeft = css`
+  left: 4px;
+  transform: none;
+`;
+/** 贴右缘 */
+export const seatSlotAnchorRight = css`
+  left: auto;
+  right: 4px;
+  transform: none;
+`;
+
+export const seatChip = css`
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 5px 3px 3px;
+  border-radius: 8px;
+  border: 1px solid #6b5a38;
+  background: linear-gradient(rgba(26, 21, 14, 0.96), rgba(15, 12, 8, 0.94));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition:
+    border-color 0.25s,
+    box-shadow 0.25s;
+`;
+// 当前回合:金边微光(与桌面座位卡 seatCardActive 同色系,头像位不做外扩 outline——
+// 顶排三个头像位间距只有 40 多 px,外扩描边会互相压住)
+export const seatChipActive = css`
+  border-color: #d4a048;
+  box-shadow:
+    0 0 12px rgba(255, 205, 92, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+`;
+// 选目标阶段可选:轻微提亮,提示可点
+export const seatChipTargetable = css`
+  border-color: rgba(212, 160, 72, 0.7);
+`;
+// 已选为目标:红色描边 + 光晕
+export const seatChipTargeted = css`
+  border-color: #e05545;
+  box-shadow:
+    0 0 0 2px rgba(231, 76, 60, 0.85),
+    0 0 14px rgba(231, 76, 60, 0.5);
+`;
+// 小立绘:势力色底,缺素材时回退势力色平铺(与座位卡 seatCharImgWrapEmpty 同款压暗)
+export const seatChipPortrait = css`
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 48px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--faction-color, rgba(0, 0, 0, 0.5));
+`;
+export const seatChipPortraitImg = css`
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+`;
+// 阵亡印章(压在立绘上;立绘同时 grayscale 见 seatCharImgDead)
+export const seatChipDeadStamp = css`
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 1px 0;
+  background: rgba(60, 8, 6, 0.82);
+  color: #ff6b61;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: center;
+`;
+// 信息列:四行,行高 13–14px,合计 ≈54px(= 头像位内高 60 − 上下 padding 3)
+export const seatChipInfo = css`
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+`;
+export const seatChipRow = css`
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 13px;
+  white-space: nowrap;
+`;
+export const seatChipName = css`
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: bold;
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+`;
+// 武将名:势力色(seat.ts 色板由 utils/characterVisuals 按武将派生,经内联 color 注入)
+export const seatChipChar = css`
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: bold;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+`;
+/** 座号(官方手机版「三号位」):对齐行尾 */
+export const seatChipIndex = css`
+  flex-shrink: 0;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+`;
+// 体力数字:当前值大字 + 上限小字;色档与体力珠同判据(hpBeadHue:>50% 绿 / >25% 黄 / ≤25% 红)
+const seatChipHpSize = css`
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  & > i {
+    font-size: 10px;
+    font-weight: normal;
+    font-style: normal;
+    opacity: 0.75;
+  }
+`;
+const seatChipHpGreenColor = css`
+  color: #7ec850;
+`;
+const seatChipHpYellowColor = css`
+  color: #e8c84a;
+`;
+const seatChipHpRedColor = css`
+  color: #e85d4a;
+`;
+export const seatChipHpGreen = `${seatChipHpSize} ${seatChipHpGreenColor}`;
+export const seatChipHpYellow = `${seatChipHpSize} ${seatChipHpYellowColor}`;
+export const seatChipHpRed = `${seatChipHpSize} ${seatChipHpRedColor}`;
+// 手牌数:🂠 + 张数(与桌面座位卡角标同符号),静态小字
+export const seatChipHand = css`
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: bold;
+  color: #e8d9a8;
+`;
+// 选目标阶段距离:行尾小暗章「距 N」(与桌面座位卡 seatDistanceBadge 同文案)
+export const seatChipDistance = css`
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 13px;
+  color: #bcd0f5;
+  background: rgba(20, 22, 34, 0.78);
+  border: 1px solid rgba(150, 170, 220, 0.35);
+`;
+// 装备槽图标:五个固定槽位,空槽压暗、已装备亮金——一眼看出谁装了什么槽位(牌名进详情弹层)
+export const seatChipEquip = css`
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: #f39c12;
+`;
+export const seatChipEquipEmpty = css`
+  opacity: 0.28;
+`;
+// 判定区(延时锦囊):紫边小章,取牌名首字(乐 / 兵 / 电);完整牌名进详情弹层
+export const seatChipJudge = css`
+  flex-shrink: 0;
+  padding: 0 3px;
+  border-radius: 3px;
+  border: 1px solid rgba(155, 89, 182, 0.75);
+  font-size: 10px;
+  line-height: 12px;
+  color: #d9b8ff;
+`;
+// 装备槽/判定区行:行距更紧;极端情况下(五个槽全满 + 多张判定牌)超出部分裁掉,
+// 判定区排在装备槽之前(选目标时乐不思蜀/兵粮寸断比宝物更要紧)
+export const seatChipGearRow = css`
+  gap: 3px;
+  overflow: hidden;
+`;
+// 头像位行内徽章组(回合 / ⛓ / 离线):与名牌徽章同一组类,间距更紧
+export const seatChipBadgeGroup = css`
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
 `;

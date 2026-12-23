@@ -3,14 +3,15 @@
 //
 // 问题:GameView 内部大量 px 定值(武将卡 200px / 侧栏 250px / 座位卡 148px),
 // 直接铺满视口时小屏放不下、大屏留白多,且各区域缩放不一致。
-// 方案:以设计高度 900px 为基准,宽度按可用区域宽高比在 [1280, 2240] 内流式伸缩,
-// 整块画布用 transform: scale() 等比缩放——任何屏幕都全屏铺满、内部元素等比缩放。
+// 方案:以档位设计高度为基准(桌面 900 / 手机横屏紧凑档 400,见 layoutTier.ts),宽度按
+// 可用区域宽高比在该档的 [MIN_W, MAX_W] 内流式伸缩,整块画布用 transform: scale()
+// 等比缩放——任何屏幕都全屏铺满、内部元素等比缩放。
 //
-// 尺寸规则(outer 为父容器给的可用矩形 W×H):
-//   fitW    = W * 900 / H            (高度贴满时所需的画布宽)
+// 尺寸规则(outer 为父容器给的可用矩形 W×H,DH = 档位设计高):
+//   fitW    = W * DH / H             (高度贴满时所需的画布宽)
 //   canvasW = clamp(fitW, MIN_W, MAX_W)
-//   scale   = min(H / 900, W / canvasW)
-//   → 常规桌面比例(16:9/16:10/3:2/21:9):scale=H/900,渲染宽度恰好=W,真全屏无黑边;
+//   scale   = min(H / DH, W / canvasW)
+//   → 常规桌面比例(16:9/16:10/3:2/21:9):scale=H/DH,渲染宽度恰好=W,真全屏无黑边;
 //   → 过窄(竖屏/分屏):scale=W/MIN_W,上下留边(等比不裁切);
 //   → 超宽(scale 被 MAX_W 钳制):左右留边。
 //
@@ -19,12 +20,7 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { css } from '@linaria/core';
-
-/** 设计基准高度(px):GameView 内部定值按此高度下的观感调校 */
-const DESIGN_H = 900;
-/** 画布最小/最大设计宽度:低于 MIN_W 等比缩小并上下留边,高于 MAX_W 左右留边 */
-const MIN_W = 1280;
-const MAX_W = 2240;
+import { TIER_DESIGN, type LayoutTier } from './layoutTier';
 
 const scalerOuter = css`
   position: relative;
@@ -49,11 +45,18 @@ export interface GameViewScalerProps {
    * - 'fill':outer 高度 100%,占满 flex 父容器的剩余高度(如回放页顶部有控制条)。
    */
   fit?: 'viewport' | 'fill';
+  /**
+   * 布局档位(见 layoutTier.ts):决定画布的设计高与宽度范围,并写在画布根节点的
+   * data-tier 上——各样式文件的 `[data-tier='phone'] &` 覆盖以此为钩子。缺省桌面档。
+   */
+  tier?: LayoutTier;
 }
 
 interface Metrics {
   /** 画布设计宽 */
   canvasW: number;
+  /** 画布设计高(随档位:桌面 900 / 紧凑档 400) */
+  canvasH: number;
   /** 等比缩放系数 */
   scale: number;
   /** 居中偏移(canvas 渲染尺寸小于 outer 时 ≥0;溢出时为负,对称裁切) */
@@ -61,22 +64,27 @@ interface Metrics {
   ty: number;
 }
 
-function computeMetrics(W: number, H: number): Metrics {
-  if (W <= 0 || H <= 0) return { canvasW: MIN_W, scale: 1, tx: 0, ty: 0 };
-  const fitW = (W * DESIGN_H) / H;
-  const canvasW = Math.min(MAX_W, Math.max(MIN_W, fitW));
-  const scale = Math.min(H / DESIGN_H, W / canvasW);
+function computeMetrics(W: number, H: number, tier: LayoutTier): Metrics {
+  const design = TIER_DESIGN[tier];
+  if (W <= 0 || H <= 0) return { canvasW: design.minW, canvasH: design.height, scale: 1, tx: 0, ty: 0 };
+  const fitW = (W * design.height) / H;
+  const canvasW = Math.min(design.maxW, Math.max(design.minW, fitW));
+  const scale = Math.min(H / design.height, W / canvasW);
   const tx = (W - canvasW * scale) / 2;
-  const ty = (H - DESIGN_H * scale) / 2;
-  return { canvasW, scale, tx, ty };
+  const ty = (H - design.height * scale) / 2;
+  return { canvasW, canvasH: design.height, scale, tx, ty };
 }
 
-export function GameViewScaler({ children, fit = 'viewport' }: GameViewScalerProps) {
+export function GameViewScaler({
+  children,
+  fit = 'viewport',
+  tier = 'desktop',
+}: GameViewScalerProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   // 初始值按视口同步求值避免首帧闪现;layout-effect 内会按真实盒子立即纠正
   // (fill 模式下父级高度与视口不同,首帧值只是近似)。
   const [metrics, setMetrics] = useState<Metrics>(() =>
-    computeMetrics(window.innerWidth, window.innerHeight),
+    computeMetrics(window.innerWidth, window.innerHeight, tier),
   );
 
   useLayoutEffect(() => {
@@ -87,7 +95,7 @@ export function GameViewScaler({ children, fit = 'viewport' }: GameViewScalerPro
       if (fit === 'viewport') el.style.height = `${window.innerHeight}px`;
     };
     applyHeight();
-    const update = () => setMetrics(computeMetrics(el.clientWidth, el.clientHeight));
+    const update = () => setMetrics(computeMetrics(el.clientWidth, el.clientHeight, tier));
     update();
     // ResizeObserver 在 jsdom(测试环境)不存在:回退为仅监听窗口 resize,
     // 真实浏览器全支持 RO(父容器尺寸变化如侧栏开合也能响应)。
@@ -102,7 +110,7 @@ export function GameViewScaler({ children, fit = 'viewport' }: GameViewScalerPro
       ro.disconnect();
       window.removeEventListener('resize', applyHeight);
     };
-  }, [fit]);
+  }, [fit, tier]);
 
   return (
     <div
@@ -112,10 +120,11 @@ export function GameViewScaler({ children, fit = 'viewport' }: GameViewScalerPro
     >
       <div
         className={scalerInner}
+        data-tier={tier}
         style={
           {
             width: metrics.canvasW,
-            height: DESIGN_H,
+            height: metrics.canvasH,
             transform: `translate(${metrics.tx}px, ${metrics.ty}px) scale(${metrics.scale})`,
             // 暴露缩放参数为 CSS 变量(自定义属性随继承链下发):画布内消费
             // 「视口坐标」的浮层(如 ActionOverlay 箭头)需把 getBoundingClientRect

@@ -22,6 +22,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { GameView as EngineGameView, Json } from '../../engine/types';
 import type { SkillActionDef } from '../skillActionRegistry';
+import type { LayoutTier } from './layoutTier';
 
 /** GameView 全树共享的横切数据(由 GameView useMemo 构造后经 Provider 下发)。 */
 export interface GameViewCtxValue {
@@ -46,6 +47,9 @@ export interface GameViewCtxValue {
     params: Record<string, Json>,
     preceding?: Array<{ skillId: string; actionType: string; params: Record<string, Json> }>,
   ) => void;
+  /** 布局档位(见 layoutTier.ts):紧凑档下座位收成头像位、底栏/日志区换结构。
+   *  缺省桌面档(测试直接构造 ctx 值时不必填)。 */
+  layoutTier?: LayoutTier;
 }
 
 const GameViewCtx = createContext<GameViewCtxValue | null>(null);

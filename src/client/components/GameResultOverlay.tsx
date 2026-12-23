@@ -234,6 +234,12 @@ const overlayRoot = css`
   justify-content: center;
   background: rgba(0, 0, 0, 0.88);
   animation: overlayFadeIn 0.4s ease-out both;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 6px;
+  }
 `;
 
 const resultCard = css`
@@ -249,12 +255,31 @@ const resultCard = css`
   flex-direction: column;
   align-items: center;
   gap: 16px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    min-width: 0;
+    max-width: 100%;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 12px 16px;
+    gap: 8px;
+    border-radius: 10px;
+  }
 `;
 
 /** 战报版结算卡:多三列数据,放宽宽度上下限避免武将列被挤没 */
 const resultCardWide = css`
   min-width: 520px;
   max-width: 640px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    min-width: 0;
+    max-width: 100%;
+  }
 `;
 
 /* ── 官方式胜负大字横幅:红绸带压金书大字(p9「胜 利」)── */
@@ -264,6 +289,12 @@ const victoryBannerWrap = css`
   align-items: center;
   justify-content: center;
   padding: 10px 0;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 2px 0;
+  }
 `;
 
 /** 红绸带:横贯全宽的红色缎带,微透视+两端暗角 */
@@ -279,6 +310,14 @@ const victoryRibbon = css`
     linear-gradient(180deg, #c0392b 0%, #8a1f16 55%, #6e150d 100%);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   pointer-events: none;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    left: -16px;
+    right: -16px;
+    height: 24px;
+  }
 `;
 
 /** 金书大字:粗衬线感金色大字,深色描边浮于绸带上 */
@@ -295,6 +334,14 @@ const victoryText = css`
   background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 2px 1px rgba(60, 20, 0, 0.85)) drop-shadow(0 0 18px rgba(255, 160, 30, 0.45));
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 26px;
+    letter-spacing: 6px;
+    text-indent: 6px;
+  }
 `;
 
 /** 失败态:银灰冷色大字 */
@@ -318,6 +365,13 @@ const dismissHint = css`
   letter-spacing: 3px;
   color: rgba(255, 255, 255, 0.45);
   pointer-events: none;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    bottom: 6px;
+    font-size: 10px;
+  }
 `;
 
 const campName = css`
@@ -325,6 +379,12 @@ const campName = css`
   font-weight: bold;
   color: var(--camp-color);
   text-shadow: 0 2px 12px color-mix(in srgb, var(--camp-color) 53%, transparent);
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 20px;
+  }
 `;
 
 const playerList = css`
@@ -333,6 +393,13 @@ const playerList = css`
   flex-direction: column;
   gap: 6px;
   margin-top: 4px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 2px;
+    margin-top: 0;
+  }
 `;
 
 /** 表头 + 数据行共用的 grid 模板,保证 6 列严格对齐。
@@ -343,6 +410,14 @@ const rowGrid = css`
   align-items: center;
   gap: 4px 10px;
   padding: 8px 12px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 3px 6px;
+    gap: 2px 6px;
+    grid-template-columns: 14px minmax(70px, auto) 1fr 44px 34px 24px;
+  }
 `;
 
 /** 战报版 9 列 grid 模板(传入 stats 时表头/数据行统一切换,列严格对齐)。
@@ -354,6 +429,14 @@ const rowGridWide = css`
   align-items: center;
   gap: 4px 8px;
   padding: 8px 12px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 3px 6px;
+    gap: 2px 5px;
+    grid-template-columns: 14px minmax(60px, auto) 1fr 40px 32px 30px 30px 26px 22px;
+  }
 `;
 
 /** 战报数据单元格(伤害/承伤/击杀):居中,弱化色 */
@@ -367,6 +450,13 @@ const listHeader = css`
   font-size: 12px;
   color: rgba(255, 255, 255, 0.45);
   letter-spacing: 1px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 2px 6px;
+    font-size: 10px;
+  }
 `;
 
 /** 表头中需与数据单元格(居中)对齐的列标签 */
@@ -409,6 +499,12 @@ const rowName = css`
   align-items: center;
   gap: 6px;
   overflow: hidden;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 12px;
+  }
 `;
 
 const rowNameMe = css`
@@ -427,6 +523,15 @@ const factionTag = css`
   color: #fff;
   background: var(--fac-bg);
   flex-shrink: 0;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 16px;
+    height: 16px;
+    line-height: 16px;
+    font-size: 11px;
+  }
 `;
 
 const rowChar = css`
@@ -435,6 +540,12 @@ const rowChar = css`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 12px;
+  }
 `;
 
 const rowIdentityTag = css`
@@ -448,18 +559,37 @@ const rowIdentityTag = css`
   text-align: center;
   justify-self: center;
   min-width: 36px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+    min-width: 30px;
+  }
 `;
 
 const rowHp = css`
   font-size: 13px;
   opacity: 0.7;
   text-align: center;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+  }
 `;
 
 const rowResult = css`
   font-size: 13px;
   font-weight: bold;
   text-align: center;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+  }
 `;
 
 const resultWin = css`
@@ -474,6 +604,13 @@ const actionRow = css`
   display: flex;
   gap: 14px;
   margin-top: 8px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 8px;
+    margin-top: 2px;
+  }
 `;
 
 const restartBtn = css`
@@ -489,6 +626,13 @@ const restartBtn = css`
 
   &:hover {
     filter: brightness(1.15);
+  }
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 6px 18px;
+    font-size: 13px;
   }
 `;
 
@@ -506,6 +650,13 @@ const exitBtn = css`
   &:hover {
     background: rgba(255, 255, 255, 0.22);
   }
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 6px 18px;
+    font-size: 13px;
+  }
 `;
 
 const replayBtn = css`
@@ -521,6 +672,13 @@ const replayBtn = css`
 
   &:hover {
     filter: brightness(1.15);
+  }
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 6px 18px;
+    font-size: 13px;
   }
 `;
 
@@ -539,6 +697,15 @@ const miniBar = css`
   background: rgba(10, 10, 14, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    right: 6px;
+    bottom: 6px;
+    padding: 4px;
+    gap: 4px;
+  }
 `;
 
 /** 迷你按钮(重新展开):金色描边幽灵式,同大厅顶栏按钮语言 */
@@ -556,6 +723,13 @@ const miniBtn = css`
   &:hover {
     background: rgba(241, 196, 15, 0.22);
   }
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
 `;
 
 /** 迷你按钮(返回大厅):灰白幽灵式,同结算卡 exitBtn 语言 */
@@ -572,5 +746,12 @@ const miniBtnExit = css`
 
   &:hover {
     background: rgba(255, 255, 255, 0.22);
+  }
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 4px 10px;
+    font-size: 12px;
   }
 `;

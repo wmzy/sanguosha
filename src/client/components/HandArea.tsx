@@ -461,6 +461,7 @@ function HandAreaImpl({
         <div
           className={styles.handList}
           ref={setListRef}
+          style={{ '--hand-n': displayHand.length } as CSSProperties}
           onFocus={handleListFocus}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -499,9 +500,13 @@ function HandAreaImpl({
               !!timeoutFallbackIds?.has(card.id) && !isDiscardSelected;
             // transformWrapperName 逐牌跟随实际转化方向:transform 回调按当前牌求产出名
             // (龙胆 杀↔闪 双向),固定用进入模式时的样本名(wrapperName)会把方向钉死。
+            // HandCard 直接作 flex 子项(不包一层 div):手牌的重叠步距靠相邻牌的负外边距,
+            // `handCard:first-of-type` 与按容器宽度求值的百分比外边距都以「牌是 handList 的
+            // 直接子元素」为前提——包一层 div 后每张牌都是各自包裹层的首个子元素,负外边距
+            // 被整体抹掉(手牌不再重叠,牌多时溢出被裁)。
             return (
-              <div key={card.id}>
-                <HandCard
+              <HandCard
+                  key={card.id}
                   card={card}
                   index={i}
                   totalHand={orderedHand.length}
@@ -535,7 +540,6 @@ function HandAreaImpl({
                       : (disabledReason?.(card) ?? null)
                   }
                 />
-              </div>
             );
           })}
           {isSpectating ? (

@@ -76,6 +76,15 @@ const identityCard = css`
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
   animation: identityCardFlip 1s cubic-bezier(0.23, 1, 0.32, 1) both;
   transform-style: preserve-3d;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    width: 150px;
+    height: 190px;
+    gap: 8px;
+    border-radius: 8px;
+  }
 `;
 
 /** 「你的身份」小标签 */
@@ -83,6 +92,12 @@ const identityLabel = css`
   font-size: 14px;
   opacity: 0.8;
   letter-spacing: 2px;
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 12px;
+  }
 `;
 
 /** 身份名称(大号加粗 + 文字阴影) */
@@ -90,6 +105,12 @@ const identityName = css`
   font-size: 36px;
   font-weight: bold;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 26px;
+  }
 `;
 
 /** 确认按钮:金色主题(高对比深色文字)+ hover 提亮 */
@@ -108,5 +129,13 @@ const confirmBtn = css`
 
   &:hover {
     filter: brightness(1.12);
+  }
+
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin-top: 12px;
+    padding: 8px 36px;
+    font-size: 14px;
   }
 `;

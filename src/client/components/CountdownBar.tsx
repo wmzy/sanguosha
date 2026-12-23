@@ -14,6 +14,11 @@ const countdownBar = css`
   border-radius: 4px;
   overflow: hidden;
   border: 1px solid rgba(231, 126, 34, 0.3);
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    height: 12px;
+  }
 `;
 
 const countdownBarFill = css`
@@ -41,6 +46,12 @@ const countdownBarText = css`
     0 1px 2px rgba(0, 0, 0, 0.8);
   pointer-events: none;
   z-index: 1;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 10px;
+    right: 6px;
+  }
 `;
 
 interface CountdownBarProps {

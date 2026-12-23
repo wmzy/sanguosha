@@ -1104,3 +1104,62 @@ export function arcLayout(totalOthers: number, i: number): { leftPct: number; to
     topPct: Math.min(62, Math.max(0.5, topPct)),
   };
 }
+
+// ─── 紧凑档座次位表(手机横屏;头像位 148×60,见 seat.ts 的 seatChip*)───
+// 与 ARC_PRESETS 同一环序语义(从下家的右侧位起,沿右缘向上、横穿顶排、再沿左缘向下),
+// 但头像位小得多,不再需要桌面档的避让约束:顶排最多三连,两侧各最多纵排两个。
+// y 为距战场区顶边的 px:顶排 TOP,两侧纵列 SIDE_1(上)/ SIDE_2(下);
+// 中央操作坞贴战场底边,两侧下位(SIDE_2,底 194px)不与之重叠——战场高约 260px。
+export type PhoneSeatAnchor = 'left' | 'center' | 'right';
+export interface PhoneSeatPos {
+  /** 贴左缘 / 贴右缘 / 水平居中(顶排) */
+  anchor: PhoneSeatAnchor;
+  /** anchor='center' 时的水平位置(战场宽百分比);其余为 0 */
+  x: number;
+  /** 距战场区顶边的 px */
+  y: number;
+}
+const PHONE_SEAT_TOP = 2;
+const PHONE_SEAT_SIDE_1 = 76;
+const PHONE_SEAT_SIDE_2 = 146;
+const phoneRight = (y: number): PhoneSeatPos => ({ anchor: 'right', x: 0, y });
+const phoneLeft = (y: number): PhoneSeatPos => ({ anchor: 'left', x: 0, y });
+const phoneTop = (x: number): PhoneSeatPos => ({ anchor: 'center', x, y: PHONE_SEAT_TOP });
+const PHONE_SEAT_PRESETS: Record<number, PhoneSeatPos[]> = {
+  1: [phoneTop(50)],
+  2: [phoneRight(PHONE_SEAT_SIDE_1), phoneLeft(PHONE_SEAT_SIDE_1)],
+  3: [phoneRight(PHONE_SEAT_SIDE_1), phoneTop(50), phoneLeft(PHONE_SEAT_SIDE_1)],
+  4: [phoneRight(PHONE_SEAT_SIDE_1), phoneTop(72), phoneTop(28), phoneLeft(PHONE_SEAT_SIDE_1)],
+  5: [
+    phoneRight(PHONE_SEAT_SIDE_1),
+    phoneTop(77),
+    phoneTop(50),
+    phoneTop(23),
+    phoneLeft(PHONE_SEAT_SIDE_1),
+  ],
+  6: [
+    phoneRight(PHONE_SEAT_SIDE_2),
+    phoneRight(PHONE_SEAT_SIDE_1),
+    phoneTop(72),
+    phoneTop(28),
+    phoneLeft(PHONE_SEAT_SIDE_1),
+    phoneLeft(PHONE_SEAT_SIDE_2),
+  ],
+  7: [
+    phoneRight(PHONE_SEAT_SIDE_2),
+    phoneRight(PHONE_SEAT_SIDE_1),
+    phoneTop(74),
+    phoneTop(50),
+    phoneTop(26),
+    phoneLeft(PHONE_SEAT_SIDE_1),
+    phoneLeft(PHONE_SEAT_SIDE_2),
+  ],
+};
+
+/** 紧凑档第 i 个对手(orderedPlayers.slice(1) 的下标)的头像位锚点。
+ *  超出预设表的人数(>7)回退为顶排等距(会相互压盖;当前模式最多 8 人 = 7 个对手)。 */
+export function phoneSeatLayout(totalOthers: number, i: number): PhoneSeatPos {
+  const preset = PHONE_SEAT_PRESETS[totalOthers];
+  if (preset?.[i]) return preset[i];
+  return phoneTop(((i + 0.5) / Math.max(totalOthers, 1)) * 100);
+}

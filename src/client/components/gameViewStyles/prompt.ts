@@ -37,6 +37,12 @@ export const promptBox = css`
     );
     pointer-events: none;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 6px 10px 7px;
+    width: 100%;
+  }
 `;
 // 等待回应面板:与 promptBox 同一横幅形态(金铜描边,靠标题/按钮语义区分紧迫感),
 // 无额外独有属性——直接复用 promptBox 基座类(原先逐字重复两份)。
@@ -58,6 +64,13 @@ export const promptTitle = css`
     color: #c4a254;
     text-shadow: none;
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 12px;
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
 `;
 // 出牌阶段标题行的杀次数徽标(⚔️ 杀 X/Y / 杀 ∞),数据源 view.turnUsage 投影。
 // 视觉沿用 seat 徽章模式(圆角小底色块),配色与 prompt 区金色主题一致。
@@ -72,17 +85,35 @@ export const slashCountBadge = css`
   color: #f5b041;
   font-size: 12px;
   font-weight: normal;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+    margin-left: 5px;
+    padding: 0 4px;
+  }
 `;
 export const promptDesc = css`
   font-size: 13px;
   color: #d8cba8;
   margin-bottom: 6px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
 `;
 // 动作区:横排,放不下时换行(与标题同向的横向面板)
 export const promptActions = css`
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    gap: 6px;
+  }
 `;
 // prompt 动作区变体:装备/判定/手牌盲选等多行内容,行间距更紧
 export const promptActionsWrap = css`
@@ -129,6 +160,12 @@ export const promptBtn = css`
     cursor: not-allowed;
     color: #8a8068;
     filter: none;
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 5px 14px;
+    font-size: 12px;
   }
 `;
 // 选牌面板手牌盲选:牌背卡片行(替代原纯序号数字按钮,视觉对应目标手牌牌背)
@@ -207,6 +244,12 @@ export const promptBtnPrimary = css`
   &:active {
     filter: brightness(0.95);
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 5px 14px;
+    font-size: 12px;
+  }
 `;
 // 五谷丰登:被选走的牌(置暗禁用)
 export const promptBtnDisabled = css`
@@ -223,6 +266,12 @@ export const promptBtnDisabled = css`
   flex-direction: column;
   align-items: center;
   gap: 2px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 5px 14px;
+    font-size: 12px;
+  }
 `;
 export const pickedByTag = css`
   font-size: 10px;
@@ -259,10 +308,21 @@ export const chooseOptionCard = css`
   &:hover {
     transform: scale(1.03);
   }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
 `;
 export const chooseOptionCardName = css`
   font-weight: bold;
   font-size: 15px;
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    font-size: 13px;
+  }
 `;
 export const chooseOptionCardSkills = css`
   font-size: 12px;
@@ -288,6 +348,11 @@ export const autoSkipToggle = css`
   user-select: none;
   & input {
     cursor: pointer;
+  }
+
+  /* 紧凑档(手机横屏,画布设计高 400) */
+  [data-tier='phone'] & {
+    margin-bottom: 3px;
   }
 `;
 

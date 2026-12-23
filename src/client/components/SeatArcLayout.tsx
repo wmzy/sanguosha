@@ -12,9 +12,10 @@
 // DOM 结构与拆分前完全一致(操作坞仍是 seatArcContainer 的最后一个子节点)。
 
 import { memo, useCallback, useState, type ReactNode } from 'react';
+import { cx } from '@linaria/core';
 import type { GameView } from '../../engine/types';
 import * as styles from './gameViewStyles';
-import { arcLayout } from '../../gameview/gameViewHelpers';
+import { arcLayout, phoneSeatLayout } from '../../gameview/gameViewHelpers';
 import { playerVisibleEqual, shallowArrayEqual, shallowSetEqual } from '../utils/memo';
 import { PlayerSeatView } from './PlayerSeatView';
 import { CountdownBar } from './CountdownBar';
@@ -81,6 +82,8 @@ export interface SeatArcLayoutProps {
   broadcastSkipped?: boolean;
   /** 选目标阶段座位提示:返回该座次的距离(徽章展示)与不可选原因(title)。 */
   seatTargetInfo?: (idx: number) => { distance: number | null; reason: string | null };
+  /** 查看座位详情(紧凑档:点按不在选目标模式的头像位;透传给 PlayerSeatView)。 */
+  onSeatInspect?: (index: number) => void;
   /** 贴在座位区底部的操作坞(提示/倒计时/主按钮) */
   bottomSlot?: ReactNode;
 }
@@ -110,6 +113,8 @@ interface SeatArcLayoutImplProps
   tabStopIdx: number;
   /** 座位获得焦点时把停靠点移过去(壳的 useEventCallback,引用稳定)→ 比引用。 */
   onSeatFocus: (realIdx: number) => void;
+  /** 紧凑档(手机横屏):座位渲染为头像位,按 phoneSeatLayout 的锚点定位(壳投影) */
+  compact: boolean;
 }
 
 function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
@@ -138,6 +143,8 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
     cardMap,
     tabStopIdx,
     onSeatFocus,
+    onSeatInspect,
+    compact,
   } = props;
 
   return (
@@ -146,7 +153,16 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
         orderedPlayers.slice(1).map((player, i) => {
           const totalOthers = orderedPlayers.length - 1;
           const realIdx = playerNames.findIndex((n) => n === player.name);
-          const { leftPct, topPct } = arcLayout(totalOthers, i);
+          // 桌面档:武将卡沿上半弧(百分比定位);紧凑档:头像位贴顶排(百分比水平居中)或
+          // 左右缘(px 定位,贴边由 seatSlotAnchor* 类负责)
+          const chipPos = compact ? phoneSeatLayout(totalOthers, i) : null;
+          const seatPos = compact
+            ? { leftPct: chipPos?.anchor === 'center' ? chipPos.x : 0, top: `${chipPos?.y ?? 0}px` }
+            : (() => {
+                const { leftPct, topPct } = arcLayout(totalOthers, i);
+                return { leftPct, top: `${topPct}%` };
+              })();
+          const seatStyle = { '--seat-left': `${seatPos.leftPct}%`, '--seat-top': seatPos.top };
           // 门控集中在 deadline 派生这一处(渲染条件 seatDeadline !== null 不动),
           // 翻牌动画期间所有座位条统一隐藏,动画结束自动恢复为真实剩余时间。
           // 广播已跳过的自己座位同样隐藏(与操作坞 CountdownBar 的 broadcastSkipped 门控同源)。
@@ -160,11 +176,14 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
           return (
             <div
               key={player.name}
-              className={styles.seatArcSlot}
+              className={cx(
+                styles.seatArcSlot,
+                chipPos && styles.seatSlotChip,
+                chipPos?.anchor === 'left' && styles.seatSlotAnchorLeft,
+                chipPos?.anchor === 'right' && styles.seatSlotAnchorRight,
+              )}
               data-seat-arc-slot
-              style={
-                { '--seat-left': `${leftPct}%`, '--seat-top': `${topPct}%` } as React.CSSProperties
-              }
+              style={seatStyle as React.CSSProperties}
             >
               <PlayerSeatView
                 player={player}
@@ -179,6 +198,8 @@ function SeatArcLayoutImpl(props: SeatArcLayoutImplProps) {
                 onSeatDoubleClick={onSeatDoubleClick}
                 isTabStop={realIdx === tabStopIdx}
                 onSeatFocus={onSeatFocus}
+                compact={compact}
+                onSeatInspect={onSeatInspect}
                 isDamaged={damageFlashIndices.has(realIdx)}
                 damageVersion={damageFlashIndices.get(realIdx) ?? 0}
                 isHealed={healFlashIndices.has(realIdx)}
@@ -250,6 +271,8 @@ function seatArcLayoutPropsEqual(
     prev.pendingTotalMs !== next.pendingTotalMs ||
     // 键盘漫游(Tab 停靠点):座次下标 → 比值
     prev.tabStopIdx !== next.tabStopIdx ||
+    prev.compact !== next.compact ||
+    prev.onSeatInspect !== next.onSeatInspect ||
     // 动画 Map:useAnimationState 的 state 值,引用稳定
     prev.damageFlashIndices !== next.damageFlashIndices ||
     prev.healFlashIndices !== next.healFlashIndices ||
@@ -284,7 +307,8 @@ const SeatArcLayoutMemo = memo(SeatArcLayoutImpl, seatArcLayoutPropsEqual);
 /** context 消费壳:读 GameViewCtx + 按当前 view 算好座位派生值,投影给 memo impl;
  *  底部操作坞(bottomSlot)由壳渲染——它是内联 JSX,每渲染新引用,不能进 comparator。 */
 export function SeatArcLayout(props: SeatArcLayoutProps) {
-  const { view, perspectiveName, perspectiveIdx } = useGameView();
+  const { view, perspectiveName, perspectiveIdx, layoutTier } = useGameView();
+  const compact = (layoutTier ?? 'desktop') === 'phone';
   const { orderedPlayers, selectedNeedsTarget, isTargetable, seatTargetInfo, bottomSlot } = props;
 
   const playerNames = view.players.map((p) => p.name);
@@ -343,6 +367,8 @@ export function SeatArcLayout(props: SeatArcLayoutProps) {
         cardMap={view.cardMap}
         tabStopIdx={tabStopIdx}
         onSeatFocus={handleSeatFocus}
+        onSeatInspect={props.onSeatInspect}
+        compact={compact}
       />
       {bottomSlot != null && <div className={styles.seatBottomDock}>{bottomSlot}</div>}
     </div>

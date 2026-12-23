@@ -36,10 +36,12 @@ import { DevProfiler } from './DevProfiler';
 // ─── 抽取的子组件 ───
 import { GameHeader } from './GameHeader';
 import { GameViewScaler } from './GameViewScaler';
+import { useLayoutTier } from './layoutTier';
 import { OverlaysLayer } from './OverlaysLayer';
 import { AwaitingPrompt } from './AwaitingPrompt';
 import { PlayPhasePrompt } from './PlayPhasePrompt';
 import { SeatArcLayout } from './SeatArcLayout';
+import { SeatInspectPopover } from './SeatInspectPopover';
 import { ZoneInfoBar, ZoneCornerCounts } from './ZoneInfoBar';
 import { HeaderToolbar } from './HeaderToolbar';
 import { CenterActionBar } from './CenterActionBar';
@@ -350,6 +352,14 @@ export function GameViewComponentImpl({
     cancelSelection,
   } = play;
 
+  // ─── 布局档位(桌面 / 手机横屏紧凑档)与座位详情弹层 ───
+  // 档位交给 GameViewScaler(定画布尺寸 + data-tier)与 GameViewCtx(子组件分支);
+  // 详情弹层由紧凑档点按头像位打开(桌面档座位卡信息本就完整,不打开)。
+  const layoutTier = useLayoutTier();
+  const [inspectIdx, setInspectIdx] = useState<number | null>(null);
+  // 紧凑档的对局日志抽屉(桌面档的右侧边栏在手机横屏放不下)
+  const [phoneLogOpen, setPhoneLogOpen] = useState(false);
+
   const isMyAwaiting = isPerspectiveAwaiting && canOperate;
   // 广播型 pending(无懈可击等)当前视角已点「不回应」的本地跳过标记:
   // broadcastSkipped 由 usePendingState 统一派生(隐藏自己的倒计时和「不回应」
@@ -620,7 +630,10 @@ export function GameViewComponentImpl({
   useHotkeys(
     readOnly
       ? {}
-      : {
+      : inspectIdx !== null
+        ? // 座位详情弹层开着:Esc 由弹层自己处理(关闭后焦点回到座位),其余快捷键不透传到弹层下的牌局
+          {}
+        : {
           // Enter:转化模式最深(含回应窗口内进入的转化,如被询问杀时武圣/倾国选好牌后
           // Enter 提交——须先于 respond 分支,否则转化模式里 Enter 被吞);其后 respond
           // 窗口;再弃牌/distribute 各自窗口的确认键(与按钮 enabled 同源);最后自由出牌的「出牌」键。
@@ -654,6 +667,10 @@ export function GameViewComponentImpl({
           // 最后主动技选目标模式(pendingSkillAction:showCancelSelection 恒 false,
           // 不补此分支则 Esc 退不出选目标态)。cancelSelection 已清 pendingSkillAction。
           escape: () => {
+            if (phoneLogOpen) {
+              setPhoneLogOpen(false);
+              return;
+            }
             if (transformMode) {
               cancelTransform();
             } else if (selectedRespondCardId || respondTargetName) {
@@ -733,6 +750,7 @@ export function GameViewComponentImpl({
       currentPlayerName,
       skillActions,
       send,
+      layoutTier,
     }),
     [
       view,
@@ -743,13 +761,15 @@ export function GameViewComponentImpl({
       currentPlayerName,
       skillActions,
       send,
+      layoutTier,
     ],
   );
 
   return (
     <GameViewProvider value={ctxValue}>
-      {/* 等比缩放容器:内部按 900px 设计高度 + 流式画布宽渲染,整体 scale 适配视口 */}
-      <GameViewScaler fit={fit}>
+      {/* 等比缩放容器:内部按档位设计高(桌面 900 / 手机横屏紧凑档 400)+ 流式画布宽渲染,
+          整体 scale 适配视口;档位同时写在画布根节点的 data-tier 上 */}
+      <GameViewScaler fit={fit} tier={layoutTier}>
         <div className={styles.pageRoot}>
           <OverlaysLayer
             isCharSelectPending={isCharSelectPending}
@@ -769,6 +789,18 @@ export function GameViewComponentImpl({
               currentPlayerName={currentPlayerName}
               headerSlot={
                 <HeaderToolbar prefs={autoSkipPrefs} onToggle={toggleAutoSkip}>
+                  {layoutTier === 'phone' && (
+                    <button
+                      type="button"
+                      className={styles.toolbarBtn}
+                      onClick={() => setPhoneLogOpen((v) => !v)}
+                      title="对局日志"
+                      aria-label="对局日志"
+                      aria-expanded={phoneLogOpen}
+                    >
+                      📜
+                    </button>
+                  )}
                   {headerSlot}
                 </HeaderToolbar>
               }
@@ -828,6 +860,8 @@ export function GameViewComponentImpl({
                     broadcastSkipped={broadcastSkipped}
                     onTargetClick={handleTargetClick}
                     onSeatDoubleClick={onSeatDoubleClick}
+                    // 紧凑档:点按头像位查看详情(桌面档座位卡信息已完整)
+                    onSeatInspect={layoutTier === 'phone' ? setInspectIdx : undefined}
                     damageFlashIndices={anim.damageFlashIndices}
                     healFlashIndices={anim.healFlashIndices}
                     hpChangeNumbers={anim.hpChangeNumbers}
@@ -924,16 +958,38 @@ export function GameViewComponentImpl({
               </div>
             </div>
 
-            {/* 右侧边栏:日志/聊天 */}
-            <div className={styles.rightSidebar}>
-              <InfoDock
-                chatMessages={chatMessages}
-                chatConfig={chatConfig}
-                onSendChat={onSendChat}
-                mySeatIndex={view.viewer}
-                embedded
-              />
-            </div>
+            {/* 日志/聊天:桌面档在右侧边栏;紧凑档放不下,改由顶栏「📜」按钮打开抽屉 */}
+            {layoutTier === 'phone' ? (
+              phoneLogOpen && (
+                <div className={styles.phoneLogDrawer} role="dialog" aria-label="对局日志">
+                  <button
+                    type="button"
+                    className={styles.phoneLogClose}
+                    onClick={() => setPhoneLogOpen(false)}
+                    aria-label="关闭日志"
+                  >
+                    ✕
+                  </button>
+                  <InfoDock
+                    chatMessages={chatMessages}
+                    chatConfig={chatConfig}
+                    onSendChat={onSendChat}
+                    mySeatIndex={view.viewer}
+                    embedded
+                  />
+                </div>
+              )
+            ) : (
+              <div className={styles.rightSidebar}>
+                <InfoDock
+                  chatMessages={chatMessages}
+                  chatConfig={chatConfig}
+                  onSendChat={onSendChat}
+                  mySeatIndex={view.viewer}
+                  embedded
+                />
+              </div>
+            )}
           </div>
 
           {/* ─── 底栏:装备 | 手牌 | 我方武将 ─── */}
@@ -1000,6 +1056,9 @@ export function GameViewComponentImpl({
               </DevProfiler>
             </div>
           </div>
+
+          {/* ─── 座位详情弹层(紧凑档点按头像位打开)─── */}
+          <SeatInspectPopover index={inspectIdx} onClose={() => setInspectIdx(null)} />
 
           {/* ─── Lottie 特效层(顶层 fixed,不拦截交互)─── */}
           <VfxLayer items={vfxItems} view={view} />
